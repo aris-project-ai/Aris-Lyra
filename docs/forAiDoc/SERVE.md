@@ -13,7 +13,7 @@ serve 是**组装根 + 启动编排**，相当于一次 `init`：把各模块按
 
 - **单向**：serve 只**调用**别人的启动动作，**不对外提供查询/获取接口**——不注册
   `serve.status` 之类服务给别人读。谁要状态谁去问模块自己
-  （`store.health` / `knowledge.status` / `llm.providers.load` …）。
+  （`store.health` / `knowledge.status` / `platforms.status` / `llm.providers.load` …）。
 - **非守护**：不做 daemonize / systemd / 后台化。前台运行，终端就是日志窗口；
   将来若真需要守护，由外部工具（systemd user unit / tmux）包裹，不写进代码。
 - **不含 TUI 对话**：`aris chat` 独立（调试手段，且会和常驻服务抢终端）。
@@ -45,7 +45,8 @@ serve 侧只持一张**有序清单**逐个 `core.call`。
 | 5 | `store.embed` | **后台预热** embedding（就绪标志；见 §4） | optional |
 | 6 | `knowledge` | 建表 / 建索引 / 统计文档与块数 | optional（依赖 4） |
 | 7 | `mcp` | 报 server 面状态（连接已在 3 的 behavior 装配时发生；`mcp.status`） | optional（装配即就绪） |
-| 8 | `webui` | 端口探测 → 起 HTTP（见 §4） | optional |
+| 8 | `platforms` | 启动消息平台账号（`platforms.start`，后台 owner 线程；连不上不影响整机，账号级隔离）——v1 新增，随 S9 落地 | optional |
+| 9 | `webui` | 端口探测 → 起 HTTP（见 §4） | optional |
 
 说明：探针是「只读 + 可失败」的体检（`aris doctor` 复用同一份），启动动作才是真正
 拉东西；`--dry-run` 只跑前者。
@@ -62,6 +63,7 @@ aris serve v1.0.0  data=…/data  pid=12345
 ✓ store.db     PG @127.0.0.1:55432（本次自启，角色 aris）；应用迁移 0 条
 ✓ store.embed  384 维；后台预热中（Bekko a25m）
 ✓ knowledge    1 文档 / 129 块，索引已就绪
+✓ platforms    2 个账号已启动（Matrix），连接在后台进行
 ✓ webui        http://127.0.0.1:9690（免鉴权模式：仅本机）
 各模块声明的 24 个依赖服务全部就绪 · Ctrl-C 停止
 ```
@@ -140,8 +142,8 @@ aris serve v1.0.0  data=…/data  pid=12345
 | `2` | CLI 参数写错（未知步骤名等），由 CLI 层返回 |
 | `130` | 收尾期间**再次 Ctrl-C**：放弃收尾立刻退出，并提示数据库可能仍在运行 |
 
-- 一次 `Ctrl-C`：停止 WebUI（uvicorn 自己收尾）→ 跑 `store.stop`
-  （只停自己拉起的实例）→ 退出。
+- 一次 `Ctrl-C`：先 `platforms.stop`（停入站、flush 出站队列，内部最多等 10 秒；模块没启动则跳过）
+  → 停 WebUI（uvicorn 自己收尾）→ 跑 `store.stop`（只停自己拉起的实例）→ 退出。
 - 两次 `Ctrl-C`：第二次打断收尾并强制退出（退出码 130），日志明确写出
   「用 `aris db stop` 停」——宁可留个在跑的库，也不要卡住终端。
 
