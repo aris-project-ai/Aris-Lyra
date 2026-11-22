@@ -35,9 +35,9 @@ serve 侧只持一张**有序清单**逐个 `core.call`。
 
 固定有序清单（顺序可读优先于自动拓扑排序，够用且好调）：
 
-| # | 步骤 | 动作 | 失败档位 |
+| # | 步骤 | 动作 | 档位 |
 |---|---|---|---|
-| 0 | `services` | 核验各模块声明的依赖服务都已注册（缺一即 ERROR 且非零退出） | **required** |
+| 0 | `services` | 核验各模块声明的依赖服务都已注册（缺一即 ERROR） | **fatal** |
 | 1 | `data` | 幂等创建 `data/` 下必须带的目录（`characters/` / `skills/` / `autorun/`）；可迁移性 D14 | optional |
 | 2 | `core.llm` | import 触发注册；校验 `providers.toml` + 体检（缺 key / 无可用模型等） | optional |
 | 3 | `character` / `behavior` | character：解析 / 播种默认角色（`character.resolve`）并报角色数与默认 `cid`；behavior：装配进程级运行时（工具 + skills 菜单） | optional |
@@ -45,11 +45,12 @@ serve 侧只持一张**有序清单**逐个 `core.call`。
 | 5 | `store.embed` | **后台预热** embedding（就绪标志；见 §4） | optional |
 | 6 | `knowledge` | 建表 / 建索引 / 统计文档与块数 | optional（依赖 4） |
 | 7 | `mcp` | 报 server 面状态（连接已在 3 的 behavior 装配时发生；`mcp.status`） | optional（装配即就绪） |
-| 8 | `platforms` | 启动消息平台账号（`platforms.start`，后台 owner 线程；连不上不影响整机，账号级隔离）——v1 新增，随 S9 落地 | optional |
-| 9 | `webui` | 端口探测 → 起 HTTP（见 §4） | optional |
+| 8 | `platforms` | 启动消息平台账号（`platforms.start`，后台常驻；连不上不影响整机，账号级隔离）——v1 新增，随 S9 落地 | optional |
+| 9 | `webui` | 端口探测 → 起 HTTP（见 §4）；**resident** | optional |
 
 说明：探针是「只读 + 可失败」的体检（`aris doctor` 复用同一份），启动动作才是真正
-拉东西；`--dry-run` 只跑前者。
+拉东西；`--dry-run` 只跑前者。`needs` **只负责启动顺序与 `--only` 闭包**，不再「依赖失败就
+跳过依赖方」——每个模块自己降级、残缺运行（见 §5）。
 
 终端输出形态（清单结构化，便于日志检索）：
 
@@ -114,38 +115,83 @@ aris serve v1.0.0  data=…/data  pid=12345
 - 开关：`preload_embedding`（配置 + `--no-preload`），默认开。首次下载模型
   2–3 分钟的进度展示属 `[待讨论]`。
 
-### webui：默认并入，冲突则拒绝并不影响其他模块
+### 单实例：PG advisory lock（不做文件锁）
+
+- `serve` 在 `store.db` 之后调 `store.claim_primary()`：`pg_try_advisory_lock(hashtext(<data 绝对路径>))`，
+  用一条**专用连接**持有到进程结束。同一 `<data>` 只有一个主写者。
+- 拿不到（另一个进程持有同一 `<data>`）：打印「另一个实例正在使用该数据目录」，**退出 1**。
+- 锁随连接释放：正常退出、崩溃、`SIGKILL` 都由 PG 回收——**没有锁文件、没有 pid、没有手工清理**，
+  不做 `state/runtime.lock`，不做 Firefox 式 profile 锁。
+- `aris knowledge add` 这类短命令**不参与**（只写自己的表，不与 chat 抢会话写入）。
+- PG 没起时无法仲裁：按 §5 继续降级启动，并约定此时不要开第二个实例。
+- v1 **不做** rescue 模式（第二实例只起 WebUI）；真有需求再议。
+
+### webui：默认并入，端口被占则向上 fallback
 
 - `aris serve` 默认拉起 WebUI；`aris web` **保留**（单起管理后台）。
-- 启动前**端口探测** `host:port`：已被占用 → **拒绝启动 webui**，明确提示
-  「端口 9690 已被占用，可能是另一个 `aris web` / `aris serve` 在运行」，
-  **其余模块照常启动**，serve 不整体退出。
-- `aris web` 同样加这道探测（解决「已有 web 在跑时又跑 `aris web`」的冲突）。
+- 从 `webui.toml` 的端口起向上扫 **10** 个（代码常量），第一个能 bind 的即用；
+  被别的程序占用 → 顺延并在日志写明（如「9690 被占用，改用 9691」），**不再拒绝启动**。
+- 成功 bind 后写 `<data>/state/webui.json`（原子写）：`{addr, pid, started_at, app_version}`；
+  正常退出删除，崩溃残留由读者按 pid 存活 + `/api/health` 判失效。**单实例下只有一份**，
+  不需要每 pid 一份，也没有 primary / rescue 的选择。
+- `aris web` 走同一道探测。
 - 免鉴权模式（未配 `ARIS_WEBUI_PASSWORD` → 只绑回环）沿用既有护栏。
 
-## 5. 失败分级与日志（定案）
+## 5. 失败分级、状态与退出（定案）
 
-- **两档**：`required`（`services` 服务表自检、`store.db`）与 `optional`（其余）。
-- required 失败：依赖它的步骤跳过（knowledge → skipped），其余继续，**serve 不退出**；
-  error 日志 + 清单标 `✗/–` + 结尾汇总「N 个模块降级，M 个跳过」。
-- optional 失败：只影响自己，记 warning 后继续。
-- **每一处降级、跳过、拒绝都要有日志**（error / warning），并附**可执行的下一步**
-  （如「数据库未运行：在项目目录执行 `aris db start`」）。**严禁静默降级**——
-  没写日志等于没做错误处理，日志也就没用了。
+### 档位（只决定「能不能继续」）
 
-### 退出语义（定案）
+| 档位 | 步骤 | 失败时 |
+|---|---|---|
+| `fatal` | `assemble()` import 失败、`services` 自检失败 | **立即中止、退出 1**，不进入后续步骤 |
+| `required` | `store.db` | 记 error、标 `failed`，**继续启动其余步骤**；结束时**退出 1** |
+| `optional` | 其余 | 只影响自己，结束时**退出 0**（只有它一个失败时） |
+
+- **`needs` 只负责顺序与 `--only` 闭包**，不再「依赖失败就跳过依赖方」：每个模块自己降级、残缺运行。
+- **模块关闭 ≠ 资源不可用**：`modules.toml` 关掉的模块不装配，依赖它的模块**级联关闭**（标 `skipped`）；
+  模块已装配但外部资源不可用（PG 没起、Matrix 连不上）→ 模块自己降级，**不级联**。
+- 步骤状态四态：`ok` / `degraded`（起来了但不完整）/ `failed`（没起来）/ `skipped`（未装配或被
+  `--only` / `--skip` 排除）。`degraded` 只作状态，不单独决定退出码。
+- **每一处降级、跳过、失败都要有日志**（error / warning），并附**可执行的下一步**
+  （如「数据库未运行：在项目目录执行 `aris db start`」）。**严禁静默降级**。
+
+### 常驻与退出条件
+
+- `ServeStep` 增加 `resident` 与 `stop`：`webui` 阻塞主线程（`uvicorn.run`），`platforms` 是后台常驻。
+- **有 resident 才保持前台**；没有 resident（`--only store.db`、全被 `--skip`）→ 启动完成即退出。
+- 常驻步骤**全部起不来** → 退出 1；至少一个起来 → 进程继续，最终按本次失败汇总给退出码。
+- 启动步骤不设统一超时：每个 start 自己保证有界与回滚；运行期**不做动态补齐**。
+
+### 数据库不可用（明确的降级面）
+
+- `store.db` 失败不阻止 `webui` / `platforms` / `chat` / `knowledge` / `memory` 启动，它们各自记为 `degraded`。
+- 新增 `store.ready`：真实短连接探活、**不抛异常**，只返回 bool；`chat.submit` 用它判断，
+  不用会跑子进程的 `store.db_status`。
+- `chat.submit` 的 `reason` 增加 `store_unavailable` / `llm_unavailable`（入口拒绝，不排队）。
+- 平台入站仍收，按 §4.4 的 Sometell 提示（每房间 5 分钟冷却，故障第一条立即发）。
+- `aris chat`（TUI / `--once`）DB 不可用 → 内存模式继续 + warning；平台入站则拒绝并提示。
+
+### 退出码
 
 | 退出码 | 含义 |
 |---|---|
-| `0` | 正常结束（含 Ctrl-C 正常收尾：停 WebUI、停自己拉起的 PG） |
-| `1` | 有 required 步骤失败（`services` 自检 / `store.db`），或阻塞步骤（WebUI）起不来 |
-| `2` | CLI 参数写错（未知步骤名等），由 CLI 层返回 |
-| `130` | 收尾期间**再次 Ctrl-C**：放弃收尾立刻退出，并提示数据库可能仍在运行 |
+| `0` | 成功；一次 Ctrl-C / SIGTERM 优雅收尾；或本来就没有常驻步骤 |
+| `1` | `fatal`；`required` 失败；唯一的常驻步骤起不来 |
+| `2` | 用法错误（CLI / argparse） |
+| `130` | 启动未完成时被 Ctrl-C；或收尾期间**再次 Ctrl-C** |
 
-- 一次 `Ctrl-C`：先 `platforms.stop`（停入站、flush 出站队列，内部最多等 10 秒；模块没启动则跳过）
-  → 停 WebUI（uvicorn 自己收尾）→ 跑 `store.stop`（只停自己拉起的实例）→ 退出。
-- 两次 `Ctrl-C`：第二次打断收尾并强制退出（退出码 130），日志明确写出
-  「用 `aris db stop` 停」——宁可留个在跑的库，也不要卡住终端。
+- systemd 视 SIGINT / SIGTERM 为 clean：**捕获后优雅收尾返回 0**，不要返回 130。
+- 不加其他细分码，脚本化靠 stdout / stderr 区分。
+
+### 收尾顺序与中断
+
+- 固定顺序：`platforms.stop`（≤10 s，停入站、flush 出站）→ `chat.drain`（≤15 s，等当前轮）
+  → WebUI 自停（uvicorn）→ `store.stop`（只停自己拉起的实例）。
+- 每个 `stop` 必须**幂等**；单个 stop 失败只记 warning，继续下一个。
+- 启动期第一次 Ctrl-C 也走同一收尾：`run_plan` 放进 `try/finally`，不是只在运行态才接信号。
+- 收尾期间第二次 Ctrl-C → 立即退出 **130**，日志提示「数据库可能仍在运行，用 `aris db stop` 停」。
+- 排队但未开始的消息在 `chat.drain` 超时后丢弃，记 warning；平台 `event_id` 已记为已处理，
+  不重放（v1 不做持久化待处理队列）。
 
 ## 6. 调试选项与配置（定案）
 
@@ -188,9 +234,9 @@ serve 只管「启不启」。
   依赖清单仍由各模块自己声明（如 `webui.REQUIRED_SERVICES`），避免「谁需要什么」
   的知识搬到 serve 里重新写一遍。
 - `aris web` → 先 `serve.assemble()`，再跑 `webui` 那一步（端口探测也在其中）。
-- `aris chat` → **纯前端，与 serve 互不干涉（2026-09-19 定案）**：既不自启也不被自启
-  ——不触发 PG 自启、不触发 embedding 预热，只 import 自己需要的模块（保持现状的
-  轻量组装）。理由：TUI 是随手敲的调试入口，不该为它等 20s 或改动系统状态。
+- `aris chat` → **调试入口，不自启服务**：不触发 PG 自启、不触发 embedding 预热，只 import 自己需要的模块
+  （保持轻量组装）。它同样尝试 `store.claim_primary`：拿到 → 正常写 PG / JSONL；拿不到（serve 在跑）
+  或 DB 不可用 → **内存模式**继续并记 warning。理由：TUI 是随手敲的调试入口，不该为它等 20s 或改动系统状态。
 - `aris doctor` → 环境自检（Python / C 扩展 / .env / 数据目录）+ `serve.probe_all()`，
   与 `aris serve --dry-run` 走同一条探针路径，保证体检结论与启动结论一致。
 - **WebUI 仪表盘「系统状态区域」**（v0.3.0 遗留待办）→ WebUI 直接调各模块自己的
@@ -204,7 +250,7 @@ serve 只管「启不启」。
 
 ## 9. 待定（勿替用户做决定）
 
-- `[待讨论]` 未来多实例 / 多平台适配是否同进程（会直接决定 serve 的进程模型）
+- `[v1.x]` 第二实例「只起 WebUI」的 rescue 模式（v1 直接退出 1）。
 - `[待讨论]` 模型首次下载（2–3 分钟）的进度展示方式（是否透出 HF 下载进度）
 - `[待讨论]` `--only` / `--skip` 是否也要覆盖「步骤内的子动作」（如只自启 PG 不跑迁移）
 

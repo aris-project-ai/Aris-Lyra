@@ -17,6 +17,12 @@
 - **开工前设计项推进（2026-11-20）**：#38 LLM 连接架构已定稿（单层 provider、`provider/model` 引用、
   id 稳定、全局单链 fallback、决策 / 全双工 / 本地投影各自独立），契约与施工文档已落；
   余下 #36 模块特有细节、用户可设置项清单、开发者输入，完成后再重评 S1–S14 顺序。
+- **开工前设计项推进（2026-11-22）**：serve 部分启动（`fatal` / `required` / `optional` 三档、
+  `ok` / `degraded` / `failed` / `skipped` 四态、退出码 0/1/2/130、收尾顺序、`needs` 只排序、
+  单实例 PG advisory lock、WebUI 端口 fallback）、单会话状态机（每 `cid` 唯一 `active`、执行时绑定、
+  `session_stale`、缺失自动重建）、命令走控制项、两周记改为「不建会话行 + 轮末同步」、
+  Sometell 扩到「整轮无法完成」并加角色级 `error_text`、写库同步边界已落文档；
+  #36 余下 **store 连接失效**与 **knowledge 摄入中断**。
 
 - **v1 未定事项已收口（2026-11-08）**：S1/S2、S9 消息平台、S10 记忆与角色、S12 知识库与
   skills、S14 收尾、fallback 口径与 core 优化范围全部拍板并写回 `docs/process/v1.0.0-prep.md`

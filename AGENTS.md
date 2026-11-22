@@ -178,6 +178,17 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。�
   文档里不再维护服务表（必然漂移）。
 - 命名规则、注册方式与边界详见 `docs/forAiDoc/CMCB.md`。
 
+### 模块自治与部分启动
+
+- **每个模块都能单独运行，即使功能残缺**：`serve` 只负责按序拉起与收尾，不替模块做失败级联；
+  外部资源不可用时模块自己降级并记日志（`degraded`），不因为「依赖没起来」就拒绝装配。
+- **模块关闭 ≠ 资源不可用**：`modules.toml` 关掉的模块不装配，依赖方级联关闭（`skipped`）；
+  已装配但 PG / 平台 / 模型不可用 → 各自残缺运行，不级联。
+- `needs` 只决定启动顺序与 `--only` 闭包；档位只有 `fatal` / `required` / `optional` 三档，
+  收尾顺序与退出码见 `docs/forAiDoc/SERVE.md` §5。
+- 同一 `<data>` 只有一个主写者，由 `store.claim_primary` 的 PostgreSQL advisory lock 保证
+  （不做文件锁 / pidfile）。
+
 ### 前后端边界
 
 - **前端只有三类**：WebUI、GUI（MyGO 的 system webview，复用 WebUI 的前端产物）、未来手机端。

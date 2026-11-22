@@ -56,9 +56,19 @@ _search_config = load_config(SearchConfig(), "search.toml")
 - 关闭 = `serve.assemble()` **不 import** 该模块（模块服务在 import 时自注册，所以必须先读开关再 import）。
 - `aris modules enable|disable` 只改 TOML 布尔值（保留注释），**下一次启动生效**，不动运行中的进程。
 - 依赖关系：`knowledge → store`、`webui → store + knowledge`；依赖被关时依赖方级联关闭，
-  serve 记 error 日志并把对应启动步骤标 skipped，**不退出程序**（required 仍只有启用 store 时的 `store.db`）。
+  serve 记 error 日志并把对应启动步骤标 skipped，**不立即退出**（`store.db` 失败在结束时会退出 1，
+  见 `SERVE.md` §5）。
 - `knowledge.toml` 不再有 `enabled`（v0.4.4 W3 并入 modules.toml）。
 - 只读事实：`aris modules list|status`、`aris config path|list|show|validate|env`、`aris info`
+
+### 模块关闭 ≠ 资源不可用
+
+- **关闭**（`modules.toml` 键为 `false`）：`serve.assemble()` 不 import、不 `register()`；依赖它的模块
+  **级联关闭**，步骤标 `skipped`。
+- **资源不可用**（PG 没起、Matrix 连不上、模型没有 key）：模块**已装配**，自己降级运行（`degraded`），
+  **不级联关闭**依赖方；失败写 error / warning，不静默。
+- `needs` 只决定启动顺序与 `--only` 闭包，不再「依赖失败就跳过依赖方」。
+- 每个模块都必须能单独运行（功能可以残缺），见 `AGENTS.md` §6 与 `SERVE.md` §5。
 
 ## 收口原则（2026-08-12 定案，2026-10 沿用）
 

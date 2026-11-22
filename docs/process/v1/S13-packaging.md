@@ -198,6 +198,9 @@ StartupWMClass=dev.arisproject.aris
 - 读序（GUI 与 CLI 共用同一套）：
   ① `--addr` 启动参数 → ② 环境变量 `ARIS_WEBUI_ADDR` → ③ `webui.json`（校验 pid 存活 + `/api/health` 握手）
   → ④ 探测 `webui.toml` 里的默认端口 → ⑤ 连接页（可手填，记住上次）。
+- **单实例由后端保证**（`store.claim_primary` 的 PG advisory lock，见 `SERVE.md` §4）：同一 `<data>`
+  只有一个主实例，所以只有一份 `webui.json`，**不存在多份文件之间选 primary / rescue**；
+  崩溃残留按 pid 判失效后忽略。端口 fallback 只用于「端口被别的程序占了」，不影响这里。
 - 为什么不是裸端口文件：要多带 `pid` 才能判「文件是上次崩溃留下的」；要带 `started_at` / `app_version`
   才能提示「你连的是旧版本后端」。
 
