@@ -312,7 +312,7 @@
     见 `docs/process/v1.0.0-prep.md` §4.27 ①–⑦。**第二批已定（2026-11-13）**：前端三态、
     长任务沿用 `webui/tasks`、轮次落库失败语义、并发锁、SSE 断线，见 §4.27 ⑧–⑫。
     **剩下**：各模块特有细节（~~chat 队列背压~~、~~memory 维护并发~~、~~platform 重连~~、
-    ~~serve 部分启动~~、store 连接失效、knowledge 摄入中断等），逐模块过。
+    ~~serve 部分启动~~、~~store 连接失效~~、~~knowledge 摄入中断~~等），逐模块过。
     **已定（2026-11-20）**：chat 队列背压（溢出预览参数可配、WebUI 队列坞、`aris status` 聚合状态）；
     memory 维护并发（**不加锁**：串行队列 + 幂等 + 节流 + 代际标记；memory convert 阻塞式用户命令；
     模型主动写事件 / 新增事实留 v1.x；后台化预留「快照锚点 + 失效即丢弃」）；
@@ -323,6 +323,11 @@
     WebUI 端口 fallback；见 `SERVE.md` §5）；单会话下的会话状态机（每 `cid` 唯一 `active`、
     执行时绑定、`session_stale`、缺失自动重建）；命令走控制项；两周记改为**不建会话行 + 轮末同步**；
     Sometell 扩到「整轮无法完成」并加角色级 `error_text`；**写库同步、不做异步回执**。
+    **已定（2026-11-22，存储 / 知识库）**：连接池 `pool_timeout=5` + 开 checkout `check`、
+    失败统一 `StoreUnavailable`（不带 DSN）、`store.ready` 用 2 秒借连接探活、`claim_primary`
+    用池外专用连接；知识库摄入每文档一事务、embedding 移出事务、不建状态列 / 不续传、
+    文档级错误继续 / 环境级中止、索引失败不连坐；Ctrl-C 统一退出 130。
+    见 `v1.0.0-prep.md` §3.7 / §4.9 / §4.27⑥，`KNOWLEDGE-BASE.md` §5.5。
 37. **消除歧义 & 消除自相矛盾**：全仓文档交叉检查（AGENTS / `docs/forAiDoc/` / `docs/process/` /
     `PROGRESS.md` / `todolist.md`）：同一事实只留一处，过期结论删掉或改成指针；
     冲突按 AGENTS 的权威顺序裁决。**发现冲突先记录，不擅自删不认识的改动。**

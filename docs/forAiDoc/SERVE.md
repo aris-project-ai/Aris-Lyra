@@ -117,8 +117,9 @@ aris serve v1.0.0  data=…/data  pid=12345
 
 ### 单实例：PG advisory lock（不做文件锁）
 
-- `serve` 在 `store.db` 之后调 `store.claim_primary()`：`pg_try_advisory_lock(hashtext(<data 绝对路径>))`，
-  用一条**专用连接**持有到进程结束。同一 `<data>` 只有一个主写者。
+- `serve` 在 `store.db` 之后调 `store.claim_primary()`：`pg_try_advisory_lock(hashtextextended(<data 绝对路径>, 0))`，
+  用一条**池外的专用连接**持有到进程结束（advisory lock 是会话级，借池里的连接会被还回去）。
+  同一 `<data>` 只有一个主写者。
 - 拿不到（另一个进程持有同一 `<data>`）：打印「另一个实例正在使用该数据目录」，**退出 1**。
 - 锁随连接释放：正常退出、崩溃、`SIGKILL` 都由 PG 回收——**没有锁文件、没有 pid、没有手工清理**，
   不做 `state/runtime.lock`，不做 Firefox 式 profile 锁。
@@ -165,8 +166,8 @@ aris serve v1.0.0  data=…/data  pid=12345
 ### 数据库不可用（明确的降级面）
 
 - `store.db` 失败不阻止 `webui` / `platforms` / `chat` / `knowledge` / `memory` 启动，它们各自记为 `degraded`。
-- 新增 `store.ready`：真实短连接探活、**不抛异常**，只返回 bool；`chat.submit` 用它判断，
-  不用会跑子进程的 `store.db_status`。
+- 新增 `store.ready`：`connection(timeout=2)` + `SELECT 1`、**不抛异常**，只返回 bool；
+  `chat.submit` 用它判断，不用会跑子进程的 `store.db_status`。
 - `chat.submit` 的 `reason` 增加 `store_unavailable` / `llm_unavailable`（入口拒绝，不排队）。
 - 平台入站仍收，按 §4.4 的 Sometell 提示（每房间 5 分钟冷却，故障第一条立即发）。
 - `aris chat`（TUI / `--once`）DB 不可用 → 内存模式继续 + warning；平台入站则拒绝并提示。
