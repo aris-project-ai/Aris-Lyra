@@ -77,6 +77,9 @@ _search_config = load_config(SearchConfig(), "search.toml")
 - **实现细节 → 模块顶部常量**（无人会调）。
 - **真正可调参数 → `data/config/<module>.toml`**；新增时先在模块加 dataclass 字段，
   再把默认模板放进 `src/aris/seed/config/`，不新增环境变量入口。
+- **CLI 只读**：`aris config path|list|show|validate|env` 不提供写命令（不设 `config edit`）；
+  写配置 = 设置页（正常用户）或编辑器（救援 / 脚本化）。设置页对「调坏会明显变差」的数值项
+  默认隐藏，由一个模块级「高级参数」开关放出，开关状态存 `<data>/state/ui.json`（不是配置项）。
 - **密钥永远只在 `data/config/secrets.toml`**；其他 toml 只写 key 的环境变量名。
 
 ## 新增配置的步骤
