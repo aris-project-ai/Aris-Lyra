@@ -11,19 +11,22 @@
 
 ## 当前阶段
 
-**v1.0「跨越」开发周期已启动**（`alpha-v0.4.6`），当前处于**开工前准备**：先收口模块特有细节、
-用户可设置项与开发者输入，再按依赖与关键路径重评施工顺序；S1 已落外部组件清单等部分地基。
+**v1.0「跨越」开发周期已启动**（`alpha-v0.4.6`），**开工前准备已收口**：模块特有细节、用户可设置项、
+开发者输入全部定案，S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0-prep.md` §5）。
+**下一步：进入 S1 契约与地基施工**（`docs/process/v1/S1-foundation.md`）；单实例文件锁与知识库摄入改造
+走填缝车道，不占批次。
 
 - **开工前设计项推进（2026-11-20）**：#38 LLM 连接架构已定稿（单层 provider、`provider/model` 引用、
   id 稳定、全局单链 fallback、决策 / 全双工 / 本地投影各自独立），契约与施工文档已落；
   余下 #36 模块特有细节、用户可设置项清单、开发者输入，完成后再重评 S1–S14 顺序。
 - **开工前设计项推进（2026-11-22）**：serve 部分启动（`fatal` / `required` / `optional` 三档、
   `ok` / `degraded` / `failed` / `skipped` 四态、退出码 0/1/2/130、收尾顺序、`needs` 只排序、
-  单实例 PG advisory lock、WebUI 端口 fallback）、单会话状态机（每 `cid` 唯一 `active`、执行时绑定、
-  `session_stale`、缺失自动重建）、命令走控制项、两周记改为「不建会话行 + 轮末同步」、
+  单实例内核文件锁（`<data>/state/instance.lock`，不依赖 PG）、WebUI 端口 fallback）、
+  单会话状态机（每 `cid` 唯一 `active`、执行时绑定、`session_stale`、缺失自动重建）、命令走控制项、
+  两周记改为「不建会话行 + 轮末同步」、
   Sometell 扩到「整轮无法完成」并加角色级 `error_text`、写库同步边界已落文档；
   #36 余下 **store 连接失效**与 **knowledge 摄入中断** 已于同日定案：连接池 5 秒超时 + 开 checkout
-  检查、失败统一 `StoreUnavailable`、`store.ready` 2 秒探活、`claim_primary` 用池外连接；
+  检查、失败统一 `StoreUnavailable`、`store.ready` 2 秒探活；
   摄入每文档一事务且 embedding 移出事务、不建状态列 / 不续传、文档级错误继续 / 环境级中止、
   索引失败不连坐、Ctrl-C 统一 130（见 `v1.0.0-prep.md` §3.7 / §4.9 / §4.27⑥、`KNOWLEDGE-BASE.md` §5.5）。
   **#36 的「各模块特有细节」至此清空。**
@@ -32,7 +35,13 @@
   「高级记忆参数」开关放出，原「高级检索参数」并入；消失阈值 / 关键阈值 / 半衰期预设 / 单条字数留常量）、
   平台 `allow_mention` / `allow_quote`（模型标签自主，不做强制档）、模型与成本 `chat.max_tokens` 全局
   与 `chat.session_idle_hours`；**不做 `extra_body` 自由请求体**，逐模型输出上限归模型元信息留 v1.x。
-  见 `v1.0.0-prep.md` §3.3 / §4.2 / §4.4 / §4.7、`CONFIG.md`。下一步：重评 S1–S14 施工顺序。
+  见 `v1.0.0-prep.md` §3.3 / §4.2 / §4.4 / §4.7、`CONFIG.md`。
+
+- **S1–S14 重评已完成（2026-11-22）**：单向门依赖链未变，**顺序不变**；S1 补 `Item(advanced)` 与
+  serve 三档 / 四态 / 退出码 / 收尾顺序 + WebUI 端口 fallback；S5 补连接失效语义与 `store.ready`；
+  S6 补会话状态机 / 控制项队列 / 背压；S7 补 `chat.max_tokens`；S8 补高级参数隐藏；S9 补
+  `allow_mention` / `allow_quote`；S10 补两周记与记忆数值键；S11–S14 不动。新增禁令「S4 之前不新增
+  随档模块配置文件」。单实例内核文件锁与知识库摄入改造进填缝车道。见 `v1.0.0-prep.md` §5。
 
 - **v1 未定事项已收口（2026-11-08）**：S1/S2、S9 消息平台、S10 记忆与角色、S12 知识库与
   skills、S14 收尾、fallback 口径与 core 优化范围全部拍板并写回 `docs/process/v1.0.0-prep.md`

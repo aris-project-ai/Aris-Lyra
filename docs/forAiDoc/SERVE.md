@@ -39,14 +39,15 @@ serve 侧只持一张**有序清单**逐个 `core.call`。
 |---|---|---|---|
 | 0 | `services` | 核验各模块声明的依赖服务都已注册（缺一即 ERROR） | **fatal** |
 | 1 | `data` | 幂等创建 `data/` 下必须带的目录（`characters/` / `skills/` / `autorun/`）；可迁移性 D14 | optional |
-| 2 | `core.llm` | import 触发注册；校验 `providers.toml` + 体检（缺 key / 无可用模型等） | optional |
-| 3 | `character` / `behavior` | character：解析 / 播种默认角色（`character.resolve`）并报角色数与默认 `cid`；behavior：装配进程级运行时（工具 + skills 菜单） | optional |
-| 4 | `store.db` | 探活；没跑则**自启**便携 PG（端口被占则换端口、二进制跑不起来则重获取、角色名在线对齐）；跑迁移到最新 | **required** |
-| 5 | `store.embed` | **后台预热** embedding（就绪标志；见 §4） | optional |
-| 6 | `knowledge` | 建表 / 建索引 / 统计文档与块数 | optional（依赖 4） |
-| 7 | `mcp` | 报 server 面状态（连接已在 3 的 behavior 装配时发生；`mcp.status`） | optional（装配即就绪） |
-| 8 | `platforms` | 启动消息平台账号（`platforms.start`，后台常驻；连不上不影响整机，账号级隔离）——v1 新增，随 S9 落地 | optional |
-| 9 | `webui` | 端口探测 → 起 HTTP（见 §4）；**resident** | optional |
+| 2 | `instance` | 对 `<data>/state/instance.lock` 取非阻塞排他文件锁；被占用或无法建立锁都立即退出（见 §4） | **fatal** |
+| 3 | `core.llm` | import 触发注册；校验 `providers.toml` + 体检（缺 key / 无可用模型等） | optional |
+| 4 | `character` / `behavior` | character：解析 / 播种默认角色（`character.resolve`）并报角色数与默认 `cid`；behavior：装配进程级运行时（工具 + skills 菜单） | optional |
+| 5 | `store.db` | 探活；没跑则**自启**便携 PG（端口被占则换端口、二进制跑不起来则重获取、角色名在线对齐）；跑迁移到最新 | **required** |
+| 6 | `store.embed` | **后台预热** embedding（就绪标志；见 §4） | optional |
+| 7 | `knowledge` | 建表 / 建索引 / 统计文档与块数 | optional（依赖 5） |
+| 8 | `mcp` | 报 server 面状态（连接已在 4 的 behavior 装配时发生；`mcp.status`） | optional（装配即就绪） |
+| 9 | `platforms` | 启动消息平台账号（`platforms.start`，后台常驻；连不上不影响整机，账号级隔离）——v1 新增，随 S9 落地 | optional |
+| 10 | `webui` | 端口探测 → 起 HTTP（见 §4）；**resident** | optional |
 
 说明：探针是「只读 + 可失败」的体检（`aris doctor` 复用同一份），启动动作才是真正
 拉东西；`--dry-run` 只跑前者。`needs` **只负责启动顺序与 `--only` 闭包**，不再「依赖失败就
@@ -115,16 +116,23 @@ aris serve v1.0.0  data=…/data  pid=12345
 - 开关：`preload_embedding`（配置 + `--no-preload`），默认开。首次下载模型
   2–3 分钟的进度展示属 `[待讨论]`。
 
-### 单实例：PG advisory lock（不做文件锁）
+### 单实例：内核文件锁（2026-11-22 改定）
 
-- `serve` 在 `store.db` 之后调 `store.claim_primary()`：`pg_try_advisory_lock(hashtextextended(<data 绝对路径>, 0))`，
-  用一条**池外的专用连接**持有到进程结束（advisory lock 是会话级，借池里的连接会被还回去）。
-  同一 `<data>` 只有一个主写者。
-- 拿不到（另一个进程持有同一 `<data>`）：打印「另一个实例正在使用该数据目录」，**退出 1**。
-- 锁随连接释放：正常退出、崩溃、`SIGKILL` 都由 PG 回收——**没有锁文件、没有 pid、没有手工清理**，
-  不做 `state/runtime.lock`，不做 Firefox 式 profile 锁。
-- `aris knowledge add` 这类短命令**不参与**（只写自己的表，不与 chat 抢会话写入）。
-- PG 没起时无法仲裁：按 §5 继续降级启动，并约定此时不要开第二个实例。
+- **仲裁范围是 `<data>`，不是整台机器**：不同 `ARIS_DATA_DIR` 的实例互不影响；同一 `<data>`
+  只有一个主写者，避免 Matrix `/sync` 互踩、会话双写与维护任务重复执行。
+- `aris serve` / `aris web` 在 `data` 步骤之后、其余模块启动之前，对
+  **`<data>/state/instance.lock`** 打开 fd 并取 **非阻塞排他 `flock`**，fd 由进程持有到结束。
+  实现归 `infra/`（Linux / macOS 用 `fcntl.flock`；Windows 随对应打包批次用 `msvcrt` 等价实现），
+  **不经过 store、不依赖 PG 可用**。不再需要 `store.claim_primary`。
+- 文件**不写 pid、不看内容、正常退出也不删除**。锁状态在内核，正常退出、异常崩溃、`SIGKILL`
+  都自动释放；留下的空文件下次直接复用，无手工清理。清理 `state/` 时也不能删正在使用的锁文件。
+- 被另一个实例持有：打印「另一个实例正在使用该数据目录」，**退出 1**。锁文件无法创建 / 打开 /
+  加锁（不是「被占用」的其他 I/O 错误）同样退出 1——安全网不能降级成 warning。
+- **`os.execv` 原地重启必须交接锁 fd**：重启前只把该 fd 设为可继承并传给新进程，新进程沿用同一个
+  open file description 后立即恢复为不可继承；不在 exec 窗口释放重抢，也不让普通子进程继承。
+- `aris knowledge add` 这类短命令**不参与**（只写自己的表，不与 chat 抢会话写入）；
+  `--dry-run` / `aris doctor` 只探测，**不取锁**。
+- 仲裁只承诺本机、本地文件系统；NFS / SMB 的锁语义未验证，不承诺跨主机互斥。
 - v1 **不做** rescue 模式（第二实例只起 WebUI）；真有需求再议。
 
 ### webui：默认并入，端口被占则向上 fallback
@@ -144,7 +152,7 @@ aris serve v1.0.0  data=…/data  pid=12345
 
 | 档位 | 步骤 | 失败时 |
 |---|---|---|
-| `fatal` | `assemble()` import 失败、`services` 自检失败 | **立即中止、退出 1**，不进入后续步骤 |
+| `fatal` | `assemble()` import 失败、`services` 自检失败、`instance` 锁被占用或无法建立 | **立即中止、退出 1**，不进入后续步骤 |
 | `required` | `store.db` | 记 error、标 `failed`，**继续启动其余步骤**；结束时**退出 1** |
 | `optional` | 其余 | 只影响自己，结束时**退出 0**（只有它一个失败时） |
 
@@ -234,10 +242,12 @@ serve 只管「启不启」。
   import 各模块（原先 `cli.py` 与 `webui/__init__.py` 各维护一套，必然漂移）。
   依赖清单仍由各模块自己声明（如 `webui.REQUIRED_SERVICES`），避免「谁需要什么」
   的知识搬到 serve 里重新写一遍。
-- `aris web` → 先 `serve.assemble()`，再跑 `webui` 那一步（端口探测也在其中）。
+- `aris web` → 先 `serve.assemble()`，再跑 `webui` 那一步（端口探测也在其中）；它和 `aris serve`
+  一样必须持有 `instance.lock`（WebUI 也能改配置、摄入知识库，不是只读进程）。
 - `aris chat` → **调试入口，不自启服务**：不触发 PG 自启、不触发 embedding 预热，只 import 自己需要的模块
-  （保持轻量组装）。它同样尝试 `store.claim_primary`：拿到 → 正常写 PG / JSONL；拿不到（serve 在跑）
-  或 DB 不可用 → **内存模式**继续并记 warning。理由：TUI 是随手敲的调试入口，不该为它等 20s 或改动系统状态。
+  （保持轻量组装）。它同样尝试 `instance.lock`：拿到 → 正常写 PG / JSONL；拿不到（serve / web / 另一个
+  TUI 在跑）或 DB 不可用 → **内存模式**继续并记 warning。理由：TUI 是随手敲的调试入口，不该为它等 20s
+  或改动系统状态。
 - `aris doctor` → 环境自检（Python / C 扩展 / .env / 数据目录）+ `serve.probe_all()`，
   与 `aris serve --dry-run` 走同一条探针路径，保证体检结论与启动结论一致。
 - **WebUI 仪表盘「系统状态区域」**（v0.3.0 遗留待办）→ WebUI 直接调各模块自己的

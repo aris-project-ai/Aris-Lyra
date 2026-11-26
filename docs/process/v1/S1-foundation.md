@@ -1,6 +1,7 @@
 # S1 契约与地基
 
-> 状态：可开工（§6 的问题已答；2026-11-07 方案 D 落定；2026-11-11 补 T7 CMCB 缺失三态）
+> 状态：可开工（§6 的问题已答；2026-11-07 方案 D 落定；2026-11-11 补 T7 CMCB 缺失三态；
+> 2026-11-22 补 T8 serve 部分启动与 WebUI 端口 fallback，契约见 `docs/forAiDoc/SERVE.md`）
 > 代码入口：`src/aris/infra/`（config_items / components / toml / settings / branding）、`src/aris/i18n/`、`src/aris/behavior/registry.py`、`src/aris/core/bus.py`、`src/aris/cli.py`
 > 事实查看：`config.items`（总线服务）、`aris config list`、`aris components list`、`aris tools list`
 > 上游契约：`docs/process/v1.0.0-prep.md` §3.3（配置项元数据）、§3.7（CMCB 缺失三态）、§3.8（外部组件清单）、§4.13（工具开关）、§4.17（i18n）、§4.18（品牌）
@@ -25,6 +26,8 @@
 | 7 | 全检通过 | `bash scripts/check.sh` |
 | 8 | 关闭模块的 import 不产生注册副作用 | `tests/test_import_isolation.py`：import `aris.store` / `aris.knowledge` / `aris.mcp` / `aris.webui` / `aris.character` / `aris.behavior` 后，`services()` 不含这些模块的服务；`knowledge` 迁移未登记 |
 | 9 | 缺服务按三态分级 | `tests/test_bus_missing.py`：模块没装 → `None`；已装却缺 / 前缀拼错 → `ServiceMissing`；未注入装配集 → `None` |
+| 10 | `required` 失败不阻断后续启动，收尾后退出 1 | `tests/test_serve.py`：`store.db` 失败时 WebUI 仍尝试拉起；`--dry-run` 只探针、不取锁 |
+| 11 | 端口被占自动顺延并写 `webui.json` | 占住配置端口后启动，`/api/health` 从新端口可访问；正常退出后文件消失 |
 
 ## 3. 任务
 
@@ -33,7 +36,8 @@
 **新增** `src/aris/infra/config_items.py`：
 
 - `Item(...)`：只写「额外语义」（`section` / `control` / `apply` / `required` / `auto_empty` /
-  `secret` / `hidden` / `min` / `max` / `step` / `pattern` / `condition` / `options` / `collapsed`）；
+  `secret` / `hidden` / `advanced` / `min` / `max` / `step` / `pattern` / `condition` / `options` /
+  `collapsed`）；
 - `config_file(filename, *, scope, exclude=())`：登记「配置类 ↔ toml 文件」，类定义处装饰；
 - `iter_items()`：键名、类型、默认值、选项全部从注解与字段推导（`Annotated` 里的 `Item` 可选）；
 - `ConfigItem.as_dict()`：给 `config.items` 总线服务 / 前端用（Path / Enum 转 JSON 安全值）；
@@ -86,7 +90,8 @@ class SearchConfig:
 | `required` | `false` | 留空即错误（走配置项字段语义） |
 | `auto_empty` | `false` | 留空 = auto（请求里不传该字段） |
 | `secret` | `false` | 前端脱敏显示 |
-| `hidden` | `false` | 不进设置页，CLI 仍可见 |
+| `hidden` | `false` | 永不进通用设置页（如 `mcp` 超时字段），CLI 仍可见；**不等于高级参数** |
+| `advanced` | `false` | 高级参数：默认隐藏，模块级「高级」开关打开后渲染（S8 消费）；与 `hidden` 不混用 |
 | `min` / `max` / `step` / `pattern` | — | 数值 / 字符串校验 + 控件参数 |
 | `condition` | — | `{同文件另一个键: 期望值}`，不满足则整项不渲染 |
 | `section_condition` | — | 段级条件，形状同 `condition`；不满足则**整个 section 不渲染**。同段字段取值必须一致，一致性由测试校验 |
@@ -148,8 +153,8 @@ class SearchConfig:
 > **只登记 S1 时已存在的配置类**：`memory.toml` / `skills.toml` / `providers.toml` / `tools.toml`
 > 随对应批次加入（落地即补进 `CONFIG_MODULES` 与本表），**不提前建空 config 类**。已提前定型、
 > 但要等后续批次落地的键：`providers.toml` 顶层 `default_model` / `fallback_models`（S7，结构化、
-> 不进通用设置页）、`memory.toml [retrieval]`（S10，默认 `hidden`，设置页开「高级检索参数」才渲染）、
-> `skills.toml [import]`（S12）、`tools.toml [disabled]`（S1 T3，结构化、不进通用设置页）。
+> 不进通用设置页）、`memory.toml [retrieval]` 等数值键（S10，标 `advanced`，设置页开「高级记忆参数」
+> 才渲染）、`skills.toml [import]`（S12）、`tools.toml [disabled]`（S1 T3，结构化、不进通用设置页）。
 > `webui.show_audit` 属 S1，见下文。
 
 **生效方式**：S1 没有任何模块提供 `reload()`，`apply` 一律 `restart`，不标 `hot`。
@@ -273,6 +278,19 @@ S1 不碰这块。
 - **测试**：`tests/test_bus_missing.py` 覆盖三态 + 未注入 + 拼错；现有用例若因新语义暴露
   「模块开着却缺服务」的真实装配漏洞，按 bug 修，不放宽断言。
 - **不做**：`call_required()` / `has_service` 语义变更 / 读 `modules.toml` 判断装配状态。
+
+### T8 serve 部分启动与 WebUI 端口 fallback（2026-11-22 补）
+
+契约在 `docs/forAiDoc/SERVE.md` §3（步骤表）/ §4（端口）/ §5（三档四态、退出码、收尾），这里只记 S1 落地范围：
+
+- **三档四态**：`fatal` / `required` / `optional`；步骤结果 `ok` / `degraded` / `failed` / `skipped`。
+  退出码只用 `0` / `1` / `2` / `130`；`required` 失败继续启动、收尾后退出 1。
+- **收尾顺序**：`platforms.stop`（10 s）→ `chat.drain`（15 s）→ WebUI 自停 → `store.stop`；
+  S1 时后两者可能还没装配，按「存在才调」处理。`run_plan` 包在 `try/finally`，Ctrl-C 同样走收尾。
+- **WebUI 端口 fallback**：从 `webui.toml` 的端口向上扫 10 个；bind 成功后**原子写**
+  `<data>/state/webui.json`，正常退出删除；崩溃残留由读者按 pid 存活 + `/api/health` 判失效。
+- **不取 `instance.lock`**：单实例文件锁放填缝车道（`SERVE.md` §4），S1 只按「没有锁也照常启动」实现，
+  等锁落地时再插 `instance` 步骤，不在本批预留开关。
 
 ## 4. 不做（明确划线）
 

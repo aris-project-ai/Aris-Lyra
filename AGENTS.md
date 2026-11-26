@@ -186,8 +186,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。�
   已装配但 PG / 平台 / 模型不可用 → 各自残缺运行，不级联。
 - `needs` 只决定启动顺序与 `--only` 闭包；档位只有 `fatal` / `required` / `optional` 三档，
   收尾顺序与退出码见 `docs/forAiDoc/SERVE.md` §5。
-- 同一 `<data>` 只有一个主写者，由 `store.claim_primary` 的 PostgreSQL advisory lock 保证
-  （不做文件锁 / pidfile）。
+- 同一 `<data>` 只有一个主写者，由 `<data>/state/instance.lock` 的内核排他文件锁保证；
+  不写 pid、不删锁文件，进程退出（含 `SIGKILL`）自动释放，不依赖 PG 可用。详见 `docs/forAiDoc/SERVE.md`。
 
 ### 前后端边界
 

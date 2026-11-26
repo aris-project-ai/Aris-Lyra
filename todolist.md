@@ -196,7 +196,7 @@
    想保留就填进自定义文本。契约见 `v1.0.0-prep.md` §4.27 ⑬，随 S9 平台接线落地。
 2. **记忆原文存储**：已确认**原文全量保留 + 向量化**，`raw` 检索走向量 + 关键词混合
    （禁止裸 LIKE）；`MEMORY.md` 的设计正确，代码尚未实现（`src/aris/memory/` 仍是 stub）。
-   检索参数（RRF k / λ / MMR）做成配置项，但设置页默认隐藏，需打开「高级检索参数」并确认风险提示。
+   检索参数（RRF k / λ / MMR）做成配置项（`advanced`），设置页默认隐藏，随「高级记忆参数」开关放出。
 3. **多角色同时运行**：**v1 做**。每个角色独立会话 + 串行队列，文本可同时处理；
    音频独立 TTS 队列 + 全局混音，**默认允许重叠、不 ducking**；角色间对话互相注入发言；
    每角色可绑自己的 LLM 提供商 / 模型。详见 `docs/process/v1.0.0-prep.md` §4.8。
@@ -326,13 +326,14 @@
     platform 重连（错误三分类、退避曲线、`since` 续传、`event_id` 去重、出站队列、账号级隔离、
     六档状态 + 圆点文字、优雅停机；见 §4.4、SERVE.md §3/§5）。
     **已定（2026-11-22）**：serve 部分启动（`fatal` / `required` / `optional` 三档、`ok` / `degraded` /
-    `failed` / `skipped` 四态、退出码 0/1/2/130、收尾顺序、`needs` 只排序、单实例 PG advisory lock、
-    WebUI 端口 fallback；见 `SERVE.md` §5）；单会话下的会话状态机（每 `cid` 唯一 `active`、
-    执行时绑定、`session_stale`、缺失自动重建）；命令走控制项；两周记改为**不建会话行 + 轮末同步**；
+    `failed` / `skipped` 四态、退出码 0/1/2/130、收尾顺序、`needs` 只排序、单实例内核文件锁
+    （`<data>/state/instance.lock`，不依赖 PG）、WebUI 端口 fallback；见 `SERVE.md` §4/§5）；
+    单会话下的会话状态机（每 `cid` 唯一 `active`、执行时绑定、`session_stale`、缺失自动重建）；
+    命令走控制项；两周记改为**不建会话行 + 轮末同步**；
     Sometell 扩到「整轮无法完成」并加角色级 `error_text`；**写库同步、不做异步回执**。
     **已定（2026-11-22，存储 / 知识库）**：连接池 `pool_timeout=5` + 开 checkout `check`、
-    失败统一 `StoreUnavailable`（不带 DSN）、`store.ready` 用 2 秒借连接探活、`claim_primary`
-    用池外专用连接；知识库摄入每文档一事务、embedding 移出事务、不建状态列 / 不续传、
+    失败统一 `StoreUnavailable`（不带 DSN）、`store.ready` 用 2 秒借连接探活；
+    知识库摄入每文档一事务、embedding 移出事务、不建状态列 / 不续传、
     文档级错误继续 / 环境级中止、索引失败不连坐；Ctrl-C 统一退出 130。
     见 `v1.0.0-prep.md` §3.7 / §4.9 / §4.27⑥，`KNOWLEDGE-BASE.md` §5.5。
 37. **消除歧义 & 消除自相矛盾**：全仓文档交叉检查（AGENTS / `docs/forAiDoc/` / `docs/process/` /
