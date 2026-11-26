@@ -443,7 +443,13 @@
     下一轮在末条 user 消息最前插一行 `[当前时间 … 周X]`（可加时区）；「知道时间」三个来源 =
     主动调工具 / 被动插时间 / 本注入，历史时间戳不算；注入只进请求副本、system 保持静态、不进历史；
     不做主动问候（那属 autorun）。契约见 `docs/process/v1.0.0-prep.md` §4.4，落 S6。
-52. **工具系统改造**：§3.9 已定「工具执行中可中断、每工具统一超时、结果截断与错误归一、
-    按并发安全标记并行」；**全双工链路已移出 v1.0**（§4.28 v1.x），本轮只定文本链路的工具执行器；
-    仍需确认 `ToolSpec` 是否加并发安全 / 副作用 / 确认字段、失败文案与 Sometell 的边界；
-    工具结果如何投影到语音随全双工 / 语音批次再议。
+52. **[x] 工具系统改造（2026-11-27 已定）**：`ToolSpec` 加 4 个字段 `concurrency_safe`(可选/不写串行) +
+    `read_only` + `timeout_s` + `max_result_chars`；砍掉确认 / 破坏性 / 幂等 / 任务 / 排他；`http_request` 算写；
+    统一 `ToolResult(ok/content/error_code/truncated)`；`tool_timeout_s`(120,`0`不限) +
+    `tool_result_max_chars`(20000,`0`不限,`None`跟随全局)；**单工具失败不整轮失败 + 合成未执行 + 不触发 Sometell**；
+    中断不回滚 + queued 不启动 + 每 call 补 tool 消息；**eager 四模式**（默认/原生/兼容/强兼，`wait|native|auto|manual`，
+    **默认 `native`**，中文显示，`chat.toml eager`）；**eager 一开始执行 → 不切 fallback**；
+    **并行实验性** `tool_call_concurrency=1` 默认串行 + `experimental`；默认串行 + **并行实验性**（**改 §3.9**）；
+    写类串行 + 写关卡 + **按发出顺序回填** + `tool_call_concurrency`(`1`,`0`不限,`≥2`上限)；
+    **并行实验性与普通项拆两项，不做 per-value 实验**；**全双工移出 v1**；
+    **单工具失败不触发 Sometell**；**记忆维护串行不加锁**；**工具结果投影到语音 v1.x**。契约 §3.9 + S7。
