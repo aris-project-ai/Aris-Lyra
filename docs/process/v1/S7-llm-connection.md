@@ -8,8 +8,8 @@
 ## 1. 一句话
 
 把 LLM 配置收成**一层 provider（连接）**：协议在 provider 层、引用统一 `provider/model`、
-id 创建后不可改、fallback 只有顶层一条链；本地 / 决策 / 全双工都投影到同一套 provider 抽象，
-但各自走独立入口，不互相污染。
+id 创建后不可改、fallback 只有顶层一条链；本地 / 决策投影到同一套 provider 抽象，
+全双工留 v1.x，各自走独立入口，不互相污染。
 
 ## 2. 出口条件（DoD）
 
@@ -20,10 +20,10 @@ id 创建后不可改、fallback 只有顶层一条链；本地 / 决策 / 全�
 | 3 | 默认模型必配 | 缺失 / 无效 / 指向非对话模型 = 配置错误；`aris llm check` 非零退出，不再取第一个可用模型 |
 | 4 | fallback 时序可控 | 占位 → 可重试错误同模型同提供方再试一次 → 全局 `fallback_models` 逐条尝试 → 停在占位；已吐真实内容 / 已执行工具后不再切换 |
 | 5 | 不粘滞、不竞速 | 下一次请求仍从会话模型或 `default_model` 开始；`llm.race` 服务与竞速代码删除 |
-| 6 | 删除受引用保护 | provider / 模型被 `default_model`、`fallback_models`、会话、角色、`decision.model`、全双工选择引用时拒绝删除并列出位置 |
+| 6 | 删除受引用保护 | provider / 模型被 `default_model`、`fallback_models`、会话、角色、`decision.model` 引用时拒绝删除并列出位置 |
 | 7 | 本地投影可用 | 本地模型投影为固定 id `local` 的 provider，引用写 `local/<model>`；加载 + 推理计入本次总预算；加载失败 / busy / 预算不足跳下一条 |
 | 8 | 决策隔离 | `decision.model = "provider/model"`，只接受决策协议族与本地决策模型；无 fallback 链；失败降级到概率 / 规则 |
-| 9 | 全双工隔离 | 能力标记 `full_duplex`，适配器在 `core/llm/full_duplex/`；不接 `stream_chat`，不参与 `default_model` / `/#model` / 对话 fallback；代码无硬编码模型名 |
+| 9 | 全双工不进 v1.0 | `api_format = "openai_live"` 与 `full_duplex` 能力名只保留在契约文档；加载器遇到 `openai_live` 直接报「v1.x 支持」；不建适配器 / `full_duplex.toml` / 语音入口 |
 | 10 | 回归干净 | `bash scripts/check.sh` 全绿；`aris serve --dry-run` 启动检查通过 |
 
 ## 3. Schema
@@ -71,13 +71,13 @@ timeout = 30                    # 单次尝试超时（秒）
 | `anthropic_messages` | 对话 | Anthropic Messages |
 | `systemone` | 决策 | `/v1/systemone`（TypeSafe / Transformers / llama.cpp decision） |
 | `openai_decisions` | 决策 | OpenAI Decisions |
-| `openai_live` | 全双工 | GPT-Live 事件流 |
+| `openai_live` | 全双工（**v1.x**） | GPT-Live 事件流；v1.0 不实现，加载器拒绝 |
 | `local` | 由模型决定 | `inference` 投影，**不写进配置文件** |
 
 - 一个 provider 只有一种协议；同一 `base_url` / 密钥要多种协议就建多条 provider，
   id 各自独立（例如 `openai` 与 `openai-decisions`）。
 - `base_url` 是 API 前缀（含版本段，如 `https://api.openai.com/v1`）；适配器只拼协议后缀
-  （`/chat/completions` / `/models` / `/systemone` / `/decisions` / `/live/sessions`），
+  （`/chat/completions` / `/models` / `/systemone` / `/decisions`），
   不硬编码版本段。
 - `capabilities` 只描述模型侧能力：`tools` / `reasoning` / `vision` / `audio_in` / `audio_out`。
   主类型由 `api_format` 决定；本地模型由 manifest 的 `kind` 决定后随投影写入内存记录。
@@ -156,7 +156,6 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 | 会话当前模型 | 会话存储（数据库） |
 | 角色模型绑定 | `data/characters/<cid>/character.toml` |
 | 决策模型 | `decision.toml` 的 `model` |
-| 全双工模型 | `full_duplex.toml` 的模型选择 |
 | 本地模型 | 同表各项；由 `inference` 删除入口执行同一套检查 |
 
 - 任一命中 → **拒绝删除**，返回引用位置清单（文件 / 会话 / 角色）。
@@ -173,7 +172,7 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
   `id = "local"`、`name = "本地模型"`、`api_format = "local"`、无 `base_url` / `api_key_env`。
 - 不写 `providers.toml`，不进 `/models` 联网列表；在提供商页**只读展示**，管理入口跳本地模型页。
 - 模型引用 `local/<model>`。对话模型可进 `default_model` / `fallback_models` / 会话 / 角色；
-  决策模型只进 `decision.model`；全双工模型（v1.x）只进全双工选择。
+  决策模型只进 `decision.model`；全双工模型（v1.x）v1.0 不进任何选择。
 - 本地模型 manifest 的 `kind` 必须是 `chat` / `decision` / `full_duplex` 之一；
   embedding 不进 provider。
 
@@ -185,17 +184,13 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
   失败 / 超时 / 置信度不足 → 概率 / 规则降级（§4.12）。
 - v1 只做 `systemone` + `openai_decisions`；SGLang `/v1/decisions` 不进。
 
-### 7.3 全双工
+### 7.3 全双工（v1.0 不做）
 
-- 能力标记 `full_duplex`；provider 的 `api_format = "openai_live"`；v1 只有这一个 adapter。
-- 适配器接口 `FullDuplexAdapter`：`open_session` / `send_audio` / `send_text` / `events` /
-  `interrupt` / `close`；核心只依赖这组方法与 `capabilities`
-  （`audio_in` / `audio_out` / `text_in` / `text_out` / `delegation` / `playback_ack` /
-  `turn_detection`）。
-- 配置 `full_duplex.toml`（原 `duplex.toml` 改名）；不接 `stream_chat`，不参与
-  `default_model` / `/#model` / 对话 fallback。
-- 不硬编码模型名：语音入口从可用 `full_duplex` 模型里选，只有一个自动选，没有就禁用入口。
-- 新增 Gemini Live / vLLM-Omni 等只加 adapter，不改核心。
+- **v1.0 不实现**：不建 `core/llm/full_duplex/`、不建 `full_duplex.toml`、不提供语音入口；
+  `openai_live` 不在用户可选 `api_format` 里，加载器遇到直接报「v1.x 支持」。
+- 只保留 `full_duplex` 能力名（模型 / 本地 manifest 可声明，v1.0 没有消费方）与
+  `FullDuplexAdapter` 接口文档（`v1.0.0-prep.md` §4.28），作为 v1.x 的口子。
+- v1.x 重开时按当时协议重核；新增 Gemini Live / vLLM-Omni 等只加 adapter，不改核心。
 
 ## 8. 施工任务
 
@@ -207,10 +202,10 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
     + 运行期字段 `origin`（`config` / `local`，不序列化）；
   - `LLMModel`：`id / name / request_name / context_length / capabilities / thinking_default`；
   - `ProviderConfig`：`default_model / provider_order / fallback_models / providers`；
-  - `resolve(ref)`、`chat_models()`、`decision_models()`、`full_duplex_models()`；
+  - `resolve(ref)`、`chat_models()`、`decision_models()`；
   - 新校验 + 旧键拒绝。
 - `src/aris/seed/config/providers.toml`：在**本批**改成新格式（seed 只影响首次启动，
-  旧加载器仍可读旧文件的阶段不要提前改）；注释示例覆盖 `openai_live`，但不预填可计费模型。
+  旧加载器仍可读旧文件的阶段不要提前改）；不写 `openai_live` 示例（v1.x），也不预填可计费模型。
 
 ### T2 engine 重写
 
@@ -225,7 +220,7 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 
 - `llm list`：显示 provider id / name / `api_format` / key 状态 / 模型引用；标 `[默认]`、
   `[降级 N]`；本地 provider 标「本地」。
-- `llm check`：新 schema 校验、旧键提示、引用解析、决策 / 全双工引用、key 缺失、
+- `llm check`：新 schema 校验、旧键提示、引用解析、决策引用、key 缺失、
   空模型列表警告；错误非零退出。
 - `llm fetch`：无参数 provider 取 `provider_order` 第一个；只对支持 `/models` 的协议拉取；
   沿用允许列表 + 缺失记录 + 写回备份；**彻底移除 models.dev**。
@@ -238,12 +233,10 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 - 只由 `decision.model` 选模型；无 fallback 链；失败 / 超时降级。
 - 门控、攒批与 `decision.toml` 参数仍归 S11；本批可只落适配器与选择逻辑。
 
-### T5 全双工适配器
+### T5 全双工适配器（v1.0 不做）
 
-- `core/llm/full_duplex/`：抽象基类 + `openai_live` 实现 + mock adapter。
-- `full_duplex.toml` 与模型选择；入口不可用时禁用。
-- mock / 契约测试：开会话、收事件、打断、关闭；不发真实语音请求。
-- 不把 GPT-Live 特调写进主调度：核心只认 `FullDuplexAdapter` 与 capability flags。
+- v1.0 只保证加载器拒绝 `openai_live` 并给出 v1.x 提示；不写适配器、不建 `full_duplex.toml`。
+- 接口契约与能力 flags 留在 `v1.0.0-prep.md` §4.28，随 v1.x 施工。
 
 ### T6 提供商页
 
@@ -259,8 +252,8 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 - 解析：model id 含 `/`、provider id 不存在、无 `/`、跨 provider 同名模型。
 - fallback：重试一次后切链、不可重试直接切、已吐内容不切、空输出重试不计链、不粘滞。
 - 删除：每种引用源各一条拒绝用例；引用源不可读时 fail closed。
-- 投影：`local/<model>` 可解析；本地 busy / 加载失败跳下一条；决策与全双工不进对话链。
-- 全双工：mock 会话开 / 打断 / 关闭；代码中无 `gpt-live` 字面量（测试可断言）。
+- 投影：`local/<model>` 可解析；本地 busy / 加载失败跳下一条；决策不进对话链。
+- 全双工：`openai_live` 被加载器拒绝并提示 v1.x；代码中无 `gpt-live` 字面量。
 
 ## 9. 不在本批
 

@@ -36,8 +36,8 @@
 **新增** `src/aris/infra/config_items.py`：
 
 - `Item(...)`：只写「额外语义」（`section` / `control` / `apply` / `required` / `auto_empty` /
-  `secret` / `hidden` / `advanced` / `min` / `max` / `step` / `pattern` / `condition` / `options` /
-  `collapsed`）；
+  `secret` / `hidden` / `advanced` / `experimental` / `min` / `max` / `step` / `pattern` /
+  `condition` / `options` / `collapsed`）；
 - `config_file(filename, *, scope, exclude=())`：登记「配置类 ↔ toml 文件」，类定义处装饰；
 - `iter_items()`：键名、类型、默认值、选项全部从注解与字段推导（`Annotated` 里的 `Item` 可选）；
 - `ConfigItem.as_dict()`：给 `config.items` 总线服务 / 前端用（Path / Enum 转 JSON 安全值）；
@@ -92,6 +92,7 @@ class SearchConfig:
 | `secret` | `false` | 前端脱敏显示 |
 | `hidden` | `false` | 永不进通用设置页（如 `mcp` 超时字段），CLI 仍可见；**不等于高级参数** |
 | `advanced` | `false` | 高级参数：默认隐藏，模块级「高级」开关打开后渲染（S8 消费）；与 `hidden` 不混用 |
+| `experimental` | `false` | 未成熟功能：原 tab 照常可见，并额外归入「实验室」tab（S8 消费） |
 | `min` / `max` / `step` / `pattern` | — | 数值 / 字符串校验 + 控件参数 |
 | `condition` | — | `{同文件另一个键: 期望值}`，不满足则整项不渲染 |
 | `section_condition` | — | 段级条件，形状同 `condition`；不满足则**整个 section 不渲染**。同段字段取值必须一致，一致性由测试校验 |

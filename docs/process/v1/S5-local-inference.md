@@ -3,7 +3,7 @@
 > 状态：细节已定、可开工（2026-11-17 ~ 11-18）
 > 代码入口：`src/aris/inference/`（待建）、`data/runtime/`、`data/models/`
 > 事实查看：`aris inference status`（规划）、`aris inference models list`（规划）、`aris components list`
-> 上游契约：`docs/process/v1.0.0-prep.md` §4.29（本地模型体系）、§4.28（双工）、§4.6（embedding）
+> 上游契约：`docs/process/v1.0.0-prep.md` §4.29（本地模型体系）、§4.28（双工，v1.x 搁置）、§4.6（embedding）
 
 ## 1. 一句话
 
@@ -14,7 +14,7 @@
 > 「用户自行添加的 chat 模型」与**决策模型**（Aris 托管、与远端 `systemone` provider 同一套适配器）；
 > 决策模型**暂不预置推荐**（没实测过，见 `v1.0.0-prep.md` §4.12）。
 > **本地双工整体延后到 v1.x**（没有开源模型同时满足真双工 + 工具 + 中文 + 可用硬件）。
-> 双工在 v1.0 走云端适配器，契约见 `v1.0.0-prep.md` §4.28。
+> **全双工整体移出 v1.0（2026-11-26）**，云端与本地都不做；契约 §4.28 仅作 v1.x 参考。
 
 ## 2. 出口条件（DoD）
 
@@ -25,7 +25,7 @@
 | 3 | GPU 变体受闸门约束 | 探不到 CUDA 时装 `cu124` 直接拒绝并给出可行变体；探测结果不写进配置 |
 | 4 | 模型下载可恢复 | 中断后续传；sha256 不符拒绝入库；`models list` 显示 model / artifact / backend / runtime 四层 |
 | 5 | worker 协议可 mock | 纯 Python mock worker 跑通 load / chat / decision / unload / ping；同一套 schema 校验器对 mock 与真 worker 双跑 |
-| 6 | 帧与错误码受控 | 超过 16 MiB 的帧被断开并记 `proto.frame_too_large`；`proto.*` / `worker.*` / `runtime.*` / `model.*` / `device.*` / `busy.*` / `decision.*` / `full_duplex.*` 各有触发用例 |
+| 6 | 帧与错误码受控 | 超过 16 MiB 的帧被断开并记 `proto.frame_too_large`；`proto.*` / `worker.*` / `runtime.*` / `model.*` / `device.*` / `busy.*` / `decision.*` 各有触发用例 |
 | 7 | ~~双工时序~~ **延后到 v1.x**（本地双工不做；云端适配器另立文档） | — |
 | 8 | 调度规则生效 | 同模型第二次 load 被拒；预算不足拒绝并列出可卸载项；**强制加载不记忆**（第二次仍拦）；空闲卸载按加载方式生效 |
 | 9 | embedding 可用且可换 | Granite 97M ONNX 在 worker 内产出 384 维；prefix / pooling 来自 artifact；`store.embed` 经总线取向量；预热失败只降级不挂 serve |
@@ -210,10 +210,10 @@ chat   chat.start / chat.delta{seq, kind} / chat.end{finish_reason, usage}
 - `ping` 5 s，连续 3 次无 `pong` 判僵死 → kill + 重启；退出码非 0 记 `worker.crashed`。
 - 启动清理残留 socket / pid（对齐 PG 的同类教训）。
 
-## 6. 双工适配
+## 6. 双工适配（v1.x 参考，v1.0 不实现）
 
-> **v1.0 不做本地双工**：本节保留为 v1.x 施工参考，v1.0 不实现；云端双工走
-> `docs/process/v1.0.0-prep.md` §4.28。模型事实见 `docs/process/v1.0.0-prep.md` §4.29。
+> **全双工整体移出 v1.0（2026-11-26）**：本节保留为 v1.x 施工参考，v1.0 不实现云端或本地双工；
+> 契约见 `docs/process/v1.0.0-prep.md` §4.28。模型事实见 `docs/process/v1.0.0-prep.md` §4.29。
 
 ### 内核事件
 
@@ -265,7 +265,7 @@ chat   chat.start / chat.delta{seq, kind} / chat.end{finish_reason, usage}
 
 ### 落库口径
 
-> 以下规则由云端双工适配器复用；本地双工延后，事件名以各云端协议为准。
+> 以下规则 v1.x 由云端双工适配器复用；本地双工同批或更晚，事件名以各云端协议为准。
 
 - 用户语音不存原文件，只存转写（`conversation.item.input_audio_transcription`）。
 - Aris 侧只存**实际播出**的文本：用 `response.output_audio_transcript.delta` 与 `played_ms` 对齐，
@@ -306,8 +306,8 @@ available → installing → installed → loading → ready ⇄ busy → unload
 |---|---|
 | chat | 请求串行 + 有界队列，满了返回 `busy.queue_full` |
 | 决策 | 请求串行；调用方已有节流 / 攒批，worker 不排队，超时直接失败并由调用方降级 |
-| 双工支持多会话 | 并行，上限 `max_sessions` |
-| 双工不支持多会话 | 第二路返回 `busy.model_busy`，带占用角色与建议 |
+| 双工支持多会话（v1.x） | 并行，上限 `max_sessions` |
+| 双工不支持多会话（v1.x） | 第二路返回 `busy.model_busy`，带占用角色与建议 |
 
 ### 显存预算
 
@@ -388,7 +388,7 @@ T10 只做能力与托管链路，**不预置模型、不写推荐**；门控与
 
 - 标题 + 右上动作：刷新 / 新建（加模型）
 - 模型列表：**卡片网格**，一张卡 = 一个模型
-  - 卡内：名称、类型徽章（普通 / 双工 / embedding / 决策）、当前文件与后端、状态行、两个圆形按钮
+  - 卡内：名称、类型徽章（普通 / embedding / 决策；双工 v1.x）、当前文件与后端、状态行、两个圆形按钮
     （运行/停止、管理）
   - 状态行要能区分：未下载 / 已下载未加载 / 加载中 / 运行中 / 忙碌 / 卸载中 / 失败
 - 卡片之外、不占主区的三样：
@@ -406,13 +406,13 @@ T10 只做能力与托管链路，**不预置模型、不写推荐**；门控与
    - 从网络下载：贴 HF / ModelScope 链接或仓库名；能取到上游 sha256 就自动校验
    - 从文件导入：选本地文件 → **弹窗声明风险**（会复制一份到 `data/models/`、原文件不动、
      本地文件通常没有上游校验、磁盘占用会翻倍）→ 确认后复制
-2. **类型**：普通大语言模型 / 全双工模型 / embedding / 决策模型（决定后续可用参数与后端）
+2. **类型**：普通大语言模型 / embedding / 决策模型（决定后续可用参数与后端；双工类型 v1.x）
 3. **文件列表**：同模型的多个文件都在这里（格式 / 量化 / 体积 / 能否在当前硬件跑 / 推荐标记），
    未下载的可直接下载；已下载的可选为「当前」
 4. **运行参数**：上下文、GPU 层数、线程（带默认值）
 5. **加载方式**：是否随启动自动加载
 6. **高级选项**（默认折叠）：手写启动 / 加载参数；开启前弹风险确认，写入后记日志
-7. **限制说明**：如「双工模式下不支持工具调用」「决策模型只做判定，不生成文本，也不进聊天」
+7. **限制说明**：如「决策模型只做判定，不生成文本，也不进聊天」
    「决策模型 v1 只支持 GGUF，HF 原生模型暂不支持」
 8. 动作：保存 / 下载 / 加载 / 卸载 / 删除 / 打开上游仓库
 9. embedding 类型额外一个动作：**设为默认**（知识库与记忆使用）
@@ -506,7 +506,7 @@ T10 只做能力与托管链路，**不预置模型、不写推荐**；门控与
 | 层 | 跑什么 | GPU | 进公共 CI |
 |---|---|---|---|
 | 单元 | 帧编解码、状态机、能力解析、预算判定 | 否 | 是 |
-| 契约 | mock worker 全链路（load / chat / decision / 双工 / embed / unload）；schema 校验器对 mock 与真 worker 双跑 | 否 | 是 |
+| 契约 | mock worker 全链路（load / chat / decision / embed / unload）；schema 校验器对 mock 与真 worker 双跑 | 否 | 是 |
 | 真模型（无 GPU） | **只跑 embedding**：Granite 97M ONNX 走完整链路；决策模型选定后再加 | 否 | 是（integration 档） |
 | 真模型（GPU） | vLLM-Omni 双工最短路径（v1.x，本地双工延后） | 是 | 否 |
 | 基准 | 加载耗时、首 token、embedding 单条延迟、ingest 吞吐 | 视情况 | 否 |

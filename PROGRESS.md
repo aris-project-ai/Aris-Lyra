@@ -17,7 +17,7 @@
 走填缝车道，不占批次。
 
 - **开工前设计项推进（2026-11-20）**：#38 LLM 连接架构已定稿（单层 provider、`provider/model` 引用、
-  id 稳定、全局单链 fallback、决策 / 全双工 / 本地投影各自独立），契约与施工文档已落；
+  id 稳定、全局单链 fallback、决策 / 本地投影各自独立），契约与施工文档已落；
   余下 #36 模块特有细节、用户可设置项清单、开发者输入，完成后再重评 S1–S14 顺序。
 - **开工前设计项推进（2026-11-22）**：serve 部分启动（`fatal` / `required` / `optional` 三档、
   `ok` / `degraded` / `failed` / `skipped` 四态、退出码 0/1/2/130、收尾顺序、`needs` 只排序、
@@ -42,6 +42,16 @@
   S6 补会话状态机 / 控制项队列 / 背压；S7 补 `chat.max_tokens`；S8 补高级参数隐藏；S9 补
   `allow_mention` / `allow_quote`；S10 补两周记与记忆数值键；S11–S14 不动。新增禁令「S4 之前不新增
   随档模块配置文件」。单实例内核文件锁与知识库摄入改造进填缝车道。见 `v1.0.0-prep.md` §5。
+
+- **2026-11-26 定案**：
+  - 设置项三个可见性标记 `hidden` / `advanced` / `experimental` 不合并；S1 落字段、S8 消费。
+  - 时间感知：保留 `get_current_time` + `time_gap_minutes`；新增 `chat.toml`
+    `time_awareness_enabled`（false）/ `time_awareness_refresh_minutes`（30）/
+    `time_awareness_show_timezone`（false）；最近一次「知道当前时间」超过 X 分钟则下一轮在末条
+    user 消息最前插 `[当前时间 … 周X]`（可加时区）；三来源、不进历史、不做主动问候；落 S6。
+  - **全双工整体移出 v1.0**：只留 `full_duplex` 能力名与 `FullDuplexAdapter` 接口文档；
+    `openai_live` 不可选、不建适配器 / `full_duplex.toml` / 语音入口；S7 去 T5、S11 不做语音入口；
+    §4.28 标 v1.x；`openai_live` 加载器拒绝并提示 v1.x。
 
 - **v1 未定事项已收口（2026-11-08）**：S1/S2、S9 消息平台、S10 记忆与角色、S12 知识库与
   skills、S14 收尾、fallback 口径与 core 优化范围全部拍板并写回 `docs/process/v1.0.0-prep.md`
@@ -127,10 +137,12 @@
   ② `/#` 命令集加 `/#model`、去掉 `/#provider`（每行显示 `提供商/模型id`）；TUI `/#new-s` 服从平台语义
   （触发 compact，不设 `/compact`）；③ 报错文案三态（`off` / `raw` / `custom`，默认 `custom` + `help`）；
   ④ TruE 命名放弃。契约见 §4.4、§4.7、§4.27 ⑬。
-- **双工会话进 v1.0（2026-11-16 范围变更）**：双工是**独立品类**（连续输入 + overlap 决策 + backchannel），
-  不是给 chat 模型套壳；v1.0 落地双工会话本体（文本为主、按模型能力带音频），独立 STT / TTS 链路留 v1.x。
-  协议适配层 v1 只做 **GPT-Live-1**（client delegation）；OpenAI Realtime / 本地 vLLM-Omni /
-  Gemini Live 全部留 v1.x；架构为**共享内核、只换调度层**。契约见 §4.28。
+- **双工会话移出 v1.0（2026-11-26 改定，2026-11-16 曾进 v1.0）**：双工是**独立品类**
+  （连续输入 + overlap 决策 + backchannel），不是给 chat 模型套壳；**v1.0 不做全双工**，
+  只保留 `full_duplex` 能力名与 `FullDuplexAdapter` 接口文档，不建适配器 / `full_duplex.toml` /
+  语音入口；v1.x 再落地。v1.x 只做云端 **`openai_live`**（client delegation，模型由用户维护，
+  代码不写死版本；OpenAI Realtime 不做）；OpenAI Realtime / 本地 vLLM-Omni / Gemini Live 也留 v1.x；
+  架构为**共享内核、只换调度层**。契约见 §4.28。
 - **本地模型体系（2026-11-16，2026-11-18 收窄，2026-11-20 补 decision）**：v1 做本地 chat（llama.cpp）
   + embedding + 决策模型（Aris 托管、暂不推荐具体模型），本地双工延后 v1.x；接入流、worker、调度、
   页面与验收见 `docs/process/v1/S5-local-inference.md`，契约见 §4.29 / §4.12。
@@ -159,6 +171,7 @@
   实验特性默认关（标记是否被念出、结果回注后是否接着说均未验证）。
 - **双工双重实验性（2026-11-18）**：功能实验 + 开发者无美元支付能力 → 不做真机验证；
   只做实现 + mock/契约测试，发布说明标注「云端全双工未真机验证」，不阻塞 v1 验收。
+  **（已被 2026-11-26 全双工整体移出 v1.0 取代）**
 - **双工播放与恢复（2026-11-18 查文档）**：GPT-Live 无播放确认，`played_ms` 由本地播放端记录、
   落库按它裁剪；未播内容仍留服务端上下文。断线不支持续接，重连新建 + 本地转写 seed（128 条 / 8192 token），
   默认 `store=false` 不用 fork。长对话由服务端在 90% 时自动摘要换引擎，我们不需要重建。
@@ -171,12 +184,14 @@
 - **联网搜索与实验室 tab（2026-11-18）**：内置 Tavily / Exa 改为**可删除**（Bing / `auto` 仍不可删）；设置页新增**实验室 tab**——合成 tab，配置项标 `experimental=True` 自动归入、原 tab 仍可见，不做 `lab.toml`；UI 设计任务单 `docs/process/assets/ui-design-tasks.md`（14 页面 + 通用元素）已写，草图待开发者。
 - **双工归 S7（2026-11-18）**：双工适配器并入 S7（LLM 重构 + 统一连接），作为第三种传输形态；
   GPT-Live 不收图，用户发图复用 §4.2 的图片转述管线（默认关、按图缓存、模型可配）。
+  **（已被 2026-11-26 全双工整体移出 v1.0 取代）**
 - **云端全双工定为 GPT-Live（2026-11-18）**：v1 只做 **GPT-Live-1 + client delegation**（Aris 跑
   agent / 记忆 / 工具，后端模型可配）；**Realtime 不进 v1**（轮次 + VAD，非全双工）；
   同一时刻只允许一个双工会话，多角色语音等 WebChat 群聊再议；语音层 $0.05/分钟另计。
+  **（已被 2026-11-26 全双工整体移出 v1.0 取代，v1.x 只做 `openai_live` 协议族）**
 - **范围收窄（2026-11-18）**：本地推荐只留 embedding；chat 不做本地推荐（用户可自行添加）；
   **本地双工整体延后到 v1.x**（没有开源模型同时满足真双工 + 工具 + 中文 + 可用硬件）。
-  v1.0 双工只做云端 GPT-Live，重点放在记忆与工具跑通；契约见 §4.28。
+  契约见 §4.28。**（2026-11-26 起 v1.0 不做任何双工）**
 - **双工不接收文本输入（2026-11-18 核实，仅指本地 model-native）**：双工会话只收音频（omnimodal 再加视频），
   `input.text.append` 被协议拒绝；模型本身支持文本，但走轮次模式（同服务 `/v1/chat/completions`）。
   v1 不让双工模型兼作文本 chat。

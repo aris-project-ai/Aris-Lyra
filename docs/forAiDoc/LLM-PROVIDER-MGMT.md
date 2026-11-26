@@ -14,7 +14,8 @@
 - **id 稳定**：provider id 与模型 id 创建后不可改；`name` / `request_name` / 元信息可改。
   provider id 不能含 `/`；模型 id 在 provider 内唯一，可以含 `/`。
 - **协议族**：`openai_chat` / `openai_responses` / `anthropic_messages`（对话）、`systemone` /
-  `openai_decisions`（决策）、`openai_live`（全双工）、`local`（本地托管，内部投影）。
+  `openai_decisions`（决策）、`local`（本地托管，内部投影）。`openai_live`（全双工）**v1.0 不可选**，
+  加载器遇到直接报「v1.x 支持」。
 - **不提供官方预设与支持列表**：用户手动建连接、填地址 / 密钥名 / 模型；`api_format` 只描述协议，
   不描述厂商。
 - **无 models.dev**：元信息优先取提供商 `/models`；取不到就显示「未知」并允许手填。
@@ -24,7 +25,7 @@
 模型统一写成 `provider/model`：
 
 - 只按第一个 `/` 切分，`provider` 是 provider id，`model` 是剩余全部（可含 `/`）。
-- 会话切换、角色绑定、`default_model`、`fallback_models[]`、`decision.model`、全双工选择
+- 会话切换、角色绑定、`default_model`、`fallback_models[]`、`decision.model`
   全用这一语法。
 - 跨 provider 的同名模型是不同条目；不做「按模型名全局搜索」。
 - `default_model` 必配且必须是对话模型；缺失 / 无效 = 配置错误，不静默取第一个。
@@ -65,7 +66,7 @@ timeout = 30
 ## 4. 管理
 
 - `llm list`：提供商、协议、密钥状态、允许模型、默认与降级标记。
-- `llm check`：schema、重复 id、默认 / fallback 引用、决策 / 全双工引用、密钥缺失、空模型列表；
+- `llm check`：schema、重复 id、默认 / fallback 引用、决策引用、密钥缺失、空模型列表；
   有错误非零退出；`doctor` 附摘要。
 - `llm fetch [provider]`：从端点拉模型列表；无参数时取 `provider_order` 第一个。
   - **允许模型列表**（持久化）与**联网列表**（不持久化）分开；「+」把模型加入允许列表；
@@ -80,7 +81,7 @@ timeout = 30
 ## 5. 删除
 
 删除 provider 或模型前扫描引用：`default_model`、`fallback_models`、会话当前模型、角色绑定、
-`decision.model`、全双工选择、本地模型引用。任一命中就**拒绝删除**并列出位置；
+`decision.model`、本地模型引用。任一命中就**拒绝删除**并列出位置；
 引用源不可读时 fail closed，不先删后补。不做改名级联。
 
 ## 6. 边界
@@ -89,7 +90,7 @@ timeout = 30
   删除时执行同一套引用检查。详见 `docs/process/v1.0.0-prep.md` §4.29。
 - **决策模型**只由 `decision.model` 选择，协议族 `systemone` / `openai_decisions` / 本地 decision；
   没有 fallback 链，失败降级到概率 / 规则（§4.12）。
-- **全双工**能力标记 `full_duplex`，协议族 `openai_live`，配置 `full_duplex.toml`；
-  不接 `stream_chat`，不参与 `default_model` / `/#model` / 对话 fallback（§4.28）。
+- **全双工**整体移出 v1.0：只保留 `full_duplex` 能力名与 `FullDuplexAdapter` 接口文档（§4.28）；
+  v1.0 不建适配器 / `full_duplex.toml` / 语音入口。
 - **错误处理**：必填配置缺失或非法 = 功能不可用 + error 日志；运行期请求失败按 §3.9 的占位与
   fallback 时序处理，不静默换模型。
