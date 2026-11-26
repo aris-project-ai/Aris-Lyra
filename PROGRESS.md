@@ -240,8 +240,8 @@
   `decision.mode` 默认 `off` 不变；契约见 `docs/process/v1.0.0-prep.md` §4.12，施工见 S5 T10。
 - **LLM 连接架构定稿（2026-11-20）**：**provider = connection（单层）**，`api_format` 放 provider 层；
   模型引用统一 `provider/model`；provider / 模型 id 创建后不可改，删除前查引用并默认拒绝；
-  fallback 只保留顶层一条链；本地固定投影为 `local`；决策 `decision.model`、全双工
-  `full_duplex` / `openai_live` 各自独立。旧 `providers.toml` 不迁移，`llm check` 报错并给新格式示例。
+  fallback 只保留顶层一条链；本地固定投影为 `local`；决策 `decision.model` 独立；**全双工 v1.0 不做**，
+  只留 `full_duplex` 能力名 + `FullDuplexAdapter` 文档，`openai_live` 加载器拒绝，v1.x 再做。旧 `providers.toml` 不迁移，`llm check` 报错并给新格式示例。
   契约见 §4.2 / §3.9，施工见 `docs/process/v1/S7-llm-connection.md`。
 - **思考链回传收敛为响应驱动协议续接（2026-11-20）**：有则回传、无则不伪造；原始结构同连接同模型重放；
   AMS 只读正文；compact 留档不入摘要。契约见 §4.3.1。

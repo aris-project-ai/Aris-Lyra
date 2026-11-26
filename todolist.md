@@ -45,7 +45,7 @@
 - [] 多模态、全模态模型支持（v1.x 的「多模态全双工」见本文件第 30 条）
 - [] 本地模型支持与本地模型页（v1.0 做 chat + embedding + decision；决策模型托管但暂不推荐模型，本地双工延后 v1.x；施工见 `docs/process/v1/S5-local-inference.md`，契约见 `docs/process/v1.0.0-prep.md` §4.29；**界面由开发者设计**）
 - [] embedding 推荐默认切换为 `granite-embedding-97m-multilingual-r2`（384 维；Bekko a25m 不再推荐；311M@384 质量档；**旧库直接删除、不做迁移**——目前只有测试数据；需实测 CPU 延迟 / ONNX vs OpenVINO / 重索引；契约见 §4.6 / §4.29）
-- [] 双工协议适配层（v1.0 只做 **`openai_live`** 协议族 / GPT-Live 云端原生双工，模型由用户维护、代码不硬编码版本，mock / 契约测试；OpenAI Realtime / 本地 vLLM-Omni / Gemini Live 留 v1.x；契约见 `docs/process/v1.0.0-prep.md` §4.28）
+- [] 双工协议适配层（**v1.x**；v1.0 不做全双工，只保留 `full_duplex` 能力名 + `FullDuplexAdapter` 接口文档，`openai_live` 加载器拒绝；v1.x 只做 **`openai_live`** 协议族 / GPT-Live，模型由用户维护、代码不硬编码版本，mock / 契约测试；OpenAI Realtime / 本地 vLLM-Omni / Gemini Live 留更后；契约见 `docs/process/v1.0.0-prep.md` §4.28）
 - [] 决策模型支持（自主回复 / 自主操作门控；远端 + **Aris 托管本地决策模型**，标准 `/v1/systemone`；不做主模型兜底，密集消息攒批；**暂不推荐具体模型（未实测）**；契约见 `docs/process/v1.0.0-prep.md` §4.12，本地落点见 `docs/process/v1/S5-local-inference.md` T10）
 - [] v1.x：借鉴 SurfCore（Mieksido/surfcore，v1.0 之后到 v2 之前，不进 v1.0 核心决策）
 - [] v1.x：主管理员账户（人格化管理员提示注入）
@@ -337,6 +337,9 @@
     知识库摄入每文档一事务、embedding 移出事务、不建状态列 / 不续传、
     文档级错误继续 / 环境级中止、索引失败不连坐；Ctrl-C 统一退出 130。
     见 `v1.0.0-prep.md` §3.7 / §4.9 / §4.27⑥，`KNOWLEDGE-BASE.md` §5.5。
+**全面消除歧义**（开工前文档重整之前）：把当前仍散落的「待议 / 待讨论 / 未定 / 细节待议 / 已定但措辞打架」
+一次扫清；**显然不把待议项遗留到具体施工时**（除非明确要求 / 明确标注为 v1.x / Sx 落地时定）。
+先列清单再改，不自行拍板。
 37. **消除歧义 & 消除自相矛盾**：全仓文档交叉检查（AGENTS / `docs/forAiDoc/` / `docs/process/` /
     `PROGRESS.md` / `todolist.md`）：同一事实只留一处，过期结论删掉或改成指针；
     冲突按 AGENTS 的权威顺序裁决。**发现冲突先记录，不擅自删不认识的改动。**

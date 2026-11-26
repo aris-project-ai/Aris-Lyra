@@ -216,6 +216,22 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 - 本地条目按总预算调用；`busy` / 加载失败 / 预算不足直接跳下一条。
 - `thinking_default` 解析保留；思考档位按 §4.3.1 接。
 
+### T2.5 工具循环（§3.9，2026-11-27 收口）
+
+本批落地 §3.9 第 2/3 条 + eager；契约见 `v1.0.0-prep.md` §3.9，不在本批重复细节。要点：
+
+- `ToolSpec` 加 `concurrency_safe`（可选，不写不可并行）/ `read_only` / `timeout_s` / `max_result_chars`；
+  其余不加（不加确认 / 破坏性 / 幂等 / 任务 / 排他）。
+- 统一 `ToolResult(ok/content/error_code/truncated)`；`tool_timeout_s`(120,0不限) +
+  `tool_result_max_chars`(20000,0不限,None跟随全局)；per-tool `timeout_s`/`max_result_chars` 覆盖。
+- **默认串行；并行实验性** `tool_call_concurrency`(1,0不限,≥2上限，`experimental`，与 `eager` 分开两项)；
+  按发出顺序 + `concurrency_safe` 重叠 + **`read_only=false` 关卡** + **结果按序回填**；**写类串行**。
+- **eager** `chat.toml eager`：`wait`/`native`/`auto`/`manual`（默认/原生/兼容/强兼，**默认 `native`**）；
+  适配层吐统一 `tool_call_ready` + `ToolCallAssembler`；**截断/坏 JSON 不执行**；**eager 后不切 fallback**。
+- `chat.toml` `eager` / `tool_call_concurrency` / `tool_timeout_s` / `tool_result_max_chars` 随本批登记进 S1 元数据 + seed；
+  **已输出内容或已执行工具后不切换**（T2 / §3.9）。
+- 记忆写工具随本轮**串行**；**记忆维护本身在 chat 串行队列、不加锁、不与工具并行**（`MEMORY.md`）。
+
 ### T3 管理与 CLI
 
 - `llm list`：显示 provider id / name / `api_format` / key 状态 / 模型引用；标 `[默认]`、

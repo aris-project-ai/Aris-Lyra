@@ -73,8 +73,7 @@
 
 ## 3. 项目
 
-Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。目标不是做助手，
-而是长期独立的人格、持续演进的世界观、人际关系网与成长轨迹。
+Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 - **交互以语音为主**（STT → LLM → TTS），文字为辅，并接入外部平台（Matrix / Discord 等）。
   TUI（`aris chat`）只是开发调试入口，WebUI 是运维管理后台，两者都不是最终对话界面。
@@ -264,7 +263,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。�
 |---|---|
 | 新的跨模块能力 | 在模块 `register()` 里 `provide` 服务（清单用 `aris services list` 查，文档不再列服务表） |
 | 新的内置工具 | `behavior/tools/<name>.py`（提供 `register(registry)`）+ 在 `tools/__init__.py` 汇总注册 |
-| 业务模块的 agent 工具 | 壳声明在**能力归属模块**：模块内 `tools.py` 构造 `ToolSpec`（`core/tools.py`），`register()` 里 `provide("<模块>.ai_tools", tool_specs)`；behavior 装配时探询收编，behavior / serve 零改动。工具 fn 不 provide 成总线服务。**文案不做人味**（不拟人、无第一人称）：只有 HTTP 报错给映射成「限流 / 鉴权失败」等人话 |
+| 业务模块的 agent 工具 | 壳声明在**能力归属模块**：模块内 `tools.py` 构造 `ToolSpec`（`core/tools.py`），`register()` 里 `provide("<模块>.ai_tools", tool_specs)`；behavior 装配时探询收编，behavior / serve 零改动。工具 fn 不 provide 成总线服务。`ToolSpec` 除 `name/description/parameters/fn/owner/needs_context/enabled` 外**契约已定加** `concurrency_safe`（可选，不写不可并行）/ `read_only` / `timeout_s` / `max_result_chars`（S7 落地）；统一 `ToolResult`；默认串行 + 并行实验性 `tool_call_concurrency`；**eager** `chat.toml eager`（`wait|native|auto|manual`，默认 `native`）；不加确认/破坏性/幂等/任务/排他；契约 §3.9。**文案不做人味**（不拟人、无第一人称）：只有 HTTP 报错给映射成「限流 / 鉴权失败」等人话 |
 | 新的数据库表 | `store/migrate.py` 的 `register([Migration(...)])`：owner 内 version 递增，历史迁移不许改写 |
 | 新的可调参数 | 模块 dataclass 默认值 + `data/config/<module>.toml`（模板进 `src/aris/seed/config/`）+ `CONFIG.md`；密钥不进来 |
 | 新的 CLI 子命令 | `cli.py` 的 subparsers（含 `-h` 文案） |

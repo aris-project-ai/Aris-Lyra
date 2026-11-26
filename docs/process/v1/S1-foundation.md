@@ -131,6 +131,14 @@ class SearchConfig:
 
 > 搬完原模块 `from .conf import X` 即可；不保留同名再导出（避免两份）。
 
+**§3.9 工具键（2026-11-27）**：`chat.toml` 的 `ChatConfig` / `LoopConfig` 在 S1 登记；
+**S6 加时间感知三键**（`time_awareness_enabled=false` / `time_awareness_refresh_minutes=30` /
+`time_awareness_show_timezone=false`）、**S7 加工具循环键**（`eager`(`wait|native|auto|manual`，
+默认 `native`，`experimental` 分开项 + `tool_call_concurrency`(1,0不限,≥2，`experimental`) +
+`tool_timeout_s`(120,0不限) + `tool_result_max_chars`(20000,0不限,None跟随全局)），seed 同步；
+**`ToolSpec` 新增 4 字段**（`concurrency_safe`/`read_only`/`timeout_s`/`max_result_chars`，
+见 §3.9、`core/tools.py`、S7），S1 只保证 `ToolSpec.enabled` 接配置，不在 S1 实现执行。
+
 **登记表**（一个文件可挂多个类）：
 
 | 文件 | 类 | scope |
