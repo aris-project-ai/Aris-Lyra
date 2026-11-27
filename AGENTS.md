@@ -172,6 +172,9 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
   审计失败不影响业务调用。
 - **不走总线的边界**：对象构造 / 依赖注入、同模块内部调用、纯类型引用（如 `Message`）、CLI 组装根。
 - **serve 是启动器，不是库**：任何模块不得 import `serve`（`cli.py` 入口与测试除外）；运行期单例（engine / registry / runtime）归 `behavior/runtime.py`。
+- **import 边界有守门**：`tests/test_import_boundaries.py`（AST 扫绝对 + 相对 import）禁止**跨业务模块直接 import**，
+  放行 `core` / `infra` / 组装根 `cli` / `serve` / **迁移登记** / **运行时依赖注入**（`chat → behavior`）；
+  `scripts/check.sh` 的 `pytest` 已包含。**不扩 mypy 范围**。
 - **依赖声明与核验**：各模块声明自己的 `REQUIRED_SERVICES`，由 `serve` 的 `services` 步骤
   （required）统一核验；`serve.assemble()` 是**唯一**的 import 触发点，别在别处 import 所有者模块。
 - **改服务时**：新增 / 改名 / 删除要全仓搜索调用点；**清单以 `aris services list` 为准**，

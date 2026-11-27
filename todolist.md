@@ -473,9 +473,10 @@
 
 ## 2026-11-27 新记
 
-53. **import 检测扩大到整个项目（待商议）**：把 import 检查（ruff / 自定义 AST 测试）从 `core`+`store` 扩到全仓，
-    **防止跨模块之间绕过 CMCB（`core.call` / `provide`）的直接 import**（AGENTS §6「模块之间不互相 import」）；
-    现状只 mypy 限 `core`+`store`、ruff 不强制跨模块 import 规则。**等下商议**。
+53. **[x] import 检测扩大到整个项目（2026-11-28 已落地）**：新增 `tests/test_import_boundaries.py`（AST 扫绝对 + 相对 import），
+    **禁止跨业务模块直接 import**；放行 `core` / `infra` / 组装根 `cli` / `serve` / **迁移登记**（`knowledge`/`memory`→`store`）
+    / **运行时依赖注入**（`chat → behavior`）；**`serve` 只有 `cli` 入口与测试可 import**；
+    **不扩 mypy**；`scripts/check.sh` 的 `pytest` 已包含（376 passed）。
 54. **发版流程改革已定（2026-11-27，见 #55 落地）；版本号规则待重返**：
     交付流程 = **提交版本发布 PR → 合并 → 提交 `main`→`develop` 合并回 PR → 合并 → 同步回 fork 仓库 → `git pull upstream`（或 `git pull`）→ push**；
     **人工润色 CHANGELOG** 固定一步；**不加** prepare workflow / release-gate / build-before-tag / dry-run workflow / nightly /

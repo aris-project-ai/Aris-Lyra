@@ -43,6 +43,10 @@
   `allow_mention` / `allow_quote`；S10 补两周记与记忆数值键；S11–S14 不动。新增禁令「S4 之前不新增
   随档模块配置文件」。单实例内核文件锁与知识库摄入改造进填缝车道。见 `v1.0.0-prep.md` §5。
 
+- **2026-11-28 import 边界守门落地**：新增 `tests/test_import_boundaries.py`（AST 扫绝对 + 相对 import），
+  **禁止跨业务模块直接 import**；放行 `core` / `infra` / 组装根 `cli` / `serve` / **迁移登记** / **运行时依赖注入**；
+  **不扩 mypy**；`scripts/check.sh` 全绿（376 passed, 10 skipped）。
+
 - **2026-11-28 WebChat 定案（开发者草图）**：**顶部 No sessions**（拟人 + 单一会话，不回溯）；
   **消息流自己右侧 / Aris 左侧、非气泡**；**工具组 `Do something`**（调了什么工具 + 几次，错误工具红标题）；
   **思考档位 `thinking.efforts`（off/low/high/max，角色级）**；**输入区**：`+` 传图片/文件，大片空白 = 输入框，

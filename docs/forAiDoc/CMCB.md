@@ -173,6 +173,9 @@ aris services list
   缺一则记 ERROR 并以非零码退出。
 - **只有注册到总线的东西才算服务**：注册在 `ToolRegistry` 里的工具（如 `activate_skill`）
   不是服务，它们经 `tools.execute` 执行。
+- **import 边界守门**：`tests/test_import_boundaries.py` 禁止**跨业务模块直接 import**；
+  放行 `core` / `infra` / 组装根 `cli` / `serve` / **迁移登记** / **运行时依赖注入**（`chat → behavior`）；
+  `serve` 只有 `cli` 入口与测试可 import。
 - **`ToolSpec`**（`core/tools.py`）：`name / description / parameters / fn / owner / needs_context / enabled`
   + §3.9（2026-11-27，契约已定、S7 落地）`concurrency_safe`（可选，不写不可并行）/ `read_only` / `timeout_s` / `max_result_chars`；
   统一 `ToolResult`；默认串行 + 并行实验性 `tool_call_concurrency`；eager `chat.toml eager`；详见 §3.9。
