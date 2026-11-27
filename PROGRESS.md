@@ -24,7 +24,7 @@
   单实例内核文件锁（`<data>/state/instance.lock`，不依赖 PG）、WebUI 端口 fallback）、
   单会话状态机（每 `cid` 唯一 `active`、执行时绑定、`session_stale`、缺失自动重建）、命令走控制项、
   两周记改为「不建会话行 + 轮末同步」、
-  Sometell 扩到「整轮无法完成」并加角色级 `error_text`、写库同步边界已落文档；
+  报错文案 扩到「整轮无法完成」并加角色级 `error_text`、写库同步边界已落文档；
   #36 余下 **store 连接失效**与 **knowledge 摄入中断** 已于同日定案：连接池 5 秒超时 + 开 checkout
   检查、失败统一 `StoreUnavailable`、`store.ready` 2 秒探活；
   摄入每文档一事务且 embedding 移出事务、不建状态列 / 不续传、文档级错误继续 / 环境级中止、

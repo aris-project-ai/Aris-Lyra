@@ -331,7 +331,7 @@
     （`<data>/state/instance.lock`，不依赖 PG）、WebUI 端口 fallback；见 `SERVE.md` §4/§5）；
     单会话下的会话状态机（每 `cid` 唯一 `active`、执行时绑定、`session_stale`、缺失自动重建）；
     命令走控制项；两周记改为**不建会话行 + 轮末同步**；
-    Sometell 扩到「整轮无法完成」并加角色级 `error_text`；**写库同步、不做异步回执**。
+    报错文案 扩到「整轮无法完成」并加角色级 `error_text`；**写库同步、不做异步回执**。
     **已定（2026-11-22，存储 / 知识库）**：连接池 `pool_timeout=5` + 开 checkout `check`、
     失败统一 `StoreUnavailable`（不带 DSN）、`store.ready` 用 2 秒借连接探活；
     知识库摄入每文档一事务、embedding 移出事务、不建状态列 / 不续传、
@@ -449,10 +449,25 @@
 52. **[x] 工具系统改造（2026-11-27 已定）**：`ToolSpec` 加 4 个字段 `concurrency_safe`(可选/不写串行) +
     `read_only` + `timeout_s` + `max_result_chars`；砍掉确认 / 破坏性 / 幂等 / 任务 / 排他；`http_request` 算写；
     统一 `ToolResult(ok/content/error_code/truncated)`；`tool_timeout_s`(120,`0`不限) +
-    `tool_result_max_chars`(20000,`0`不限,`None`跟随全局)；**单工具失败不整轮失败 + 合成未执行 + 不触发 Sometell**；
+    `tool_result_max_chars`(20000,`0`不限,`None`跟随全局)；**单工具失败不整轮失败 + 合成未执行 + 不触发 报错文案**；
     中断不回滚 + queued 不启动 + 每 call 补 tool 消息；**eager 四模式**（默认/原生/兼容/强兼，`wait|native|auto|manual`，
     **默认 `native`**，中文显示，`chat.toml eager`）；**eager 一开始执行 → 不切 fallback**；
     **并行实验性** `tool_call_concurrency=1` 默认串行 + `experimental`；默认串行 + **并行实验性**（**改 §3.9**）；
     写类串行 + 写关卡 + **按发出顺序回填** + `tool_call_concurrency`(`1`,`0`不限,`≥2`上限)；
     **并行实验性与普通项拆两项，不做 per-value 实验**；**全双工移出 v1**；
-    **单工具失败不触发 Sometell**；**记忆维护串行不加锁**；**工具结果投影到语音 v1.x**。契约 §3.9 + S7。
+    **单工具失败不触发 报错文案**；**记忆维护串行不加锁**；**工具结果投影到语音 v1.x**。契约 §3.9 + S7。
+
+
+## 2026-11-27 新记
+
+53. **import 检测扩大到整个项目（待商议）**：把 import 检查（ruff / 自定义 AST 测试）从 `core`+`store` 扩到全仓，
+    **防止跨模块之间绕过 CMCB（`core.call` / `provide`）的直接 import**（AGENTS §6「模块之间不互相 import」）；
+    现状只 mypy 限 `core`+`store`、ruff 不强制跨模块 import 规则。**等下商议**。
+54. **版本号 / 发版流程改革重返（待商议）**：核心要改的流程 =
+    **提交版本发布 PR → 合并 → 提交 `main`→`develop` 合并回 PR → 合并 → 同步回 fork 仓库 → `git pull upstream`（或 `git pull`）→ push**。
+    与现行 `release/*`→main→main 回合并 develop→fork→PR→开发者 push 对比细化；**先把「发版流程」的 §二结论定完再重返版本号规则**。
+55. **改 `docs/dev-flow.md`**：版本更新 / 发版改革落地时，**`docs/dev-flow.md` §6 发版 + §9 相关**要同步改（用户提醒，别忘了）。
+56. **让开发者设计 UI（待商议）**：WebChat 等界面**最终由开发者设计**（已有效果图 `docs/process/assets/webui-2026-11-01/`、`local-models-*.png` 硬规则）；
+    用户说「别忘了等下做」。**先做 WebChat（#50）前先拿 UI 稿**。
+57. **WebChat 抄 DeepSeek Harness（待商议）**：用户打算**抄 `data/temp/deepseek-harness`** 做 WebChat；一会儿看；与 #50 + #56 + §4.1「WebChat 最终渲染放 S11」对齐。**版本更新决定完再说。**
+58. **CLI 拆分的「独立模块 vs 留在 core」（待商议）**：已查同类；倾向 **`aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块**；见本轮分析；**落地拆包（S1 后填缝）时定。**

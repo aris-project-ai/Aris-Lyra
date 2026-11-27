@@ -177,7 +177,7 @@ aris serve v1.0.0  data=…/data  pid=12345
 - 新增 `store.ready`：`connection(timeout=2)` + `SELECT 1`、**不抛异常**，只返回 bool；
   `chat.submit` 用它判断，不用会跑子进程的 `store.db_status`。
 - `chat.submit` 的 `reason` 增加 `store_unavailable` / `llm_unavailable`（入口拒绝，不排队）。
-- 平台入站仍收，按 §4.4 的 Sometell 提示（每房间 5 分钟冷却，故障第一条立即发）。
+- 平台入站仍收，按 §4.4 的 报错文案 提示（每房间 5 分钟冷却，故障第一条立即发）。
 - `aris chat`（TUI / `--once`）DB 不可用 → 内存模式继续 + warning；平台入站则拒绝并提示。
 
 ### 退出码
