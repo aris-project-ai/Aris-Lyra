@@ -157,17 +157,32 @@ git commit -m "chore(release): vX.Y.Z"
 git push origin release/vX.Y.Z
 ```
 
-随后（以下均在网页上操作，不需要 `gh`）：
+**完整交付流程**（网页操作为主，`gh` 等价）：
 
-1. 在 `upstream` 开 PR：`kasamorin:release/vX.Y.Z → aris-project-ai:main`；
-2. PR 页面右下 **Enable auto-merge** → 选 **Merge commit**（等价 `--no-ff`，保留分支历史）；
-3. 必需检查（`check` + `integration`）全绿后自动合并；在 `upstream` 的 `main` 上打 tag 并推送
-   （`vX.Y.Z` / `beta-vX.Y.Z`）；
-4. 再开 PR：`main → develop`，同样开 auto-merge；
-5. 删除 release 分支（本地 `git branch -d`；远端在 PR 页面点 **Delete branch**）；
-6. **不创建 GitHub Release**（等 GUI 打包后补）。
+1. **人工润色 CHANGELOG**（固定一步，不再「亮点可事后补」）：`bash scripts/release.sh` 生成新版本段后，
+   **面向使用者归 section、删内部重构细节、写清「升级注意 / Migration / BREAKING CHANGE」**；
+   改完重跑 `bash scripts/release-check.sh`，**必须 PASS**。
+2. `git add -A && git commit -m "chore(release): vX.Y.Z"`；`git push origin release/vX.Y.Z`。
+3. **提交版本发布 PR**：`kasamorin:release/vX.Y.Z → aris-project-ai:main`。
+4. **合并**：PR 页面右下 **Enable auto-merge** → 选 **Merge commit**（等价 `--no-ff`）；
+   必需检查（`check` + `integration`）全绿后自动合并。
+5. 合并后在 `upstream` 的 `main` 上打 tag 并推送（`vX.Y.Z` / `beta-vX.Y.Z`）。
+6. **再开 PR：`main → develop`**（`--no-ff`，同样 auto-merge）。
+7. **同步回 fork 仓库**：
+   ```bash
+   git fetch upstream
+   git switch develop
+   git pull upstream develop        # 或 git pull origin develop（视远端状态）
+   git push origin develop
+   ```
+8. 删除 release 分支（本地 `git branch -d`；远端 PR 页面 **Delete branch**）。
+9. **不创建 GitHub Release**（等 GUI 打包后补；发版产物与 `SHA256SUMS` 随打包 CI 生成）。
 
 > 装了 `gh` 也可以用 `gh pr merge --auto --merge`；网页操作与它完全等价。
+> **不加**：prepare-release CI workflow、`release-gate` environment 批准、build-before-tag、dry-run workflow、
+> nightly、第三方发版工具（release-please / semantic-release / Changesets）、build/sign/publish 分离 + 签名 + OIDC、
+> 双语 changelog、Django/CPython 的 time-based + stable 分支 + backport、日历版本。这些按基础设施级 Ruff/OpenCode 量级，
+> Aris 量级（≈ AstrBot）不需要。`release.sh` 本身不推送 / 不 PR / 不 tag / 不合并，**它就是 dry-run**。
 
 ### 6.3 发版自查（最容易漏的几项）
 
@@ -185,6 +200,11 @@ git push origin release/vX.Y.Z
   `release/beta-vX.Y.Z`；正式版用 `release/vX.Y.Z`。tag 与分支一一对应，号码全线唯一。
 - tag 在 fork 与上游各保留一份：alpha tag 指向 develop 的 bump 提交（等提交进入
   `upstream/develop` 后再推上游）；beta / 正式 tag 指向上游 `main` 的发布提交。
+- **合并后同步回 fork**：`git fetch upstream && git switch develop && git pull upstream develop && git push origin develop`
+  （或 `git pull origin develop`，视远端状态）。这一步在 main→develop PR 合并后做；fork 不自动同步。
+- **`fetch-depth:0`**：`release-check.sh` 要扫 tag / 历史分支判断号码占用；本地由开发者跑不需要额外配置；
+  若 `release-check` 或打包进 CI，那一 job 加 `fetch-depth:0`（不要只拉浅历史）。当前 `ci.yml` 的
+  check / integration / smoke 三 job 不需要全历史，**不加**。
 - CI 分档（`.github/workflows/ci.yml`）：
   - 普通 PR 与 `develop` / `main` 的 push → `check`（ruff / format / mypy / pytest，PG 与 embedding 用例自动 skip）；
   - PR → `main` 与 push 到 `main` → `integration`（真起便携 PostgreSQL + 下载 embedding 模型，跑全量测试与冷启动自检）；
@@ -205,6 +225,8 @@ git push origin release/vX.Y.Z
   **不推送、不打 tag、不合并 `main`**。
 - 变更记录：根 `CHANGELOG.md` 只留 `[Unreleased]` 与**当前最新版本**；bump 时由
   `scripts/changelog.py` 自动归档上一版并切段（格式见 `changelogs/README.md`）。
+  **生成后人工润色**是固定一步：面向使用者归 section、删内部重构、写「升级注意 / Migration / BREAKING CHANGE」；
+  改完重跑 `bash scripts/release-check.sh` 必须 PASS。
 
 ## 7. 热修
 

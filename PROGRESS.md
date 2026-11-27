@@ -43,6 +43,20 @@
   `allow_mention` / `allow_quote`；S10 补两周记与记忆数值键；S11–S14 不动。新增禁令「S4 之前不新增
   随档模块配置文件」。单实例内核文件锁与知识库摄入改造进填缝车道。见 `v1.0.0-prep.md` §5。
 
+- **2026-11-27 定案（工具系统收口 + 发版改革 + 同步）**：
+  - **工具系统**（§3.9 / `todolist` 52）：`ToolSpec` 加 `concurrency_safe`(可选/不写串行)+`read_only`+`timeout_s`+`max_result_chars`；
+    统一 `ToolResult`；`tool_timeout_s=120`/`tool_result_max_chars=20000`（`0`不限,`None`跟随全局）；**eager 四模式
+    `wait|native|auto|manual` 默认 `native`**；**并行实验性** `tool_call_concurrency=1`；**单工具失败不发报错文案**；
+    `ToolCallAssembler`；S7 T2.5；S1/seed/AGENTS/CMCB 已同步。
+  - **Sometell 名去掉**（自用缩写不入正式稿）：保留**报错文案三态** `llm_error_mode` + `error_text`。
+  - **发版改革**（≈ AstrBot 量级，不抄 Ruff 基础设施级）：**不加** prepare workflow / release-gate /
+    build-before-tag / dry-run workflow / nightly / 第三方工具 / 签名分离 / 双语 / 日历版本；
+    **加**「CHANGELOG 生成后人工润色固定一步」+「合并后同步回 fork」；改 `docs/dev-flow.md` §6/§6.4 +
+    `release.sh` 输出 + `AGENTS` §8/§9。**版本号规则另议**。
+  - **CLI 拆分**：**独立顶层包 `aris/cli/`、不放 `core/`、不做可开关 CMCB 模块**，S1 后填缝纯搬运。
+  - **登记**：`#53` import 检测全项目（最多一个 test 脚本，发版改革后）、`#54` 发版改革+版本号、`#55` dev-flow、
+    `#56` 让开发者设计 UI、`#57` WebChat 抄 DeepSeek Harness、`#58` CLI 独立 vs core；**全面消除歧义（开工前文档重整之前）**。
+
 - **2026-11-26 定案**：
   - 设置项三个可见性标记 `hidden` / `advanced` / `experimental` 不合并；S1 落字段、S8 消费。
   - 时间感知：保留 `get_current_time` + `time_gap_minutes`；新增 `chat.toml`

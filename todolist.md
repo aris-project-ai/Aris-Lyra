@@ -203,7 +203,9 @@
 5. **Live2D**：远景，已有条目（v1 不做，GUI 之后）。
 6. **core 模块大优化**：**v1 做**，范围已定：LLM 引擎拆分、工具循环可控性（可中断 / 统一超时 /
    错误归一）、工具循环并行调用；fallback 最终口径另记（第 15 条）。见 `v1.0.0-prep.md` §3.9。
-7. **`cli.py` 拆分**：**v1 做**，已有技术债记录（§5.2 填缝车道）。
+7. **`cli.py` 拆分（已定：独立顶层包 `aris/cli/`）**：**v1 做**，S1 后填缝；**不放 `core/`、不做可开关 CMCB 模块**；
+    照 `cli.py` 现有分组（1302 行、57 `_cmd_*`）拆成 `parser`/`main`/`commands/*`；`aris = "aris.cli:main"` 不变；
+    **纯搬运不改行为单独提交**；**WEBUI「不拆CLI→共享底层」与 prep CLI 拆分消歧**（§全面消除歧义）。
 8. **arisdk**：**v1.x**。思路参考 neuro-sdk：WebSocket + 类型化 action 协议（Context / Registered actions /
    Forced actions），让外部程序 / 游戏声明动作、Aris 返回动作名 + JSON。
 9. **选择性回答 + 非逐条请求**：选择性回答已有设计（§4.4 门控档位
@@ -463,11 +465,15 @@
 53. **import 检测扩大到整个项目（待商议）**：把 import 检查（ruff / 自定义 AST 测试）从 `core`+`store` 扩到全仓，
     **防止跨模块之间绕过 CMCB（`core.call` / `provide`）的直接 import**（AGENTS §6「模块之间不互相 import」）；
     现状只 mypy 限 `core`+`store`、ruff 不强制跨模块 import 规则。**等下商议**。
-54. **版本号 / 发版流程改革重返（待商议）**：核心要改的流程 =
-    **提交版本发布 PR → 合并 → 提交 `main`→`develop` 合并回 PR → 合并 → 同步回 fork 仓库 → `git pull upstream`（或 `git pull`）→ push**。
-    与现行 `release/*`→main→main 回合并 develop→fork→PR→开发者 push 对比细化；**先把「发版流程」的 §二结论定完再重返版本号规则**。
-55. **改 `docs/dev-flow.md`**：版本更新 / 发版改革落地时，**`docs/dev-flow.md` §6 发版 + §9 相关**要同步改（用户提醒，别忘了）。
+54. **发版流程改革已定（2026-11-27，见 #55 落地）；版本号规则待重返**：
+    交付流程 = **提交版本发布 PR → 合并 → 提交 `main`→`develop` 合并回 PR → 合并 → 同步回 fork 仓库 → `git pull upstream`（或 `git pull`）→ push**；
+    **人工润色 CHANGELOG** 固定一步；**不加** prepare workflow / release-gate / build-before-tag / dry-run workflow / nightly /
+    第三方工具 / 签名分离 / 双语 / 日历版本。Ruff 为基础设施级不抄，AstrBot 量级即可。**版本号规则（纯数字 X.Y.Z(.W) / 三渠道 tag / 号码全线唯一 / 代号 / `X.Y.Z.W`）另议。**
+55. **[x] 改 `docs/dev-flow.md`（2026-11-27 已改）**：发版改革落地：`docs/dev-flow.md` §6 完整交付流程 +
+    §6.4 远端/同步回 fork / fetch-depth:0 / 人工润色 + `AGENTS` §8/§9 + `release.sh` 输出已同步；
+    **不加** prepare workflow / release-gate / build-before-tag / dry-run workflow / nightly / 第三方工具 / 签名分离 / 双语。
 56. **让开发者设计 UI（待商议）**：WebChat 等界面**最终由开发者设计**（已有效果图 `docs/process/assets/webui-2026-11-01/`、`local-models-*.png` 硬规则）；
     用户说「别忘了等下做」。**先做 WebChat（#50）前先拿 UI 稿**。
 57. **WebChat 抄 DeepSeek Harness（待商议）**：用户打算**抄 `data/temp/deepseek-harness`** 做 WebChat；一会儿看；与 #50 + #56 + §4.1「WebChat 最终渲染放 S11」对齐。**版本更新决定完再说。**
-58. **CLI 拆分的「独立模块 vs 留在 core」（待商议）**：已查同类；倾向 **`aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块**；见本轮分析；**落地拆包（S1 后填缝）时定。**
+58. **[x] CLI 拆分的「独立模块 vs 留在 core」（2026-11-27 已定）**：**`aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块**。
+    同类：OpenCode `packages/cli`≠`packages/core`、AstrBot `astrbot/cli`≠`astrbot/core`。CLI 是**组装根/入口**，不是被装配的领域模块。

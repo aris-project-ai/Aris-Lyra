@@ -289,7 +289,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
   随后删除本地与远程 feature 分支（远程操作由开发者执行）。日常开发不直接碰 main。
 - **`main` 只进发布**：正式版从 `release/vX.Y.Z`、beta 从 `release/beta-vX.Y.Z` 向上游 `main`
   开 PR（`--no-ff` 合并）并打 tag，合并后 `main` 再回合并 `develop`；发版 PR 用原生 auto-merge
-  （检查全绿自动合并），细节见 `docs/dev-flow.md` §6。
+  （检查全绿自动合并）。**合并后同步回 fork**：`git fetch upstream && git switch develop && git pull upstream develop && git push origin develop`。
+  完整流程与自查见 `docs/dev-flow.md` §6。
 - `oldWish` 已迁出主仓库（独立仓库在 `data/temp/oldWish`，带完整历史）；主仓库不再保留该分支。
 - **提交信息**：`<type>(<scope>): 简短中文描述`，type 取
   `feat|fix|docs|refactor|chore|test|build|ci|perf|style|revert`。
@@ -348,6 +349,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
   `scripts/changelog.py` 自动归档上一版并切段），不要手工搬移。tag / release 描述取自 `CHANGELOG.md`
   的对应版本段，**没有变更记录不得发版**（`release-check.sh` 会检查对应版本段存在）。
 - 发版前必跑 `bash scripts/release-check.sh`：号码已被任一渠道占用就 FAIL。
+- **CHANGELOG 生成后人工润色**是固定一步：面向使用者归 section、删内部重构、写「升级注意 / Migration / BREAKING CHANGE」；
+  改完重跑 `bash scripts/release-check.sh` 必须 PASS。
 - 历史 tag（如 `v0.4.2-beta`）保留不动；新规则从下一次 bump 起生效。
 
 ## 10. 文档路由

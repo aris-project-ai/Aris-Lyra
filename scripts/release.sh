@@ -169,15 +169,19 @@ rc=$?
 # ---- 6. 后续命令 ----
 echo
 echo "后续（全部由开发者执行）："
-echo "  1. 需要「亮点」就补进 CHANGELOG.md，然后重跑：bash scripts/release-check.sh    # 必须 PASS"
+echo "  1. **人工润色 CHANGELOG.md**：面向使用者归 section、删内部重构、写「升级注意 / Migration / BREAKING CHANGE」"
+echo "     改完重跑：bash scripts/release-check.sh    # 必须 PASS"
 echo "  2. git add -A && git commit -m 'chore(release): $tag_hint'"
 echo "  3. git push origin $release_branch"
 echo "  4. 上游开 PR：$release_branch → main"
 echo "  5. 在 PR 上开启原生自动合并：gh pr merge --auto --merge"
 echo "     （需上游已开 Allow auto-merge，且 main 的必需检查含 check + integration）"
 echo "  6. 合并后在上游 main 打 tag 并推送：$tag_hint"
-echo "  7. 再开 PR：main → develop（--no-ff 合并），随后删除 $release_branch"
-echo "  8. 不创建 GitHub Release（等 GUI 打包后补）"
+echo "  7. 再开 PR：main → develop（--no-ff 合并）"
+echo "  8. **同步回 fork**：git fetch upstream && git switch develop && git pull upstream develop && git push origin develop"
+echo "  9. 删除 $release_branch"
+echo " 10. 不创建 GitHub Release（等 GUI 打包后补）"
+echo "     （不加 prepare-release CI workflow / release-gate / build-before-tag / dry-run workflow / nightly / 第三方工具 / 签名分离 / 双语）"
 
 if [ "$rc" -ne 0 ]; then
     echo
