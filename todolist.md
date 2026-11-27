@@ -203,9 +203,15 @@
 5. **Live2D**：远景，已有条目（v1 不做，GUI 之后）。
 6. **core 模块大优化**：**v1 做**，范围已定：LLM 引擎拆分、工具循环可控性（可中断 / 统一超时 /
    错误归一）、工具循环并行调用；fallback 最终口径另记（第 15 条）。见 `v1.0.0-prep.md` §3.9。
-7. **`cli.py` 拆分（已定：独立顶层包 `aris/cli/`）**：**v1 做**，S1 后填缝；**不放 `core/`、不做可开关 CMCB 模块**；
-    照 `cli.py` 现有分组（1302 行、57 `_cmd_*`）拆成 `parser`/`main`/`commands/*`；`aris = "aris.cli:main"` 不变；
-    **纯搬运不改行为单独提交**；**WEBUI「不拆CLI→共享底层」与 prep CLI 拆分消歧**（§全面消除歧义）。
+7. **[x] `cli.py` 拆分（2026-11-28 已定：独立顶层包 `aris/cli/`）**：**v1 做**，S1 后填缝；**不放 `core/`、不做可开关 CMCB 模块**；
+    结构 = `cli/__init__.py`（只导出 `main`）+ `__main__.py`（转发）+ `parser.py`（顶层 argparse，含 **`--version` / `--help`**）
+    + `main.py`（只分发）+ `commands/*`（**一个命令域一个文件**，各自带 subparser 注册函数，`main.py` 只 import + 调用）；
+    分组按 `cli.py` 现有 1302 行 57 `_cmd_*`：info(含 version/doctor/services) / config / modules / serve / db / store /
+    llm / chat / knowledge / character / memory / platforms / tools / inference / autorun / search / logs / components / status；
+    **`--version` 从 `src/aris/__init__.py.__version__` 取（唯一源，不抄第二处）**，**`--help` / `-h` 走 argparse 原生**；
+    `aris = "aris.cli:main"` 不变；`arisp` / `arisp-gui` 双名不动；**纯搬运不改行为单独提交**；
+    验收 = `bash scripts/check.sh` + `aris --help` 不变 + `aris services list` 不变；
+    **WEBUI「不拆CLI→共享底层」与 prep CLI 拆分消歧**（§全面消除歧义）。
 8. **arisdk**：**v1.x**。思路参考 neuro-sdk：WebSocket + 类型化 action 协议（Context / Registered actions /
    Forced actions），让外部程序 / 游戏声明动作、Aris 返回动作名 + JSON。
 9. **选择性回答 + 非逐条请求**：选择性回答已有设计（§4.4 门控档位
