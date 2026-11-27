@@ -43,6 +43,16 @@
   `allow_mention` / `allow_quote`；S10 补两周记与记忆数值键；S11–S14 不动。新增禁令「S4 之前不新增
   随档模块配置文件」。单实例内核文件锁与知识库摄入改造进填缝车道。见 `v1.0.0-prep.md` §5。
 
+- **2026-11-28 WebChat 定案（开发者草图）**：**顶部 No sessions**（拟人 + 单一会话，不回溯）；
+  **消息流自己右侧 / Aris 左侧、非气泡**；**工具组 `Do something`**（调了什么工具 + 几次，错误工具红标题）；
+  **思考档位 `thinking.efforts`（off/low/high/max，角色级）**；**输入区**：`+` 传图片/文件，大片空白 = 输入框，
+  `Model` + 小字 `context percentage`（只展示），**点 `Model` 弹浮层 = 模型列表 + Thinking 分段**；
+  **Send = 发送图标，Stop = 圆心正方形，点一下优雅、点两下强制**；**待发预览条**（流式期间、不限条数、
+  **只显示 WebChat 自己的待发**、**Delete + 立即停止当前输出并发送**，**编辑留 v1.x**，**不是 steer**）；
+  **WebChat 不改其它设置**（#49：只会话级快捷项，全局回 Dashboard）；**抄 DeepSeek Harness = 只抄界面 /
+  交互 / 信息架构，不抄代码 / 组件 / 架构**（Jinja SSR 不改）；**空态 / 错误态 / SSE 待开发者补图后定**。
+  契约见 §4.1 / §4.4；**同一套 `chat.submit` 队列**，不是另起一个。
+
 - **2026-11-27 定案（工具系统收口 + 发版改革 + 同步）**：
   - **工具系统**（§3.9 / `todolist` 52）：`ToolSpec` 加 `concurrency_safe`(可选/不写串行)+`read_only`+`timeout_s`+`max_result_chars`；
     统一 `ToolResult`；`tool_timeout_s=120`/`tool_result_max_chars=20000`（`0`不限,`None`跟随全局）；**eager 四模式

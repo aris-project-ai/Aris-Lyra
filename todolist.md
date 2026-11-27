@@ -438,10 +438,15 @@
     语义不重叠、**不合并**（`hidden` 永不显示 / `advanced` 危险数值默认隐藏、模块开关放出 /
     `experimental` 原 tab 可见 + 额外归「实验室」tab），落 S1 元数据、S8 消费；契约 §3.3。
     WebChat 是否能改设置随 WebChat 商议（`todolist.md` 50）。
-50. **WebChat 界面怎么做**：v1 对话界面缺整体交互稿。已定碎片散在 §4.1（外壳 / 布局 / 输入区）、
-    §4.4（队列坞 / 控制项）、§4.3.1（思考链显示）；语音切换随全双工移出 v1.0（§4.28 v1.x）；
-    缺的是消息气泡（文本 / 图片 / 思考链 / 工具标签；语音 v1.x）、停止按钮、模型切换、时间显示、
-    空态 / 错误态、SSE 断线重连，以及与 `/history` 页的分工。
+50. **[x] WebChat 界面（2026-11-28 按开发者草图定）**：顶部 **No sessions**（拟人 + 单一会话，不回溯）；
+    **消息流自己右侧 / Aris 左侧、非气泡**；**工具组 `Do something`**（调了什么工具 + 几次，错误工具红标题）；
+    **思考档位 `thinking.efforts`（off/low/high/max，角色级）**；**输入区**：`+` 传图片/文件，大片空白 = 输入框，
+    `Model` + 小字 `context percentage`（只展示），**点 `Model` 弹浮层 = 模型列表 + Thinking 分段**；
+    **Send = 发送图标，Stop = 圆心正方形，点一下优雅、点两下强制**；**待发预览条**（流式期间、不限条数、
+    **只显示 WebChat 自己的待发**、**Delete + 立即停止当前输出并发送**，**编辑留 v1.x**，**不是 steer**）；
+    **WebChat 不改其它设置**（#49：只会话级快捷项，全局回 Dashboard）；**抄 DeepSeek Harness = 只抄界面 /
+    交互 / 信息架构，不抄代码 / 组件 / 架构**（Jinja SSR 不改）；**空态 / 错误态 / SSE 待开发者补图后定**。
+    契约见 §4.1 / §4.4；**同一套 `chat.submit` 队列**，不是另起一个。
 51. **[x] 时间感知功能（2026-11-26 已定）**：保留 `get_current_time` + `time_gap_minutes` 现有被动插入；
     新增 `chat.toml` `time_awareness_enabled`（默认 **false**）、`time_awareness_refresh_minutes`（默认 **30**）、
     `time_awareness_show_timezone`（默认 **false**）——开启后若最近一次「知道当前时间」超过 X 分钟，
@@ -472,8 +477,10 @@
 55. **[x] 改 `docs/dev-flow.md`（2026-11-27 已改）**：发版改革落地：`docs/dev-flow.md` §6 完整交付流程 +
     §6.4 远端/同步回 fork / fetch-depth:0 / 人工润色 + `AGENTS` §8/§9 + `release.sh` 输出已同步；
     **不加** prepare workflow / release-gate / build-before-tag / dry-run workflow / nightly / 第三方工具 / 签名分离 / 双语。
-56. **让开发者设计 UI（待商议）**：WebChat 等界面**最终由开发者设计**（已有效果图 `docs/process/assets/webui-2026-11-01/`、`local-models-*.png` 硬规则）；
-    用户说「别忘了等下做」。**先做 WebChat（#50）前先拿 UI 稿**。
-57. **WebChat 抄 DeepSeek Harness（待商议）**：用户打算**抄 `data/temp/deepseek-harness`** 做 WebChat；一会儿看；与 #50 + #56 + §4.1「WebChat 最终渲染放 S11」对齐。**版本更新决定完再说。**
+56. **[x] 让开发者设计 UI（2026-11-28 已拿 WebChat 草图）**：WebChat 草图已给（项目根 `屏幕截图_20261128_011104.png`
+    + `屏幕截图_20261128_014945.png`），#50 据此定案；**后续界面（Dashboard 其它页 / 手机端 / 空态错误态）仍由开发者设计**。
+57. **[x] WebChat 抄 DeepSeek Harness（2026-11-28 已定）**：**只抄界面 / 交互 / 信息架构，不抄代码 / 组件 / 架构**
+    （Harness 是 React SPA + pnpm workspace；Aris Jinja SSR + Alpine + 单页，**不引入 SPA，架构不改**）。
+    `ui-chat` / `ui-conversation` / `ui-dockkit` 只作交互参考；**不做大面板**。
 58. **[x] CLI 拆分的「独立模块 vs 留在 core」（2026-11-27 已定）**：**`aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块**。
     同类：OpenCode `packages/cli`≠`packages/core`、AstrBot `astrbot/cli`≠`astrbot/core`。CLI 是**组装根/入口**，不是被装配的领域模块。
