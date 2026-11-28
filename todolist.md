@@ -24,7 +24,7 @@
 - [] 许可证合规（NOTICE + 第三方许可清单、发行物附 COPYING、WebUI 关于页源码链接）
 - [] 文档重整（含两类当前缺失的文档：面向插件的**行为文档**、面向贡献者的**核心开发文档**——如何开发新模块 / 如何在现有模块上扩展。内容不止这些，具体范围到时再定；**动笔前先调研优秀文档架构**（如 Diátaxis、Write the Docs、成熟项目的 `docs/` 组织）并给出建议，再决定怎么写。v1 不做，随文档重构一起）
 - [x] git中取消跟踪docs/archive
-- [x] 全面取消多配置地点，配置完全归于data/config/*.toml（.env也迁移）
+- [x] 全面取消多配置地点，配置完全归于<data>/config/*.toml（.env也迁移）
 - [x] 密码和 api key 加密（已定不做：0600 权限 + 只存 key 名 + 展示脱敏）
 - [] v1.0.0后续版本如果有破坏性更新，需支持老版本向新版本迁移（用户同意后）
 - [] memory-lite和sqlite
@@ -92,10 +92,10 @@
 
 ### v0.4.4 范围（W1–W6）
 1. **W1 统一数据目录**：新增 `paths.py`；解析顺序 `ARIS_DATA_DIR` > 开发树 `./data` > 安装 `~/.project-aris`（2026-11-06 起安装态改为 `~/.aris-project`，见下文「安装态数据目录」）；清除硬编码；加守卫测试；`aris info` 打印解析结果。
-2. **W2 配置收口**：`data/config/` 为运行时权威，模板随包（`src/aris/seed/config/`）首次幂等播种；**`.env` 不搬家，改为 TOML 并入 `data/config/`**（不再保留 `.env`；拆 `settings.toml` + `secrets.toml`，后者 0600；加载器改为「先读 TOML，再把 key 字段 setdefault 进 `os.environ`」以保住 provider 的 `api_key_env` 链路）；删除 `.env.example`，变量清单由 `aris config env` 只读展示；**不做自动迁移**（v1.0 前不承诺兼容）；同批改 `README.md` 快速开始——去掉 `cp`，目标形态是 `uv sync && uv run aris serve` 一条命令。
+2. **W2 配置收口**：`<data>/config/` 为运行时权威，模板随包（`src/aris/seed/config/`）首次幂等播种；**`.env` 不搬家，改为 TOML 并入 `<data>/config/`**（不再保留 `.env`；拆 `settings.toml` + `secrets.toml`，后者 0600；加载器改为「先读 TOML，再把 key 字段 setdefault 进 `os.environ`」以保住 provider 的 `api_key_env` 链路）；删除 `.env.example`，变量清单由 `aris config env` 只读展示；**不做自动迁移**（v1.0 前不承诺兼容）；同批改 `README.md` 快速开始——去掉 `cp`，目标形态是 `uv sync && uv run aris serve` 一条命令。
 3. **W3 CLI 事实入口**：`aris info` / `aris config path|list|show|validate`（只读，不写配置）/ `aris modules list|status|enable|disable`；模块开关 7 个（store / knowledge / mcp / behavior / webui / character / voice），`modules.toml` 统一，`knowledge.toml.enabled` 并入；关闭时日志报错、不退出程序。
 4. **W4 架构原则落地**：`serve` 只做组装与启动，**任何模块不得 import serve**；`get_runtime` 等运行时对象移到 `behavior/runtime.py`；加守卫测试。
-5. **W5 LLM 退休机制退役**：`fetch` 只把同步后消失的模型写入 `data/state/llm-list-missing.json`，`aris llm missing list` 与 WebUI 只读查看。
+5. **W5 LLM 退休机制退役**：`fetch` 只把同步后消失的模型写入 `<data>/state/llm-list-missing.json`，`aris llm missing list` 与 WebUI 只读查看。
 6. **W6 工程小件**：AGPL-3.0-or-later、alpha 渠道（占号）、`git rm -r --cached docs/archive`、`docs/dev-flow.md`（人类文档）、`CLAUDE.md -> AGENTS.md` 软链。
 
 ### 已消歧
@@ -104,7 +104,7 @@
 - CLI 不负责配置写入（查看 / 校验即可，编辑交给编辑器）。
 - alpha tag 形如 `alpha-vX.Y.Z`，只在 develop，**占用数字线**。
 - 旧配置 / 旧 `.env` 的迁移与兼容性：v1.0+ 再做。
-- `.env` 的去向是**转成 TOML 并入 `data/config/`**，不是原样搬进 `data/`；拆分方案已定：`settings.toml`（启动参数）+ `secrets.toml`（密钥，0600）。
+- `.env` 的去向是**转成 TOML 并入 `<data>/config/`**，不是原样搬进 `<data>/`；拆分方案已定：`settings.toml`（启动参数）+ `secrets.toml`（密钥，0600）。
 - 图标、CI、项目标准化、彩蛋、备份、公开：v1.0 或之后。
 
 ### 仓库形态（2026-10-29 定）
@@ -117,7 +117,7 @@
 - **仓库体积**：大资产（图标源文件、宣传视频、截图）走 release 附件，不进 git；`docs/archive` 按计划取消跟踪。
 
 ### 安装态数据目录（2026-11-06 定）
-- **包安装**用 `~/.aris-project`；**源码树**用项目根下的 `data/`。
+- **包安装**用 `~/.aris-project`；**源码树**用项目根下的 `<data>/`。
 - 解析顺序 `ARIS_DATA_DIR` > 开发树 `./data` > `~/.aris-project`；不做 XDG、不上 Flatpak
   （参考：AstrBot 桌面包用 `~/.astrbot`）。
 - **本项目不上 Flatpak**（开发者 2026-10-30 明确），所以 XDG 的沙箱优势不成立，主要看备份与习惯。
@@ -174,7 +174,7 @@
 ### v0.4.5.1 收尾（2026-11-03）
 
 - [x] 修 `check`：`test_probe_runnable_real_binary` 的跳过条件移到用例内（模块级 `skipif` 早于 fixture）
-- [x] 修 `integration`：新增 `ARIS_PG_SOURCE=auto|project|system`，CI 设 `project` 强制走 `data/pg`
+- [x] 修 `integration`：新增 `ARIS_PG_SOURCE=auto|project|system`，CI 设 `project` 强制走 `<data>/pg`
 - [x] `docs/dev-flow.md`：修正 fork PR workflow bootstrap 的错误陈述；`gh` 命令改为网页优先
 - [x] `PROGRESS.md`：刷新到 0.4.5 / 0.4.5.1
 - [x] `todolist.md`：结算 v0.4.5（文档体系与 i18n 移交 v1.x）
@@ -243,8 +243,8 @@
 ## 2026-11-10 新记：笔记系统与人物卡
 
 21. **删除测试 note skill**：`src/aris/behavior/skills/note/` 是早期测试直接进库的，**v1 前删掉**；
-    它写的 `data/notes/` 是运行时数据，先确认有没有用户内容，再决定是否清理。
-22. **角色笔记系统（已定稿；2026-11-13 补时间戳）**：每角色（`cid`）一份，存 `data/characters/<cid>/notes.sqlite`
+    它写的 `<data>/notes/` 是运行时数据，先确认有没有用户内容，再决定是否清理。
+22. **角色笔记系统（已定稿；2026-11-13 补时间戳）**：每角色（`cid`）一份，存 `<data>/characters/<cid>/notes.sqlite`
     （独立 SQLite，**不进记忆库**，切 full / lite / 换库都不丢，随角色目录备份与软删）；
     做成记忆系统里的**常驻工具**（不是 skill）：`memory_note_write` / `memory_note_read` /
     `memory_note_search` / `memory_note_delete`；一条笔记 = **一段纯文本，第一行即标题**（不单设标题字段）；
@@ -308,8 +308,8 @@
     - **待议**：允许改哪些字段、有没有改动上限 / 频率限制 / 回滚与版本历史（人设漂移是真实风险）；
     - **待议**：卡片存 PG 还是角色目录 **已定（2026-11-13）：存 PG**——「记住别人」本来就是记忆的一部分，
       人物卡就在 `memory_entities` / `memory_facts`（以 `docs/forAiDoc/MEMORY.md` 为准）；
-      换机靠全量备份 `data/`（含 `pgdata/`），**不做「换库不丢」**；角色笔记仍另走
-      `data/characters/<cid>/notes.sqlite`，两者不混。
+      换机靠全量备份 `<data>/`（含 `pgdata/`），**不做「换库不丢」**；角色笔记仍另走
+      `<data>/characters/<cid>/notes.sqlite`，两者不混。
     - **2026-11-13 复看（未定，v1.x 开工前先定形态）**：本条与现有记忆体系大面积重叠——喜好 / 关系态度
       已有 `memory_facts`、经历已有事件、自我印象已有 `impression`；再新造卡片会成为第三套人设真相。
       且「卡片整体取代 `prompt.md`」与「字段可自改」冲突：身份 / 边界会跟着变成可改的。
@@ -491,3 +491,20 @@
     `ui-chat` / `ui-conversation` / `ui-dockkit` 只作交互参考；**不做大面板**。
 58. **[x] CLI 拆分的「独立模块 vs 留在 core」（2026-11-27 已定）**：**`aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块**。
     同类：OpenCode `packages/cli`≠`packages/core`、AstrBot `astrbot/cli`≠`astrbot/core`。CLI 是**组装根/入口**，不是被装配的领域模块。
+
+
+## 2026-11-28 新记
+
+59. **把 `docs/process/v1.0.0-prep.md` 更名为 `v1` 施工总纲（**英文文件名**，不要中文；稍等）**：
+    候选 `v1-master-plan.md` / `v1-construction-plan.md` / `v1.0.0-construction-plan.md`；更新全仓 `v1.0.0-prep` 引用；**`AGENTS` §1/§10** 同步。
+60. **版本怎么更新 + 开发形态（`#54` 重返，先定发版流程）**：**「跨越」横跨多个小版本，不能每个版本都让开发者指挥发布**；
+    要确立 **版本怎么更新（纯数字 + 三渠道 + 号码全线唯一 + `X.Y.Z.W` + 代号 + `bump-version.sh`…）** +
+    **开发形态（AI 谁发版 / 自动还是人工 / 每个小版本谁指挥 / fork→PR vs 直推 upstream / alpha 节奏 / `release-check`…）**。
+61. **v1.0.0 开发期间特批：AI 直接向 `upstream` 推送**（**本轮 `docs` + `chore` 已允许**，推广到 v1 施工期间；
+    `AGENTS` §8「AI 不 push」+「push 由开发者」+「发版由开发者」**为 v1.0.0 期间特批调整**；fork→PR 是否保留 / 哪些仍要开发者确认 / hard rule 安全边界不破）。
+    与 #60 一起定。**先把 `MEMORY.md` 本轮允许的改完。**
+62. **AstrBot 记忆系统时机**：AstrBot roadmap `https://astrbot.featurebase.app/roadmap` **Next up「Embedded Memory System / 内建长期记忆系统」**（682，Soulter）；
+    **我们时间点刚好，再晚一点 AstrBot 记忆系统就要开做了**；参考 `tmp/AstrBot`（当前尚无记忆系统，但 Next up）。
+63. **用 `<data>`，不要写 `data/`**：数据目录可更换（`ARIS_DATA_DIR` / `paths.data_root` / 换机拷贝）；**`AGENTS` §4 已「写路径一律 `<data>`」+「`data_dir` 不写进 TOML」**；
+    要把我输出里误用 `<data>/` 的改成 `<data>`；**`tmp/` 是项目根参考目录，不在 `<data>`**。
+64. **两周记 `kind=fortnightly_journal` + `memory_write_fortnightly_journal` + 收集主进程一事务提交**（vs 工具直接写，推荐前者）+ **fail** + **`memory_write_events` 不变** + **两周记**；`MEMORY.md` 本轮允许改。

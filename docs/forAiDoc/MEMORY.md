@@ -48,7 +48,7 @@
   - **不存 `cid` 绑定**：绑定写在 `character.toml`，库不反向认识角色。
   - **不存大小 / 条数 / embedding 是否可用**：全部现算。
   - **不做 `description` / `last_used_at`**（YAGNI）：库列表按 `created_at` 排就够。
-- **物理位置由 `library_id` 推导**：full schema = `mem_<library_id 前 12 位>`；lite 文件 = `data/memory/libraries/<library_id>.sqlite`。`character.toml` 只存 `library_id`；打开时先探 lite 文件、再探 PG schema（只用 lite 的用户不需要装 PG）。
+- **物理位置由 `library_id` 推导**：full schema = `mem_<library_id 前 12 位>`；lite 文件 = `<data>/memory/libraries/<library_id>.sqlite`。`character.toml` 只存 `library_id`；打开时先探 lite 文件、再探 PG schema（只用 lite 的用户不需要装 PG）。
 - **列库**：lite 扫目录 glob + 读各文件的 `memory_library`；full 扫 `information_schema.schemata` 里 `mem\_%` 的 schema + 读各自的表。PG 没起时 full 库不出现（记 warning，不报错）。
 - **复制库**：拷完必须**重新生成 `library_id`**、改 schema 名 / 文件名、更新 `memory_library.library_id` 与 `created_at`，再改角色绑定——两个库同 id 会让引用错乱。
 - **找不到库**：按 `uninitialized` 处理，不建表、不暴露记忆工具、不报错；WebUI 提示「库不存在，重新选择或新建」。
@@ -66,7 +66,7 @@
 - 总结类产物与事实一律不向量化：整段叙事切块后检索回来是残缺片段；两周记靠**时间直取 + 关键词**，事实靠**主体 + 谓词**直取。
 - 另有**角色笔记**（§7.4）：角色自己写的，不参与权重 / 衰减 / 晋升 / 向量化，v1 不自动注入。
 - **embedding 只找候选，展示永远是完整行/整块原文**，不做 chunk 截取。
-- **原始对话里的非文本消息**：以 `[图片]` / `[语音]` / `[文件]` 占位入历史，媒体文件另存 `data/memory/media/<id>`，工具按需取用（需要多模态时再转成图）。
+- **原始对话里的非文本消息**：以 `[图片]` / `[语音]` / `[文件]` 占位入历史，媒体文件另存 `<data>/memory/media/<id>`，工具按需取用（需要多模态时再转成图）。
 
 ## 3. 事件
 
@@ -386,7 +386,7 @@ w_eff = weight × 0.5^(Δt / H)
 ### 7.4 角色笔记（常驻工具）
 
 - **定位**：角色自己写的东西，不是记忆库里的记忆——不参与权重 / 衰减 / 晋升 / 向量化。
-- **归属**：每角色（`cid`）一份，存 `data/characters/<cid>/notes.sqlite`（独立 SQLite，**不进记忆库**）：
+- **归属**：每角色（`cid`）一份，存 `<data>/characters/<cid>/notes.sqlite`（独立 SQLite，**不进记忆库**）：
   切 full / lite / 换库都不丢，随角色目录一起备份、一起软删除；不依赖记忆库是否已初始化。
 - **形态**：一条 = **一段纯文本，第一行即标题**（2026-11-13 砍掉独立标题字段）；增 / 读 / 改 / 删 + 模糊搜索。
 - **检索**：`content LIKE` 全表扫（上限 2 MB 量级，毫秒级），命中按 `updated_at` 倒序；**不用 FTS5 / trigram**
@@ -435,7 +435,7 @@ character_notes (
   暴露**只读**工具（`memory_browse` / `memory_open` / `memory_search`）+ **一个只在该会话暴露的写工具
   `memory_write_fortnightly_journal`**；**模型必须调用它产出两周记**，**如果输出结束都没有产生两周记写工具调用就提醒模型再来**，
   **「模型确实读了但没写」≠「压根调用失败」**：前者发一条消息告诉它需要写，后者走标准错误处理；
-  **多次调用 = 完全覆盖**（最后一次给完整正文），**收尾由主进程一个事务提交** `memory_entries(kind=digest)`；
+  **多次调用 = 完全覆盖**（**`echo … > file` 的 `>` 完全覆盖**，最后一次给完整正文，不追加），**空输出=失败不写空**；**输出结束仍未产生写工具调用→提醒再来，`max_rounds` 内仍没写=失败只 warning（不写空、不发报错文案）**；**两周记是独立维护会话，目的就是写两周记**；**不加锁 + 串行队列**；**收尾由主进程收集最终正文后一个事务提交** `memory_entries(kind=fortnightly_journal)`；
   **不是「模型主动写事件 / 新增事实」**（两周记与事件地位类似的**独立记忆手段**，不是事件）；随机回忆不写库、只需节流；
   大会话重算用**代际标记**（记录重算覆盖到哪个 message_id，无新消息不重算）；memory convert 是阻塞式
   用户命令（**先备份 → 停写 → 转换 → 校验 → 恢复**，**不能后台进行**）。
@@ -474,7 +474,7 @@ character_notes (
   存量回填由记忆侧一次性任务经 `chat.history.read` 读原文补齐（chat 缺失则记 warning 跳过）。
 - **v1 不开放模型主动写事件、也不开放新增事实**：清单见 §7.2；**事件与新事实只由抽取产生**，
   **两周记（fortnightly journal）不是事件**，它是**与事件地位类似的独立记忆手段**，靠两周记会话内**只在该会话暴露的
-  `memory_write_fortnightly_journal`** 产出 `memory_entries(kind=digest)`，**不算「模型主动写事件 / 新增事实」**；
+  `memory_write_fortnightly_journal`** 产出 `memory_entries(kind=fortnightly_journal)`，**不算「模型主动写事件 / 新增事实」**；
   既有事实可由模型更正（`memory_update_fact`）。**是否开放模型主动写留 v1.x 再议**（2026-11-20 定）。
 
 ### 9.2 总结流水线（各层共用一套结构）
