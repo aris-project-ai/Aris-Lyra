@@ -22,7 +22,7 @@
 | 3 | 新文案都能走 `t()`，切换语言生效 | `ARIS_LANGUAGE=en aris info` 输出英文（`doctor` 自身行同理；模块探针行 S1 不翻）；缺 key 回退 `zh-CN` 并记 DEBUG |
 | 4 | 工具开关能持久化并影响工具面 | `aris tools list` 显示启停；关掉的工具不出现在 `definitions()`，`tools.execute` 拒绝 |
 | 5 | 品牌只在一处 | `grep -rn "Aris Project" src/ pyproject.toml` 只剩 `branding.py`（模板渲染点除外） |
-| 6 | 外部组件版本只在一处 | `grep -rn "bekko-embedding" src/` 只剩 `infra/components.py`；`store/bootstrap.py` 里无版本 / 校验常量；`aris components list --json` 可解析 |
+| 6 | 外部组件版本只在一处 | `grep -rn "bekko-embedding" src/` 只剩 `infra/components.py`；`store/bootstrap.py` 里无版本 / 校验常量；`aris components list --json` 可解析；**S1 不钉 `BEKKO_A25M` 唯一、不定死 384**；**当前 Bekko 将要被 Granite R2 取代，`S5` 切 `inference` + Granite + `Bekko provider 退役` + 重命名 + 影子表重建，`S1`/`S5` 不冲突** |
 | 7 | 全检通过 | `bash scripts/check.sh` |
 | 8 | 关闭模块的 import 不产生注册副作用 | `tests/test_import_isolation.py`：import `aris.store` / `aris.knowledge` / `aris.mcp` / `aris.webui` / `aris.character` / `aris.behavior` 后，`services()` 不含这些模块的服务；`knowledge` 迁移未登记 |
 | 9 | 缺服务按三态分级 | `tests/test_bus_missing.py`：模块没装 → `None`；已装却缺 / 前缀拼错 → `ServiceMissing`；未注入装配集 → `None` |
@@ -256,7 +256,7 @@ S1 不碰这块。
     同时修掉 `MAMBA_URL` 的 arch 写死；
   - `store/embedding/local.py`：`DEFAULT_MODEL` / 维度改为从清单 / artifact 取，不定死 384；不再钉 `BEKKO_A25M`；
     加载时传 `revision`（**现在读 `refs/main`，是浮动的**，收编时一并修）；
-  - `store/conf.py`：`local_model` 默认值改为 `BEKKO_A25M.repo`。
+  - `store/conf.py`：`local_model` 默认值从清单取（**S1 不钉 `BEKKO_A25M.repo`；当前 Bekko，`S5` 改 Granite R2 推荐默认 `inference`；不锁死单一**）。
 - **embedding 用 HF revision（commit）锁**，不跟 tag；缓存里只有别的 commit 时**不拿它顶替**
   （否则锁 revision 失效），没有就联网取钉住的那个。
 - **用户镜像覆盖（2026-11-07 修订）**：**不新增 `components.toml`**；读现有
