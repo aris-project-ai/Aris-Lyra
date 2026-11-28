@@ -342,3 +342,56 @@ S1 不碰这块。
 11. **注册改显式（2026-11-07，方案 D）**：可关模块 `__init__` 不 `provide()` / 不 import 迁移，
     收进模块级 `register()`，由 `serve.assemble()` / `cli.main()` 调用；`load_all()` 只 import
     `<module>/conf.py`。`core` 保持 import 即注册。AGENTS §6 / `docs/forAiDoc/CMCB.md` 同步。
+
+
+---
+
+## CLI 拆分（S1 后填缝，纯搬运单独提交；详细）
+
+**留给 S1，本轮不改 `src/aris/cli.py`。** 已定（`AGENTS` §4/§6 + `todolist` #7 + `docs/forAiDoc/WEBUI.md` + `CMCB` + 本节）。
+
+### 目标与边界
+
+- **独立顶层包 `src/aris/cli/`**，**不放 `src/aris/core/`**，**不做 `modules.toml` 可开关 CMCB 模块**。CLI 是**组装根 / 入口**，**不走总线**（`CLI 组装根` 不走 CMCB）。
+- `aris = "aris.cli:main"` **不变**（`cli/__init__.py` 导出 `main`）；`src/aris/cli.py`→`src/aris/cli/`。
+- **`arisp` / `arisp-gui` 双名不动**（`AGENTS` §7-38 + `S13`）；**`aris` 已被 GNU Aris 占用**；`arisp`=`aris`+`project`；**包安装 `arisp` + `arisp-gui`，源码 `aris`**；`arisp` 只是壳→uv→exec `aris`；不另起缩写。
+- **不改任何 `_cmd_*` 名 / 参数 / 输出 / 退出码**；`hooks` 不变；`arisp` 逻辑不变。
+
+### 结构
+
+```
+src/aris/cli/
+  __init__.py      # 只导出 main（兼容 aris = aris.cli:main）
+  __main__.py      # 入口转发（python -m aris.cli）
+  parser.py        # 顶层 argparse；--version/--help；--version 从 src/aris/__init__.py.__version__ 取（唯一源，不抄第二处）
+  main.py          # 只分发；从 commands/* import 并注册；不塞业务
+  commands/        # 一个命令域一个文件，各自带 subparser 注册函数
+    info.py        # aris info / --version / arisp --version / doctor / services list
+    config.py modules.py serve.py db.py store.py llm.py chat.py knowledge.py
+    character.py memory.py platforms.py tools.py inference.py autorun.py
+    search.py logs.py components.py status.py
+```
+
+### subparser 注册 + `--version` / `--help`
+
+- **每个 `commands/<域>.py` 自带 `register(subparsers)`**，`main.py` 只 `import` + 调用 `register`。
+- **`parser.py` 顶层** `prog="aris"`（包安装 `arisp` 壳最后 exec `aris`）；`add_argument("--version", action="version", version=__version__)`（从 `aris.__version__`）；`argparse` 原生 `--help`/`-h`；子命令 `-h` 文案保留；`CLI 子命令`落点 `cli/commands/<域>.py` + `cli/parser.py`。
+- `--version` 不抄第二处；`aris info`/`doctor`/`services list` 不变。
+
+### 分组（按 `cli.py` 现 1302 行 57 `_cmd_*`，照现有分组，不照抄 archive 11 个）
+
+`info(version/doctor/services)` / `config` / `modules` / `serve` / `db` / `store` / `llm` / `chat` / `knowledge` / `character` / `memory` / `platforms` / `tools` / `inference` / `autorun` / `search` / `logs` / `components` / `status`。**合并要你定，分组基本没问题。**
+
+### 参考优秀做法
+
+- **archive v0.4.4 W3** 原拆法 `parser.py`/`main.py`/`commands/*` + `aris.cli:main` + 纯搬运。
+- **OpenCode `packages/cli` 独立于 `packages/core`**；**AstrBot `astrbot/cli` 独立于 `astrbot/core`**；CLI 调底层，不放 core。
+- **typer/click/argparse**：本仓库用 **`argparse`**（不引新框架）；`argparse add_subparsers` + `set_defaults(func=...)` + `--version action=version` + `__main__.py`。
+- **`arisp`**：单入口壳 exec，**`aris`+`project` 缩写**。
+- **`WEBUI「不拆CLI→共享底层」vs prep CLI拆分`**：**拆包 vs 复用不冲突**。
+
+### 验收（S1 填缝）
+
+- `bash scripts/check.sh` 全绿（**含 `tests/test_import_boundaries.py`**；`cli` 入口与测试可 import `serve`，`serve` 不 import `cli` 业务…`AGENTS §6`）。
+- `aris --help` 不变；`aris services list` 不变；`arisp --version`/`aris --version` 一致 `__version__`；**纯搬运不改行为单独提交**；**不加 test**（这里不为拆 CLI 加新 test；已有 `test_import_boundaries`）。
+- `<data>`；`tmp`；不动 `core`；不动 `serve`；`arisp` 不动。
