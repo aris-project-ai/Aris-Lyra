@@ -46,3 +46,6 @@ dist/
 # Agent相关
 .workbuddy
 .commandcode
+
+# 参考仓库 / 临时（自家参考项目，不入库、不被测试 / lint 影响）
+tmp/

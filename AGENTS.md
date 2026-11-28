@@ -295,7 +295,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
   开 PR（`--no-ff` 合并）并打 tag，合并后 `main` 再回合并 `develop`；发版 PR 用原生 auto-merge
   （检查全绿自动合并）。**合并后同步回 fork**：`git fetch upstream && git switch develop && git pull upstream develop && git push origin develop`。
   完整流程与自查见 `docs/dev-flow.md` §6。
-- `oldWish` 已迁出主仓库（独立仓库在 `data/temp/oldWish`，带完整历史）；主仓库不再保留该分支。
+- `oldWish` 已迁出主仓库（独立仓库在 `tmp/oldWish`，带完整历史）；主仓库不再保留该分支。
 - **提交信息**：`<type>(<scope>): 简短中文描述`，type 取
   `feat|fix|docs|refactor|chore|test|build|ci|perf|style|revert`。
 - **body**：空行后**用 `-` 分条**列出改了什么，每条一两句，必要时简述原因；

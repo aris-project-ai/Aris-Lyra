@@ -51,7 +51,7 @@
 - [] v1.x：主管理员账户（人格化管理员提示注入）
 - [] v1.x 评估：生活化主动联系（状态/日程/关系 → 行为候选；v1.0 的主动联系只走 autorun + 决策模型）
 - [] v1.x：群聊全量历史持久化 + 工具查询
-- [] v1.x 参考：重看「我会永远陪着你」插件（v7.1.3，已 clone 到 `data/temp/plugin-private-companion`）——上轮只取了 6 条，记忆侧不采纳；消息投递 / autorun / 提醒还没细看
+- [] v1.x 参考：重看「我会永远陪着你」插件（v7.1.3，已 clone 到 `tmp/plugin-private-companion`）——上轮只取了 6 条，记忆侧不采纳；消息投递 / autorun / 提醒还没细看
 - [] v1.x 候选：回复拆多条（模型分段）、情绪/状态记忆
 - [] v1.x：插件 LLM/结果钩子扩到 AstrBot 全量（on_waiting、工具前后、agent 开始/结束、消息发送后等）
 - [] v1.x：知识库 rerank（成本敏感，v1 只留接口默认关）
@@ -152,7 +152,7 @@
 - [ ] tests/ 按模块分组或加 README；测试支持代码收口到 tests/support → **v1 P7**
 - [x] docs/ 目录边界：`forAiDoc`（AI 契约）/ `process`（阶段过程）/ `archive`（本机存档，不随仓库）；
       用户/开发文档语言结构随 v1 文档站一起规范（docs/zh、docs/en）
-- [x] oldWish 迁出主仓库：独立仓库在 `data/temp/oldWish`（带历史），主仓库与 fork 已删除该分支
+- [x] oldWish 迁出主仓库：独立仓库在 `tmp/oldWish`（带历史），主仓库与 fork 已删除该分支
 
 ### D. CI/CD（v1 期间）
 - [x] CI：PR 与 develop / main 推送跑 ruff / mypy / pytest；发版 PR 加真库 + embedding；alpha tag 跑 smoke（v0.4.5）

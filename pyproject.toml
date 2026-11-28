@@ -115,7 +115,7 @@ pythonpath = ["tests"]
 line-length = 100
 target-version = "py314"
 src = ["src", "tests"]
-extend-exclude = ["docs", "data"]
+extend-exclude = ["docs", "data", "tmp"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "BLE", "SIM", "RUF", "C4", "PERF"]
