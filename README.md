@@ -55,14 +55,14 @@ aris web                      # 仅启动 WebUI
 
 ## 数据与备份
 
-一切运行时数据都在 `data/`（不进 git，首次启动自动创建）：
+一切运行时数据都在 `<data>/`（不进 git，首次启动自动创建）：
 
-- `data/config/` —— 配置与密钥（`secrets.toml` 权限 0600）；缺失时自动从随包模板播种
-- `data/pgdata/` `data/pg/` —— 便携 PostgreSQL 与其数据
-- `data/models/` —— 本地 embedding 模型
-- `data/logs/` `data/state/` —— 日志与运行时状态
+- `<data>/config/` —— 配置与密钥（`secrets.toml` 权限 0600）；缺失时自动从随包模板播种
+- `<data>/pgdata/` `<data>/pg/` —— 便携 PostgreSQL 与其数据
+- `<data>/models/` —— 本地 embedding 模型
+- `<data>/logs/` `<data>/state/` —— 日志与运行时状态
 
-备份只需把 `data/` 整个拷到新位置（配置、密钥、数据库、模型都在里面）；新机 `git clone` 后覆盖 `data/` 再 `uv run aris serve` 即可。
+备份只需把 `<data>/` 整个拷到新位置（配置、密钥、数据库、模型都在里面）；新机 `git clone` 后覆盖 `<data>/` 再 `uv run aris serve` 即可。
 
 ## 文档与参与
 

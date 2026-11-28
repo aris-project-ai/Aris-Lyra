@@ -26,7 +26,7 @@ git switch -c feat/add-knowledge-pdf
 
 - Python 3.14+；变量 / 函数 / 类名英文，注释与 docstring 中文；行宽不超过 100。
 - 公开函数 / 类写全类型标注；新代码尽量带类型。
-- 运行时数据只进 `data/`，密钥只进 `data/config/secrets.toml`，两者都不入 git。
+- 运行时数据只进 `<data>/`，密钥只进 `<data>/config/secrets.toml`，两者都不入 git。
 
 ## 3. 本地验证
 
@@ -69,7 +69,7 @@ Refs: #123
 - **footer 可选**：body 后空一行，写 `Refs: #123`（关联）/ `Closes #123`（关闭）/
   `BREAKING CHANGE: ...`（不兼容）/ `Co-authored-by: ...`；没有可关联内容就不写。
 - 一次提交只做一件事，代码与文档分开提交；同一文件的改动一次改完。
-- 不提交 `data/`、`.env`、密钥、构建产物。
+- 不提交 `<data>/`、`.env`、密钥、构建产物。
 - 仓库自带 commit-msg 与 pre-commit 钩子；换机后先跑 `bash scripts/install-git-hooks.sh`。
 
 ## 5. 合并回 develop
@@ -96,7 +96,7 @@ git push origin --delete feat/add-knowledge-pdf
 > **v1.0.0 开发期间特批（`AGENTS.md` §8，2026-11-28）**：**允许 AI 进行 `git push` 和发版**（`origin` fork + `upstream` 上游，
 > **两个仓库都可**；**直推不用 PR**；非要 PR 用 `gh` 提交 + 自行通过）。**直接 `git push` 失败则不 push 并提醒开发者。**
 > **`v1.0.0` 正式版本发布前必须停下来告诉开发者**；**`v1.0.0` 发版操作本身需要使用 PR**。范围仅 v1.0.0 开发期间。
-> **跨越横跨多小版本**：**每个 `Sx` 批次 + 填缝 = 发布单元，AI 自主发版，不要求每个小版本都由开发者指挥**；
+> **跨越横跨多小版本**：****`Sx` 是施工排期不是发布单元**；**发布单元 = 一个已完成可独立验收不破坏主线的功能 / task / 小步**（大 `Sx` 尤其记忆 `S10` 拆子功能分次发，不等整个 `Sx`，不发半成品，不每 commit 都发）；AI 自主发版，不要求每个小版本都由开发者指挥**；
 > **积攒多少功能发 + 哪些功能哪个版本发** 见 `docs/process/v1.0.0-plan.md` §5 + `todolist.md`（§9 同步）。
 > **`v1.0.0` changelog `v0.4.5.1...v1.0.0`**；**v1.0.0 本身 PR 发版**。
 > 不绕过推送限制 / 不强推 / 不改 ssh / 不换 remote / 不伪造 token / 不删不覆盖不认识改动。

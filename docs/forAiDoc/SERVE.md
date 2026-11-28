@@ -38,7 +38,7 @@ serve 侧只持一张**有序清单**逐个 `core.call`。
 | # | 步骤 | 动作 | 档位 |
 |---|---|---|---|
 | 0 | `services` | 核验各模块声明的依赖服务都已注册（缺一即 ERROR） | **fatal** |
-| 1 | `data` | 幂等创建 `data/` 下必须带的目录（`characters/` / `skills/` / `autorun/`）；可迁移性 D14 | optional |
+| 1 | `data` | 幂等创建 `<data>/` 下必须带的目录（`characters/` / `skills/` / `autorun/`）；可迁移性 D14 | optional |
 | 2 | `instance` | 对 `<data>/state/instance.lock` 取非阻塞排他文件锁；被占用或无法建立锁都立即退出（见 §4） | **fatal** |
 | 3 | `core.llm` | import 触发注册；校验 `providers.toml` + 体检（缺 key / 无可用模型等） | optional |
 | 4 | `character` / `behavior` | character：解析 / 播种默认角色（`character.resolve`）并报角色数与默认 `cid`；behavior：装配进程级运行时（工具 + skills 菜单） | optional |
@@ -93,17 +93,17 @@ aris serve v1.0.0  data=…/data  pid=12345
 
 #### 换机与启动幂等（D14，2026-10-01 M0 落地）
 
-换机 = 新机 `git clone` → 拷 `data/` → `uv run aris serve`。四个缺口依次在这条路径上处理
+换机 = 新机 `git clone` → 拷 `<data>/` → `uv run aris serve`。四个缺口依次在这条路径上处理
 （实现全在 `store/pgenv.py` + `store/bootstrap.py`，不落任何"已验证状态"进库）：
 
 | # | 缺口 | 处理 | 失败时 |
 |---|---|---|---|
-| ① | 便携 PG 二进制**平台相关**（Linux x86_64 ≠ macOS ≠ aarch64） | `probe_runnable()` 真的执行一次 `postgres --version`（不是查 `.exists()`）；跑不起来且来源是 `data/pg` → `bootstrap_env(force=True)` 删掉这个**可重建**目录重新获取 | 系统装的 PG 跑不起来 → 报错并给可操作提示 |
+| ① | 便携 PG 二进制**平台相关**（Linux x86_64 ≠ macOS ≠ aarch64） | `probe_runnable()` 真的执行一次 `postgres --version`（不是查 `.exists()`）；跑不起来且来源是 `<data>/pg` → `bootstrap_env(force=True)` 删掉这个**可重建**目录重新获取 | 系统装的 PG 跑不起来 → 报错并给可操作提示 |
 | ② | `pgdata` 属主绑定旧用户名 | `ownership_error()` 比对属主与当前 euid，**不自动 chown**，把命令写清楚 | 报可操作错误（`sudo chown -R …` 或删 `pgdata` 重建） |
 | ② | 集群**角色名**是 initdb 时写下的（旧主机用户名） | 新建集群统一 `initdb -U aris`（与主机无关）；老集群用 `align_user()` 实连候选角色：本机用户名 / `aris` / 从 `pg_authid` **离线扫出**的角色名 / `pgdata` 属主 / `postgres`，命中即写 `pgdata/aris-role`（随数据一起搬走） | 全不通 → 提示用 `ARIS_PG_USER` 指定 |
 | ③ | 固定端口可能被占 | `choose_port()` 启动前探测，被占则向内核要一个空闲端口；端口**不写任何配置**，运行中实例的端口留在 socket 文件名（`.s.PGSQL.<port>`）里，`aris db status/psql` 等独立进程据此反推 | —— |
 
-另外两处启动幂等：`data/` 分层由步骤 `data` 负责（`paths.ensure_dirs()`），
+另外两处启动幂等：`<data>/` 分层由步骤 `data` 负责（`paths.ensure_dirs()`），
 崩溃残留的 `postmaster.pid` 与 `.s.PGSQL.*`（含 `.lock`）由 `_clear_stale_runtime()`
 在启动前清掉（只清第一次也是唯一一次：`is_running()` 已确认服务不在）。
 
@@ -215,7 +215,7 @@ CLI（默认全启）：
 优先级：`--only` 先定集合 → `--skip` 再减 → **CLI 覆盖配置**。
 不再加 `--no-db` / `--no-web` 之类的糖（等价于 `--skip db,webui`，KISS）。
 
-`data/config/serve.toml`（模块级，加载方式同 `store/conf.py`）：
+`<data>/config/serve.toml`（模块级，加载方式同 `store/conf.py`）：
 
 ```toml
 start_db = true            # 没跑就自启便携 PG
@@ -226,14 +226,14 @@ web_enabled = true         # 是否并入 WebUI
 skip = []                  # 默认跳过的步骤（CLI --skip 追加）
 ```
 
-WebUI 自身的 `host` / `port` / `session_days` 仍归 `data/config/webui.toml`；
+WebUI 自身的 `host` / `port` / `session_days` 仍归 `<data>/config/webui.toml`；
 serve 只管「启不启」。
 
 ## 7. 与既有入口 / 模块的关系（定案）
 
 - **唯一组装根（已落地）**：`serve.assemble()` 是唯一一份「import 哪些所有者模块」
   的清单；服务自检由 `services` 步骤统一做。**v0.4.4 W3 起该清单来自
-  `data/config/modules.toml`（`src/aris/infra/modules.py`）**：关闭的模块不 import、
+  `<data>/config/modules.toml`（`src/aris/infra/modules.py`）**：关闭的模块不 import、
   也不调用 `register()`，依赖被关的模块级联关闭（记 error、步骤标 skipped、不退出）；
   可关模块的 `__init__` 不 `provide()`，`assemble()` 在 import 后调用 `register()`（见 CMCB.md）；
   `aris modules enable|disable`
@@ -269,7 +269,7 @@ serve 只管「启不启」。
 
 | # | 内容 | 状态 |
 |---|---|---|
-| 1 | `serve/conf.py` + `data/config/serve.toml` + `aris serve`（清单与日志） | ✅ 2026-09-19 |
+| 1 | `serve/conf.py` + `<data>/config/serve.toml` + `aris serve`（清单与日志） | ✅ 2026-09-19 |
 | 2 | 各模块补启动 hook（`store.start/stop`、`store.embed_preload`、`knowledge.start`、`webui.start/probe`） | ✅ 2026-09-19 |
 | 3 | 端口探测 + 失败分级日志 + `--only/--skip/--dry-run` | ✅ 2026-09-19 |
 | 4 | 上收组装根与依赖清单（`create_app()` 只搭 HTTP 层；`serve.assemble()` 唯一触发点；`services` 步骤统一核验 `REQUIRED_SERVICES`） | ✅ 2026-09-19 |
@@ -300,7 +300,7 @@ serve 只管「启不启」。
 `behavior` 步骤由此有了真实启动动作与「运行时已装配」探针。按 `cid` / `session_id` 分的资源
 map 留给 M3（D15 单一会话下暂不需要，运行时 docstring 已留接缝）。
 
-已完成（v1.0 M2，2026-10-07）：**角色载体落地**——角色 = `data/characters/<cid>/`
+已完成（v1.0 M2，2026-10-07）：**角色载体落地**——角色 = `<data>/characters/<cid>/`
 （`character.toml` + 三段占位 md，加载器 `character/carrier.py`），服务改为
 `character.system_prompt(cid)`（**必填**）/ `character.list` / `character.resolve`；
 character 步骤由此有了启动动作（解析 / 播种默认角色）与「N 个角色」探针。

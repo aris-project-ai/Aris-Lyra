@@ -77,7 +77,7 @@ src/aris/webui/
 ```
 
 CLI：`aris web --host 0.0.0.0 --port 9690`；host / port / session 天数进
-`data/config/webui.toml`（cfgtoml 加载）。
+`<data>/config/webui.toml`（cfgtoml 加载）。
 
 ## 页面清单（MVP，7 页）
 
@@ -130,7 +130,7 @@ CLI：`aris web --host 0.0.0.0 --port 9690`；host / port / session 天数进
 
 ### 知识库 `/knowledge`（2026-09-18 落地）
 
-- **上传**：多文件（md / txt / html），**落盘到 `data/knowledge/`（同名覆盖）**，
+- **上传**：多文件（md / txt / html），**落盘到 `<data>/knowledge/`（同名覆盖）**，
   再走 `knowledge.ingest` 摄入；落盘是为了让 `source_path` 稳定可引用、可重摄
 - **后台摄入 + 轮询**：摄入要跑本地 embedding（CPU 密集），故路由只登记任务
   （`webui/tasks.py`，内存态、保留最近 20 条）并由 FastAPI BackgroundTasks 执行，
@@ -138,7 +138,7 @@ CLI：`aris web --host 0.0.0.0 --port 9690`；host / port / session 天数进
 - **文档列表**：来源路径 / 标题 / 块数 / 大小 / 摄入时间 + 移除（软删）
 - **检索试验**：页面内直接检索，显示来源路径、标题层级与**距离**（用于判断质量）
 - **重建索引**：`knowledge.reindex`（HNSW，幂等）
-- 限额与目录由 `data/config/knowledge.toml` 控制（`max_file_bytes` / `max_files_per_upload`
+- 限额与目录由 `<data>/config/knowledge.toml` 控制（`max_file_bytes` / `max_files_per_upload`
   / `upload_dir`）；文件名只取 basename + 后缀白名单 + 落盘前再校验父目录（防穿越）
 - 检索路由刻意用**同步 def**：首次检索要加载本地模型（约 20s），走线程池避免阻塞
   单 worker 的事件循环（否则 SSE 日志流与整站都会被卡住）
@@ -148,7 +148,7 @@ CLI：`aris web --host 0.0.0.0 --port 9690`；host / port / session 天数进
 - 左侧：模块列表（卡片）：chat / search / audit / logging / notify / webui
 - 右侧：选中模块的配置表单（每个 key-value 一行：标签 + 输入框 + 当前值）
 - 顶部：.env 状态（只读，显示 `ARIS_*` 变量名 + 是否已配置 ✅/❌，不显示值）
-- 保存前自动备份旧配置到 `data/backup/config/<文件名>-<ISO时间戳>.toml`
+- 保存前自动备份旧配置到 `<data>/backup/config/<文件名>-<ISO时间戳>.toml`
 - 保存后提示「重启生效」，不做自动热重载（后续评估）
 - 密钥管理走终端，.env 不在 UI 中编辑
 - 类型校验：根据 dataclass 字段类型校验（int/float/string）
@@ -166,7 +166,7 @@ CLI：`aris web --host 0.0.0.0 --port 9690`；host / port / session 天数进
 - 契约见 `docs/process/v1.0.0-plan.md` §4.26（v1 重整后重写本段）：左 1/3 列表 + 右 2/3 详情，
   左栏顶部角色下拉 + 「小会话 | 大会话」切换；手机端竖排。
 - 数据来源：PG 的 `chat_sessions` / `chat_messages`（经 chat 服务）与记忆侧 `memory_conversations` /
-  `memory_entries` / `notes.sqlite`（经 memory 服务）。**不再是 `data/logs/` 的 jsonl**。
+  `memory_entries` / `notes.sqlite`（经 memory 服务）。**不再是 `<data>/logs/` 的 jsonl**。
 
 ## 鉴权（定案）
 
@@ -208,7 +208,7 @@ CLI：`aris web --host 0.0.0.0 --port 9690`；host / port / session 天数进
 
 ## 配置
 
-`data/config/webui.toml`（cfgtoml）：
+`<data>/config/webui.toml`（cfgtoml）：
 
 ```toml
 host = "0.0.0.0"
@@ -279,7 +279,7 @@ session_days = 7
 |---|---|
 | CSS/JS 本地化 | UnoCSS + marked.js 从 CDN 下载到 `static/`，断网可用 |
 | 网络访问限制 | 限制外部访问，仅局域网/VPN 可连接 |
-| 配置管理页面 | `/config`，表单编辑 config/*.toml，.env 只读，保存前备份到 data/backup |
+| 配置管理页面 | `/config`，表单编辑 config/*.toml，.env 只读，保存前备份到 <data>/backup |
 | 日志查看页面 | `/logs`，历史日志浏览 + SSE 实时日志流 |
 | 对话历史页面 | 占位页，待大会话机制落地后补充 |
 | 热重载 | 先鸽，后续评估改动量 |
@@ -289,7 +289,7 @@ session_days = 7
 > **修订要点**：① **compact 后不再"新开会话"**——同一 `session_id` 继续，旧消息被摘要
 > 替换（成本考虑，旧描述已作废）；② 小会话**是先天属性**（一次 LLM 调用的上下文），
 > 不是我们"切"出来的；③ 大会话是**从消息时间线按时间聚类算出来的派生分组**，与 session
-> 正交；④ 会话历史**落 PG**，`data/logs/` 的 chat.log 降为人类可读请求日志。
+> 正交；④ 会话历史**落 PG**，`<data>/logs/` 的 chat.log 降为人类可读请求日志。
 
 两层会话结构：
 

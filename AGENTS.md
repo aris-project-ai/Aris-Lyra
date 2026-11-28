@@ -79,7 +79,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
   TUI（`aris chat`）只是开发调试入口，WebUI 是运维管理后台，两者都不是最终对话界面。
 - **单进程多会话**，每个角色一个当前会话；记忆与历史按角色（`cid`）分区。
 - **多人格 = 多个人**：各自会话、各自记忆，互相是不同的人；**不做人格分裂**。
-- **跑起来**：`uv sync` → `uv run aris serve`。首次启动会播种 `data/config/`、自动获取便携
+- **跑起来**：`uv sync` → `uv run aris serve`。首次启动会播种 `<data>/config/`、自动获取便携
   PostgreSQL（需联网数分钟），WebUI 在 `http://127.0.0.1:9690`。
 - 纯个人项目，但**可维护性是最高优先级**，目标运行数年。
 - **许可证**：AGPL-3.0-or-later，全文见 `COPYING`；打包元数据以此为准。
@@ -94,9 +94,9 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | `src/aris/core/` | CMCB 总线（服务注册 + 事件 + 审计）、LLM 提供方抽象（fallback / 流式 / 工具调用） |
 | `src/aris/store/` | 存储基础设施：便携 PG + pgvector、embedding 抽象、迁移机制、向量检索 helper；不认识业务语义 |
 | `src/aris/knowledge/` | 知识库：外部资料的 RAG（摄入 / 分块 / 检索），384 维本地 embedding；不做 skill，只经总线暴露；摄入走 CLI，agent 只给检索工具 |
-| `src/aris/mcp/` | 通用 MCP 客户端：官方 `mcp` SDK + `data/config/mcp.toml` 驱动 transport；owner 线程 asyncio，同步总线服务（见 `docs/forAiDoc/MCP.md`） |
+| `src/aris/mcp/` | 通用 MCP 客户端：官方 `mcp` SDK + `<data>/config/mcp.toml` 驱动 transport；owner 线程 asyncio，同步总线服务（见 `docs/forAiDoc/MCP.md`） |
 | `src/aris/memory/` | Aris 的个人记忆（对外名 **AMS**，代码仍叫 memory）；v1 P4 开工；详见 `docs/forAiDoc/MEMORY.md` |
-| `src/aris/character/` | 角色载体：`data/characters/<cid>/`（`character.toml` + 世界观 / 关系 / 成长占位）；`cid` 创建时可手填、留空自动生成（12 位十六进制），**创建后不可改**；改名 / 改人设不影响 |
+| `src/aris/character/` | 角色载体：`<data>/characters/<cid>/`（`character.toml` + 世界观 / 关系 / 成长占位）；`cid` 创建时可手填、留空自动生成（12 位十六进制），**创建后不可改**；改名 / 改人设不影响 |
 | `src/aris/behavior/` | 行为：工具注册表（含世代同步）、agent loop、内置工具、skills 系统；联网搜索是**引擎池**（`behavior/search/`：Bing 直连 / Tavily 含 keyless / Exa 经 mcp，见 `docs/forAiDoc/WEB-SEARCH.md`） |
 | `src/aris/chat/` | 文字对话 + TUI（`aris chat`，开发调试用） |
 | `src/aris/cli/` | CLI 组装根 / 入口（**独立顶层包，不放 `core/`、不做可开关 CMCB 模块**）：`parser.py` + `main.py` + `commands/*`；`aris.cli:main` |
@@ -104,8 +104,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | `src/aris/webui/` | 管理后台：鉴权 / 仪表盘 / 审计 / 提供商 / 技能 / 配置 / 日志 / 知识库 |
 | `src/aris/voice/` | STT / TTS：TTS 已定 Edge TTS 起步（Azure 备选），STT 选型未定 |
 | `src/aris/autorun/` | 定时与主动任务（规划中，目录尚未创建） |
-| `src/aris/seed/config/` | 随包配置模板：首次启动幂等播种到 `data/config/`（只补缺失，不覆盖用户改动） |
-| `data/` | 运行时数据：`config/`（含密钥）`pgdata/` `state/` `knowledge/` `characters/` `skills/` `autorun/` `logs/` `models/` `pg/` `bin/`（不进 git） |
+| `src/aris/seed/config/` | 随包配置模板：首次启动幂等播种到 `<data>/config/`（只补缺失，不覆盖用户改动） |
+| `<data>/` | 运行时数据：`config/`（含密钥）`pgdata/` `state/` `knowledge/` `characters/` `skills/` `autorun/` `logs/` `models/` `pg/` `bin/`（不进 git） |
 | `docs/forAiDoc/` | 设计与契约文档（为什么这么设计、接口是什么） |
 | `docs/dev-flow.md` | 人类开发流程（分支 → 提交 → 合并 → 发版） |
 | `tests/` | pytest 用例与测试支持（`tests/support/` 提供 mock LLM / HTTP） |
@@ -195,7 +195,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 ### 前后端边界
 
 - **前端只有三类**：WebUI、GUI（MyGO 的 system webview，复用 WebUI 的前端产物）、未来手机端。
-- **CLI 属于后端**：与 `serve` 同侧，直接读 `data/`、直接调模块。因此「CLI 能力 ≥ 前端」是架构上的
+- **CLI 属于后端**：与 `serve` 同侧，直接读 `<data>/`、直接调模块。因此「CLI 能力 ≥ 前端」是架构上的
   必然，不是口号——前端是壳，任何前端能力都必须先在后端 / CLI 存在。
 - 日常操作以 WebUI / GUI 为主，CLI 用于诊断、脚本化与出问题时的救援；不要求普通用户会 CLI。
 - 前端不承载业务逻辑：路由只经 `core.call`；路径一律由 `infra/paths.py` 解析（有守卫测试兜底）。
@@ -218,23 +218,23 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 ### 配置
 
-配置只有一处：`data/config/`（路径由 `src/aris/infra/paths.py` 决定）。缺失时回落到随包种子模板
+配置只有一处：`<data>/config/`（路径由 `src/aris/infra/paths.py` 决定）。缺失时回落到随包种子模板
 `src/aris/seed/config/`——首次启动幂等播种（只补缺失、不覆盖用户改动；secrets 置 0600）。
 
 | 文件 | 管什么 | 读取方式 |
 |---|---|---|
-| `data/config/settings.toml` | 启动级参数（`[settings]` 表，非密钥） | 键映射成 `ARIS_<KEY>`，再由 pydantic-settings 读（`src/aris/infra/settings.py`） |
-| `data/config/secrets.toml` | 密钥：键名就是环境变量名（`DEEPSEEK_API_KEY` 等） | `setdefault` 进 `os.environ`（`src/aris/infra/settings.py`） |
-| `data/config/providers.toml` | LLM 提供方：base_url、key 环境变量名、超时、transport、模型 | `src/aris/core/llm/config.py`；`ARIS_LLM_PROVIDERS_FILE` 可覆盖路径 |
-| `data/config/<module>.toml` | 各模块可调参数（chat / search / logging / serve / knowledge / mcp / store / webui / audit / notify / decision） | `src/aris/infra/toml.py` |
-| `data/config/modules.toml` | 模块开关（`[modules]`） | `aris modules` / serve 装配 |
+| `<data>/config/settings.toml` | 启动级参数（`[settings]` 表，非密钥） | 键映射成 `ARIS_<KEY>`，再由 pydantic-settings 读（`src/aris/infra/settings.py`） |
+| `<data>/config/secrets.toml` | 密钥：键名就是环境变量名（`DEEPSEEK_API_KEY` 等） | `setdefault` 进 `os.environ`（`src/aris/infra/settings.py`） |
+| `<data>/config/providers.toml` | LLM 提供方：base_url、key 环境变量名、超时、transport、模型 | `src/aris/core/llm/config.py`；`ARIS_LLM_PROVIDERS_FILE` 可覆盖路径 |
+| `<data>/config/<module>.toml` | 各模块可调参数（chat / search / logging / serve / knowledge / mcp / store / webui / audit / notify / decision） | `src/aris/infra/toml.py` |
+| `<data>/config/modules.toml` | 模块开关（`[modules]`） | `aris modules` / serve 装配 |
 
-- 优先级：代码内 dataclass 默认值 < 种子模板 < `data/config/*.toml` < 进程环境变量。
+- 优先级：代码内 dataclass 默认值 < 种子模板 < `<data>/config/*.toml` < 进程环境变量。
   缺文件、缺键、解析失败按默认值兜底并记 warning，不抛异常；但**必填项为空或非法不兜底**，
   按上面的「依赖与错误处理」处理。
 - `data_dir` 不写进 TOML：只认进程环境变量 `ARIS_DATA_DIR`（否则鸡生蛋）。
 - 收口原则：枚举 = 代码内 StrEnum；实现细节 = 模块顶部常量；真正可调的才进 toml；
-  密钥永远只在 `data/config/secrets.toml`（其他 toml 只写 key 的环境变量名）。
+  密钥永远只在 `<data>/config/secrets.toml`（其他 toml 只写 key 的环境变量名）。
 - **可调项直接给扁平键，不做「预设 / 档位」包装**（2026-11-11 定）：配额、阈值、窗口这类行为参数
   一律以独立 TOML 键表达，不额外造「轻 / 标准 / 深」预设层——预设等于多一份要同步的真相。
   人格与表达归角色提示词（`prompt.md`），不做结构化风格开关。
@@ -243,23 +243,23 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 ### 可迁移性与启动幂等
 
-换机 = 新机 `git clone` → 把原机 `data/` 全量拷过来 → `uv run aris serve` 直接起。
+换机 = 新机 `git clone` → 把原机 `<data>/` 全量拷过来 → `uv run aris serve` 直接起。
 
 - 不写死绝对路径；**不把「已验证状态」存进库**，一切启动时重新探测。
 - 启动必须幂等：缺什么补什么，重复执行无副作用。
 - 端口与角色名**不写进配置文件**（端口运行期分配，角色名新建集群统一 `aris`）。
-- `data/` 分层：**必须带** `config/` `pgdata/` `knowledge/` `characters/` `skills/` `autorun/`；
-  **可重建** `pg/` `bin/` `models/` `logs/` `state/` `runtime/`；`.venv/` 不在 `data/`。
+- `<data>/` 分层：**必须带** `config/` `pgdata/` `knowledge/` `characters/` `skills/` `autorun/`；
+  **可重建** `pg/` `bin/` `models/` `logs/` `state/` `runtime/`；`.venv/` 不在 `<data>/`。
 
 ### 数据与密钥
 
-- 运行时数据（配置、密钥、日志、数据库文件）统一放 `data/`，**不进 git**。
-- `data/pgdata/` 是全部业务数据（记忆、知识库都在库里），**不要手删**；要重置先问开发者。
-- 密钥（API key）一律放 `data/config/secrets.toml`（0600，播种时自动设置），**不进 git**；
+- 运行时数据（配置、密钥、日志、数据库文件）统一放 `<data>/`，**不进 git**。
+- `<data>/pgdata/` 是全部业务数据（记忆、知识库都在库里），**不要手删**；要重置先问开发者。
+- 密钥（API key）一律放 `<data>/config/secrets.toml`（0600，播种时自动设置），**不进 git**；
   进程环境变量优先，可临时覆盖。
-- 日志：`data/logs/YYYY-MM-DD/aris.log`；级别 `ARIS_LOG_LEVEL`，轮转与保留见 `data/config/logging.toml`。
-- **备份对象只有 `data/`**：运行期可变数据一律在 `data/`，`data/` 之外不放需要备份的东西；
-  备份 = 打包 `data/` + 元信息（版本、备注等）；数据库在跑时用 `pg_dump` 或先停库更稳。
+- 日志：`<data>/logs/YYYY-MM-DD/aris.log`；级别 `ARIS_LOG_LEVEL`，轮转与保留见 `<data>/config/logging.toml`。
+- **备份对象只有 `<data>/`**：运行期可变数据一律在 `<data>/`，`<data>/` 之外不放需要备份的东西；
+  备份 = 打包 `<data>/` + 元信息（版本、备注等）；数据库在跑时用 `pg_dump` 或先停库更稳。
 
 ### 常见改动落在哪
 
@@ -269,7 +269,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | 新的内置工具 | `behavior/tools/<name>.py`（提供 `register(registry)`）+ 在 `tools/__init__.py` 汇总注册 |
 | 业务模块的 agent 工具 | 壳声明在**能力归属模块**：模块内 `tools.py` 构造 `ToolSpec`（`core/tools.py`），`register()` 里 `provide("<模块>.ai_tools", tool_specs)`；behavior 装配时探询收编，behavior / serve 零改动。工具 fn 不 provide 成总线服务。`ToolSpec` 除 `name/description/parameters/fn/owner/needs_context/enabled` 外**契约已定加** `concurrency_safe`（可选，不写不可并行）/ `read_only` / `timeout_s` / `max_result_chars`（S7 落地）；统一 `ToolResult`；默认串行 + 并行实验性 `tool_call_concurrency`；**eager** `chat.toml eager`（`wait|native|auto|manual`，默认 `native`）；不加确认/破坏性/幂等/任务/排他；契约 §3.9。**文案不做人味**（不拟人、无第一人称）：只有 HTTP 报错给映射成「限流 / 鉴权失败」等人话 |
 | 新的数据库表 | `store/migrate.py` 的 `register([Migration(...)])`：owner 内 version 递增，历史迁移不许改写 |
-| 新的可调参数 | 模块 dataclass 默认值 + `data/config/<module>.toml`（模板进 `src/aris/seed/config/`）+ `CONFIG.md`；密钥不进来 |
+| 新的可调参数 | 模块 dataclass 默认值 + `<data>/config/<module>.toml`（模板进 `src/aris/seed/config/`）+ `CONFIG.md`；密钥不进来 |
 | 新的 CLI 子命令 | `cli/commands/<域>.py` 的 subparsers（含 `-h` 文案；`--version` / `--help` 在 `cli/parser.py`） |
 | 新的模块 | `serve/__init__.py` 的 `assemble()` 加 import + `serve/steps.py` 加步骤 + 声明 `REQUIRED_SERVICES` |
 | WebUI 页面 | `webui/routes/` + `webui/templates/` + `webui/static/`；路由一律走 `core.call` |
@@ -317,12 +317,14 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
   **不删除 / 不覆盖不认识的改动。**
 - 版本号攒到**阶段性发布**再 bump，不要为了「有进展」频繁 bump；**每个功能只做一遍**（见 `docs/process/v1.0.0-plan.md` §5.2.1 防返工）。
 - **「跨越」横跨多个小版本 + AI 发版**：**v1.0.0 开发期间 AI 自主发版（特批），不要求每个小版本都由开发者指挥。**
-  - **积攒多少功能发**：**不按每个功能发**；**每个完成的 `Sx` 批次（+ 填缝）= 一个发布单元**，跑 `scripts/check.sh` + 实跑 serve +
-    `scripts/release-check.sh` 后 bump；**默认 `alpha` on `develop`**；攒够后 `beta` / `release/vX.Y.Z`→main；**不为进度频繁 bump**。
+  - **积攒多少功能发**：**不按每个功能发；也不按整个 `Sx` 发。** `Sx` 是**施工排期 / 合并粒度，不是发布单元。**
+    **发布单元 = 一个已完成、可独立验收、不破坏主线的功能 / task / 小步**（尤其 **`S10` 记忆**这类大批次，**按子功能 / 子任务分多次发**，**不要等整个 `Sx`**；
+    但**不发半成品**、**不每个 commit 都发**）。跑 `scripts/check.sh` + 实跑 serve + `scripts/release-check.sh` 后 bump；
+    **默认 `alpha` on `develop`**；攒够后 `beta` / `release/vX.Y.Z`→main；**不为进度频繁 bump，但大 `Sx` 不拆功能就攒太大是反面**；**`X.Y.Z.W` 密集小功能**。
   - **哪些功能在哪个版本发**：以 **`docs/process/v1.0.0-plan.md` §5 S1–S14 + `todolist.md`** 为准；**已定进 v1.0.0 的批次按 §5 顺序落到 v1.0.0**；
     **不阻塞主线的进 `v1.x` / `X.Y.Z.W`**；**v1.0.0「跨越」= 全量待办一次做完**；**v1.0.0 正式版本发布前停下告诉开发者**。
-  - **AI 开发形态**：**每个 `Sx` 批次完成：`scripts/check.sh` 全绿 + 实跑 `serve` + 更新契约 / `PROGRESS` + 提交 +（v1.0.0 特批）推送 + 发版**；
-    **不做残缺版、不每个功能打断你、不另开第二遍**。
+  - **AI 开发形态**：**每个功能 / `Sx` 内 task 完成且验收：`scripts/check.sh` 全绿 + 实跑 `serve` + 更新契约 / `PROGRESS` + 提交 +（v1.0.0 特批）推送 + 发版**；
+    **`Sx` 不是必须整个发完才能发**（尤其记忆）；**不做残缺版、不每个功能打断你、不另开第二遍**。
 - 仓库自带 commit-msg 与 pre-commit hook（提交格式 + 分支保护 + staged Python 的 ruff 检查），
   换机后先跑 `bash scripts/install-git-hooks.sh`。
 - 纯格式化提交记录在 `.git-blame-ignore-revs`；首次 clone 建议
@@ -449,12 +451,12 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - `pg_ctl -o "-k <相对路径>"` 必失败（启动后会 chdir 到 PGDATA），一律传绝对路径。
 - 不要 `pkill -f 'data/pgdata'`：模式会匹配到自己的 shell。
 - 系统 PostgreSQL 未必装 pgvector；`CREATE EXTENSION vector` 会失败，用
-  `ARIS_PG_SOURCE=project` 强制走 `data/pg` 便携实例（`ARIS_PG_BIN` 仍最高优先）。
+  `ARIS_PG_SOURCE=project` 强制走 `<data>/pg` 便携实例（`ARIS_PG_BIN` 仍最高优先）。
 
 ### 依赖 / 打包
 
 - torch 与 torchvision 必须同锁 `pytorch-cpu` 源，否则 torchvision 装成 CUDA wheel。
-- 缓存与 HOME 要收进 `data/`（`MAMBA_ROOT_PREFIX` / `CONDA_PKGS_DIRS` / `XDG_CACHE_HOME` / `HF_HOME`）。
+- 缓存与 HOME 要收进 `<data>/`（`MAMBA_ROOT_PREFIX` / `CONDA_PKGS_DIRS` / `XDG_CACHE_HOME` / `HF_HOME`）。
 - 只读 `~/.cache` 的环境给 uv 加 `UV_CACHE_DIR=$PWD/data/.uv-cache`。
 - KDE Baloo 默认索引整个 `$HOME`，批量下载后可能吃满内存；本机已关闭内容索引
   （`balooctl6 config set contentIndexing no`），恢复时改 `yes`。

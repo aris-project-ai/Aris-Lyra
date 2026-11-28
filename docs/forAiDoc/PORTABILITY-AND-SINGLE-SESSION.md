@@ -11,7 +11,7 @@
 **目标定义**：用户从一台主机迁到另一台主机时，只需
 
 1. 在新主机 `git clone` 本项目
-2. 把原主机的 **`data/` 目录全量复制**过来
+2. 把原主机的 **`<data>/` 目录全量复制**过来
 3. `uv run aris serve`
 
 即可直接启动，**不需要**手工改配置、手工建库、手工装 PostgreSQL。
@@ -20,30 +20,30 @@
 
 | 约束 | 原因 |
 |---|---|
-| **不得写死绝对路径** | `data/` 可能落在任何位置；DSN/路径一律由 `<data_dir>` 推导（现状已满足：`pgenv.detect()` 把相对路径 resolve 成运行期绝对路径，不入库） |
+| **不得写死绝对路径** | `<data>/` 可能落在任何位置；DSN/路径一律由 `<data_dir>` 推导（现状已满足：`pgenv.detect()` 把相对路径 resolve 成运行期绝对路径，不入库） |
 | **不得把"已验证状态"存进库** | 便携 PG 二进制是否可用、模型是否已下载等，都必须在**启动时重新探测**，不能信任从旧机带来的标记 |
 | **启动幂等** | 重复执行 `aris serve` 不得产生副作用；缺什么补什么 |
 | **跨平台必须可降级重获取** | 便携 PG 二进制是**平台相关**的（Linux x86_64 ≠ macOS ≠ aarch64）。检测到不兼容时，应走 `bootstrap_env()` **重新获取**（联网）或报可操作错误，而不是直接崩 |
 
-### `data/` 内容分层（迁移清单）
+### `<data>/` 内容分层（迁移清单）
 
 | 类别 | 路径 | 迁移 | 说明 |
 |---|---|---|---|
-| **必须带** | `data/pgdata/` | ✅ 手动拷 | 数据库数据目录——**记忆/会话/知识库全在这里**，丢了等于失忆 |
-| **必须带** | `data/knowledge/` | ✅ 手动拷 | 知识库原始文档（与库内 chunk 对应） |
-| **必须带** | `data/characters/` | ✅ 手动拷 | 人格文件（D1 定案的载体） |
-| **必须带** | `data/skills/` | ✅ 手动拷 | 用户技能（D7 定案的目标目录） |
-| **必须带** | `data/autorun/tasks.toml` | ✅ 手动拷 | 用户任务实例（D11 定案） |
-| **必须带** | `data/logs/` | 可选 | 人类可读日志，带不带都不影响启动 |
-| **可重建** | `data/pg/`（PG 二进制） | ❌ 建议不拷 | 平台相关；启动探测到不可用/缺失 → 重新 `bootstrap_env()`（需联网数分钟） |
-| **可重建** | `data/runtime/`（`venv/` + `python/`） | ❌ 不拷 | 发行包启动器由 `uv sync` 生成（`UV_PROJECT_ENVIRONMENT` 指 `runtime/venv/`，`UV_PYTHON_INSTALL_DIR` 指 `runtime/python/`）；源码树用 `.venv/`，不在此目录 |
-| **可重建** | `data/models/`（HF 模型） | ❌ 建议不拷 | 平台/框架相关，体积大；缺失时按需重新下载（`HF_HOME` 已指向此） |
-| **可重建** | `data/.uv-cache` / 各类缓存 | ❌ 不拷 | 纯缓存 |
+| **必须带** | `<data>/pgdata/` | ✅ 手动拷 | 数据库数据目录——**记忆/会话/知识库全在这里**，丢了等于失忆 |
+| **必须带** | `<data>/knowledge/` | ✅ 手动拷 | 知识库原始文档（与库内 chunk 对应） |
+| **必须带** | `<data>/characters/` | ✅ 手动拷 | 人格文件（D1 定案的载体） |
+| **必须带** | `<data>/skills/` | ✅ 手动拷 | 用户技能（D7 定案的目标目录） |
+| **必须带** | `<data>/autorun/tasks.toml` | ✅ 手动拷 | 用户任务实例（D11 定案） |
+| **必须带** | `<data>/logs/` | 可选 | 人类可读日志，带不带都不影响启动 |
+| **可重建** | `<data>/pg/`（PG 二进制） | ❌ 建议不拷 | 平台相关；启动探测到不可用/缺失 → 重新 `bootstrap_env()`（需联网数分钟） |
+| **可重建** | `<data>/runtime/`（`venv/` + `python/`） | ❌ 不拷 | 发行包启动器由 `uv sync` 生成（`UV_PROJECT_ENVIRONMENT` 指 `runtime/venv/`，`UV_PYTHON_INSTALL_DIR` 指 `runtime/python/`）；源码树用 `.venv/`，不在此目录 |
+| **可重建** | `<data>/models/`（HF 模型） | ❌ 建议不拷 | 平台/框架相关，体积大；缺失时按需重新下载（`HF_HOME` 已指向此） |
+| **可重建** | `<data>/.uv-cache` / 各类缓存 | ❌ 不拷 | 纯缓存 |
 | **不在此目录** | `.venv/`、`uv.lock` | ❌ | 新机 `uv sync` 重建（`uv.lock` 随仓库） |
 
 ### 已知的三个缺口（实现时要处理）
 
-1. **PG 二进制的平台相关**：从旧机带来的 `data/pg/` 可能直接不可执行 →
+1. **PG 二进制的平台相关**：从旧机带来的 `<data>/pg/` 可能直接不可执行 →
    启动探针需**实际验证二进制可运行**（不只是文件存在），失败则触发重获取
 2. **`pgdata` 属主与 `$USER` 绑定**：现状 `PgEnv.user = $ARIS_PG_USER or $USER or "postgres"`，
    且 DSN 用 `postgresql://{user}@127.0.0.1:{port}/{db}`。换机后用户名不同 →
@@ -54,9 +54,9 @@
 
 ### 与既有的关系
 
-- `store/` 的探针链（`ARIS_PG_BIN` → PATH → `data/pg/` → 下载）**已经是为这个目标设计的**，
+- `store/` 的探针链（`ARIS_PG_BIN` → PATH → `<data>/pg/` → 下载）**已经是为这个目标设计的**，
   本条主要是补"跨平台重获取"与"属主/端口"两处
-- `aris doctor` 应新增一项「迁移自检」：检查 `data/` 分层完整性 + PG 可运行性
+- `aris doctor` 应新增一项「迁移自检」：检查 `<data>/` 分层完整性 + PG 可运行性
 
 ---
 
@@ -130,7 +130,7 @@
 
 #### 场合风格（channel → 风格）
 
-配置里放**渠道 → 场合描述 + 风格要求**的映射（`data/config/chat.toml`），加渠道改配置不改代码：
+配置里放**渠道 → 场合描述 + 风格要求**的映射（`<data>/config/chat.toml`），加渠道改配置不改代码：
 
 ```toml
 [channels.voice]
@@ -171,4 +171,4 @@ style = "可以稍详细，允许代码块与列表"
 | `memory_messages` 表 | 改为语义块 `memory_chunks`：逐条原文归 `chat_messages`，`source` / `speaker` / `kind` / `expects_reply` 也在那边（2026-11-13 定） |
 | D11 autorun | 补：主动任务类带 `kind=system` 进当前会话；内部维护类走系统场合 |
 | `aris doctor` | 补「迁移自检」项 |
-| `data/config/chat.toml` | 补 `channels.*`（场合风格）与 `session_cooldown_days` |
+| `<data>/config/chat.toml` | 补 `channels.*`（场合风格）与 `session_cooldown_days` |

@@ -196,7 +196,7 @@ aris services list
 ### 已迁移（第二批：character，2026-08-12；v1.0 M2 起为按 cid 的角色载体）
 
 - `character/__init__.py`：模块级注册 `character.system_prompt(cid)` / `character.list` /
-  `character.resolve`；人设来自 `data/characters/<cid>/character.toml`（加载器 `character/carrier.py`）。
+  `character.resolve`；人设来自 `<data>/characters/<cid>/character.toml`（加载器 `character/carrier.py`）。
 - `chat/session.py`：默认系统提示词从本地硬编码改为
   `call("character.system_prompt", cid)`（`cid` 缺省时先经 `character.resolve`；服务缺失才用兜底文本），
   `--system` 可覆盖；显式 `--system` 不触碰角色目录。
@@ -221,7 +221,7 @@ aris services list
   - `core/llm/manage.py`（新建）、`core/llm/fetch.py`（追加）：注册全部
     `llm.providers.*` / `llm.fetch.*` 服务，接管提供商/模型管理，写回统一走
     `fetch.write_providers`（tomli-w 结构化防注入）；原 `llm.retired.*` 已在 v0.4.4 W5
-    退役，改为只读的 `llm.missing.list`（`data/state/llm-list-missing.json`）。
+    退役，改为只读的 `llm.missing.list`（`<data>/state/llm-list-missing.json`）。
   - `behavior/skills/manager.py`（追加）：注册 `skills.*` CRUD 服务，
     技能目录用包内绝对路径 `SKILLS_DIR`，与运行时同源、与 CWD 解耦。
   - `core/bus.py`（追加）：注册 `audit.recent` / `audit.summary`（内部封

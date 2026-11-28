@@ -1,7 +1,7 @@
 # S5 本地推理（本地模型 · 运行时 · embedding）
 
 > 状态：细节已定、可开工（2026-11-17 ~ 11-18）
-> 代码入口：`src/aris/inference/`（待建）、`data/runtime/`、`data/models/`
+> 代码入口：`src/aris/inference/`（待建）、`<data>/runtime/`、`<data>/models/`
 > 事实查看：`aris inference status`（规划）、`aris inference models list`（规划）、`aris components list`
 > 上游契约：`docs/process/v1.0.0-plan.md` §4.29（本地模型体系）、§4.28（双工，v1.x 搁置）、§4.6（embedding）
 
@@ -43,8 +43,8 @@
 - **独立模块** `src/aris/inference/`，服务前缀 `inference.`；**不扩进 `store`**——当年把 PG 与
   embedding 都放 `store` 只是因为「都在本地 + 只有一个模型」，模型可换 / 多后端之后不成立。
 - **术语三层**：**本地模型**（用户可见条目）/ **推理后端**（llama.cpp、ONNX Runtime、vLLM-Omni、
-  SGLang-Omni）/ **运行时**（`data/runtime/` 下的隔离 venv）。代码里不用 `runtime` / `engine` /
-  `serving` 当模块名——`runtime` 已被 `behavior/runtime.py` 与 `data/runtime/` 占用，`engine` 指
+  SGLang-Omni）/ **运行时**（`<data>/runtime/` 下的隔离 venv）。代码里不用 `runtime` / `engine` /
+  `serving` 当模块名——`runtime` 已被 `behavior/runtime.py` 与 `<data>/runtime/` 占用，`engine` 指
   `core/llm`，`serving` 特指对外 HTTP。
 - **层级**：`inference` 是**叶子基础设施模块**，只依赖 `infra` / `core`，不碰数据库、不 import
   业务模块；`store` 经总线调 `inference.embed` 取向量，方向恒为单向。
@@ -64,7 +64,7 @@
 - **决策模型是例外**：不参与 chat 的模型选择 / 角色绑定，只投影成决策 provider，
   由 `decision.toml` 的 `model = "provider/model"` 选择。
 - **专用管理面**：下载、运行时安装、worker 生命周期、GPU / VRAM、加载 / 卸载由本地模型管理器负责；
-  配置写 `data/config/inference.toml` / `data/models/` 下的 manifest，**不写 `providers.toml`**；
+  配置写 `<data>/config/inference.toml` / `<data>/models/` 下的 manifest，**不写 `providers.toml`**；
   启动 / 装配时投影成内存里的 provider 条目。
 - **不设本地特权通道**：引擎不按「本地 / 远端」硬编码分支；两边都投影成同一种 provider 记录，
   远端与本地适配器实现同一接口。`base_url` / `api_key_env` 对本地为空，不伪造。
@@ -72,7 +72,7 @@
 ### 目录
 
 ```text
-data/runtime/
+<data>/runtime/
   llama_cpp/cu124/0.3.37/venv/
   vllm_omni/auto/0.32.0/venv/
   onnx_runtime/cpu/1.32.0/venv/
@@ -80,7 +80,7 @@ data/runtime/
   run/<worker>.sock          # 运行期 socket
 ```
 
-- `data/runtime/` 属**可重建**层；`infra/paths.py` 的 `REBUILDABLE_PATHS` 要补 `runtime`。
+- `<data>/runtime/` 属**可重建**层；`infra/paths.py` 的 `REBUILDABLE_PATHS` 要补 `runtime`。
 - socket 文件 0600、目录 0700；worker pid 文件同目录，启动时清理残留。
 
 ### 安装
@@ -404,7 +404,7 @@ T10 只做能力与托管链路，**不预置模型、不写推荐**；门控与
    - 推荐模型：从内置清单选，程序自动处理文件与校验，用户不填路径
      （**决策类型 v1.0 暂不预置推荐**，见 `v1.0.0-plan.md` §4.12；清单为空时该来源置灰 / 隐藏，只留下面两项）
    - 从网络下载：贴 HF / ModelScope 链接或仓库名；能取到上游 sha256 就自动校验
-   - 从文件导入：选本地文件 → **弹窗声明风险**（会复制一份到 `data/models/`、原文件不动、
+   - 从文件导入：选本地文件 → **弹窗声明风险**（会复制一份到 `<data>/models/`、原文件不动、
      本地文件通常没有上游校验、磁盘占用会翻倍）→ 确认后复制
 2. **类型**：普通大语言模型 / embedding / 决策模型（决定后续可用参数与后端；双工类型 v1.x）
 3. **文件列表**：同模型的多个文件都在这里（格式 / 量化 / 体积 / 能否在当前硬件跑 / 推荐标记），
@@ -485,7 +485,7 @@ T10 只做能力与托管链路，**不预置模型、不写推荐**；门控与
 
 ### 日志
 
-- **单文件**：沿用 `data/logs/YYYY-MM-DD/aris.log`，不新增文件、不新增保留策略（现有 10 MB 轮转 / 30 天）。
+- **单文件**：沿用 `<data>/logs/YYYY-MM-DD/aris.log`，不新增文件、不新增保留策略（现有 10 MB 轮转 / 30 天）。
 - 行内带频道：`[boot]` / `[chat]` / `[tool]` / `[llm]` / `[worker]`。
 - `[chat]` 行默认写、可整体关闭；关闭后运维日志一条不少。
 - 格式：一行一条，`cid` / `session` / `turn` 作关联键；工具调用与结果各一行（参数记摘要、结果只记字节数）。
@@ -560,7 +560,7 @@ chat 与双工在个人机器上不一定常开。所以：
 | MiniCPM-o Q4 GGUF | ~8.3 GB |
 
 **包内只放代码**（与 S13 的 M1 路线一致：只装源码 + `uv.lock` + 启动器，解释器由 uv 运行期装）。
-运行时与模型一律进 `data/`，否则 deb / Arch 包起步就是 GB 级。
+运行时与模型一律进 `<data>/`，否则 deb / Arch 包起步就是 GB 级。
 
 ### 安装时机
 

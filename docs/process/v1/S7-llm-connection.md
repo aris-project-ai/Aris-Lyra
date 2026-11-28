@@ -154,7 +154,7 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 | 默认模型 | `providers.toml` 的 `default_model` |
 | fallback 链 | `providers.toml` 的 `fallback_models` |
 | 会话当前模型 | 会话存储（数据库） |
-| 角色模型绑定 | `data/characters/<cid>/character.toml` |
+| 角色模型绑定 | `<data>/characters/<cid>/character.toml` |
 | 决策模型 | `decision.toml` 的 `model` |
 | 本地模型 | 同表各项；由 `inference` 删除入口执行同一套检查 |
 

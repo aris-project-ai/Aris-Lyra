@@ -66,8 +66,8 @@
   （`+cu130`，体积大且本机无 NVIDIA GPU，纯属浪费）。CPU-only 安装方式：
   - `uv pip install torch --index-url https://download.pytorch.org/whl/cpu`
   - 或装 `torch-cpu` 包。实测 OpenVINO 后端推理不依赖 CUDA。
-- 模型缓存位置：实现 memory 模块时设置 `HF_HOME` 指向项目内 `data/models/`
-  （data/ 不进 git），避免散落在 `~/.cache/huggingface`。
+- 模型缓存位置：实现 memory 模块时设置 `HF_HOME` 指向项目内 `<data>/models/`
+  （<data>/ 不进 git），避免散落在 `~/.cache/huggingface`。
 - 依赖打包（**2026-09-18 定案，取代原先「不进 pyproject」的口径**）：embedding 栈放
   `pyproject.toml` 的 **dependency-group `embedding`**，并加入 `[tool.uv] default-groups`，
   故 `uv sync` 默认装齐、`uv run` 不会把它卸掉（要轻量环境用 `uv sync --no-default-groups`）。

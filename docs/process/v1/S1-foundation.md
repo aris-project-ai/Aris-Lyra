@@ -230,7 +230,7 @@ vim / nano / sed 直接改 TOML，不再加全量列表命令。
 - 清理：`*.egg-info` 残留、模板 / 文案里硬编码的项目名与仓库地址；
 - **`pyproject.toml` 的 URL 是唯一例外**（2026-11-07 定）：PEP 621 不支持动态 `urls`，它读不了
   `branding.py`；在文件里加注释指向 `branding.py`，发版前人工对一次。
-- 代码标识（`import aris`、命令 `aris`、`ARIS_` 前缀、`data/`）**不动**。
+- 代码标识（`import aris`、命令 `aris`、`ARIS_` 前缀、`<data>/`）**不动**。
 
 ### T5 旧文档清理（2026-11-04 定：不在 S1）
 
@@ -260,9 +260,9 @@ S1 不碰这块。
 - **embedding 用 HF revision（commit）锁**，不跟 tag；缓存里只有别的 commit 时**不拿它顶替**
   （否则锁 revision 失效），没有就联网取钉住的那个。
 - **用户镜像覆盖（2026-11-07 修订）**：**不新增 `components.toml`**；读现有
-  `data/config/store.toml` 的 `[mirror]`，只接受 `url`：`"<id>"` = 镜像目录（自动拼官方文件名）、
+  `<data>/config/store.toml` 的 `[mirror]`，只接受 `url`：`"<id>"` = 镜像目录（自动拼官方文件名）、
   `"<id>.<platform>"` = 完整 URL 精确覆盖；`sha256` 永远取清单。镜像必须字节一致。
-- **CLI**：`aris components list [--json]`，只读；`doctor` 增一行「清单主版本 vs `data/pgdata` 实际」，
+- **CLI**：`aris components list [--json]`，只读；`doctor` 增一行「清单主版本 vs `<data>/pgdata` 实际」，
   不一致只 warning（重建数据目录不自动做）。
 - **不做**：下载逻辑（留在 `store/bootstrap.py`，这里只是事实）；uv（打包工具，归 S13）；
   STT / TTS / 本地推理运行时（v1 不预留空结构）。

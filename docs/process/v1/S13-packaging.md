@@ -59,7 +59,7 @@
 | `/usr/share/icons/hicolor/scalable/apps/aris-project.svg` | 图标 | |
 | `/usr/share/doc/aris-project/copyright` | 许可证（本体的 AGPL 全文 + uv 的 MIT / Apache-2.0） | deb 必需；Arch 放 `/usr/share/licenses/aris-project/` |
 
-- 不打包：`.venv/`、`data/`、`tests/`、`docs/`、`gui/` 源码、`packaging/`。
+- 不打包：`.venv/`、`<data>/`、`tests/`、`docs/`、`gui/` 源码、`packaging/`。
 - 运行时环境与用户数据都在 `<data>/`（默认位置由 `infra/paths.py` 决定），包本身**不写**用户目录。
 
 ## 5. 首启流程（`/usr/bin/arisp`）
@@ -123,7 +123,7 @@ exec "<data>/runtime/venv/bin/aris" "$@"
 - **Python 不一定下**：uv 默认 `python-preference = "managed"`（优先托管版），所以 Arch / deb
   默认会下 73 MB；Gentoo 的 `uv.toml` 设 `system`，用户 `emerge dev-lang/python:<版本>` 后就用系统的。
   deb 13 的系统 Python 不够新，必须下。
-- 缓存统一指 `<data>/.uv-cache`；重装 / 重同步不重复下载，除非清 `data/`。
+- 缓存统一指 `<data>/.uv-cache`；重装 / 重同步不重复下载，除非清 `<data>/`。
 - 「本地 embedding 运行时未安装」不能裸抛 `ImportError`：`aris doctor` 要能检出、
   设置页给「安装本地模型运行时」、CLI 给对等命令（内部执行 `uv sync --frozen --group embedding`）。
 
@@ -215,7 +215,7 @@ StartupWMClass=dev.arisproject.aris
   CLI 对等命令 `aris shutdown`（读连接文件 → 优先调该接口，失败退回对 pid 发 SIGTERM）。
   这是**前端路由**，不算「项目内部 HTTP 接口」（CMCB 的限制针对模块间通讯）。
 - **GUI 有设置页**：后端地址（可填、可测连通）、启动时是否自动拉起后端、等待就绪超时、关闭窗口行为说明；
-  GUI 自己的状态（窗口尺寸 / 上次地址）写 `<data>/state/gui.json`，随 `data/` 走。
+  GUI 自己的状态（窗口尺寸 / 上次地址）写 `<data>/state/gui.json`，随 `<data>/` 走。
 - **版本号**：GUI **与主版本同步**（`1.0.0` 同号），用户少一个心智负担。
 - **GUI v1 能力面**：单实例锁 + 记住窗口大小 / 位置 + 连接失败页；
   **托盘 / 通知 / 自动更新放 v1.x**（启动速度实测快，不需要靠托盘降低重启成本）。
@@ -226,9 +226,9 @@ StartupWMClass=dev.arisproject.aris
 - **登录态**：**不开免密通道**——GUI 不拿 token 绕过密码。webview 里走 WebUI 自己的登录页，
   cookie 持久化，7 天后重新登录。
 - **webview 数据目录**：用 `App.SetPath(PathUserData, <data>/state/gui/)` 把 MyGO 的用户数据目录
-  指到 `data/` 下，cookies / local storage 随 `data/` 一起迁移与备份（`state/` 属可重建层，
+  指到 `<data>/` 下，cookies / local storage 随 `<data>/` 一起迁移与备份（`state/` 属可重建层，
   丢了只是重新登录）。**未验证**：默认会话的实际落盘是否严格跟随 `PathUserData`——实现时实测一次；
-  若不跟随，就退化为「登录态不随 `data/` 迁移」，并在设置页注明，不另造存储方案。
+  若不跟随，就退化为「登录态不随 `<data>/` 迁移」，并在设置页注明，不另造存储方案。
 - **深链：v1 不做**，`.desktop` 不写 `MimeType=x-scheme-handler/...`。
   将来要做时 scheme 用 **`aris-project://`**（与包名一致，RFC 3986 允许 scheme 带连字符）。
 
@@ -249,7 +249,7 @@ StartupWMClass=dev.arisproject.aris
 
 ## 11. 验证清单（开工时逐条勾）
 
-- [ ] `makepkg` 产出的包 `pacman -Ql` 无 `.venv` / `data/` / `tests/`
+- [ ] `makepkg` 产出的包 `pacman -Ql` 无 `.venv` / `<data>/` / `tests/`
 - [ ] 全新用户（无 `~/.local/share/uv`）首启能起来，且该目录仍不存在
 - [ ] 断网首启的报错文案可读（不是 traceback）
 - [ ] 重装同版本后首启 < 5 s
