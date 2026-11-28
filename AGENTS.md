@@ -8,6 +8,8 @@
 
 - **最终权威归开发者**
 - 冲突时的取用顺序：**AGENTS.md > `docs/forAiDoc/` 各专文档 > `PROGRESS.md` / `todolist.md`**。
+- **v1.x 文档重置之前，`docs/forAiDoc/` 不完全可信**：仍可能含未清理的旧结论 / 增量 / 过期批次口径；
+  冲突时以 `docs/process/v1.0.0-plan.md` §5 + 对应 `docs/process/v1/Sx-<主题>.md` + 代码事实为准，不确定就停下来问开发者。
   都不合，停下来问开发者，不要自己拍板。
 - **待办唯一真相源是仓库根 `todolist.md`**：要做的事只写在那里，按阶段推进；
   旧的 `BACKLOG.md` 已作废、不再维护。**事实优先于文档**——能用 CLI / 代码常量表达的事实，
