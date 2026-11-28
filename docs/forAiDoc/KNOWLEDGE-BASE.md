@@ -34,7 +34,7 @@
 
 以下来自 `docs/forAiDoc/EMBEDDING.md`，直接沿用：
 
-- **Embedding 双 provider**：热记忆本地 Bekko-embedding-v1-a25m（384 维，
+- **Embedding 双 provider**：热记忆本地 embedding（**当前 Bekko，将要被 Granite R2 取代；维度随模型，不定死 384**，
   OpenVINO CPU）/ 冷记忆云端 Cloudflare BGE-M3（1024 维），**维度不同不混表**，
   各建独立 pgvector 表
 - **存储**：PostgreSQL + pgvector；**向量检索由数据库执行**，与 provider 无关
@@ -230,7 +230,7 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 
 ### 5.2 C. 存储与切分
 
-- **C1 向量维度：384（本地 Bekko）**。理由（用户决策）：**云端是给 `memory/` 冷侧
+- **C1 向量维度：本地 embedding 随模型，不定死 384；当前 Bekko 将要被 Granite R2 取代**。理由（用户决策）：**云端是给 `memory/` 冷侧
   用的，与知识库无关**；且 Cloudflare 可能断联，走云端需额外写断联降级逻辑。代价与对策：
   - 本地 Bekko 属**重依赖**（sentence-transformers / OpenVINO，常驻约 1.5 GiB），
     放 dependency-group `embedding` 并默认安装；`store/` 对其
@@ -259,7 +259,7 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 
 | 分层 | 文件 | 说明 |
 |---|---|---|
-| 表 | `knowledge/migrations.py` | `knowledge_docs`（文档级）+ `knowledge_chunks`（块级，384 维向量、冗余 source_path/title 以便单表检索） |
+| 表 | `knowledge/migrations.py` | `knowledge_docs`（文档级）+ `knowledge_chunks`（块级，本地 embedding 向量、维度随模型不定死 384、冗余 source_path/title 以便单表检索） |
 | 载入 | `knowledge/loaders.py` | md / txt / html；html 用 BeautifulSoup 转 markdown（trafilatura 会抹平标题层级，实测弃用） |
 | 分块 | `knowledge/chunking.py` | 标题层级切 + 定长兜底重叠；代码围栏内的 `#` 不算标题 |
 | 业务 | `knowledge/service.py` | 摄入（hash 幂等 + 软删重建）/ 列举 / 移除 / 纯向量检索 / 建索引 |
@@ -316,7 +316,7 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 | 2026-09-18 | A1/A2/A3 边界与归属 | 新建 **`store/`**（embedding + PG 基础设施）+ **`knowledge/`** 两模块，共享底层、依赖单向；**不做 skill**，经大总线暴露；开关 `<data>/config/knowledge.toml: enabled`（v0.4.4 起并入 modules.toml） | 目录结构与服务表定型；`memory/` 后续复用 `store/` |
 | 2026-09-18 | D1/D2/D3/D4 检索侧 | agent 工具**自主调用**（无自动注入）；第一阶段**纯向量**；结果格式沿用 web_search 约定 + **必带来源**；与记忆**两条独立通路** | 对外契约定型；`knowledge_search` 工具与 `store.embed` 服务可直接实现 |
 | 2026-09-18 | B1–B4 摄入侧 | 本地文件/目录 + HTML 起步（**无 PDF / 目录监听 / 对话沉淀**）；**CLI 先行**，**agent 不给摄入权**；content hash 幂等 + **软删重建** | 摄入链路定型；`knowledge_docs` / `knowledge_chunks` 两表 |
-| 2026-09-18 | C1–C4 存储与切分 | 维度 **384 本地 Bekko**（不占云端）；标题层级切 + 定长兜底重叠；元数据 11 字段 + `meta jsonb`；HNSW cosine `m=16` / `ef_construction=64`，先导数据后建索引 | 表结构定型；本地 embedding 列可选依赖 + 摄入限并发 |
+| 2026-09-18 | C1–C4 存储与切分 | 维度 **本地 embedding 随模型，不定死 384；当前 Bekko→Granite R2**（不占云端）；标题层级切 + 定长兜底重叠；元数据 11 字段 + `meta jsonb`；HNSW cosine `m=16` / `ef_construction=64`，先导数据后建索引 | 表结构定型；本地 embedding 列可选依赖 + 摄入限并发 |
 | 2026-09-18 | 实现次序 | **`store/` 底层先行**，再做 `knowledge/`，`memory/` 随后复用 | 下一步进入实现 |
 | 2026-11-22 | 摄入中断与失败 | 每文档一事务、embedding 在事务外；不建状态列 / 不续传；文档级错误继续、环境级中止；索引失败不连坐（见 5.5） | S5 / S12 按此实现 |
 

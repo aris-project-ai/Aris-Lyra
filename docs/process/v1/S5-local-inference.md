@@ -28,7 +28,7 @@
 | 6 | 帧与错误码受控 | 超过 16 MiB 的帧被断开并记 `proto.frame_too_large`；`proto.*` / `worker.*` / `runtime.*` / `model.*` / `device.*` / `busy.*` / `decision.*` 各有触发用例 |
 | 7 | ~~双工时序~~ **延后到 v1.x**（本地双工不做；云端适配器另立文档） | — |
 | 8 | 调度规则生效 | 同模型第二次 load 被拒；预算不足拒绝并列出可卸载项；**强制加载不记忆**（第二次仍拦）；空闲卸载按加载方式生效 |
-| 9 | embedding 可用且可换 | Granite 97M ONNX 在 worker 内产出 384 维；prefix / pooling 来自 artifact；`store.embed` 经总线取向量；预热失败只降级不挂 serve |
+| 9 | embedding 可用且可换 | Granite 97M ONNX 在 worker 内产出 artifact 维度，**不定死 384**；prefix / pooling 来自 artifact；**@384 仅 Matryoshka 质量档**；`store.embed` 经总线取向量；预热失败只降级不挂 serve |
 | 10 | 无 GPU 不假绿 | 无 GPU 环境下真机用例 `pytest.skip` 并说明原因；mock 用例必须全绿 |
 | 11 | 安全边界成立 | socket 0600 / 目录 0700；worker 环境变量不含任何密钥；`trust_remote_code` 只出现在内置适配器常量与用户高级选项，且有日志 |
 | 12 | 崩溃与孤儿可恢复 | 超过 `restart_max_attempts` 后停止并标 `failed`；残留 socket / pid 启动时被清理（有用例） |
@@ -517,7 +517,7 @@ T10 只做能力与托管链路，**不预置模型、不写推荐**；门控与
 chat 与双工在个人机器上不一定常开。所以：
 
 - integration 档下载 Granite 97M ONNX（~400 MB）并缓存，跑：摄入 → 检索 → 换模型重索引的最小链路；
-- 断言：384 维、同文本同向量（容差内）、prefix / pooling 按 artifact 生效、`store` 侧经总线取到结果；
+- 断言：artifact 维度、同文本同向量（容差内）、prefix / pooling 按 artifact 生效、`store` 侧经总线取到结果；
 - 决策模型（S11 / T10）复用同一套小模型 harness；**v1.0 暂不选定模型**（没实测过），CI 只跑 mock，
   真模型用例等选定后再加，不进公共 CI。
 

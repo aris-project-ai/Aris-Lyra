@@ -5,7 +5,7 @@
 
 > 现状（2026-08-09 定案）：**按记忆层级分 provider**——
 > 热记忆（实时对话、需离线）用本地 Bekko-embedding-v1-a25m（OpenVINO CPU）；
-> **v1.0 契约**：本地推荐 `granite-embedding-97m-multilingual-r2`（Granite R2，384 维，Apache-2.0），**不锁死单一模型**；**不做冷记忆分层**（**取消「冷侧 BGE-M3」**，见 `v1.0.0-plan` §4.6/§4.29 + `docs/process/v1/S5-local-inference.md`）；本文是**选项参考**，Bekko a25m 为**已不推荐**旧选项。
+> **v1.0 契约**：**当前用 Bekko a25m；v1.0.0 / `S5` 起将要被 `granite-embedding-97m-multilingual-r2`（Granite R2）取代，不是已经取代；不锁死单一模型**；**不定死 384；维度随模型/artifact；换模型/维度重建**；**不做冷记忆分层**（**取消「冷侧 BGE-M3」**，见 `v1.0.0-plan` §4.6/§4.29 + `docs/process/v1/S5-local-inference.md`）；本文是**选项参考**，Bekko a25m 为**已不推荐**旧选项。
 > 两库维度不同（384 / 1024），各建独立 pgvector 表，互不混用。
 
 ---
@@ -15,7 +15,7 @@
 - **Embedding 提供方只负责「文本 → 向量」**，这是唯一职责。
 - **向量检索由 PostgreSQL + pgvector 执行**（ANN 索引、相似度排序），与提供方无关。
 - 因此「切云端」只切换向量生成这一层，数据库与检索链路始终在本地，架构不变。
-- 不同 provider 向量维度不同（Granite R2 384 / 其它维度因模型而异），**一个表内只能有一种维度**；
+- 不同 provider 向量维度不同（维度因模型而异，不定死 384），**一个表内只能有一种维度**；
   多 provider 并存 = 多张表（见第 4 节）。
 
 ---
@@ -203,7 +203,7 @@ vec = resp.data[0].embedding  # list[float]，1024 维
 
 ```python
 class EmbeddingProvider(Protocol):
-    """文本 → 向量。返回维度固定（Granite R2 384 / 其它维度因模型而异）。"""
+    """文本 → 向量。返回维度固定（维度因模型而异，不定死 384）。"""
 
     def embed(self, texts: list[str]) -> list[list[float]]: ...
 

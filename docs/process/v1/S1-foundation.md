@@ -254,7 +254,7 @@ S1 不碰这块。
   - `store/bootstrap.py`：`MAMBA_VERSION` / `MAMBA_URL` / `MAMBA_SHA256` /
     `PG_VERSION` / `PGVECTOR_SPEC` / `CONDA_CHANNEL` 全部删除，改调清单；
     同时修掉 `MAMBA_URL` 的 arch 写死；
-  - `store/embedding/local.py`：`DEFAULT_MODEL` / `BEKKO_A25M_DIM` 改为从清单取；
+  - `store/embedding/local.py`：`DEFAULT_MODEL` / 维度改为从清单 / artifact 取，不定死 384；不再钉 `BEKKO_A25M`；
     加载时传 `revision`（**现在读 `refs/main`，是浮动的**，收编时一并修）；
   - `store/conf.py`：`local_model` 默认值改为 `BEKKO_A25M.repo`。
 - **embedding 用 HF revision（commit）锁**，不跟 tag；缓存里只有别的 commit 时**不拿它顶替**

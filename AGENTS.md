@@ -97,7 +97,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | `src/aris/infra/` | 项目基础设施：`paths` 数据目录 / `settings` 启动配置 / `toml` 模块配置 / `modules` 模块开关 / `logging` / `branding`；不 import 业务模块 |
 | `src/aris/core/` | CMCB 总线（服务注册 + 事件 + 审计）、LLM 提供方抽象（fallback / 流式 / 工具调用） |
 | `src/aris/store/` | 存储基础设施：便携 PG + pgvector、embedding 抽象、迁移机制、向量检索 helper；不认识业务语义 |
-| `src/aris/knowledge/` | 知识库：外部资料的 RAG（摄入 / 分块 / 检索），384 维本地 embedding；不做 skill，只经总线暴露；摄入走 CLI，agent 只给检索工具 |
+| `src/aris/knowledge/` | 知识库：外部资料的 RAG（摄入 / 分块 / 检索），本地 embedding（维度随模型，不定死 384；当前 Bekko，将要被 Granite R2 取代）；不做 skill，只经总线暴露；摄入走 CLI，agent 只给检索工具 |
 | `src/aris/mcp/` | 通用 MCP 客户端：官方 `mcp` SDK + `<data>/config/mcp.toml` 驱动 transport；owner 线程 asyncio，同步总线服务（见 `docs/forAiDoc/MCP.md`） |
 | `src/aris/memory/` | Aris 的个人记忆（对外名 **AMS**，代码仍叫 memory）；v1 P4 开工；详见 `docs/forAiDoc/MEMORY.md` |
 | `src/aris/character/` | 角色载体：`<data>/characters/<cid>/`（`character.toml` + 世界观 / 关系 / 成长占位）；`cid` 创建时可手填、留空自动生成（12 位十六进制），**创建后不可改**；改名 / 改人设不影响 |
