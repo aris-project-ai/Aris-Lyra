@@ -66,7 +66,7 @@
 - **输入区**：`+` 传**图片 / 文件**（v1 只图片）；**大片空白 = 输入框**；`Model` + 小字 `context percentage`（**只展示**）；
   **点 `Model` 弹浮层 = 模型列表 `provider/model` + `Thinking off/low/high/max`**；**Send = 发送图标**，**Stop = 圆心正方形**，**点一下优雅、点两下强制**。
 - **QueueDock 待发预览条**：流式期间、不限条数、**只显示 WebChat 自己的待发**、**Delete + 立即停止当前输出并发送**，**编辑 v1.x**，**不是 steer**；**不做大面板 / 排序 / 拖拽 / 批量**。
-- **报错文案三态**；**空态 / 错误态 / 加载态 / SSE 断线重连（待开发者补图）**；**SSE 插分隔不补历史**。
+- **报错文案四态 `off/raw/auto/custom`（`llm_error_mode`；`raw`=原始报错；`auto`=映射摘要学 AstrBot `llm_error_messages`；`custom`=我们自己的；默认 `custom`+`help`；角色 `error_text`>全局 `llm_error_text`；**与前端三态 / 空态错误态分开**）；**空态 / 错误态 / 加载态 / SSE 断线重连（待开发者补图）**；**SSE 插分隔不补历史**。
 - **WebChat 不改其它设置**；**抄 DeepSeek Harness = 只抄界面 / 交互 / 信息架构，不抄代码 / 组件 / 架构**。
 
 ### P9 关于页
