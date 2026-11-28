@@ -27,6 +27,10 @@
   得到开发者同意；日常开发只在确有必要时补一句，不要重写、不要把它们当索引用（索引由本文件负责）。
 - **必须读进度**：每次开工前先读 `PROGRESS.md`，确认当前版本、模块状态与阻塞；
   不要凭记忆或聊天记录判断项目状态。读完再按 §10 取对应模块文档。
+- **开工前必读、不记忆、不拍板**：**任何模块施工前**，按顺序重读 **`PROGRESS.md` → `todolist.md` → §10 →
+  `docs/process/v1.0.0-plan.md` → **对应 `docs/process/v1/Sx-<主题>.md`** → **对应 `docs/forAiDoc/<MODULE>.md`**；
+  **`Sx` 已开写就必须读**，**`Sx` 没开写就看 §4 + §5 再说**。**不凭记忆 / 聊天记录判断**，**不确认不当成已定**，
+  **找不到对应文档或有歧义就停下来问开发者**。
 - **不擅自删不认识的改动**：看到不理解的代码、文档、未提交改动，先问，不要当垃圾清掉。
 - 对话中称「开发者」；。
 - **极为建议：先消歧义、再商议、拍板后动手。** 需求有歧义时先列出歧义点问开发者，
@@ -381,7 +385,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | 跨模块通讯总线 CMCB | `docs/forAiDoc/CMCB.md` |
 | 配置体系 | `docs/forAiDoc/CONFIG.md` |
 | 启动编排 `serve/` | `docs/forAiDoc/SERVE.md` |
-| 记忆系统（AMS） | `docs/forAiDoc/MEMORY.md` |
+| 记忆系统（AMS） | `docs/forAiDoc/MEMORY.md` + `docs/process/v1.0.0-plan.md` §4.7 + `docs/process/v1/S10-*.md`（未开工）；**AI 改 `MEMORY.md` 需开发者批准** |
 | **决策模型（门控）** | `docs/process/v1.0.0-plan.md` §4.12——**与 LLM 提供商同一套基础设施但独立类型**；输出概率分布而非文本、**不调工具、不流式**；`/v1/systemone`（TypeSafe / HF Transformers / llama.cpp）与 OpenAI Decisions 两套协议；**本地决策模型 = Aris 托管、暂不推荐具体模型**；任何功能不得以「存在决策模型」为前提。**动这块之前必须先读该节，不要把它当成小模型或聊天补全** |
 | 知识库 | `docs/forAiDoc/KNOWLEDGE-BASE.md` |
 | 通用 MCP 客户端 | `docs/forAiDoc/MCP.md` |
@@ -390,11 +394,14 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | WebUI 管理后台 | `docs/forAiDoc/WEBUI.md` |
 | 可迁移性 / 单一会话 | `docs/forAiDoc/PORTABILITY-AND-SINGLE-SESSION.md` |
 | **v1.0 施工总纲与验收（施工入口，v1 construction master）** | `docs/process/v1.0.0-plan.md` |
+| **当前 `Sx` 施工文档（每批开工前必读）** | `docs/process/v1/Sx-<主题>.md`（`S1-foundation.md` / `S5-local-inference.md` / `S7-llm-connection.md` / `S13-packaging.md`；未开工看 §4/§5；**动模块前先读对应 `Sx`**） |
 | 当前状态与下一步 | `PROGRESS.md` |
 | 待办与阶段计划（唯一真相源） | `todolist.md` |
 | 当前阶段施工文档（过程性） | `docs/process/`（阶段结束后移入 `docs/archive/`） |
 | 项目蓝图 | `docs/forAiDoc/Aris-Project.md` |
 | embedding（`store/` 侧） | `docs/forAiDoc/EMBEDDING.md` |
+| **本地模型 / `inference` / 本地推理 / 本地 embedding** | `docs/process/v1/S5-local-inference.md` + `docs/forAiDoc/EMBEDDING.md` + `docs/process/v1.0.0-plan.md` §4.6 / §4.29 + §3.8 组件清单；**`inference` 不是只为 embedding**；**当前 Bekko，将要被 Granite R2 `granite-embedding-97m-multilingual-r2` 取代，不锁死单一模型；不定死 384；`Bekko provider 退役`→`inference`；`S1`/`S5` 对齐** |
+| **CLI 拆分** | `docs/process/v1.0.0-plan.md` §5.2 + `todolist` + `AGENTS` §4/§6（`aris/cli/`）；**CLI 组装根，不做可开关模块** |
 
 ### 文档规范（`docs/forAiDoc/`）
 

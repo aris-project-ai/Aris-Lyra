@@ -508,3 +508,13 @@
 63. **用 `<data>`，不要写 `data/`**：数据目录可更换（`ARIS_DATA_DIR` / `paths.data_root` / 换机拷贝）；**`AGENTS` §4 已「写路径一律 `<data>`」+「`data_dir` 不写进 TOML」**；
     要把我输出里误用 `<data>/` 的改成 `<data>`；**`tmp/` 是项目根参考目录，不在 `<data>`**。
 64. **两周记 `kind=fortnightly_journal` + `memory_write_fortnightly_journal` + 收集主进程一事务提交**（vs 工具直接写，推荐前者）+ **fail** + **`memory_write_events` 不变** + **两周记**；`MEMORY.md` 本轮允许改。
+
+
+## 2026-11-28 防遗忘 + 拆分并入整顿
+
+- **开工前必读、不记忆、不拍板**（`AGENTS` §1/§10）：每次动模块前重读 `PROGRESS`→`todolist`→§10→`v1.0.0-plan`→`Sx`→`forAiDoc`；
+  **`Sx` 已开写必读**；**不确认不当成已定，找不到文档或歧义停下来问**；§10 补 `Sx` 路由 + **本地模型 `inference`/embedding→`S5-local-inference.md`** + `CLI` + `MEMORY`。
+  **不加 test**（test 是测功能用的）。
+- **本地模型体系不要忘**：`docs/process/v1/S5-local-inference.md` + §4.29；`inference` 不是只为 embedding（chat + embedding + decision + 本地模型管理 + worker + `inference.backends`）；
+  **当前 Bekko，将要被 Granite R2 取代，不锁死单一模型；不定死 384；`store/embedding` Bekko provider 退役→`inference/backends`**；**`S1` 不钉 Bekko、`S5` 切 Granite + 重命名 + `SERVE`**。
+- **`v1.0.0-plan.md` 拆分补完并进「全面消除歧义 + 开工前文档重整」**（不单独做；先把防遗忘补上；商议完再补）。
