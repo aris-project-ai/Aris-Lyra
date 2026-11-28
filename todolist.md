@@ -496,7 +496,7 @@
 ## 2026-11-28 新记
 
 59. **[x] `docs/process/v1.0.0-plan.md`（原 `v1.0.0-prep.md`，**英文文件名** `v1.0.0-plan` = `v1` 施工总纲 / v1 construction master）**：
-    候选 `v1-master-plan.md` / `v1-construction-plan.md` / `v1.0.0-construction-plan.md`；更新全仓 `v1.0.0-plan` 引用；**`AGENTS` §1/§10** 同步。
+    更新全仓 `v1.0.0-prep` 引用；**`AGENTS` §1/§10** 同步。
 60. **版本怎么更新 + 开发形态（`#54` 重返，先定发版流程）**：**「跨越」横跨多个小版本，不能每个版本都让开发者指挥发布**；
     要确立 **版本怎么更新（纯数字 + 三渠道 + 号码全线唯一 + `X.Y.Z.W` + 代号 + `bump-version.sh`…）** +
     **开发形态（AI 谁发版 / 自动还是人工 / 每个小版本谁指挥 / fork→PR vs 直推 upstream / alpha 节奏 / `release-check`…）**。
