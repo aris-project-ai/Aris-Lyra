@@ -9,7 +9,9 @@
 > 本版修好首次发版暴露的 CI 问题并清理文档债，不含功能变更；第三方许可清单见 `NOTICE`
 > v1.0 前接口与数据格式可能变动，介意的话先别接自己的数据。
 
-<!-- 截图位：WebUI 仪表盘 / TUI 对话截图，补图后放在这里 -->
+<p align="center">
+  <img src="assets/banner.png" alt="Aris Project" width="640">
+</p>
 
 ## 简介
 在 2026-07 看了 Neuro-sama 后，萌生了自建的想法；恰逢 Agentic 爆发，于是，在 AI（Opencode 伟大，无需多言）的辅助下，本项目诞生了。
