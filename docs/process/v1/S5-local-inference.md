@@ -333,7 +333,7 @@ available → installing → installed → loading → ready ⇄ busy → unload
 - provider 两类：`local`（本 worker，onnx_runtime 为主、openvino 可选）与 `remote`（OpenAI 兼容 HTTP）。
 - v1 实际只能走 worker（主进程 3.15 没有 onnxruntime wheel）。
 - **推荐默认**：`ibm-granite/granite-embedding-97m-multilingual-r2`（97M / 384 维 / 32K /
-  Apache-2.0；官方带 ONNX + OpenVINO 产物）。**Bekko a25m 不再推荐**，从推荐清单移除。
+  Apache-2.0；官方带 ONNX + OpenVINO 产物）。**Bekko a25m 不再推荐（推荐 Granite R2；不是写死在代码里的唯一模型）**，从推荐清单移除。
 - **质量档**：`granite-embedding-311m-multilingual-r2` 用 Matryoshka 截到 384 维（311M / 768 原生 /
   32K / Apache-2.0），比 97M 高约 4.7 分，代价约 3 倍算力。
 - **同尺寸替代**：`harrier-oss-v1-270m`（270M / 640 维 / MIT）质量更高但维度不同，要新表 / 迁移；

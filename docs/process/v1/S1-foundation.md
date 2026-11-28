@@ -2,7 +2,7 @@
 
 > 状态：可开工（§6 的问题已答；2026-11-07 方案 D 落定；2026-11-11 补 T7 CMCB 缺失三态；
 > 2026-11-22 补 T8 serve 部分启动与 WebUI 端口 fallback，契约见 `docs/forAiDoc/SERVE.md`）
-> 代码入口：`src/aris/infra/`（config_items / components / toml / settings / branding）、`src/aris/i18n/`、`src/aris/behavior/registry.py`、`src/aris/core/bus.py`、`src/aris/cli.py`
+> 代码入口：`src/aris/infra/`（config_items / components / toml / settings / branding）、`src/aris/i18n/`、`src/aris/behavior/registry.py`、`src/aris/core/bus.py`、`src/aris/cli.py` → `src/aris/cli/`（S1 后 CLI 拆分）
 > 事实查看：`config.items`（总线服务）、`aris config list`、`aris components list`、`aris tools list`
 > 上游契约：`docs/process/v1.0.0-prep.md` §3.3（配置项元数据）、§3.7（CMCB 缺失三态）、§3.8（外部组件清单）、§4.13（工具开关）、§4.17（i18n）、§4.18（品牌）
 
@@ -282,7 +282,7 @@ S1 不碰这块。
     core 域 / 未知前缀 → 抛）。
 - **`serve/__init__.py`**：`state = resolve_modules(load_modules())` 之后**立刻**注入装配集，
   再 import 各模块——保证 `--skip` / `--only` 与 behavior 运行时装配失败都能被正确表达。
-- **入口兜底**：`cli.py` 顶层接 `ServiceMissing` → 打错误 + 非零退出；WebUI 注册异常处理
+- **入口兜底**：`cli` 顶层接 `ServiceMissing` → 打错误 + 非零退出；WebUI 注册异常处理
   → 错误页（不裸 traceback）。
 - **测试**：`tests/test_bus_missing.py` 覆盖三态 + 未注入 + 拼错；现有用例若因新语义暴露
   「模块开着却缺服务」的真实装配漏洞，按 bug 修，不放宽断言。

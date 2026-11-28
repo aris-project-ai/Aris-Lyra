@@ -171,7 +171,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - **审计**：每次 `call` / `emit` 记一条流水（`audit.recent` / `audit.summary` 本身也是总线服务），
   审计失败不影响业务调用。
 - **不走总线的边界**：对象构造 / 依赖注入、同模块内部调用、纯类型引用（如 `Message`）、CLI 组装根。
-- **serve 是启动器，不是库**：任何模块不得 import `serve`（`cli.py` 入口与测试除外）；运行期单例（engine / registry / runtime）归 `behavior/runtime.py`。
+- **serve 是启动器，不是库**：任何模块不得 import `serve`（`cli` 入口与测试除外）；运行期单例（engine / registry / runtime）归 `behavior/runtime.py`。
 - **import 边界有守门**：`tests/test_import_boundaries.py`（AST 扫绝对 + 相对 import）禁止**跨业务模块直接 import**，
   放行 `core` / `infra` / 组装根 `cli` / `serve` / **迁移登记** / **运行时依赖注入**（`chat → behavior`）；
   `scripts/check.sh` 的 `pytest` 已包含。**不扩 mypy 范围**。
@@ -385,6 +385,12 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 **分层**：AGENTS 是规则与唯一索引；`docs/forAiDoc/` 只收**契约与约束**（边界、接口、为什么这么设计、坑、未决）；
 `docs/` 放人类文档（如 `dev-flow.md`）；`docs/process/` 放阶段施工文档（过程性，阶段结束后移入 archive）；
 `docs/archive/` 只读。**状态进 `PROGRESS.md`，待办进 `todolist.md`，过程进 archive。**
+
+**彻底抛弃增量式文档**：文档只写**当前有效结论**，不写**增量 / 叠层**——**不按日期堆加 `2026-xx-xx 定` 叠层、
+不留 `~~已定~~` / `~~删除~~` 划线、不留「原先…现在…」「已被取代」「此前…」历史对照、不写「本轮新增…上一版…」、
+不写「先做了残缺版后来补」**。**改动直接改成最终状态，过期内容删掉或改成指针，历史去 `docs/archive/` / commit / `PROGRESS`，
+不在当前文档里留痕。** `PROGRESS.md` 只写当前 + 在手；`todolist.md` 只写未做 + 已定指针；**同一事实只一处**。
+**各文档对齐**：契约 / 状态 / 待办分层、术语一致、**契约已定 vs 代码未实现**分清。**不写行号 / 服务表 / 配置表 / 文件名清单。**
 本规范只适用于AI， `docs/forAiDoc` 从目录名也可以看出只适用于AI，对于人，文档现阶段放在 `docs/` 根目录。
 人类开发者不受本文档以及其他针对AI的文档的约束。对于人，规范将在后续完善。
 
@@ -413,7 +419,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 ```
 
 **其它**：正文不写日期（外部资料快照在头部标抓取年月）；不设行数上限，但写长了先自查是否重复或该拆；
-**未开工的设计不进 forAiDoc**（归档，开工时按 `todolist.md` 重写）；`MEMORY.md` 由开发者本人维护。
+**未开工的设计不进 forAiDoc**（归档，开工时按 `todolist.md` 重写）。**`MEMORY.md` 也是 `docs/forAiDoc` 契约，但 AI 要改它必须先得到开发者明确批准。**
 
 ## 11. 已知陷阱
 
@@ -480,7 +486,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 ## 12. 路线与待定
 
 **主线**：v1.0.0「跨越」= 全量待办一次做完（跨越式发展），核心仍是人格 / 角色载体；
-记忆系统方案见 `docs/forAiDoc/MEMORY.md`（开发者维护）。之后是语音链路（STT → LLM → TTS）。
+记忆系统方案见 `docs/forAiDoc/MEMORY.md`。之后是语音链路（STT → LLM → TTS）。
 **v1.0 的阶段划分、决策与施工入口见 `docs/process/v1.0.0-prep.md`**；
 待办与阶段计划见 `todolist.md`（旧方案 `V1.0-PLAN.md` 已归档，不在仓库内）。
 

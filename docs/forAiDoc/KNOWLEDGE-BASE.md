@@ -133,7 +133,7 @@ pgvector 在 glibc Linux + GCC/Clang 上会自动启用 `USE_TARGET_CLONES`
   **升级必须重建 `data/pgdata`**：PG 大版本变了，集群目录不兼容，`pg_upgrade` 不在支持范围内。
   micromamba 与 conda 的根前缀、包缓存、元数据缓存以及 `HOME` 全部收在 `data/` 下，
   不污染用户主目录；`pg_ctl` 启动失败时会附带服务日志末尾，便于定位。
-- **embedding**：`aris store info|embed` 可用；实测本地 Bekko a25m **384 维**编码通过，
+- **embedding**：`aris store info|embed` 可用；实测本地 Bekko a25m（v1 推荐改 Granite R2；不锁死单一模型） **384 维**编码通过，
   模型缓存落 `data/models`（约 224MB）。
 - **迁移与向量 helper（2026-09-18 续）**：`aris db migrate` 可用；临时表上实测
   「建 HNSW 索引 → upsert → 余弦近邻检索 → where 过滤 → 维度读取」全链路通过，

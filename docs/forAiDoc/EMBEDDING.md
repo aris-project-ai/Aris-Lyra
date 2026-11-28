@@ -1,11 +1,11 @@
-# Aris Embedding 方案参考：本地 Bekko vs Cloudflare BGE-M3
+# Aris Embedding 方案参考：本地 Granite R2 vs 其它选项
 
 本文档整理 Aris 记忆系统的 Embedding 提供方两种方案的调用细节与实测数据，
 服务于 `memory/` 模块的提供方抽象设计。
 
 > 现状（2026-08-09 定案）：**按记忆层级分 provider**——
 > 热记忆（实时对话、需离线）用本地 Bekko-embedding-v1-a25m（OpenVINO CPU）；
-> 冷记忆（批量归档、大文本、高负荷）用云端 Cloudflare BGE-M3（免费额度内）。
+> **v1.0 契约**：本地推荐 `granite-embedding-97m-multilingual-r2`（Granite R2，384 维，Apache-2.0），**不锁死单一模型**；**不做冷记忆分层**（**取消「冷侧 BGE-M3」**，见 `v1.0.0-prep` §4.6/§4.29 + `docs/process/v1/S5-local-inference.md`）；本文是**选项参考**，Bekko a25m 为**已不推荐**旧选项。
 > 两库维度不同（384 / 1024），各建独立 pgvector 表，互不混用。
 
 ---
@@ -15,16 +15,16 @@
 - **Embedding 提供方只负责「文本 → 向量」**，这是唯一职责。
 - **向量检索由 PostgreSQL + pgvector 执行**（ANN 索引、相似度排序），与提供方无关。
 - 因此「切云端」只切换向量生成这一层，数据库与检索链路始终在本地，架构不变。
-- 不同 provider 向量维度不同（Bekko 384 / BGE-M3 1024），**一个表内只能有一种维度**；
+- 不同 provider 向量维度不同（Granite R2 384 / 其它维度因模型而异），**一个表内只能有一种维度**；
   多 provider 并存 = 多张表（见第 4 节）。
 
 ---
 
 ## 1. 方案对比总览
 
-| 维度 | 本地 Bekko a25m（热记忆） | Cloudflare BGE-M3（冷记忆） |
+| 维度 | 本地 Granite R2 `granite-embedding-97m-multilingual-r2`（**推荐默认，不锁死单一模型**） | Cloudflare BGE-M3（冷记忆） |
 |---|---|---|
-| 模型 | `hotchpotch/bekko-embedding-v1-a25m`（HF，MIT） | `@cf/baai/bge-m3` |
+| 模型 | `ibm-granite/granite-embedding-97m-multilingual-r2`（HF，Apache-2.0） | `@cf/baai/bge-m3` |
 | 部署形态 | 本机进程内推理（OpenVINO） | 云端 REST API（Workers AI） |
 | 向量维度 | 384（可 Matryoshka 截断到 256/128/64） | 1024 |
 | 最大输入 | 8192 tokens | 60,000 tokens |
@@ -203,7 +203,7 @@ vec = resp.data[0].embedding  # list[float]，1024 维
 
 ```python
 class EmbeddingProvider(Protocol):
-    """文本 → 向量。返回维度固定（Bekko 384 / BGE-M3 1024）。"""
+    """文本 → 向量。返回维度固定（Granite R2 384 / 其它维度因模型而异）。"""
 
     def embed(self, texts: list[str]) -> list[list[float]]: ...
 
@@ -227,7 +227,7 @@ class EmbeddingProvider(Protocol):
 ## 5. 决策记录
 
 - **2026-08-09 定案（按记忆层级分 provider）**：
-  - 热记忆 = 本地 Bekko a25m（OpenVINO CPU）。实测日常 CPU 5.3%、延迟 ~10ms、
+  - 热记忆 = 本地 Granite R2（OpenVINO CPU）。实测日常 CPU 5.3%、延迟 ~10ms、
     内存 1.5 GiB，主机几乎无感；质量（MMTEB 57.5）高，且对话需低延迟 + 离线。
   - 冷记忆 = Cloudflare BGE-M3。冷数据量大、建立/检索均为高负荷任务，
     上云省本机算力（保护硬件寿命）；免费额度内近零成本。

@@ -63,7 +63,7 @@ aris serve v1.0.0  data=…/data  pid=12345
 ✓ character    1 个角色（Aris）；默认 cid 9f3a2c…
 ✓ behavior     3 工具 / 4 skills（运行时已装配）
 ✓ store.db     PG @127.0.0.1:55432（本次自启，角色 aris）；应用迁移 0 条
-✓ store.embed  384 维；后台预热中（Bekko a25m）
+✓ store.embed  384 维；后台预热中（granite-embedding-97m-multilingual-r2，推荐默认、不锁死单一模型）
 ✓ knowledge    1 文档 / 129 块，索引已就绪
 ✓ platforms    2 个账号已启动（Matrix），连接在后台进行
 ✓ webui        http://127.0.0.1:9690（免鉴权模式：仅本机）

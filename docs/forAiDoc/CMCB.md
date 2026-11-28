@@ -191,7 +191,7 @@ aris services list
   v1.0 M1 上收后是进程级共享实例——避免共享单槽服务被别的会话顶掉），仍注册 `loop.run`
   供外部经总线用。
 - `chat/session.py`：经注入的运行时用 loop（`loop.run` 服务保留）。
-- `cli.py` `llm test`：调 `llm.stream` 走总线。
+- `aris llm test`：调 `llm.stream` 走总线。
 
 ### 已迁移（第二批：character，2026-08-12；v1.0 M2 起为按 cid 的角色载体）
 
@@ -244,7 +244,7 @@ aris services list
   这些是装配动作，直接 import 引用，不视为「模块间通讯」。
 - **同模块内部调用**：`behavior` 内部各文件间（browser/web/tools）互调，
   不走总线（同一模块无需解耦）。
-- **CLI 组装**：`cli.py` 创建 engine/session，属于组装根，保持直接引用。
+- **CLI 组装**：`cli` 创建 engine/session，属于组装根，保持直接引用。
 - **纯数据/类型引用**：`Message`/`ChatRequest`/`ToolDefinition` 等
   数据结构跨模块共享，import 类型即可，不经总线。
 

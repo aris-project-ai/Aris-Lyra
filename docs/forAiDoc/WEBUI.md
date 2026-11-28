@@ -13,7 +13,7 @@
 **做**：审计流水 / 提供商与模型管理（增删+fetch审核+缺失只读） / 技能管理（增删改） /
 配置管理 / 日志查看 / 系统状态 / 对话历史查看。
 
-**不做**：网页对话。STT/TTS 管理、输出审核、插件管理——随对应模块落地。
+**不做**：STT/TTS 管理、输出审核、插件管理——随对应模块落地。**网页对话**：**当前 v3 不做**，但 **v1.0 做 WebChat**（Dashboard + WebChat 一外壳，§4.1 / §4.1 WebChat；本文记录当前 v3，v1.0 重整时重写）。
 
 **网络访问**：监听默认绑定 `0.0.0.0`（IPv4）+ `::`（IPv6），
 即本机及局域网均可访问。**限制外部访问**：不暴露在公网，
@@ -197,11 +197,11 @@ CLI：`aris web --host 0.0.0.0 --port 9690`；host / port / session 天数进
 
 ## 逻辑复用（定案）
 
-cli.py 里 `_cmd_llm_list / _cmd_llm_check / _cmd_llm_fetch / _cmd_llm_missing`
-的逻辑嵌在 argparse + print + prompt_toolkit 里。**不拆 CLI**（能跑不动），
-webui 直接调用底层模块（`load_providers`、`fetch.plan_sync / apply_sync /
-load_missing`、`audit.query_recent / query_summary` 等），勾选 / 确认 / 渲染
-换成页面交互。两套 UI 共享同一批底层函数，行为天然一致。
+**不拆 CLI → 共享底层函数**：CLI 的 `llm` 逻辑不要为了让 WebUI 复用就动；
+**WebUI 直接调用底层模块**（`load_providers`、`fetch.*`、`audit.*` 等），勾选 / 确认 / 渲染换成页面交互。
+两套 UI **共享同一批底层函数**，行为天然一致。
+**这条和 `v1.0.0-prep`/`todolist` 的「CLI 拆分」不冲突**：**CLI 拆分**= 把 `cli.py` 拆成 `aris/cli/` 包（parser/main/commands，
+纯搬运不改行为）；**不拆 CLI→共享底层**= 不为了复用而要求 CLI 改造。**CLI 拆分独立顶层包，不放 `core/`、不做可开关 CMCB 模块。**
 
 - 只读（list / check / audit / skills / config / logs / history）：先做。
 - 写操作（provider 增删、fetch `--write`、skill 增删改、config 保存）：页面二次确认后直连底层函数。

@@ -1,7 +1,7 @@
 # S7 LLM 连接、提供商与 fallback
 
 > 状态：细节已定、可开工（2026-11-20）
-> 代码入口：`src/aris/core/llm/`、`src/aris/cli.py`、`src/aris/chat/`
+> 代码入口：`src/aris/core/llm/`、`src/aris/cli.py` → `src/aris/cli/`、`src/aris/chat/`
 > 事实查看：`aris llm list` / `aris llm check` / `aris llm fetch`；服务清单 `aris services list`
 > 上游契约：`docs/process/v1.0.0-prep.md` §3.5、§3.9、§4.2、§4.12、§4.28
 
