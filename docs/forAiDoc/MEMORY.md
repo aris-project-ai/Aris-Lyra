@@ -352,6 +352,16 @@ w_eff = weight × 0.5^(Δt / H)
 
 ### 7.2 工具（读 / 写 / 笔记）
 
+**只加标注，不改功能。** 每个工具标 **`read_only`** + **`concurrency_safe`**：
+- **记忆读**（`memory_search` / `memory_recall` / `memory_find_person` / `memory_browse` / `memory_open` / `memory_chunks` /
+  `memory_note_read` / `memory_note_search`）：`read_only=true`，`concurrency_safe=true`（只读、不写库、不计 hit 的不写…可并行；
+  `memory_recall` / 两周记里的 `memory_search` / `memory_browse` / `memory_open` 不算命中）。
+- **记忆写**（下列 + `memory_write_events`（只事件抽取）+ `memory_write_fortnightly_journal`（只两周记会话））：
+  `read_only=false`，`concurrency_safe=false`。
+- **记忆写随本轮串行**（`AGENTS` §6 写类默认串行 + §3.9 写关卡 + `MEMORY` 不加锁 + chat 串行队列）：
+  **一轮里按发出顺序；写关卡；写之间串行；结果按序回填；写完再读**；**即使实验性 `tool_call_concurrency` 开，也不放松记忆写串行**；
+  **不与工具并行**；**`MEMORY` 维护本身在 chat 串行队列**；**已执行不回滚**。**`concurrency_safe` 不写即不可并行**。
+
 **记忆读**
 - `memory_search(query, scope="refined"|"raw", limit=5, time_from=null, time_to=null)`：查，命中计 hit。
   - `time_from` / `time_to` 可选，按 `occurred_from` / `occurred_to` 过滤（工具描述里承诺的「查某段时间」靠它兑现）；
