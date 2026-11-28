@@ -5,7 +5,7 @@
 
 > 现状（2026-08-09 定案）：**按记忆层级分 provider**——
 > 热记忆（实时对话、需离线）用本地 Bekko-embedding-v1-a25m（OpenVINO CPU）；
-> **v1.0 契约**：本地推荐 `granite-embedding-97m-multilingual-r2`（Granite R2，384 维，Apache-2.0），**不锁死单一模型**；**不做冷记忆分层**（**取消「冷侧 BGE-M3」**，见 `v1.0.0-prep` §4.6/§4.29 + `docs/process/v1/S5-local-inference.md`）；本文是**选项参考**，Bekko a25m 为**已不推荐**旧选项。
+> **v1.0 契约**：本地推荐 `granite-embedding-97m-multilingual-r2`（Granite R2，384 维，Apache-2.0），**不锁死单一模型**；**不做冷记忆分层**（**取消「冷侧 BGE-M3」**，见 `v1.0.0-plan` §4.6/§4.29 + `docs/process/v1/S5-local-inference.md`）；本文是**选项参考**，Bekko a25m 为**已不推荐**旧选项。
 > 两库维度不同（384 / 1024），各建独立 pgvector 表，互不混用。
 
 ---

@@ -4,7 +4,7 @@
 > 2026-11-22 补 T8 serve 部分启动与 WebUI 端口 fallback，契约见 `docs/forAiDoc/SERVE.md`）
 > 代码入口：`src/aris/infra/`（config_items / components / toml / settings / branding）、`src/aris/i18n/`、`src/aris/behavior/registry.py`、`src/aris/core/bus.py`、`src/aris/cli.py` → `src/aris/cli/`（S1 后 CLI 拆分）
 > 事实查看：`config.items`（总线服务）、`aris config list`、`aris components list`、`aris tools list`
-> 上游契约：`docs/process/v1.0.0-prep.md` §3.3（配置项元数据）、§3.7（CMCB 缺失三态）、§3.8（外部组件清单）、§4.13（工具开关）、§4.17（i18n）、§4.18（品牌）
+> 上游契约：`docs/process/v1.0.0-plan.md` §3.3（配置项元数据）、§3.7（CMCB 缺失三态）、§3.8（外部组件清单）、§4.13（工具开关）、§4.17（i18n）、§4.18（品牌）
 
 ## 1. 一句话
 
@@ -234,13 +234,13 @@ vim / nano / sed 直接改 TOML，不再加全量列表命令。
 
 ### T5 旧文档清理（2026-11-04 定：不在 S1）
 
-文档仍在演进、文档站也还没做，集中清理**推迟到想起来 / 真要动它时**，见 `v1.0.0-prep.md` §10.1。
+文档仍在演进、文档站也还没做，集中清理**推迟到想起来 / 真要动它时**，见 `v1.0.0-plan.md` §10.1。
 S1 不碰这块。
 
 ### T6 外部组件清单
 
 **新增** `src/aris/infra/components.py`：PG / pgvector / micromamba / embedding 模型的
-来源、版本、校验值集中在这里（`v1.0.0-prep.md` §3.8 已定格式与范围）。
+来源、版本、校验值集中在这里（`v1.0.0-plan.md` §3.8 已定格式与范围）。
 
 - **形状**：三种 frozen dataclass + 模块级元组，不硬塞一个结构——
   `Archive`（`base_url` + 按平台文件名 + 按平台 sha256）、
@@ -269,7 +269,7 @@ S1 不碰这块。
 
 ### T7 CMCB 缺失语义三态
 
-`v1.0.0-prep.md` §3.7 已定：`call` 找不到服务时按**归属模块的实际装配状态**分三态，
+`v1.0.0-plan.md` §3.7 已定：`call` 找不到服务时按**归属模块的实际装配状态**分三态，
 不再新增 `call_required()`。调用点零改动。
 
 - **`core/bus.py`**：

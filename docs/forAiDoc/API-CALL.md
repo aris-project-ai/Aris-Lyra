@@ -570,7 +570,7 @@ DeepSeek 提供 `base_url=https://api.deepseek.com/anthropic` 的 Anthropic 兼�
 （如 `tool_result` 支持、图片/document 不支持）。
 
 **2026-09-28 的「Aris 不接 Anthropic 兼容端点」已作废**；2026-11-13 定 **v1.0 三种格式都做**
-（Chat Completions / Responses / Anthropic），与 `v1.0.0-prep.md` §4.2 的格式适配清单一致。
+（Chat Completions / Responses / Anthropic），与 `v1.0.0-plan.md` §4.2 的格式适配清单一致。
 接入注意：**按端点实测能力降级，不假定与 Anthropic 官方一致**——DeepSeek 的 anthropic 端点
 缺图片 / document / 部分 tool_result 支持，能力探测结果要能反映到模型允许列表与设置页。
 

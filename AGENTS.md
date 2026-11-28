@@ -304,13 +304,25 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
   `BREAKING CHANGE: ...` / `Co-authored-by: ...`；没有可关联内容不写，不硬凑。
 - **一次提交只做一件事**（代码与文档分开）；同一文件的改动一次改完。
 - **Fork + PR 模式**：上游 `aris-project-ai/Aris-Project`，日常推到 fork
-  `kasamorin/Aris-Project` 的 `develop`；攒够后向上游 `develop` 提 PR，不直接推上游。
-- **推送由开发者执行**：AI 只做本地提交，**不执行 `git push`**；需要推送时提醒开发者，由其本人推送。
+  `kasamorin/Aris-Project` 的 `develop`；攒够后向上游 `develop` 提 PR，不直接推上游。**但 v1.0.0 开发期间特批（见下）：直推不用 PR，也可两个仓库都推；非要 PR 也可以**（已配 `gh`，AI 可自行提交 PR + 自行通过）。
+- **推送由开发者执行**：默认 AI 只做本地提交，**不执行 `git push`**；需要推送时提醒开发者，由其本人推送。**v1.0.0 开发期间特批**：AI 可 `git push`。
 - **发版由开发者决定**：bump / tag / GitHub Release / 合并 main 等发版动作，AI 必须先征得开发者明确同意，
-  不得私自执行发版流程。
-- **不绕过推送限制**：不得用改动 ssh 配置、替换 remote、伪造 token 等手段绕过 push / 分支保护；
-  这会造成提交人错误。遇到推送受限就停下来告诉开发者。
-- 版本号攒到**阶段性发布**再 bump，不要为了「有进展」频繁 bump。
+  不得私自执行发版流程。**v1.0.0 开发期间特批**：AI 可发版。
+- **v1.0.0 开发期间特批（2026-11-28）**：**允许 AI 进行 `git push` 和发版**（推 `origin` fork + `upstream` 上游，**两个仓库都可**；
+  **直推不需要 PR**；非要 PR 也可用 `gh` 提交 + 自行通过；`gh` 已配）。**直接 `git push` 失败则不 push 并提醒开发者。**
+  **`v1.0.0` 正式版本发布前必须停下来告诉开发者**；**`v1.0.0` 发版操作本身需要使用 PR**（`release/v1.0.0 → main` + tag + main→develop + 合并回 fork + 同步）。
+  范围：**仅 v1.0.0 开发期间**，到 v1.0.0 发布为止；**v1.0.0 正式发布那一刻停**。
+- **不绕过推送限制**：不得用改动 ssh 配置、替换 remote、伪造 token 等手段绕过 push / 分支保护；**不 `git push --force` / 不强推**；
+  **不直接推 `main` 绕过 `release/vX.Y.Z` + PR**（除 v1.0.0 特批口径另议）；遇到推送受限就停下来告诉开发者；
+  **不删除 / 不覆盖不认识的改动。**
+- 版本号攒到**阶段性发布**再 bump，不要为了「有进展」频繁 bump；**每个功能只做一遍**（见 `docs/process/v1.0.0-plan.md` §5.2.1 防返工）。
+- **「跨越」横跨多个小版本 + AI 发版**：**v1.0.0 开发期间 AI 自主发版（特批），不要求每个小版本都由开发者指挥。**
+  - **积攒多少功能发**：**不按每个功能发**；**每个完成的 `Sx` 批次（+ 填缝）= 一个发布单元**，跑 `scripts/check.sh` + 实跑 serve +
+    `scripts/release-check.sh` 后 bump；**默认 `alpha` on `develop`**；攒够后 `beta` / `release/vX.Y.Z`→main；**不为进度频繁 bump**。
+  - **哪些功能在哪个版本发**：以 **`docs/process/v1.0.0-plan.md` §5 S1–S14 + `todolist.md`** 为准；**已定进 v1.0.0 的批次按 §5 顺序落到 v1.0.0**；
+    **不阻塞主线的进 `v1.x` / `X.Y.Z.W`**；**v1.0.0「跨越」= 全量待办一次做完**；**v1.0.0 正式版本发布前停下告诉开发者**。
+  - **AI 开发形态**：**每个 `Sx` 批次完成：`scripts/check.sh` 全绿 + 实跑 `serve` + 更新契约 / `PROGRESS` + 提交 +（v1.0.0 特批）推送 + 发版**；
+    **不做残缺版、不每个功能打断你、不另开第二遍**。
 - 仓库自带 commit-msg 与 pre-commit hook（提交格式 + 分支保护 + staged Python 的 ruff 检查），
   换机后先跑 `bash scripts/install-git-hooks.sh`。
 - 纯格式化提交记录在 `.git-blame-ignore-revs`；首次 clone 建议
@@ -355,6 +367,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - 发版前必跑 `bash scripts/release-check.sh`：号码已被任一渠道占用就 FAIL。
 - **CHANGELOG 生成后人工润色**是固定一步：面向使用者归 section、删内部重构、写「升级注意 / Migration / BREAKING CHANGE」；
   改完重跑 `bash scripts/release-check.sh` 必须 PASS。
+- **v1.0.0 changelog 范围 `v0.4.5.1...v1.0.0`**：**`[Unreleased]` 切成 `## [1.0.0]`，含从 `v0.4.5.1` 到 `v1.0.0` 的全部变化（巨量 changelog）**；
+  之前 `0.4.x` 照常 `changelogs/<版本>.md` 归档；**v1.0.0 本身是 PR 发版**（`release/v1.0.0 → main`）；**正式发布前停下告诉开发者**。
 - 历史 tag（如 `v0.4.2-beta`）保留不动；新规则从下一次 bump 起生效。
 
 ## 10. 文档路由
@@ -366,14 +380,14 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | 配置体系 | `docs/forAiDoc/CONFIG.md` |
 | 启动编排 `serve/` | `docs/forAiDoc/SERVE.md` |
 | 记忆系统（AMS） | `docs/forAiDoc/MEMORY.md` |
-| **决策模型（门控）** | `docs/process/v1.0.0-prep.md` §4.12——**与 LLM 提供商同一套基础设施但独立类型**；输出概率分布而非文本、**不调工具、不流式**；`/v1/systemone`（TypeSafe / HF Transformers / llama.cpp）与 OpenAI Decisions 两套协议；**本地决策模型 = Aris 托管、暂不推荐具体模型**；任何功能不得以「存在决策模型」为前提。**动这块之前必须先读该节，不要把它当成小模型或聊天补全** |
+| **决策模型（门控）** | `docs/process/v1.0.0-plan.md` §4.12——**与 LLM 提供商同一套基础设施但独立类型**；输出概率分布而非文本、**不调工具、不流式**；`/v1/systemone`（TypeSafe / HF Transformers / llama.cpp）与 OpenAI Decisions 两套协议；**本地决策模型 = Aris 托管、暂不推荐具体模型**；任何功能不得以「存在决策模型」为前提。**动这块之前必须先读该节，不要把它当成小模型或聊天补全** |
 | 知识库 | `docs/forAiDoc/KNOWLEDGE-BASE.md` |
 | 通用 MCP 客户端 | `docs/forAiDoc/MCP.md` |
 | 技能系统 | `docs/forAiDoc/SKILLS.md` |
 | 提供商 / 模型管理 | `docs/forAiDoc/LLM-PROVIDER-MGMT.md` |
 | WebUI 管理后台 | `docs/forAiDoc/WEBUI.md` |
 | 可迁移性 / 单一会话 | `docs/forAiDoc/PORTABILITY-AND-SINGLE-SESSION.md` |
-| **v1.0 施工方案与验收（施工入口）** | `docs/process/v1.0.0-prep.md` |
+| **v1.0 施工总纲与验收（施工入口，v1 construction master）** | `docs/process/v1.0.0-plan.md` |
 | 当前状态与下一步 | `PROGRESS.md` |
 | 待办与阶段计划（唯一真相源） | `todolist.md` |
 | 当前阶段施工文档（过程性） | `docs/process/`（阶段结束后移入 `docs/archive/`） |
@@ -487,7 +501,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 **主线**：v1.0.0「跨越」= 全量待办一次做完（跨越式发展），核心仍是人格 / 角色载体；
 记忆系统方案见 `docs/forAiDoc/MEMORY.md`。之后是语音链路（STT → LLM → TTS）。
-**v1.0 的阶段划分、决策与施工入口见 `docs/process/v1.0.0-prep.md`**；
+**v1.0 的阶段划分、决策与施工入口见 `docs/process/v1.0.0-plan.md`（v1 施工总纲）**；
 待办与阶段计划见 `todolist.md`（旧方案 `V1.0-PLAN.md` 已归档，不在仓库内）。
 
 **已定方向（未实现）**：

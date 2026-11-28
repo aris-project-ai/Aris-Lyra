@@ -12,13 +12,13 @@
 ## 当前阶段
 
 **v1.0「跨越」开发周期已启动**，**开工前准备已收口**：模块特有细节、用户可设置项、开发者输入定案，
-S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0-prep.md` §5）。
+S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0-plan.md` §5）。
 **下一步：进入 S1 契约与地基施工**（`docs/process/v1/S1-foundation.md`）；单实例文件锁、知识库摄入改造、CLI 拆分走填缝车道。
 **在手 / 待商议**：见 `todolist.md`（**全面消除歧义 → 开工前文档重整**进行中；MEMORY / embedding / WebUI 收尾；#8/#9/#10 等见 `todolist`）。
 
 ### 已收口（当前有效；完整契约在对应文档，这里不重复）
 
-- **S1–S14 施工**：顺序不变；**`v1.0.0-prep.md` §5**；**§5.4 未商议 / §7 待定收空，只留真未定 + `Sx`/`v1.x`**；**`CONTRIBUTING`/`SECURITY` S14**；**CLI 拆分 S1 后**。
+- **S1–S14 施工**：顺序不变；**`v1.0.0-plan.md` §5**；**§5.4 未商议 / §7 待定收空，只留真未定 + `Sx`/`v1.x`**；**`CONTRIBUTING`/`SECURITY` S14**；**CLI 拆分 S1 后**。
 - **设置项元数据**：`hidden` / `advanced` / `experimental` 三标记不合并；`S1`/`S8`；**`experimental` → 实验室 tab**；**`apply=hot` 只真提供 `reload()`**；**`Item(experimental=true)`**；`MEMORY.md` 记忆键 `advanced` 隐藏（`S10`）。
 - **LLM 连接**（§4.2 / `LLM-PROVIDER-MGMT` / `S7`）：**provider=connection 单层**；`api_format`（`openai_chat`/`openai_responses`/`anthropic_messages`/`systemone`/`openai_decisions`/`local`）；**引用 `provider/model`**；id 不可改；**全局单链 fallback**（占位→重试一次→链→停）；**已输出/已执行工具后不切换**；**默认模型必配**；**`openai_live` v1.x**；**旧 `providers.toml` 不迁移**；**`chat.max_tokens` 全局**；**思考链响应驱动协议续接**（§4.3.1）。
 - **工具系统**（§3.9 / `todolist` 52）：`ToolSpec` 加 `concurrency_safe`(可选/不写串行)+`read_only`+`timeout_s`+`max_result_chars`；统一 `ToolResult`；`tool_timeout_s=120`/`tool_result_max_chars=20000`（`0`不限,`None`跟随全局）；**eager 四模式 `wait|native|auto|manual` 默认 `native`**；**并行实验性** `tool_call_concurrency=1`（`experimental`,`1`,`0`不限,`≥2`）；**默认串行 + 写串行 + 写关卡 + 按序回填**；**单工具失败不发报错文案**；**eager 后不切 fallback**；`ToolCallAssembler`；S7 T2.5；S1/seed/AGENTS/CMCB 同步；**未实现**。

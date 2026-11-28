@@ -3,7 +3,7 @@
 > 状态：细节已定、可开工（2026-11-20）
 > 代码入口：`src/aris/core/llm/`、`src/aris/cli.py` → `src/aris/cli/`、`src/aris/chat/`
 > 事实查看：`aris llm list` / `aris llm check` / `aris llm fetch`；服务清单 `aris services list`
-> 上游契约：`docs/process/v1.0.0-prep.md` §3.5、§3.9、§4.2、§4.12、§4.28
+> 上游契约：`docs/process/v1.0.0-plan.md` §3.5、§3.9、§4.2、§4.12、§4.28
 
 ## 1. 一句话
 
@@ -189,7 +189,7 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 - **v1.0 不实现**：不建 `core/llm/full_duplex/`、不建 `full_duplex.toml`、不提供语音入口；
   `openai_live` 不在用户可选 `api_format` 里，加载器遇到直接报「v1.x 支持」。
 - 只保留 `full_duplex` 能力名（模型 / 本地 manifest 可声明，v1.0 没有消费方）与
-  `FullDuplexAdapter` 接口文档（`v1.0.0-prep.md` §4.28），作为 v1.x 的口子。
+  `FullDuplexAdapter` 接口文档（`v1.0.0-plan.md` §4.28），作为 v1.x 的口子。
 - v1.x 重开时按当时协议重核；新增 Gemini Live / vLLM-Omni 等只加 adapter，不改核心。
 
 ## 8. 施工任务
@@ -218,7 +218,7 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 
 ### T2.5 工具循环（§3.9，2026-11-27 收口）
 
-本批落地 §3.9 第 2/3 条 + eager；契约见 `v1.0.0-prep.md` §3.9，不在本批重复细节。要点：
+本批落地 §3.9 第 2/3 条 + eager；契约见 `v1.0.0-plan.md` §3.9，不在本批重复细节。要点：
 
 - `ToolSpec` 加 `concurrency_safe`（可选，不写不可并行）/ `read_only` / `timeout_s` / `max_result_chars`；
   其余不加（不加确认 / 破坏性 / 幂等 / 任务 / 排他）。
@@ -252,7 +252,7 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 ### T5 全双工适配器（v1.0 不做）
 
 - v1.0 只保证加载器拒绝 `openai_live` 并给出 v1.x 提示；不写适配器、不建 `full_duplex.toml`。
-- 接口契约与能力 flags 留在 `v1.0.0-prep.md` §4.28，随 v1.x 施工。
+- 接口契约与能力 flags 留在 `v1.0.0-plan.md` §4.28，随 v1.x 施工。
 
 ### T6 提供商页
 

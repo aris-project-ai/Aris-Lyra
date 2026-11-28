@@ -2,7 +2,7 @@
 
 > **状态：v3 实现完成（2026-08-23）；v1.0 将重整（2026-11-01 定）。**
 > v1.0 起拆成 **Dashboard（运维后台）+ WebChat（对话界面）**，技术栈 Tailwind v4 + daisyUI 5 + Alpine，
-> 设置页覆盖全部配置项；以 `docs/process/v1.0.0-prep.md` §3.3 / §4.1 为准，开工时重写本文。
+> 设置页覆盖全部配置项；以 `docs/process/v1.0.0-plan.md` §3.3 / §4.1 为准，开工时重写本文。
 > 本文记录的是**当前 v3 实现**，可作为现状参考。
 
 ## 定位与边界
@@ -163,7 +163,7 @@ CLI：`aris web --host 0.0.0.0 --port 9690`；host / port / session 天数进
 
 ### 对话历史 `/history`
 
-- 契约见 `docs/process/v1.0.0-prep.md` §4.26（v1 重整后重写本段）：左 1/3 列表 + 右 2/3 详情，
+- 契约见 `docs/process/v1.0.0-plan.md` §4.26（v1 重整后重写本段）：左 1/3 列表 + 右 2/3 详情，
   左栏顶部角色下拉 + 「小会话 | 大会话」切换；手机端竖排。
 - 数据来源：PG 的 `chat_sessions` / `chat_messages`（经 chat 服务）与记忆侧 `memory_conversations` /
   `memory_entries` / `notes.sqlite`（经 memory 服务）。**不再是 `data/logs/` 的 jsonl**。
@@ -200,7 +200,7 @@ CLI：`aris web --host 0.0.0.0 --port 9690`；host / port / session 天数进
 **不拆 CLI → 共享底层函数**：CLI 的 `llm` 逻辑不要为了让 WebUI 复用就动；
 **WebUI 直接调用底层模块**（`load_providers`、`fetch.*`、`audit.*` 等），勾选 / 确认 / 渲染换成页面交互。
 两套 UI **共享同一批底层函数**，行为天然一致。
-**这条和 `v1.0.0-prep`/`todolist` 的「CLI 拆分」不冲突**：**CLI 拆分**= 把 `cli.py` 拆成 `aris/cli/` 包（parser/main/commands，
+**这条和 `v1.0.0-plan`/`todolist` 的「CLI 拆分」不冲突**：**CLI 拆分**= 把 `cli.py` 拆成 `aris/cli/` 包（parser/main/commands，
 纯搬运不改行为）；**不拆 CLI→共享底层**= 不为了复用而要求 CLI 改造。**CLI 拆分独立顶层包，不放 `core/`、不做可开关 CMCB 模块。**
 
 - 只读（list / check / audit / skills / config / logs / history）：先做。

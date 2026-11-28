@@ -141,7 +141,7 @@ w_eff = weight × 0.5^(Δt / H)
   当前时间，改 `H` 也不用洗数据。
 - **唯一写库路径 = 真实检索命中**（`hit_count += 1`、`last_reinforced_at = now()`；晋升也在这条路径里一次性改 `preset` / `weight`）。
 - 代价：`w_eff` 不能建普通索引，注入查询先按时间/预设过滤成小候选集，再算再排
-  （见 `docs/process/v1.0.0-prep.md` §4.7）。
+  （见 `docs/process/v1.0.0-plan.md` §4.7）。
 - **若将来确实需要可索引的排序**：在合适的时机（例如列表页出现性能问题）把算好的 `w_eff` 物化成
   `score` 列即可——它是**派生缓存**，可随时增删、不需要数据迁移；那时再补刷新时机与
   `aris memory recompute`。
@@ -419,7 +419,7 @@ character_notes (
 - **上下文大小三手**：provider `usage` 实测（流式开 `include_usage`）→ 调用前 tokenizer/字符预估 + 预留输出 → 被拒超长按 85/70/50/35% 逐级缩。
 - **输入只有真实历史**：system prompt 与注入的记忆块都不参与压缩。
 - **产物**：摘要 + 保留尾部原文（默认 **6 条**，可配 0~20；按**对话消息**计，`history` 只含 system / user / assistant，工具中间轮不进 history）。
-  摘要写成 `chat_messages` 里一条 `kind=compact` 的行（自带 `covers_upto_seq`，见 `v1.0.0-prep` §4.4），
+  摘要写成 `chat_messages` 里一条 `kind=compact` 的行（自带 `covers_upto_seq`，见 `v1.0.0-plan` §4.4），
   同时作为 `memory_entries.kind=compact` 落记忆库供检索、不向量化——两处同名不同物：前者是会话历史里的摘要节点，
   后者是记忆库的提炼物。
 - **重组顺序**：system + 记忆块 +〔摘要 + compact 前最后 N 条原文〕+ 后续消息；摘要是**一条 `user` 消息**，开头 `[记忆·对话摘要]`，不另加 assistant 确认（同角色连续不是协议限制，见 `API-CALL.md` §1.2；概率回复下 `user` 连发本就是常态）。
@@ -427,7 +427,7 @@ character_notes (
 - **不设长度上限**：靠写法约束（短句、单行条目、不写大段、不嵌套、不写前言），不做事后截断、不做模板校验；撞输出上限或缺小节都接受并记 warning，**只有空输出算失败**。
 - **滚动合并**：输入含上一次摘要（与事件抽取同一段，见 §9.1），提示词因此写成「合并重写」——新对话优先，旧摘要仍成立的保留、已过时的删掉，避免越滚越大。
 - **采用 opencode 的两条做法**：保留最近原文；`update` 模式的合并提示词。
-- **不采用**：① 阈值前后台预计算（v1.x 再评估，见 `v1.0.0-prep` §4.22）；② 超长时「先裁工具输出」的分级裁剪——
+- **不采用**：① 阈值前后台预计算（v1.x 再评估，见 `v1.0.0-plan` §4.22）；② 超长时「先裁工具输出」的分级裁剪——
   `history` 里没有工具中间轮（§8「输入只有真实历史」），没有工具输出可裁。
 - **维护调用**（compact 摘要、事件抽取、两周记生成）带 maintenance 标记：**跳过 compact 检查**（防套娃）、不计轮次统计、不触发新回合与 autorun；`memory_recall` 是普通工具调用、不算维护调用。
 - **维护并发（2026-11-20 定）**：**不加锁**。Aris 是单进程 + 单常驻实例；写入动作全部发生在主进程的
@@ -673,7 +673,7 @@ memory_identities (                    -- 平台身份 → 实体；当前发言
 - **没有 `relations` 表**：关系 = 对象是实体的 fact（§5.1）。
 - **事件的参与者只存 `memory_event_entities` 一处**：`memory_entries` 不再冗余 `participants` 列，避免实体合并后两处漂移。
 - **逐条原文不在记忆库（2026-11-13 定）**：会话历史归 `chat` 的 `chat_sessions` / `chat_messages`
-  （见 `docs/process/v1.0.0-prep.md` §4.4），记忆库不再存逐条消息，也不再持有 `speaker` / `kind` /
+  （见 `docs/process/v1.0.0-plan.md` §4.4），记忆库不再存逐条消息，也不再持有 `speaker` / `kind` /
   `source` / `expects_reply` 这些逐条字段。
 - **`memory_chunks`（原 `memory_messages`，2026-11-13 改名并改定位）**：语义块表，带 `source_ref`
   （`{kind: "chat_message", id}`，**只做溯源、不反查**）、块正文与 `embedding` / `embedding_model`；

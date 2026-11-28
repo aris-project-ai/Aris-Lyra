@@ -4,13 +4,13 @@
 
 ## 开工前最高优先级（2026-11-20 定）
 
-- [] **开工前 1：重评 v1 施工顺序**——推翻现有 S1–S14 顺序，从依赖关系、关键路径、风险前置、垂直切片、可并行性重新推导；产出新顺序、每批出口条件、必做 / 可砍清单与开工前 spike 列表，拍板后回写 `docs/process/v1.0.0-prep.md` §5。建议先做这一项，避免文档切面化时 §5 改两遍。
+- [] **开工前 1：重评 v1 施工顺序**——推翻现有 S1–S14 顺序，从依赖关系、关键路径、风险前置、垂直切片、可并行性重新推导；产出新顺序、每批出口条件、必做 / 可砍清单与开工前 spike 列表，拍板后回写 `docs/process/v1.0.0-plan.md` §5。建议先做这一项，避免文档切面化时 §5 改两遍。
 - [] **开工前 2：文档当前切面化**——全仓现行文档只保留当前有效结论（现在是什么、决定了什么、还没定什么），删除被覆盖的旧结论、重复叙事与过期版本 / 日期 / 批次口径；历史过程进 `docs/archive/`，不留在现行文档。范围含 `AGENTS.md`、`docs/forAiDoc/`、`docs/process/`、`PROGRESS.md`、`todolist.md` 与人类文档；`README.md` / `Aris-Project.md` / `MEMORY.md` 改前单独确认，`docs/archive/`、`changelogs/` 与 `CHANGELOG.md` 历史段不动。验收：同一事实只剩一处、无互相矛盾的版本 / 批次 / 状态、链接与命令可用、每份文档头部状态与代码入口准确。
 
 - [] Bug fix
 - [] WebUI重整，分为Dashboard与WebChat
 - [] WebUI 侧栏菜单清单（导航项与分组；等开发者给清单，代码只先做外壳与分组容器）
-- [] WebUI 关于页（功能与彩蛋表已定，见 `docs/process/v1.0.0-prep.md` §4.23；布局等开发者画图）
+- [] WebUI 关于页（功能与彩蛋表已定，见 `docs/process/v1.0.0-plan.md` §4.23；布局等开发者画图）
 - [x] 宣布项目公开
 - [] 基于MyGO框架的GUI
 - [] 对于发行版进行软件包打包（GUI 之后；v1：进源只走 AUR 的 `aris-project`，deb 与 Gentoo ebuild 只挂 Release / 本地 overlay）
@@ -31,7 +31,7 @@
 - [x] 给予用户更多可设置项（2026-11-11 定方向：直接给扁平配置键，不做预设 / 档位；人格与表达归角色提示词 `prompt.md`；2026-11-22 收口：三个域逐项定完，见下面三条）
 - [x] 用户可设置项·记忆（2026-11-22 定）：配额 / 阈值 / 晋升窗口 / 人物卡上限 / 注入条数等改为 `memory.toml` 扁平键，
   **设置页默认隐藏**，由记忆 tab 的「高级记忆参数」统一放出（打开弹风险提示，原「高级检索参数」并入）；
-  消失阈值 / 关键阈值 / 半衰期预设 / 单条字数继续留常量。清单见 `v1.0.0-prep.md` §4.7。
+  消失阈值 / 关键阈值 / 半衰期预设 / 单条字数继续留常量。清单见 `v1.0.0-plan.md` §4.7。
 - [x] 用户可设置项·平台行为（2026-11-22 定）：@ / 引用给 `platforms.toml` 的 `allow_mention` / `allow_quote`
   （默认 `true` = 模型标签自主，`false` = 一律不带；**不做强制档**——一轮对应一批入站消息，没有唯一发送者）；
   合并窗口 / 累积上限 / 队列 / 时间间隔已是键；回复前缀与分段归 `prompt.md` 与本地规则，不给键。
@@ -43,10 +43,10 @@
 - [] autorun自动任务
 - [] 消息平台连接（v1 做 Matrix；OneBot 暂不做）
 - [] 多模态、全模态模型支持（v1.x 的「多模态全双工」见本文件第 30 条）
-- [] 本地模型支持与本地模型页（v1.0 做 chat + embedding + decision；决策模型托管但暂不推荐模型，本地双工延后 v1.x；施工见 `docs/process/v1/S5-local-inference.md`，契约见 `docs/process/v1.0.0-prep.md` §4.29；**界面由开发者设计**）
+- [] 本地模型支持与本地模型页（v1.0 做 chat + embedding + decision；决策模型托管但暂不推荐模型，本地双工延后 v1.x；施工见 `docs/process/v1/S5-local-inference.md`，契约见 `docs/process/v1.0.0-plan.md` §4.29；**界面由开发者设计**）
 - [] embedding 推荐默认切换为 `granite-embedding-97m-multilingual-r2`（384 维；Bekko a25m 不再推荐；311M@384 质量档；**旧库直接删除、不做迁移**——目前只有测试数据；需实测 CPU 延迟 / ONNX vs OpenVINO / 重索引；契约见 §4.6 / §4.29）
-- [] 双工协议适配层（**v1.x**；v1.0 不做全双工，只保留 `full_duplex` 能力名 + `FullDuplexAdapter` 接口文档，`openai_live` 加载器拒绝；v1.x 只做 **`openai_live`** 协议族 / GPT-Live，模型由用户维护、代码不硬编码版本，mock / 契约测试；OpenAI Realtime / 本地 vLLM-Omni / Gemini Live 留更后；契约见 `docs/process/v1.0.0-prep.md` §4.28）
-- [] 决策模型支持（自主回复 / 自主操作门控；远端 + **Aris 托管本地决策模型**，标准 `/v1/systemone`；不做主模型兜底，密集消息攒批；**暂不推荐具体模型（未实测）**；契约见 `docs/process/v1.0.0-prep.md` §4.12，本地落点见 `docs/process/v1/S5-local-inference.md` T10）
+- [] 双工协议适配层（**v1.x**；v1.0 不做全双工，只保留 `full_duplex` 能力名 + `FullDuplexAdapter` 接口文档，`openai_live` 加载器拒绝；v1.x 只做 **`openai_live`** 协议族 / GPT-Live，模型由用户维护、代码不硬编码版本，mock / 契约测试；OpenAI Realtime / 本地 vLLM-Omni / Gemini Live 留更后；契约见 `docs/process/v1.0.0-plan.md` §4.28）
+- [] 决策模型支持（自主回复 / 自主操作门控；远端 + **Aris 托管本地决策模型**，标准 `/v1/systemone`；不做主模型兜底，密集消息攒批；**暂不推荐具体模型（未实测）**；契约见 `docs/process/v1.0.0-plan.md` §4.12，本地落点见 `docs/process/v1/S5-local-inference.md` T10）
 - [] v1.x：借鉴 SurfCore（Mieksido/surfcore，v1.0 之后到 v2 之前，不进 v1.0 核心决策）
 - [] v1.x：主管理员账户（人格化管理员提示注入）
 - [] v1.x 评估：生活化主动联系（状态/日程/关系 → 行为候选；v1.0 的主动联系只走 autorun + 决策模型）
@@ -71,7 +71,7 @@
 - [] 从zip导入skills
 - [x] 切换项目许可证为AGPL
 - [x] 增加只在develop发布的alpha-渠道
-- [] 彩蛋（外链表形态已定，见 `docs/process/v1.0.0-prep.md` §4.23；S14）
+- [] 彩蛋（外链表形态已定，见 `docs/process/v1.0.0-plan.md` §4.23；S14）
 - [p] 模块开关&工具开关
 - [] 取消models.dev获取元信息，直接从提供商获取（以及参考astrbot）
 - [x] 将项目名正式修改为Aris Project(与Project AIRI作出区别),并将项目移入Github组织
@@ -88,7 +88,7 @@
 - **阶段一 beta-v0.4.3 → 正式 v0.4.4（地基版）**：路径与配置收口、CLI 事实入口、模块开关、退休机制退役、工程小件。不承诺旧数据 / 旧配置兼容。
 - **阶段二 alpha-v0.4.6 → 正式 v1.0.0**：项目标准化、备份系统、WebUI 重整与设置页、统一连接路径、LLM 提供商重构、memory / 角色、打包与 GUI、公开。
 
-> 阶段一（v0.4.4）已完成；阶段二进行中，施工入口见 `docs/process/v1.0.0-prep.md` 与 `docs/process/v1/`。
+> 阶段一（v0.4.4）已完成；阶段二进行中，施工入口见 `docs/process/v1.0.0-plan.md` 与 `docs/process/v1/`。
 
 ### v0.4.4 范围（W1–W6）
 1. **W1 统一数据目录**：新增 `paths.py`；解析顺序 `ARIS_DATA_DIR` > 开发树 `./data` > 安装 `~/.project-aris`（2026-11-06 起安装态改为 `~/.aris-project`，见下文「安装态数据目录」）；清除硬编码；加守卫测试；`aris info` 打印解析结果。
@@ -112,7 +112,7 @@
 - **构建隔离**：普通 `uv sync` 不装 Node、不构建 GUI；仅发版时设 `ARIS_BUILD_GUI=1`，通过构建钩子把 `gui/dist` 打进发行物（参照 AstrBot 的 dashboard）。
 - **发行包**：包名 `aris-project`，两个命令 `arisp`（后端）/ `arisp-gui`（桌面壳，依赖后端）；
   `arisp` 入口显式注入 `ARIS_DATA_DIR`。同仓、同 CI、共用 `__version__`。
-  安装布局与首启流程见 `v1.0.0-prep.md` §4.15 与 `docs/process/v1/S13-packaging.md`。
+  安装布局与首启流程见 `v1.0.0-plan.md` §4.15 与 `docs/process/v1/S13-packaging.md`。
 - **何时升级 workspace**：GUI 拆成多个 JS 包、或后端确需拆 `core` / `store` 时，改用 uv workspace / pnpm workspace，仍是单仓，不拆多仓。
 - **仓库体积**：大资产（图标源文件、宣传视频、截图）走 release 附件，不进 git；`docs/archive` 按计划取消跟踪。
 
@@ -144,7 +144,7 @@
 - [x] forAiDoc 清理：skills-backup、discuss-2026-09-28.md、Project-Aris.drawy、PLUGIN、DOCS-SITE、
       SECURITY-AND-REFACTOR-PLAN、referenceDocumentation、v0.4.4 施工文档 → `docs/archive/`（本机保留、不再跟踪）
 - [x] 0.4.5.1：归档 `V1.0-PLAN.md`，同步 AGENTS §10 / §12；`WEB-SEARCH` / `EMBEDDING` /
-      `TUI-问题修复` 的重写 / 归档要求写进 `docs/process/v1.0.0-prep.md` §10.1
+      `TUI-问题修复` 的重写 / 归档要求写进 `docs/process/v1.0.0-plan.md` §10.1
 
 ### C. 项目结构
 - [x] datadir.py 并入 paths.py（数据目录只有一处来源）
@@ -182,7 +182,7 @@
 - [ ] 发版：`bash scripts/release.sh 0.4.5.1` → 归档 `[0.4.5]`、封 `[0.4.5.1]` → PR → tag
 
 - v1.0 决策收敛（2026-11-03）：记忆系统对外名 AMS（2026-11-16 由 APEMS 改名）、插件推迟 v1.1、决策模型去掉 `main_llm`、
-  记忆晋升与共享额度、配置档 `serve`/`webui` 不随档等，详见 `docs/process/v1.0.0-prep.md`。
+  记忆晋升与共享额度、配置档 `serve`/`webui` 不随档等，详见 `docs/process/v1.0.0-plan.md`。
 
 ---
 
@@ -193,16 +193,16 @@
 1. **[x] LLM 错误兜底文案的平台适配（2026-11-16 已定）**：改为**三态可配**——`off` 不开启 /
    `raw` 直接报错（服务端映射后的摘要，去掉敏感内容）/ `custom` 自定义（默认 `help`）；
    只管 **LLM 输出相关错误**，不是任意异常。现 `settings.llm_error_message`（Morin 那句）退役，
-   想保留就填进自定义文本。契约见 `v1.0.0-prep.md` §4.27 ⑬，随 S9 平台接线落地。
+   想保留就填进自定义文本。契约见 `v1.0.0-plan.md` §4.27 ⑬，随 S9 平台接线落地。
 2. **记忆原文存储**：已确认**原文全量保留 + 向量化**，`raw` 检索走向量 + 关键词混合
    （禁止裸 LIKE）；`MEMORY.md` 的设计正确，代码尚未实现（`src/aris/memory/` 仍是 stub）。
    检索参数（RRF k / λ / MMR）做成配置项（`advanced`），设置页默认隐藏，随「高级记忆参数」开关放出。
 3. **多角色同时运行**：**v1 做**。每个角色独立会话 + 串行队列，文本可同时处理；
    音频独立 TTS 队列 + 全局混音，**默认允许重叠、不 ducking**；角色间对话互相注入发言；
-   每角色可绑自己的 LLM 提供商 / 模型。详见 `docs/process/v1.0.0-prep.md` §4.8。
+   每角色可绑自己的 LLM 提供商 / 模型。详见 `docs/process/v1.0.0-plan.md` §4.8。
 5. **Live2D**：远景，已有条目（v1 不做，GUI 之后）。
 6. **core 模块大优化**：**v1 做**，范围已定：LLM 引擎拆分、工具循环可控性（可中断 / 统一超时 /
-   错误归一）、工具循环并行调用；fallback 最终口径另记（第 15 条）。见 `v1.0.0-prep.md` §3.9。
+   错误归一）、工具循环并行调用；fallback 最终口径另记（第 15 条）。见 `v1.0.0-plan.md` §3.9。
 7. **[x] `cli.py` 拆分（2026-11-28 已定：独立顶层包 `aris/cli/`）**：**v1 做**，S1 后填缝；**不放 `core/`、不做可开关 CMCB 模块**；
     结构 = `cli/__init__.py`（只导出 `main`）+ `__main__.py`（转发）+ `parser.py`（顶层 argparse，含 **`--version` / `--help`**）
     + `main.py`（只分发）+ `commands/*`（**一个命令域一个文件**，各自带 subparser 注册函数，`main.py` 只 import + 调用）；
@@ -267,7 +267,7 @@
     （只改既有事实，新事实仍只由抽取产生；更正 = 新行 + 旧行标 `superseded`，返回新 `fact_id`；
     记 `updated_by`）。防编造：工具描述写「不确定就不要写」，注入人物块注明「过往记录，可能过时，
     以对方当前所说为准」。
-26. **清理 SnowLuma 引用**：SnowLuma 已停，文档中相关描述（`v1.0.0-prep` §4.4 / §4.22）后续统一删；
+26. **清理 SnowLuma 引用**：SnowLuma 已停，文档中相关描述（`v1.0.0-plan` §4.4 / §4.22）后续统一删；
     现在先别删，留待办。
 27. **人物卡防污染（已定稿）**：不做 stub / active / archived 状态机；**卡是派生的**——纯提及只建身份
     （`memory_entities`），**有事实 或 有直接对话**才算有卡，由查询现算、不存字段。列表按重要度降序，
@@ -288,7 +288,7 @@
     **已定（2026-11-18，2026-11-20 去模型硬编码，2026-11-26 改定移出 v1.0）**：v1.x 只接
     **`openai_live`** 协议族（GPT-Live，模型由用户维护）云端原生双工（client delegation，Aris 跑
     agent / 记忆 / 工具）；文本仍走半双工 chat；打断、播放确认与落库口径见
-    `docs/process/v1.0.0-prep.md` §4.28；只做 mock / 契约测试，发布标「未真机验证」。
+    `docs/process/v1.0.0-plan.md` §4.28；只做 mock / 契约测试，发布标「未真机验证」。
     **v1.0 只留 `full_duplex` 能力名与 `FullDuplexAdapter` 接口文档，不建适配器 / 配置 / 语音入口。**
 31. **v1.x：修复阈值总结导致的对话不连贯**：上下文到阈值时 compact 把旧历史换成摘要，语感会断；
     v1.0 接受这个代价，v1.x 再找更好的方案（例如滚动摘要、分层摘要、只压工具输出等）。
@@ -320,12 +320,12 @@
 35. **[x] 大会话 & 历史界面（2026-11-13 已定）**：独立 `/history` 页，去掉侧栏后左 1/3 列表 + 右 2/3 详情，
     右上消息、右下事件与笔记（只有大会话视图有下半），手机端竖排；左栏顶部角色下拉 +「小会话 | 大会话」切换；
     keyset 分页（列表 30 / 消息 50 / DOM 300），只读；大会话按最大间隔 < 2h 递归切分、按需重算；
-    assistant 行带 `tools` 标签，不做关键词检索，深链留 v1.x。契约见 `docs/process/v1.0.0-prep.md` §4.26。
+    assistant 行带 `tools` 标签，不做关键词检索，深链留 v1.x。契约见 `docs/process/v1.0.0-plan.md` §4.26。
 36. **开发细节补全（进行中：全局总则已定 2026-11-13）**：开发时一定会遇到、但现在文档里没写的细节——
     重试边界、并发与串行队列、幂等与去重、状态持久化位置、失败降级、日志字段、迁移回滚、
     前端交互与空态 / 错误态等。逐模块过一遍，补进对应契约文档或施工文档，不留在口头。
     **第一批（全局七条）已定**：重试 / 超时 / 幂等 / 日志 / 状态文件 / CLI 退出码 / 迁移口径，
-    见 `docs/process/v1.0.0-prep.md` §4.27 ①–⑦。**第二批已定（2026-11-13）**：前端三态、
+    见 `docs/process/v1.0.0-plan.md` §4.27 ①–⑦。**第二批已定（2026-11-13）**：前端三态、
     长任务沿用 `webui/tasks`、轮次落库失败语义、并发锁、SSE 断线，见 §4.27 ⑧–⑫。
     **剩下**：各模块特有细节（chat 队列背压、memory 维护并发、platform 重连、
     serve 部分启动、store 连接失效、knowledge 摄入中断等），逐模块过。
@@ -344,7 +344,7 @@
     失败统一 `StoreUnavailable`（不带 DSN）、`store.ready` 用 2 秒借连接探活；
     知识库摄入每文档一事务、embedding 移出事务、不建状态列 / 不续传、
     文档级错误继续 / 环境级中止、索引失败不连坐；Ctrl-C 统一退出 130。
-    见 `v1.0.0-prep.md` §3.7 / §4.9 / §4.27⑥，`KNOWLEDGE-BASE.md` §5.5。
+    见 `v1.0.0-plan.md` §3.7 / §4.9 / §4.27⑥，`KNOWLEDGE-BASE.md` §5.5。
 **全面消除歧义**（开工前文档重整之前）：把当前仍散落的「待议 / 待讨论 / 未定 / 细节待议 / 已定但措辞打架」
 一次扫清；**显然不把待议项遗留到具体施工时**（除非明确要求 / 明确标注为 v1.x / Sx 落地时定）。
 先列清单再改，不自行拍板。
@@ -353,7 +353,7 @@
     冲突按 AGENTS 的权威顺序裁决。**发现冲突先记录，不擅自删不认识的改动。**
 38. **[x] LLM 连接架构重整商讨（2026-11-20 已定）**：provider / model / 统一连接页 / fallback 链 / 决策模型之间的关系已收口——
     provider = connection（单层）、`api_format` 在 provider 层、引用统一 `provider/model`、id 创建后不可改、
-    fallback 只保留顶层一条链；契约见 `docs/process/v1.0.0-prep.md` §4.2 / §3.9，
+    fallback 只保留顶层一条链；契约见 `docs/process/v1.0.0-plan.md` §4.2 / §3.9，
     施工见 `docs/process/v1/S7-llm-connection.md`。
 39. **[p] 消息平台首个实现改为 Matrix**：v1 只做 Matrix，平台抽象层保留；**OneBot v1 不做**（NapCat 停更、
     SnowLuma 转私有，协议端生态不稳定），将来若做目标是 OneBot v11（v12 仍在开发）。
@@ -365,12 +365,12 @@
 40. **[x] 自动检测新版本（2026-11-13 已定，进 v1.0）**：只查 GitHub Releases 的 `latest`（即正式版，
     天然不含 beta / alpha）；提示 = 侧栏品牌区一行 + 关于页一行，**点版本号那一行就是手动检查**；
     CLI 不加入口（源码用户 `git pull`、包用户走包管理器）；`update.toml` 的 `mode = auto|manual|off`
-    + `interval_hours`；失败静默、可按版本忽略。契约见 `docs/process/v1.0.0-prep.md` §4.25。
+    + `interval_hours`；失败静默、可按版本忽略。契约见 `docs/process/v1.0.0-plan.md` §4.25。
 41. **[x] 笔记简化（2026-11-13 已定）**：砍三样——① **标题字段**：一条笔记 = 一段纯文本，**第一行即标题**，
     工具描述里写一句即可；② **FTS5 + trigram**：改 `content LIKE` 全表扫（2 MB 量级毫秒级），不建虚表与触发器；
     ③ 冗余 `cid` 列（库文件路径已编码）。保留：每角色独立 `notes.sqlite`、**4 个常驻工具**、
     上下限 **500 / 4000 字可配**、`created_at` / `updated_at`（工具默认不返回时间）。
-    契约见 `docs/process/v1.0.0-prep.md` §4.7。
+    契约见 `docs/process/v1.0.0-plan.md` §4.7。
 
 ## 2026-11-13 新记：DeepSeek API 适配器（**全部留 v1.x**，2026-11-13 定）
 
@@ -422,12 +422,12 @@
     `.desktop` 文案**保留旧词**，不改。
 46. **开发代号（已定，2026-11-17）**：v1 整个开发周期（v0.4.6 起、v2.0 之前）= **跨越（Cross）**；
     **v1.0.0 本身就叫「跨越」**，不另起中版本代号。中版本代号从 **v1.1** 起，**各自版本开发周期开始时再议**、
-    不提前预留名单。改 `AGENTS.md` §9 与 `docs/process/v1.0.0-prep.md` 头部。
+    不提前预留名单。改 `AGENTS.md` §9 与 `docs/process/v1.0.0-plan.md` 头部。
 47. **多角色同时运行（基本保留，只补全双工适配）**：2026-11-08 定案基本不动
     （独立会话 + 串行队列、音频不 ducking、互相注入、每角色绑模型），见
-    `docs/process/v1.0.0-prep.md` §4.8。**WebChat 群聊暂不做、暂不设计（2026-11-17 定）**；
+    `docs/process/v1.0.0-plan.md` §4.8。**WebChat 群聊暂不做、暂不设计（2026-11-17 定）**；
     消息平台群聊本来就不在本次范围。全双工适配**移出 v1.0**（2026-11-26），v1.x 再做，契约见
-    `docs/process/v1.0.0-prep.md` §4.28；**本地双工同样 v1.x**，本地模型（chat / embedding / decision）
+    `docs/process/v1.0.0-plan.md` §4.28；**本地双工同样 v1.x**，本地模型（chat / embedding / decision）
     见 §4.29 / `docs/process/v1/S5-local-inference.md`。
     **不为每个角色单独微调模型**：人格靠 prompt.md + per-session instructions，音色靠 voice / ref_audio。
     v1.x 本地双工选型备份：MiniCPM-o 4.5（真双工、无工具）、Gander / Realtime-Venus（需各自 backend，
@@ -458,7 +458,7 @@
     `time_awareness_show_timezone`（默认 **false**）——开启后若最近一次「知道当前时间」超过 X 分钟，
     下一轮在末条 user 消息最前插一行 `[当前时间 … 周X]`（可加时区）；「知道时间」三个来源 =
     主动调工具 / 被动插时间 / 本注入，历史时间戳不算；注入只进请求副本、system 保持静态、不进历史；
-    不做主动问候（那属 autorun）。契约见 `docs/process/v1.0.0-prep.md` §4.4，落 S6。
+    不做主动问候（那属 autorun）。契约见 `docs/process/v1.0.0-plan.md` §4.4，落 S6。
 52. **[x] 工具系统改造（2026-11-27 已定）**：`ToolSpec` 加 4 个字段 `concurrency_safe`(可选/不写串行) +
     `read_only` + `timeout_s` + `max_result_chars`；砍掉确认 / 破坏性 / 幂等 / 任务 / 排他；`http_request` 算写；
     统一 `ToolResult(ok/content/error_code/truncated)`；`tool_timeout_s`(120,`0`不限) +
@@ -495,8 +495,8 @@
 
 ## 2026-11-28 新记
 
-59. **把 `docs/process/v1.0.0-prep.md` 更名为 `v1` 施工总纲（**英文文件名**，不要中文；稍等）**：
-    候选 `v1-master-plan.md` / `v1-construction-plan.md` / `v1.0.0-construction-plan.md`；更新全仓 `v1.0.0-prep` 引用；**`AGENTS` §1/§10** 同步。
+59. **[x] `docs/process/v1.0.0-plan.md`（原 `v1.0.0-prep.md`，**英文文件名** `v1.0.0-plan` = `v1` 施工总纲 / v1 construction master）**：
+    候选 `v1-master-plan.md` / `v1-construction-plan.md` / `v1.0.0-construction-plan.md`；更新全仓 `v1.0.0-plan` 引用；**`AGENTS` §1/§10** 同步。
 60. **版本怎么更新 + 开发形态（`#54` 重返，先定发版流程）**：**「跨越」横跨多个小版本，不能每个版本都让开发者指挥发布**；
     要确立 **版本怎么更新（纯数字 + 三渠道 + 号码全线唯一 + `X.Y.Z.W` + 代号 + `bump-version.sh`…）** +
     **开发形态（AI 谁发版 / 自动还是人工 / 每个小版本谁指挥 / fork→PR vs 直推 upstream / alpha 节奏 / `release-check`…）**。

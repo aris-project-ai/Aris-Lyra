@@ -3,7 +3,7 @@
 > 状态：规划中（命名 / 布局 / uv 来源 / 首启流程已定；等 S10、S11 的后端契约稳定后开工）
 > 代码入口：`packaging/`（新建）、`gui/`（新建）、`.github/workflows/`
 > 事实查看：`aris info`、`aris components list`、`aris doctor`
-> 上游契约：`v1.0.0-prep.md` §4.15（GUI 与打包）、§3.8（外部组件清单）、§9（版本与渠道）
+> 上游契约：`v1.0.0-plan.md` §4.15（GUI 与打包）、§3.8（外部组件清单）、§9（版本与渠道）
 
 ## 1. 一句话
 

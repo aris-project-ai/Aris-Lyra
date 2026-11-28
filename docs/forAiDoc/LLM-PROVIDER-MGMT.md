@@ -59,7 +59,7 @@ timeout = 30
 - `provider_order` 只决定提供商列表顺序与 `llm fetch` 的默认对象；降级顺序只看
   `fallback_models`。
 - `fallback_models` 是顶层全局唯一一条链；每模型自带链与「同模型跨提供方自动切换」都已删除。
-  执行时序见 `docs/process/v1.0.0-prep.md` §3.9。
+  执行时序见 `docs/process/v1.0.0-plan.md` §3.9。
 - 旧键（`default_provider_order` / `transport` / `formats`）不迁移：加载即报配置错误，
   `aris llm check` 给新格式示例；CHANGELOG 标破坏性变更。
 
@@ -87,7 +87,7 @@ timeout = 30
 ## 6. 边界
 
 - **本地模型**（`local/<model>`）由 `inference` 投影，不写 `providers.toml`，管理入口在本地模型页；
-  删除时执行同一套引用检查。详见 `docs/process/v1.0.0-prep.md` §4.29。
+  删除时执行同一套引用检查。详见 `docs/process/v1.0.0-plan.md` §4.29。
 - **决策模型**只由 `decision.model` 选择，协议族 `systemone` / `openai_decisions` / 本地 decision；
   没有 fallback 链，失败降级到概率 / 规则（§4.12）。
 - **全双工**整体移出 v1.0：只保留 `full_duplex` 能力名与 `FullDuplexAdapter` 接口文档（§4.28）；
