@@ -18,4 +18,4 @@
 
 - 只动任务范围内的文件，不顺手重构别的模块。
 - 不碰 `docs/archive`；`MEMORY.md` `AGENTS.md` 按授权；**`MEMORY.md` 功能不变**；`README/Aris-Project` 单独确认。
-- 不 bump 版本、不推送、不发布。
+- 版本 / 推送 / 发版按 `v1.0.0-plan.md` §11.1「约法三章」；不擅自走正式发布。

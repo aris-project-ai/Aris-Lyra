@@ -1,7 +1,9 @@
 # S1 契约与地基
 
-> 状态：可开工（§6 的问题已答；2026-11-07 方案 D 落定；2026-11-11 补 T7 CMCB 缺失三态；
-> 2026-11-22 补 T8 serve 部分启动与 WebUI 端口 fallback，契约见 `docs/forAiDoc/SERVE.md`）
+> 状态：进行中（T6 已落地，只验收；T1/T2/T3/T4/T7/T8 待开工）
+> 归档：S1 完成后在本行标「已完成」，暂不移入 `docs/archive/`，等 `v1.0.0` 大体完成、`S14` 之前再移动。
+> 契约：§6 的问题已答；2026-11-07 方案 D 落定；2026-11-11 补 T7 CMCB 缺失三态；
+> 2026-11-22 补 T8 serve 部分启动与 WebUI 端口 fallback，见 `docs/forAiDoc/SERVE.md`
 > 代码入口：`src/aris/infra/`（config_items / components / toml / settings / branding）、`src/aris/i18n/`、`src/aris/behavior/registry.py`、`src/aris/core/bus.py`、`src/aris/cli.py` → `src/aris/cli/`（S1 后 CLI 拆分）
 > 事实查看：`config.items`（总线服务）、`aris config list`、`aris components list`、`aris tools list`
 > 上游契约：`docs/process/v1.0.0-plan.md` §3.3（配置项元数据）、§3.7（CMCB 缺失三态）、§3.8（外部组件清单）、§4.13（工具开关）、§4.17（i18n）、§4.18（品牌）
@@ -21,8 +23,8 @@
 | 2 | 元数据与代码不漂移 | `tests/test_config_items.py` 全绿（覆盖 / 唯一 / 默认值） |
 | 3 | 新文案都能走 `t()`，切换语言生效 | `ARIS_LANGUAGE=en aris info` 输出英文（`doctor` 自身行同理；模块探针行 S1 不翻）；缺 key 回退 `zh-CN` 并记 DEBUG |
 | 4 | 工具开关能持久化并影响工具面 | `aris tools list` 显示启停；关掉的工具不出现在 `definitions()`，`tools.execute` 拒绝 |
-| 5 | 品牌只在一处 | `grep -rn "Aris Project" src/ pyproject.toml` 只剩 `branding.py`（模板渲染点除外） |
-| 6 | 外部组件版本只在一处 | `grep -rn "bekko-embedding" src/` 只剩 `infra/components.py`；`store/bootstrap.py` 里无版本 / 校验常量；`aris components list --json` 可解析；**S1 不钉 `BEKKO_A25M` 唯一、不定死 384**；**当前 Bekko 将要被 Granite R2 取代，`S5` 切 `inference` + Granite + `Bekko provider 退役` + 重命名 + 影子表重建，`S1`/`S5` 不冲突** |
+| 5 | 品牌只在一处 | `grep -rn "Aris Project" src/ pyproject.toml` 只剩 `branding.py`（模板渲染点、`*.egg-info/` 构建产物除外） |
+| 6 | 外部组件版本只在一处 | `grep -rn "bekko-embedding" src/` 只剩 `infra/components.py` 与 `seed/config/store.toml`（种子模板的用户默认值，不是版本常量）；`store/bootstrap.py` 里无版本 / 校验常量；`aris components list --json` 可解析；**S1 不钉 `BEKKO_A25M` 唯一、不定死 384**；**当前 Bekko 将要被 Granite R2 取代，`S5` 切 `inference` + Granite + `Bekko provider 退役` + 重命名 + 影子表重建，`S1`/`S5` 不冲突** |
 | 7 | 全检通过 | `bash scripts/check.sh` |
 | 8 | 关闭模块的 import 不产生注册副作用 | `tests/test_import_isolation.py`：import `aris.store` / `aris.knowledge` / `aris.mcp` / `aris.webui` / `aris.character` / `aris.behavior` 后，`services()` 不含这些模块的服务；`knowledge` 迁移未登记 |
 | 9 | 缺服务按三态分级 | `tests/test_bus_missing.py`：模块没装 → `None`；已装却缺 / 前缀拼错 → `ServiceMissing`；未注入装配集 → `None` |
@@ -81,10 +83,10 @@ class SearchConfig:
 | 字段 | 默认 | 说明 |
 |---|---|---|
 | `key` | 自动 | `<toml 主名>.<字段名>`（嵌套表加前缀）；CLI / 前端 / 审计共用这一个 id |
-| `file` / `scope` | 自动 | 由「dataclass ↔ 文件」注册表给出；`scope` **按文件**定（profile / global，见 prep §3.2） |
+| `file` / `scope` | 自动 | 由「dataclass ↔ 文件」注册表给出；`scope` **按文件**定（profile / global，见 `v1.0.0-plan.md` §3.2） |
 | `type` / `default` / `choices` | 自动 | 类型从注解推；注解是 `StrEnum` 就直接出下拉 |
 | `label` / `desc` | 自动 key | `config.<key>.label` / `.desc`；文案进 `locales/`，代码里不写中文 |
-| `category` / `section` | 见分类映射 / — | `category` 是分类 tab（默认取文件→tab 映射，prep §3.3.1），`section` 是 tab 内的小标题 |
+| `category` / `section` | 见分类映射 / — | `category` 是分类 tab（默认取文件→tab 映射，`v1.0.0-plan.md` §3.3「分类 tab」），`section` 是 tab 内的小标题 |
 | `control` | 自动 | `text / textarea / number / switch / select / path / color`，可手写覆盖 |
 | `apply` | `restart` | `hot` 仅在**属主模块提供 `reload()`** 时允许，否则一律 `restart` |
 | `required` | `false` | 留空即错误（走配置项字段语义） |
@@ -96,7 +98,7 @@ class SearchConfig:
 | `min` / `max` / `step` / `pattern` | — | 数值 / 字符串校验 + 控件参数 |
 | `condition` | — | `{同文件另一个键: 期望值}`，不满足则整项不渲染 |
 | `section_condition` | — | 段级条件，形状同 `condition`；不满足则**整个 section 不渲染**。同段字段取值必须一致，一致性由测试校验 |
-| `collapsed` | `false` | 所在 `section` 默认折叠（同 section 取「或」）；只影响展示，不影响取值。**按冷门程度用，不按长度用**（prep §3.3.2） |
+| `collapsed` | `false` | 所在 `section` 默认折叠（同 section 取「或」）；只影响展示，不影响取值。**按冷门程度用，不按长度用**（`v1.0.0-plan.md` §3.3「section 划分」） |
 
 **两条自动检查**（防漂移）：每条 item 都有 `label` / `desc` 译文，缺了测试失败；
 `config.items` 返回的条目与 dataclass 字段**一一对应**，多写少写都失败。
@@ -158,6 +160,11 @@ class SearchConfig:
 **表 / 数组字段**：`store.mirror`、`serve.skip`、`mcp.servers` 这类结构化配置不进通用设置页
 （§3.3「通用设置页只覆盖扁平键值」）。`mcp.toml` 的 8 个超时 / 退避字段**登记 + `Item(hidden=True)`**
 （2026-11-07 定）：CLI 可见，MCP 页复用同一份元数据，通用设置页不渲染。
+- **`module` / `module_enabled` 归属（2026-11-29 定）**：`chat.toml` / `search.toml` → `behavior`；
+  `settings` / `logging` / `audit` / `notify` / `serve` → `core`；`store` / `knowledge` / `mcp` / `webui`
+  → 各自模块；`module_enabled` 取 `resolve_modules()`（`core` 恒 `true`）。
+- **默认值口径（2026-11-29 定）**：元数据 `default` 严格取**代码默认**；seed 里的值只是首次播种的
+  当前值（如 `chat.temperature = 0.7` 不改变元数据默认 `None` / auto）。
 
 > **只登记 S1 时已存在的配置类**：`memory.toml` / `skills.toml` / `providers.toml` / `tools.toml`
 > 随对应批次加入（落地即补进 `CONFIG_MODULES` 与本表），**不提前建空 config 类**。已提前定型、
@@ -197,8 +204,9 @@ vim / nano / sed 直接改 TOML，不再加全量列表命令。
   2. `settings.toml` 的 `language = "auto" | "zh-CN" | "en"`（**随档**）；
   3. `auto` 按 POSIX 顺序读 `LC_ALL` → `LC_MESSAGES` → `LANG`，取第一个非空：`zh` 开头 → `zh-CN`，
      其它 → `en`；**全未设置也回退 `en`**。
-- **S1 的 en 范围（2026-11-07 定）**：只做 **CLI**（`cli` 命名空间 + `aris info` / `doctor` 自身行）；
-  WebUI 与配置项 `label` / `desc` 的 en 留到 S14，先留好命名空间与 `t()` 口子。
+- **v1 的 i18n 范围（2026-11-29 定）**：**CLI 全量 `zh-CN` + `en`**（帮助 / 提示 / 错误 +
+  `aris info` / `doctor`）；**WebUI 在 v1 只做 `zh-CN`**，配置项 `label` / `desc` 同理；
+  所有用户可见文案仍必须走 `t()` / 资源，不硬编码，en 资源留 v1.x 补。
   zh-CN 的配置项文案在 T1 必须全填（缺 key 测试会红）。
 - **`doctor` 改用 `print` 输出**（2026-11-07 定）：命令结果是用户可见输出，走 `t()`，去掉时间戳与级别；
   `loguru` 只留真正的诊断日志，日志消息**不翻**。模块探针行由 `serve/steps.py` 给出，S1 不翻。
@@ -238,6 +246,9 @@ vim / nano / sed 直接改 TOML，不再加全量列表命令。
 S1 不碰这块。
 
 ### T6 外部组件清单
+
+> 状态：已落地（2026-11-07，`infra/components.py` + `tests/test_components.py` + `aris components list`）；
+> S1 只做验收，不重写。
 
 **新增** `src/aris/infra/components.py`：PG / pgvector / micromamba / embedding 模型的
 来源、版本、校验值集中在这里（`v1.0.0-plan.md` §3.8 已定格式与范围）。
@@ -292,7 +303,8 @@ S1 不碰这块。
 
 契约在 `docs/forAiDoc/SERVE.md` §3（步骤表）/ §4（端口）/ §5（三档四态、退出码、收尾），这里只记 S1 落地范围：
 
-- **三档四态**：`fatal` / `required` / `optional`；步骤结果 `ok` / `degraded` / `failed` / `skipped`。
+- **按 `SERVE.md` §5 全量**：`fatal` / `required` / `optional`；步骤结果 `ok` / `degraded` /
+  `failed` / `skipped`；`ServeStep` 增 `resident` / `stop`，`needs` 只排序（不再「依赖失败就 skip」）。
   退出码只用 `0` / `1` / `2` / `130`；`required` 失败继续启动、收尾后退出 1。
 - **收尾顺序**：`platforms.stop`（10 s）→ `chat.drain`（15 s）→ WebUI 自停 → `store.stop`；
   S1 时后两者可能还没装配，按「存在才调」处理。`run_plan` 包在 `try/finally`，Ctrl-C 同样走收尾。
@@ -338,7 +350,7 @@ S1 不碰这块。
    AST 测试防新 `conf.py` 漏登记。
 9. **mcp 配置项**（2026-11-07）：8 个超时 / 退避字段登记 + `hidden`；表 / 数组字段
    （`store.mirror` / `serve.skip` / `mcp.servers`）不进通用设置页。
-10. **S1 执行顺序**（2026-11-07）：T2 i18n → T1 配置项元数据 → T3 工具开关 → T4 品牌。
+10. **S1 执行顺序**（2026-11-07 定，2026-11-29 补全）：T6 验收 → T2 i18n → T1 配置项元数据 → T3 工具开关 → T4 品牌 → T7 CMCB 三态 → T8 serve。
 11. **注册改显式（2026-11-07，方案 D）**：可关模块 `__init__` 不 `provide()` / 不 import 迁移，
     收进模块级 `register()`，由 `serve.assemble()` / `cli.main()` 调用；`load_all()` 只 import
     `<module>/conf.py`。`core` 保持 import 即注册。AGENTS §6 / `docs/forAiDoc/CMCB.md` 同步。
@@ -388,7 +400,7 @@ src/aris/cli/
 - **OpenCode `packages/cli` 独立于 `packages/core`**；**AstrBot `astrbot/cli` 独立于 `astrbot/core`**；CLI 调底层，不放 core。
 - **typer/click/argparse**：本仓库用 **`argparse`**（不引新框架）；`argparse add_subparsers` + `set_defaults(func=...)` + `--version action=version` + `__main__.py`。
 - **`arisp`**：单入口壳 exec，**`aris`+`project` 缩写**。
-- **`WEBUI「不拆CLI→共享底层」vs prep CLI拆分`**：**拆包 vs 复用不冲突**。
+- **`WEBUI「不拆CLI→共享底层」vs CLI 拆分`**：**拆包 vs 复用不冲突**。
 
 ### 验收（S1 填缝）
 

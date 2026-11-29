@@ -8,13 +8,16 @@
 
 `0.4.7`（tag `alpha-v0.4.7`，alpha 开发通道）。上一个正式版是 `0.4.5.1`。
 **「跨越」开发周期从 `alpha-v0.4.6` 起算**（v1.0.0 本身即「跨越」；中版本代号从 v1.1 起、各版本周期开始时再定，见 `AGENTS.md` §9）。
+**`Sx` ↔ 版本号**：S1 `alpha-v0.5.0` … S13 `alpha-v0.9.0`，S14 `v1.0.0`（见 `v1.0.0-plan.md` §9.2）。
 
 ## 当前阶段
 
 **v1.0「跨越」开发周期已启动**，**开工前准备已收口**：模块特有细节、用户可设置项、开发者输入定案，
 S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0-plan.md` §5）。
-**开工前 `1/2` `[x]`；下一步 `S1`；重大功能 `S1` 开工前先停下来告诉开发者 + 等确认**（`docs/process/v1/S1-foundation.md`）；单实例文件锁、知识库摄入改造、CLI 拆分走填缝车道。
-**在手 / 待商议**：见 `todolist.md`；**文档整顿 `open1/open2` done + `v1plan split` + `§5.4/§7` + no-increment + link/check + `S14` `S14`**；`MEMORY`/`S5`/`S9`/`S10`/`WebUI`/`S1` 功能 `Sx` `S14` 另定；不在 `PROGRESS` 复制 `todolist`.
+**`S1` 进行中：T6 外部组件清单已落地（只验收，不重写）；T1/T2/T3/T4/T7/T8 待开工**（`docs/process/v1/S1-foundation.md`）；
+**S1 顺序**：T6 验收 → T2 i18n → T1 配置项元数据 → T3 工具开关 → T4 品牌 → T7 CMCB 三态 → T8 serve。
+重大功能开工前先停下来告诉开发者 + 等确认；单实例文件锁、知识库摄入改造、CLI 拆分走填缝车道。
+**在手 / 待商议**：见 `todolist.md`；**文档整顿 `open1/open2` done + `v1plan split` + `§5.4/§7` + no-increment + link/check**；`MEMORY`/`S5`/`S9`/`S10`/`WebUI` 等功能 `Sx`、`S14` 另定；不在 `PROGRESS` 复制 `todolist`.
 
 ### 已收口（当前有效；完整契约在对应文档，这里不重复）
 
