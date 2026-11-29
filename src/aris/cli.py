@@ -534,8 +534,16 @@ def _cmd_db(args: argparse.Namespace) -> int:
     action = args.db_command
 
     if action == "init":
+        from aris.store.bootstrap import probe_relocatable
+
+        # <data>/ 搬过位置时，便携 PG 的编译期路径会失效：强制重新获取（S5a）
+        force = False
+        relocatable, reason = probe_relocatable(env)
+        if not relocatable:
+            print(t("cli.db.relocating", reason=reason))
+            force = True
         try:
-            env = bootstrap_env(env)
+            env = bootstrap_env(env, force=force)
         except BootstrapError as e:
             print(t("cli.web.error", error=e))
             return 1

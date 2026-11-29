@@ -17,7 +17,8 @@ S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0
 **`S1` 已完成**（2026-11-29）：T6 验收 → T2 i18n → T1 配置项元数据 → T3 工具开关 → T4 品牌 → T7 CMCB 三态 → T8 serve。
 **`S2` 已完成**（合并 `e62d1ff`）：Tailwind v4 + daisyUI 5 + Alpine 管线、三段式外壳、主题切换、三态原语、`/chat` 空壳、`/about`；文档 `docs/process/v1/S2-webui-shell.md`。
 **`S3` 已完成**（`alpha-v0.5.2`）：`src/aris/backup/`、`aris backup` CLI、`/backup` 页面；文档 `docs/process/v1/S3-backup.md`。
-**`S4` 进行中**（`feat/s4-config-profile`）：`src/aris/infra/profile.py`、`active` 解析、随档/全局路径分流、`aris config profile`；文档 `docs/process/v1/S4-config-profile.md`。
+**`S4` 已完成**（`alpha-v0.5.3`）：`src/aris/infra/profile.py`、`active` 解析、随档/全局路径分流、`aris config profile`；文档 `docs/process/v1/S4-config-profile.md`。
+**`S5a` 进行中**（`feat/s5a-store-pool`）：连接池 + `StoreUnavailable` + `store.ready` + 外部 PG `pg_dump` + 便携 PG 搬家检测；文档 `docs/process/v1/S5a-store-pool.md`。**S5b（inference + Granite R2）另开批次。**
 填缝车道：单实例文件锁、知识库摄入改造、CLI 拆分。
 **在手 / 待商议**：见 `todolist.md`；**文档整顿 `open1/open2` done + `v1plan split` + `§5.4/§7` + no-increment + link/check**；`MEMORY`/`S5`/`S9`/`S10`/`WebUI` 等功能 `Sx`、`S14` 另定；不在 `PROGRESS` 复制 `todolist`.
 

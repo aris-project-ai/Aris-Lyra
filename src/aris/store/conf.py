@@ -25,6 +25,10 @@ class StoreConfig:
     batch_size: int = 16
     # Matryoshka 截断维度（None = 用模型原生维度 384）
     truncate_dim: int | None = None
+    # 连接池（§3.7）：borrow 超时固定 5 秒（见 store/pool.py），这里只调大小
+    pool_min: int = 1
+    pool_max: int = 8
+    pool_timeout: float = 5.0
     # 外部组件镜像（只换下载地址，sha256 仍取 infra/components.py）：
     # "<id>" = 镜像目录（自动拼官方文件名）；"<id>.<platform>" = 完整 URL 精确覆盖
     mirror: dict[str, str] = field(default_factory=dict)

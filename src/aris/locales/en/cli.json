@@ -291,5 +291,6 @@
   "cli.profile.renamed": "Renamed: {old} → {new}",
   "cli.profile.removed": "Profile removed: {cfid}",
   "cli.profile.restart_needed": "Takes effect after restart (aris serve).",
-  "cli.profile.error": "Profile operation failed: {error}"
+  "cli.profile.error": "Profile operation failed: {error}",
+  "cli.db.relocating": "{reason}; forcing a fresh portable instance…"
 }

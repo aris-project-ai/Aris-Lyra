@@ -291,5 +291,6 @@
   "cli.profile.renamed": "已重命名：{old} → {new}",
   "cli.profile.removed": "已删除配置档：{cfid}",
   "cli.profile.restart_needed": "需要重启后生效（aris serve）。",
-  "cli.profile.error": "配置档操作失败：{error}"
+  "cli.profile.error": "配置档操作失败：{error}",
+  "cli.db.relocating": "{reason}；强制重新获取便携实例…"
 }
