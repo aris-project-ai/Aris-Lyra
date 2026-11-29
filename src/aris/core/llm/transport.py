@@ -14,6 +14,7 @@ import json
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 from loguru import logger
@@ -67,6 +68,20 @@ def stream_chat(
         yield from _stream_openai_sdk(provider, request, timeout)
 
 
+def _sdk_timeout(total: float, connect: float) -> Any:
+    """构造 openai SDK 可接受的超时对象。
+
+    openai 3.x 的 HTTP 层是 httpx2，传 httpx.Timeout 会在类型检查里报错。
+    优先用 httpx2；老版本 openai（httpx 时代）回退到 httpx。
+    """
+    try:
+        import httpx2
+
+        return httpx2.Timeout(total, connect=connect)
+    except ImportError:
+        return httpx.Timeout(total, connect=connect)
+
+
 def _api_key(provider: LLMProvider) -> str:
     """从环境变量读取该提供方的 API key。
 
@@ -100,8 +115,9 @@ def _stream_openai_sdk(
             f"提供方 {provider.id} 不支持模型 {request.model_id}", provider_id=provider.id
         )
 
-    # 结构化超时：connect 单独设短，总超时/读超时沿用 provider.timeout
-    http_timeout = httpx.Timeout(timeout, connect=provider.connect_timeout)
+    # 结构化超时：connect 单独设短，总超时/读超时沿用 provider.timeout。
+    # openai 3.x 改用 httpx2 作为 HTTP 层，Timeout 必须来自 httpx2（httpx 1.x 的类型不兼容）。
+    http_timeout = _sdk_timeout(timeout, provider.connect_timeout)
     client = OpenAI(
         api_key=_api_key(provider),
         base_url=provider.base_url,

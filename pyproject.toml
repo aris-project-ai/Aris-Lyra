@@ -13,11 +13,10 @@ classifiers = [
     "Intended Audience :: End Users/Desktop",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
-# TODO(3.15): 等 OpenVINO 提供 cp315 wheel 后再升
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 dependencies = [
     "pydantic-settings>=2.0",
     "loguru>=0.7",
@@ -66,15 +65,19 @@ dev = [
     "pytest>=8",
     "ruff>=0.17.2",
 ]
-# 本地 embedding（重依赖，见 docs/forAiDoc/EMBEDDING.md）：默认安装，
-# 想要轻量环境可用 `uv sync --no-default-groups`
-embedding = [
-    "sentence-transformers>=5",
-    "optimum[openvino]>=1.20",
-    "openvino>=2025",
-    "transformers<5.1",
-    "torch",
-    "torchvision",
+# 本地 embedding 的重依赖（sentence-transformers / OpenVINO / torch）**不进主进程**：
+# 主进程 Python 3.15 没有 cp315 wheel（OpenVINO 只到 cp314），向量计算改由
+# inference 的独立 worker（Python 3.13）承担，见 docs/process/v1/S5-local-inference.md §3/§8。
+#
+# 本组只在「主进程内直接跑 embedding」的过渡期用得上；S5b 切换完成后该组退役。
+# 用环境标记把它们限定在 3.14 及以下：3.15 上没有 cp315 wheel，锁文件才能解析。
+embedding-legacy = [
+    "sentence-transformers>=5; python_version < '3.15'",
+    "optimum[openvino]>=1.20; python_version < '3.15'",
+    "openvino>=2025; python_version < '3.15'",
+    "transformers<5.1; python_version < '3.15'",
+    "torch; python_version < '3.15'",
+    "torchvision; python_version < '3.15'",
 ]
 
 [tool.uv]
@@ -82,7 +85,7 @@ embedding = [
 # 不声明 cache-key 的话 uv 只按 pyproject.toml 判定缓存，改了 __init__.py 也不会重建
 cache-keys = [{ file = "src/aris/__init__.py" }]
 # 默认把 embedding 组也装上：避免「uv run 隐式把重依赖卸掉」的坑
-default-groups = ["dev", "embedding"]
+default-groups = ["dev"]
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -127,7 +130,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 
 # mypy 渐进推进：先只查 core + store，稳定后再逐步扩大
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.15"
 files = ["src/aris/core", "src/aris/store"]
 check_untyped_defs = true
 disallow_untyped_defs = true

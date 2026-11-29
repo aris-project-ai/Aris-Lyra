@@ -1,12 +1,14 @@
-"""本地 Bekko embedding（sentence-transformers + OpenVINO，CPU 推理）。
+"""本地 embedding（主进程内推理）——**S5b 起已停用**。
 
-重依赖（sentence-transformers / optimum / openvino / torch）放在 **dependency-group
-`embedding`**（`pyproject.toml`，默认安装；轻量环境可 `uv sync --no-default-groups`）。
-本模块**懒加载**——只有真正调用时才 import 并加载模型，依赖缺失时抛出可读的
-:class:`EmbeddingError`，主 CLI 不受影响。
+主进程目标 Python **3.15**：openvino / onnxruntime / torch 都没有 cp315 wheel
+（OpenVINO 只到 cp314），所以**向量计算不能留在主进程**。
 
-模型缓存经 ``HF_HOME`` 指向项目内 ``data/models/``（data/ 不进 git），不散落到
-``~/.cache/huggingface``。实测数据与选型见 docs/forAiDoc/EMBEDDING.md。
+S5b 之后本地推理统一走 `inference` 模块的独立 worker（Python 3.13）：
+`store` 经总线调 `inference.embed` 取向量。本文件保留只为兼容旧的调用点，
+`embed()` / `warmup()` 会直接抛 EmbeddingError 说明去向。
+
+若确实要在 3.14 及以下临时跑主进程推理，可装 `embedding-legacy` 组
+（`uv sync --group embedding-legacy`），但**不要再往这条路径加功能**。
 """
 
 from __future__ import annotations
@@ -60,9 +62,13 @@ class LocalBekkoProvider:
         return self._truncate_dim or BEKKO_A25M_DIM
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        """批量编码；空输入直接返回空列表（不加载模型）。"""
+        """批量编码；空输入直接返回空列表（不加载模型）。
+
+        S5b 起主进程不再装本地推理依赖：这里直接报错并指路 inference worker。
+        """
         if not texts:
             return []
+        self._raise_moved()
         self._load()
         model = self._model
         assert model is not None
@@ -77,8 +83,17 @@ class LocalBekkoProvider:
             raise EmbeddingError(f"本地 embedding 编码失败：{exc}") from exc
         return [[float(x) for x in vec] for vec in vectors]
 
+    def _raise_moved(self) -> None:
+        """本地推理已迁到 inference worker：给可操作的错误而不是 ImportError。"""
+        raise EmbeddingError(
+            "本地 embedding 已改为独立 worker（主进程 Python 3.15 没有 "
+            "onnxruntime / openvino 的 wheel）。当前版本尚未接入 inference worker，"
+            "如需临时使用请安装 embedding-legacy 组并回退到 Python 3.14。"
+        )
+
     def _load(self) -> None:
         """加载模型（线程安全，只加载一次）。"""
+        self._raise_moved()
         with self._lock:
             if self._model is not None:
                 return
