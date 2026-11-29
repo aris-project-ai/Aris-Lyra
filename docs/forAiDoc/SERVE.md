@@ -114,7 +114,7 @@ aris serve v1.0.0  data=…/data  pid=12345
 - 形态：**后台线程预热，不阻塞清单打印**；就绪标志对外可查，检索侧若早于就绪
   **等待**而不是失败；就绪时日志补一行耗时。
 - 开关：`preload_embedding`（配置 + `--no-preload`），默认开。首次下载模型
-  2–3 分钟的进度展示属 `[待讨论]`。
+  2–3 分钟进度**尽力而为最简单百分比 + 阶段，不假造精确**。
 
 ### 单实例：内核文件锁（2026-11-22 改定）
 
@@ -261,9 +261,12 @@ serve 只管「启不启」。
 
 ## 9. 待定（勿替用户做决定）
 
-- `[v1.x]` 第二实例「只起 WebUI」的 rescue 模式（v1 直接退出 1）。
-- `[待讨论]` 模型首次下载（2–3 分钟）的进度展示方式（是否透出 HF 下载进度）
-- `[待讨论]` `--only` / `--skip` 是否也要覆盖「步骤内的子动作」（如只自启 PG 不跑迁移）
+- **模型首次下载进度（2–3 分钟）**：**尽力而为做最简单百分比** + 阶段文字；**总量未知不假造百分比**；**不承诺精确**；**`S5` + `S13` + `SERVE` 对齐**；**不做复杂下载 UI**。v1.0 **已定，不再 `[待讨论]`**。
+- **`--only` / `--skip` 也覆盖步骤内子动作**：不是只能跳整个模块；**`--only store.db` 只 `store.db`，不自动跑 `store.migrate`**；
+  **`--only store.db,store.migrate` 都跑；`--only store.db --skip store.migrate` 只自启 PG 不跑迁移**；**`--skip webui,store.embed`**；**`--skip store.migrate`** 只跳这一步；**可组合 `--only/--skip` + `--dry-run`**；`S1` + `SERVE`。v1.0 **已定，不再 `[待讨论]`**。
+- **`[v1.x]` 第二实例「只起 WebUI」rescue 模式**：**v1.0 第二实例直接退出 1**；`instance.lock` `flock` 单写者不被抢；
+  **v1.x `rescue mode`：第二实例只起 WebUI，不启动 `serve`/`store`/`inference`/`mcp`/`autorun`/`platforms`，不迁移，不启动 PG/embedding，不写 `<data>`，不释放/抢 `instance.lock`，不杀第一实例**；
+  **读第一实例 `webui.json`/`<data>` read-only；WebUI rescue 给查看/诊断/恢复入口，不 `chat.submit`，不 `core.call` 写服务**；具体入口 `--rescue` v1.x 再定；**v1.0 不实现**。
 
 ## 10. 实现次序与进度
 

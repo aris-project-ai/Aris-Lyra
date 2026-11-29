@@ -245,7 +245,7 @@
 18. **GUI 深链**：v1 **不做**（`.desktop` 不注册 handler）；将来若做，scheme 用 `aris-project://`。
     托盘 / 通知 / 自动更新 / 全局快捷键 v1.x。
 19. **`except Exception`**：继续用 ruff BLE001，降级日志固定带异常类型与上下文，不加自定义 lint。
-20. **CONTRIBUTING / SECURITY**：留 S14 发布前收尾，正文程度到时再定。
+20. **CONTRIBUTING / SECURITY**：`S14`，见 `todolist.md` `#48`；**时机 `S14`，正文程度 `S14` 再定；现在不知道怎么写，S14 根据 v1 实际开发 + 其他项目写；不阻塞 `S1`**。
 
 ## 2026-11-10 新记：笔记系统与人物卡
 
@@ -442,8 +442,8 @@
     文本研究原型，不作运行时。
     **普通 chat 模型同样允许用户添加**；模型目录面向 chat / embedding / decision（本地 duplex 目录预留到 v1.x）。
 48. **发布前补齐协作文档与模板（S14）**：`CONTRIBUTING.md` / `SECURITY.md` 正文、Issue / PR 模板；
-    CODEOWNERS 与 Dependabot 按需要再定（个人项目可选）。流程本体（CI 三档、rulesets 必需检查、
-    hooks、release 脚本）已具备，缺的只是文档与模板。
+    **CONTRIBUTING/SECURITY 时机已定 `S14`，正文程度 `S14` 再定；现在不知道怎么写，S14 根据 v1 实际开发 + 其他项目写；0 字节占位；不阻塞 `S1`；`S14` 不是 `S1` `v1.0.0-plan` undefined**；
+    CODEOWNERS 与 Dependabot 按需要再定（个人项目可选）。流程本体（CI 三档、rulesets 必需检查、hooks、release 脚本）已具备，缺的只是文档与模板。
 
 ## 2026-11-26 新记：待商议
 

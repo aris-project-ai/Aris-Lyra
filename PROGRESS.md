@@ -2,7 +2,7 @@
 
 > 只记**当前**状态与在手的事；**历史条目不在仓库内**（归 `docs/archive/` / commit）。
 > 开工前先读本文件，再读 `todolist.md`（待办唯一真相源）与 `AGENTS.md` §10 路由。
-> **彻底抛弃增量式文档**：只写当前有效结论，**不堆历史、不留 `已定` / 已被取代、不写原先…现在…**。
+> **彻底抛弃增量式文档**：只写当前有效结论，**不堆历史、不留 `~~已定~~` / 已被取代、不写原先…现在…**。
 
 ## 当前版本
 
@@ -18,7 +18,7 @@ S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0
 
 ### 已收口（当前有效；完整契约在对应文档，这里不重复）
 
-- **S1–S14 施工**：顺序不变；**`v1.0.0-plan.md` §5**；**§5.4 未商议 / §7 待定收空，只留真未定 + `Sx`/`v1.x`**；**`CONTRIBUTING`/`SECURITY` S14**；**CLI 拆分 S1 后**。
+- **S1–S14 施工**：顺序不变；**`v1.0.0-plan.md` §5**；**`§5.4/§7` 目标收空 + no-increment + `S14` 移 `S14` + `todolist`**；**`CONTRIBUTING`/`SECURITY` S14**；**CLI 拆分 S1 后**。
 - **设置项元数据**：`hidden` / `advanced` / `experimental` 三标记不合并；`S1`/`S8`；**`experimental` → 实验室 tab**；**`apply=hot` 只真提供 `reload()`**；**`Item(experimental=true)`**；`MEMORY.md` 记忆键 `advanced` 隐藏（`S10`）。
 - **LLM 连接**（§4.2 / `LLM-PROVIDER-MGMT` / `S7`）：**provider=connection 单层**；`api_format`（`openai_chat`/`openai_responses`/`anthropic_messages`/`systemone`/`openai_decisions`/`local`）；**引用 `provider/model`**；id 不可改；**全局单链 fallback**（占位→重试一次→链→停）；**已输出/已执行工具后不切换**；**默认模型必配**；**`openai_live` v1.x**；**旧 `providers.toml` 不迁移**；**`chat.max_tokens` 全局**；**思考链响应驱动协议续接**（§4.3.1）。
 - **工具系统**（§3.9 / `todolist` 52）：`ToolSpec` 加 `concurrency_safe`(可选/不写串行)+`read_only`+`timeout_s`+`max_result_chars`；统一 `ToolResult`；`tool_timeout_s=120`/`tool_result_max_chars=20000`（`0`不限,`None`跟随全局）；**eager 四模式 `wait|native|auto|manual` 默认 `native`**；**并行实验性** `tool_call_concurrency=1`（`experimental`,`1`,`0`不限,`≥2`）；**默认串行 + 写串行 + 写关卡 + 按序回填**；**单工具失败不发报错文案**；**eager 后不切 fallback**；`ToolCallAssembler`；S7 T2.5；S1/seed/AGENTS/CMCB 同步；**未实现**。
@@ -45,4 +45,4 @@ S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0
 ## 阻塞
 
 - （当前无阻塞。）
-- **S14**：`CONTRIBUTING.md` / `SECURITY.md` 正文（唯一硬阻塞，发布前）。
+- **S14**：`CONTRIBUTING.md` / `SECURITY.md` 正文（`S14` 唯一收尾硬阻塞，发布前；**不阻塞 `S1`**；时机 `S14`，正文程度 `S14` 再定，**现在不知道怎么写，S14 根据 v1 实际开发 + 其他项目写**；0 字节）。

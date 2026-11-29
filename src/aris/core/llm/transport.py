@@ -127,7 +127,7 @@ def _stream_openai_sdk(
             if content or reasoning:
                 yield StreamDelta(content=content, reasoning=reasoning)
             if delta.tool_calls:
-                # 工具参数分片，需按 index 累积拼接（API-CALL.md 2.5 节）
+                # 工具参数分片，需按 index 累积拼接（`docs/process/v1/S7-llm-connection.md`）
                 for tc in delta.tool_calls:
                     slot = calls.setdefault(tc.index, {"id": "", "name": "", "arguments": ""})
                     if tc.id:

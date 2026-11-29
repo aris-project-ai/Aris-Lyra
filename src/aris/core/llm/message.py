@@ -3,7 +3,7 @@
 所有 LLM 请求都用这套内部消息结构表达，不直接依赖具体提供方的字段格式。
 格式化工具（formatters.py）负责把内部消息翻译成各提供方（chat / responses 等）的请求体。
 
-工具调用归一化（对齐 API-CALL.md 第 6 节设计建议）：
+工具调用归一化（对齐 `docs/process/v1/S7-llm-connection.md`）：
 - 工具定义 → ToolDefinition（{name, description, parameters}）
 - 模型返回 → ToolCall（{id, name, arguments(dict)}，arguments 已归一化为 dict）
 - 结果回传 → Message(role="tool")，翻译层再按提供方转 role:"tool" / tool_result
@@ -69,7 +69,7 @@ class Message:
     - assistant 纯工具调用轮 content 为 None（内容在 tool_calls）
     - role=TOOL 的结果消息带 tool_call_id 回填
     - reasoning_content 是思考链（DeepSeek：请求带 tools 时必须完整回传，
-      否则返回 400，见 API-CALL.md 2.3 节）
+      否则返回 400，见 `docs/process/v1/S7-llm-connection.md`）
     """
 
     role: str

@@ -383,7 +383,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 | 要做的事 | 先读 |
 |---|---|
-| LLM 接入 / `core` 模块 | `docs/forAiDoc/API-CALL.md` |
+| LLM 接入 / `core` 模块 | `docs/process/v1/S7-llm-connection.md` + `docs/forAiDoc/LLM-PROVIDER-MGMT.md` + `docs/forAiDoc/CMCB.md` |
 | 跨模块通讯总线 CMCB | `docs/forAiDoc/CMCB.md` |
 | 配置体系 | `docs/forAiDoc/CONFIG.md` |
 | 启动编排 `serve/` | `docs/forAiDoc/SERVE.md` |

@@ -75,11 +75,9 @@
 `web_search_results` / `web_search_error` / `web_open_result` /
 `web_open_error` 外层标识全部保持（模型侧零感知）；http_request 工具不受影响。
 
-### 后续方向（未定，勿现在实现）
+### 后续方向（v1.x，勿现在实现）
 
-- 国内源深抓（正文提取 + 反爬处理）。
-- Google Custom Search JSON API 已停新申请（2027-01 停服），不可用。
-- 可考虑 Gemini API Grounding（每日免费额度）接 Google 搜索。
+- 国内源深抓（正文提取 + 反爬处理）；**v1.0 不做**。
 
 ## 演进历史
 
