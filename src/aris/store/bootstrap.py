@@ -210,6 +210,54 @@ def probe_runnable(env: PgEnv, *, fresh: bool = False) -> tuple[bool, str]:
     return result
 
 
+def probe_relocatable(env: PgEnv) -> tuple[bool, str]:
+    """检查便携 PG 是否还「搬得动」（S5a）。
+
+    conda 打包的 postgres 会把编译期前缀烧进二进制（`--with-system-tzdata`、
+    `-rpath`）。整个 `<data>/` 从一个路径搬到另一个路径后，`--version` 仍然正常
+    （它不读时区库），但真正启动时会报 `could not open directory .../share/zoneinfo`。
+
+    这里查的是「烧进去的路径是否还存在」，比 `--version` 更贴近真实启动条件。
+    返回 `(可搬运, 说明)`；查不出问题就按可搬运处理（不误伤）。
+    """
+    if not env.installed or env.bin_dir is None:
+        return False, "未安装"
+    postgres = env.bin_dir / "postgres"
+    try:
+        raw = postgres.read_bytes()
+    except OSError as exc:
+        return False, f"读取 {postgres} 失败：{exc}"
+
+    # 找二进制里烧进去的 zoneinfo 路径（编译期前缀），验证它现在还在不在
+    marker = b"/share/zoneinfo"
+    stale: str | None = None
+    start = 0
+    while True:
+        index = raw.find(marker, start)
+        if index < 0:
+            break
+        # 向前回溯到路径起点：从 marker 往前取一段，按 / 切成可见字符串再拼回去
+        window_start = max(0, index - 512)
+        window = raw[window_start : index + len(marker)]
+        slash = window.rfind(b"\x00")
+        candidate = window[slash + 1 :].decode("utf-8", "ignore")
+        if not candidate.startswith("/"):
+            head = raw[:index].rstrip(b"\x00")
+            candidate = head[head.rfind(b"/", 0, len(head)) :].decode("utf-8", "ignore")
+        if candidate.startswith("/") and not Path(candidate).is_dir():
+            stale = candidate
+            break
+        start = index + len(marker)
+
+    if stale is not None:
+        return (
+            False,
+            f"便携 PostgreSQL 的编译期路径已失效（{stale}）："
+            "数据目录被搬过位置，需要重新获取便携实例（aris db init 会重建 <data>/pg）",
+        )
+    return True, "可搬运"
+
+
 def _live_socket_port(env: PgEnv) -> int | None:
     """本集群已在运行的端口（从 unix socket 反推并实测确认），没有则返回 None。
 
@@ -488,8 +536,16 @@ def bootstrap_env(env: PgEnv, *, force: bool = False) -> PgEnv:
             raise BootstrapError(f"指定的 PostgreSQL 无法运行：{why}")
         logger.info(f"使用已有 PostgreSQL 实例（{env.bin_dir}），跳过下载")
     else:
-        mamba = ensure_micromamba(env)
-        ensure_pg_env(env, mamba)
+        try:
+            mamba = ensure_micromamba(env)
+            ensure_pg_env(env, mamba)
+        except BootstrapError as exc:
+            # 网络不通时 conda 只会给一串 Timeout：换成可操作的提示（S5a）
+            raise BootstrapError(
+                f"获取便携 PostgreSQL 失败：{exc}\n"
+                "  - 检查网络，或配置镜像：<data>/config/store.toml 的 [mirror]\n"
+                "  - 数据目录 " + str(env.pgdata) + " 未受影响；装好后重新运行 aris db init"
+            ) from exc
         env = detect(env.prefix.parent)  # 装好后 bin_dir 才存在，重新探测
 
     ensure_cluster(env)

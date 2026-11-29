@@ -21,7 +21,6 @@
 
 from __future__ import annotations
 
-from contextlib import closing
 from threading import Thread
 from typing import Any
 
@@ -35,6 +34,7 @@ from .bootstrap import (
     choose_port,
     ensure_database,
     is_running,
+    probe_relocatable,
     probe_runnable,
     start,
     stop,
@@ -50,15 +50,15 @@ def _embed_dimension() -> int:
 
 
 def _connect() -> Any:
-    """总线服务：提供一个数据库连接（调用方负责关闭）。
+    """总线服务：从连接池借一个连接（`with call("store.connect") as conn:`）。
 
-    边界：**「怎么连」由 store 决定**（DSN / 适配器 / 探针），但业务模块自己的
+    边界：**「怎么连」由 store 决定**（池 / DSN / 适配器），但业务模块自己的
     建表与业务 SQL 归各模块所有——它们经此服务取连接后自行执行，不再各自
-    处理 DSN 与凭据。
+    处理 DSN 与凭据。**对借出的连接不要调 close()**（会真的关掉池里的连接）。
     """
-    from .db import connect
+    from .pool import connection
 
-    return connect()
+    return connection()
 
 
 def _health() -> dict[str, Any]:
@@ -75,37 +75,37 @@ def _embed(texts: list[str]) -> list[list[float]]:
 
 def _migrate_run() -> list[str]:
     """总线服务：应用全部待执行迁移，返回本次应用的 id。"""
-    from .db import connect
     from .migrate import run
+    from .pool import connection
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         return run(conn)
 
 
 def _migrate_pending() -> list[str]:
     """总线服务：列出待执行迁移 id。"""
-    from .db import connect
     from .migrate import pending_ids
+    from .pool import connection
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         return pending_ids(conn)
 
 
 def _vector_search(table: str, query: list[float], **options: Any) -> list[dict[str, Any]]:
     """总线服务：向量近邻检索（参数见 store.vector.search）。"""
-    from .db import connect
+    from .pool import connection
     from .vector import search
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         return search(conn, table, query, **options)
 
 
 def _vector_upsert(table: str, rows: list[dict[str, Any]], **options: Any) -> int:
     """总线服务：按主键 upsert（序列字段按 vector 处理），返回影响行数。"""
-    from .db import connect
+    from .pool import connection
     from .vector import upsert
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         affected = upsert(conn, table, rows, **options)
         conn.commit()
         return affected
@@ -113,10 +113,10 @@ def _vector_upsert(table: str, rows: list[dict[str, Any]], **options: Any) -> in
 
 def _vector_ensure_index(table: str, column: str = "embedding", **options: Any) -> str:
     """总线服务：建 HNSW 索引（幂等），返回索引名。"""
-    from .db import connect
+    from .pool import connection
     from .vector import ensure_index
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         name = ensure_index(conn, table, column, **options)
         conn.commit()
         return name
@@ -124,19 +124,19 @@ def _vector_ensure_index(table: str, column: str = "embedding", **options: Any) 
 
 def _vector_dimension(table: str, column: str = "embedding") -> int | None:
     """总线服务：读某表向量列维度（换维度 = 重建表 + 重摄入，见 C1 定案）。"""
-    from .db import connect
+    from .pool import connection
     from .vector import table_dimension
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         return table_dimension(conn, table, column)
 
 
 def _vector_count(table: str, **options: Any) -> int:
     """总线服务：统计行数（options 见 store.vector.count，如 where/params）。"""
-    from .db import connect
+    from .pool import connection
     from .vector import count
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         return count(conn, table, **options)
 
 
@@ -192,6 +192,10 @@ def _start(*, autostart: bool = True, init_if_missing: bool = True) -> dict[str,
     # ① 文件在 ≠ 能跑：换平台/架构后 data/pg 里的二进制会在本机直接报格式错误
     if env.installed:
         ok, why = probe_runnable(env)
+        if ok:
+            # 二进制能跑还不够：conda 打包的 postgres 会把编译期路径烧进去，
+            # <data>/ 搬过位置后 --version 正常但启动会找不到 zoneinfo（S5a）
+            ok, why = probe_relocatable(env)
         if not ok:
             if env.source is PgSource.PROJECT:
                 logger.warning(f"便携 PostgreSQL 在本机跑不起来（{why}），重新获取 ...")
@@ -244,6 +248,21 @@ def _stop(*, only_self_started: bool = True) -> bool:
     stopped = stop(detect())
     _db_started_by_serve = False
     return stopped
+
+
+def _ready() -> bool:
+    """总线服务：store.ready —— 2 秒内探活，只回 bool，不抛异常。"""
+    from .pool import ready
+
+    return ready()
+
+
+def _pool_close() -> bool:
+    """总线服务：关连接池（备份前「关池 → 停库」用；下次借出会自动重建）。"""
+    from .pool import close_pool
+
+    close_pool()
+    return True
 
 
 def _embed_preload() -> dict[str, Any]:
@@ -303,6 +322,8 @@ def register() -> None:
     provide("store.start", _start)
     provide("store.db_status", _db_status)
     provide("store.stop", _stop)
+    provide("store.ready", _ready)
+    provide("store.pool_close", _pool_close)
     provide("store.embed_preload", _embed_preload)
     provide("store.embed_status", _embed_status)
 

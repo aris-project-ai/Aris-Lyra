@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -143,7 +142,7 @@ class KnowledgeService:
         doc = load_document(path)
         source_path = str(path.resolve())
 
-        with closing(call("store.connect")) as conn, conn.transaction():
+        with call("store.connect") as conn, conn.transaction():
             existing = conn.execute(
                 f"SELECT doc_id, content_hash FROM {DOCS_TABLE} "
                 "WHERE source_path = %s AND deleted_at IS NULL",
@@ -305,7 +304,7 @@ class KnowledgeService:
 
     def list_sources(self) -> list[dict[str, Any]]:
         """列出所有活跃文档（新→旧）。"""
-        with closing(call("store.connect")) as conn:
+        with call("store.connect") as conn:
             rows = conn.execute(
                 f"SELECT source_path, title, chunk_count, byte_size, ingested_at "
                 f"FROM {DOCS_TABLE} WHERE deleted_at IS NULL ORDER BY ingested_at DESC"
@@ -324,7 +323,7 @@ class KnowledgeService:
     def remove(self, source_path: str) -> dict[str, Any]:
         """软删一个文档及其全部块（可重新摄入恢复）。"""
         key = str(Path(source_path).expanduser().resolve())
-        with closing(call("store.connect")) as conn, conn.transaction():
+        with call("store.connect") as conn, conn.transaction():
             row = conn.execute(
                 f"SELECT doc_id, chunk_count FROM {DOCS_TABLE} "
                 "WHERE source_path = %s AND deleted_at IS NULL",

@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import platform
 import shutil
 import time
@@ -20,6 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from loguru import logger
 
@@ -214,6 +216,13 @@ def _database_lifecycle() -> tuple[Callable[[], bool], Callable[[bool], None]]:
         if not (env.installed and is_running(env)):
             return False
         was_running["value"] = True
+        # 先关连接池再停库：池里的连接会让 pg_ctl stop 等不到（§3.7 / §3.4）
+        try:
+            from ..core import call
+
+            call("store.pool_close")
+        except Exception as exc:  # noqa: BLE001 —— 关池失败不阻断停库
+            logger.warning(f"备份前关闭连接池失败：{exc}")
         stop(env)
         return True
 
@@ -252,10 +261,27 @@ def create_backup(
     directory.mkdir(parents=True, exist_ok=True)
     output = _unique_package_path(directory, backup_filename(__version__, stamp, cfid, compression))
 
+    # 外部 PG 只做逻辑导出：绝不停别人的库、不打包对方的 pgdata（§3.4）
+    from ..store.external import DB_BACKUP_NONE, dump_external, is_external, manifest_fields
+
+    external = is_external()
+    db_fields: dict[str, Any] = {}
+    dump_path: Path | None = None
+
     stop_db, start_db = _database_lifecycle()
     stopped = False
     try:
-        if running:
+        if running and external:
+            if progress:
+                progress("导出外部数据库", 0, 0)
+            _emit_freeze(reason="backup")
+            dump_result = dump_external(target=root.parent / f".{root.name}.db.dump")
+            db_fields = manifest_fields(dump_result)
+            dump_path = dump_result.path
+            if dump_result.kind == DB_BACKUP_NONE:
+                logger.warning(dump_result.detail)
+            _emit_thaw(reason="backup")
+        elif running:
             if force:
                 logger.warning("数据库正在运行：本次未停库，数据一致性不保证（--force）")
             else:
@@ -271,6 +297,8 @@ def create_backup(
 
     try:
         file_count, total_bytes, digest = _pack(root, output, compression, exclude_all, progress)
+        if dump_path is not None and dump_path.is_file():
+            _append_file(output, dump_path, compression)
     except Exception:
         if stopped:
             start_db(restore=True)
@@ -280,6 +308,8 @@ def create_backup(
         if stopped:
             start_db(restore=True)
         _emit_thaw(reason="backup")
+        if dump_path is not None:
+            dump_path.unlink(missing_ok=True)
 
     manifest = Manifest(
         format_version=FORMAT_VERSION,
@@ -298,7 +328,7 @@ def create_backup(
         contains_secrets=True,  # <data>/ 里有 secrets.toml
         payload_sha256=digest,
     )
-    _rewrite_with_manifest(output, manifest, compression)
+    _rewrite_with_manifest(output, manifest, compression, extra=db_fields)
     _write_checksum(output)
 
     return BackupResult(
@@ -380,8 +410,17 @@ def _pack(
     return file_count, total_bytes, digest
 
 
-def _rewrite_with_manifest(output: Path, manifest: Manifest, compression: str) -> None:
-    """把 manifest.json 加进归档根（解包到临时目录 → 补文件 → 重新压缩）。"""
+def _rewrite_with_manifest(
+    output: Path,
+    manifest: Manifest,
+    compression: str,
+    *,
+    extra: dict[str, Any] | None = None,
+) -> None:
+    """把 manifest.json 加进归档根（解包到临时目录 → 补文件 → 重新压缩）。
+
+    `extra` 是附加字段（如外部 PG 的 `db_backup` 与版本），合并进 manifest。
+    """
     import tempfile
 
     staging = Path(tempfile.mkdtemp(prefix="aris-manifest-add-"))
@@ -389,10 +428,33 @@ def _rewrite_with_manifest(output: Path, manifest: Manifest, compression: str) -
         restored = staging / "payload"
         restored.mkdir()
         extract_archive(output, restored, compression=compression)
-        (restored / MANIFEST_NAME).write_text(_manifest_json(manifest), encoding="utf-8")
+        payload = manifest.to_dict()
+        if extra:
+            payload.update(extra)
+        (restored / MANIFEST_NAME).write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
         output.unlink()
         rewritten = output.with_name(output.name + ".tmp")
         create_archive(restored, rewritten, compression=compression, excluded=())
+        rewritten.replace(output)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def _append_file(output: Path, extra: Path, compression: str) -> None:
+    """把一个额外文件（如 `db.dump`）加进归档根。"""
+    import tempfile
+
+    staging = Path(tempfile.mkdtemp(prefix="aris-extra-"))
+    try:
+        payload = staging / "payload"
+        payload.mkdir()
+        extract_archive(output, payload, compression=compression)
+        shutil.copy2(extra, payload / extra.name)
+        output.unlink()
+        rewritten = output.with_name(output.name + ".tmp")
+        create_archive(payload, rewritten, compression=compression, excluded=())
         rewritten.replace(output)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
