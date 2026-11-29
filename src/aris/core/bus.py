@@ -37,6 +37,12 @@ _subscribers_lock = threading.Lock()
 _MATCH_SUGGESTIONS = 3
 _MATCH_CUTOFF = 0.5
 
+# core 常驻域：这些前缀的服务由 core 自身提供，缺了就是装配 bug（不按模块降级）
+CORE_SERVICE_PREFIXES = frozenset({"llm", "audit", "http", "config"})
+
+# 本次实际装配的模块名集合；None = 没跑过装配（保守退回「miss 一律 None」）
+_assembled: frozenset[str] | None = None
+
 
 def provide(service: str, fn: Callable[..., Any]) -> None:
     """注册一个服务（同步调用，可有返回值）。
@@ -62,16 +68,45 @@ def services() -> list[str]:
         return sorted(_services)
 
 
+def set_assembled(modules: frozenset[str] | None) -> None:
+    """注入本次实际装配的模块名集合（由 `serve.assemble()` 调用）。
+
+    `None` = 没跑过装配（脚本 / 测试的保守模式）：miss 一律返回 None。
+    """
+    global _assembled
+    with _services_lock:
+        _assembled = None if modules is None else frozenset(modules)
+
+
+def assembled() -> frozenset[str] | None:
+    """本次实际装配的模块名集合（None = 没跑过 assemble）。"""
+    with _services_lock:
+        return _assembled
+
+
+def service_owner(service: str) -> str | None:
+    """按服务名前缀反查归属模块（用 infra.modules 的 ModuleSpec.services）。"""
+    from ..infra.modules import MODULES
+
+    for spec in MODULES:
+        for prefix in spec.services:
+            if service.startswith(prefix):
+                return spec.name
+    return None
+
+
 def call(service: str, *args: Any, **kwargs: Any) -> Any:
     """调用一个已注册的服务，返回其返回值。
 
-    服务不存在时记日志并返回 None（宽容降级，不抛到上层）。
-    执行抛异常时记审计（ok=False）后原样抛出。
+    服务不存在时按三态分级（见 docs/process/v1.0.0-plan.md §3.7）：
+    归属模块本次没装配 → debug + None；已装配 / core 常驻域 / 前缀拼错 →
+    抛 `ServiceMissing`。执行抛异常时记审计（ok=False）后原样抛出。
     """
     with _services_lock:
         fn = _services.get(service)
+        current = _assembled
     if fn is None:
-        _report_missing("服务", service, list(_services))
+        _missing_service(service, current)
         return None
     start = monotonic()
     try:
@@ -119,6 +154,45 @@ def query_recent(limit: int | None = None) -> list[audit.AuditRecord]:
 def query_summary() -> dict[str, Any]:
     """查询聚合统计（按目标合并）。"""
     return audit.query_summary()
+
+
+class ServiceMissing(RuntimeError):
+    """必需的总线服务未注册（归属模块已装配 / core 常驻域 / 前缀拼错）。"""
+
+    def __init__(
+        self,
+        service: str,
+        owner: str | None = None,
+        suggestions: list[str] | None = None,
+    ) -> None:
+        self.service = service
+        self.owner = owner
+        self.suggestions = suggestions or []
+        hint = f"，是不是想调用: {', '.join(self.suggestions)}" if self.suggestions else ""
+        where = f"（归属模块 {owner}）" if owner else ""
+        super().__init__(f"服务 {service} 未注册{where}{hint}")
+
+
+def _missing_service(service: str, current: frozenset[str] | None) -> None:
+    """按三态处理「服务不存在」：预期降级记 debug，装配 bug 抛错。"""
+    if current is None:
+        # 没跑过装配：保守模式，维持旧的宽容语义
+        _report_missing("服务", service, list(_services))
+        return
+    prefix = service.split(".", 1)[0]
+    owner = service_owner(service)
+    suggestions = get_close_matches(
+        service, list(_services), n=_MATCH_SUGGESTIONS, cutoff=_MATCH_CUTOFF
+    )
+    if owner is None:
+        # 前缀属于 core 常驻域（llm / audit / http）或根本不存在（拼错）：
+        # 这两种都是装配 bug，不能按「模块没装」降级
+        raise ServiceMissing(service, owner, suggestions)
+    if owner not in current:
+        # 归属模块本次没装配（开关关 / --skip / --only）
+        logger.debug(f"服务 {service} 未装配（模块 {owner or prefix}），按预期降级返回 None")
+        return
+    raise ServiceMissing(service, owner, suggestions)
 
 
 def _report_missing(kind: str, target: str, known: list[str]) -> None:

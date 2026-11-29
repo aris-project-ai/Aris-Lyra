@@ -5,5 +5,6 @@
   "empty": "(empty)",
   "common.unknown_subcommand": "Unknown {command} subcommand: {value}",
   "common.python": "Python: {version} (requires >= {min})",
-  "common.data_dir": "Data dir: {path}"
+  "common.data_dir": "Data dir: {path}",
+  "common.service_missing": "Missing required bus service: {error}"
 }

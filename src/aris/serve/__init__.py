@@ -25,7 +25,8 @@ from loguru import logger
 
 from .. import __version__
 from ..behavior.runtime import get_runtime
-from ..core import call, services
+from ..core import services
+from ..core.bus import call, set_assembled
 from ..infra.modules import ModulesState, load_modules, resolve_modules
 from ..infra.settings import get_settings
 from .conf import ServeConfig, get_serve_config
@@ -74,6 +75,10 @@ def assemble() -> None:
 
     # W3 模块开关：先读配置再 import（注册即 import，关了就不能碰）
     state = resolve_modules(load_modules())
+    # CMCB 三态：先把「本次实际装配」注入总线，再 import——保证 --skip / --only
+    # 与 behavior 装配失败都能被 call() 正确表达（docs/forAiDoc/CMCB.md）
+    assembled = frozenset(name for name, enabled in state.enabled.items() if enabled)
+    set_assembled(assembled)
 
     # 核心基础设施始终装配（LLM 配置 / 总线审计是全局能力，不在 7 个开关内）
     import aris.core.llm  # noqa: F401  —— llm.stream / llm.race / llm.deltas

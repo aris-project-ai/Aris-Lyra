@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .core import ServiceMissing
 from .core.llm.config import LLMModel
 from .i18n import set_locale, t
 from .infra.logging import setup_logging
@@ -1362,7 +1363,12 @@ def main(argv: list[str] | None = None) -> int:
             parsers[name].print_help()
             return 0
 
-    return args.func(args)
+    try:
+        return args.func(args)
+    except ServiceMissing as exc:
+        # 装配 bug / 拼错：给可读错误 + 非零退出，不裸 traceback
+        print(t("cli.common.service_missing", error=exc))
+        return 1
 
 
 if __name__ == "__main__":

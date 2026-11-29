@@ -5,5 +5,6 @@
   "empty": "（空）",
   "common.unknown_subcommand": "未知的 {command} 子命令：{value}",
   "common.python": "Python: {version}（需要 >= {min}）",
-  "common.data_dir": "数据目录: {path}"
+  "common.data_dir": "数据目录: {path}",
+  "common.service_missing": "缺少必需的总线服务：{error}"
 }

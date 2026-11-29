@@ -293,6 +293,9 @@ S1 不碰这块。
 
 ### T7 CMCB 缺失语义三态
 
+> 状态：已落地（2026-11-29）。`ServiceMissing` / `set_assembled()` / `service_owner()`、
+> `serve.assemble()` 注入装配集、CLI 入口兜底；`tests/test_bus_missing.py`。
+
 `v1.0.0-plan.md` §3.7 已定：`call` 找不到服务时按**归属模块的实际装配状态**分三态，
 不再新增 `call_required()`。调用点零改动。
 

@@ -13,6 +13,7 @@
 
 from . import audit, http, tools
 from .bus import (
+    ServiceMissing,
     call,
     emit,
     has_service,
@@ -20,10 +21,12 @@ from .bus import (
     query_recent,
     query_summary,
     services,
+    set_assembled,
     subscribe,
 )
 
 __all__ = [
+    "ServiceMissing",
     "audit",
     "call",
     "emit",
@@ -33,6 +36,7 @@ __all__ = [
     "query_recent",
     "query_summary",
     "services",
+    "set_assembled",
     "subscribe",
     "tools",
 ]
