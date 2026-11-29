@@ -307,7 +307,7 @@ S1 不碰这块。
 - 配置档目录与迁移（S4）；
 - WebUI 外壳 / 样式管线（S2）；
 - 插件 / 按 owner 的工具开关（v1.1）；
-- 外部组件的下载方式改造（§7-29，S5）；
+- 外部组件的下载方式改造（S5）；
 - 旧文档集中清理（§10.1，不绑阶段）。
 
 ## 5. 已知坑
@@ -329,7 +329,7 @@ S1 不碰这块。
 3. **模块关闭时的 `config.items`**：仍列出并标注「模块已关闭」，因此走独立的 `load_all()`。
 4. **旧文档清理**：不在 S1，改为「想起来再做」（§10.1）。
 5. **外部组件清单**（2026-11-06）：`src/aris/infra/components.py`，**Python 常量**（不用 TOML），
-   v1 只收 **PG + embedding**，排在 **S1**；用户镜像覆盖细节见 §7-28。
+   v1 只收 **PG + embedding**，排在 **S1**；用户镜像覆盖细节见 `docs/process/v1.0.0-plan.md` §3.8。
 6. **i18n 不做 `--lang`**（2026-11-07）：语言来源 = 进程环境 `ARIS_LANGUAGE` > `settings.toml` 的
    `language` > `auto`；`auto` 按 POSIX 顺序读 `LC_ALL` → `LC_MESSAGES` → `LANG`，`zh` 开头 →
    `zh-CN`，其它（含全未设置）→ `en`。S1 的 en 只覆盖 CLI，WebUI / 配置项文案留 S14。
@@ -354,7 +354,7 @@ S1 不碰这块。
 
 - **独立顶层包 `src/aris/cli/`**，**不放 `src/aris/core/`**，**不做 `modules.toml` 可开关 CMCB 模块**。CLI 是**组装根 / 入口**，**不走总线**（`CLI 组装根` 不走 CMCB）。
 - `aris = "aris.cli:main"` **不变**（`cli/__init__.py` 导出 `main`）；`src/aris/cli.py`→`src/aris/cli/`。
-- **`arisp` / `arisp-gui` 双名不动**（`AGENTS` §7-38 + `S13`）；**`aris` 已被 GNU Aris 占用**；`arisp`=`aris`+`project`；**包安装 `arisp` + `arisp-gui`，源码 `aris`**；`arisp` 只是壳→uv→exec `aris`；不另起缩写。
+- **`arisp` / `arisp-gui` 双名不动**（`AGENTS` §8 + `S13`）；**`aris` 已被 GNU Aris 占用**；`arisp`=`aris`+`project`；**包安装 `arisp` + `arisp-gui`，源码 `aris`**；`arisp` 只是壳→uv→exec `aris`；不另起缩写。
 - **不改任何 `_cmd_*` 名 / 参数 / 输出 / 退出码**；`hooks` 不变；`arisp` 逻辑不变。
 
 ### 结构
