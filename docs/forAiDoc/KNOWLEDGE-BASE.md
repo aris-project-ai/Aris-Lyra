@@ -60,7 +60,7 @@
 
 1. `ARIS_PG_BIN` 环境变量（显式覆盖，指向外部安装）
 2. PATH 中的 `pg_config` / `postgres`（系统已装则直接用）
-3. 项目内 `<data>/pg/bin/postgres`（脚本此前自动装的）
+3. 项目内 `<data>/pg/bin/postgres`
 4. 全无 → 自动下载（见 3.2）
 
 `ARIS_PG_SOURCE=auto|project|system` 可收窄来源（默认 `auto`）：`project` 跳过系统
@@ -86,7 +86,7 @@ postgresql-*-linux-x64-binaries.tar.gz` 现返回 **403**（改走 `getfile.jsp`
 - 由 **micromamba 单文件静态二进制**驱动，**免 root、免编译**，安装到 `<data>/pg/`
   （`.gitignore` 已覆盖 `<data>/`，仓库零体积增长）；下载地址**按 CPU 架构选**
   （`micromamba-linux-64` / `micromamba-linux-aarch64`），sha256 按架构分开记
-- 首次下载实测约 **40MB**（29 个包；原先估的 300MB 偏保守）——走单一路径，
+- 首次下载实测约 **40MB**（29 个包）——走单一路径，
   不保留"系统 pacman 优先"的双路径分支
 
 **pgvector 直接取 conda-forge 预编译包，不源码编译。** 依据（已读源码确认）：
@@ -100,7 +100,7 @@ pgvector 在 glibc Linux + GCC/Clang 上会自动启用 `USE_TARGET_CLONES`
 
 ### 3.3 实现形态与职责（幂等）
 
-**实现落点在 `store/` 模块（Python），不另写 shell 脚本**——原先设想的
+**实现落点在 `store/` 模块（Python），不另写 shell 脚本**
 `scripts/pg-bootstrap.sh` / `pg-ctl.sh` **取消**：探测与生命周期统一在 Python 编排
 （`subprocess` 调 `initdb` / `pg_ctl` / `psql`），避免 shell 与 Python 两套探测逻辑
 日后各自漂移。

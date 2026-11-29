@@ -9,7 +9,7 @@
   **必做**=Sx 出口 + `check.sh` + `serve` 实跑 + `MEMORY`/`docs` 同步 + `CLI≥前端`；**可砍**=仅 `S12`/填缝可插空 + v1.x，**v1.0 必做不砍**；
   **开工前 spike**=只 `S5 local decision 绑定` + `S10 local/memory binding` + `S13 MyGO API`（其余不加 spike）；
   **结果不改 §5 顺序，无需重写 `v1.0.0-plan.md` §5**。
-- [] **开工前 2：文档当前切面化**——全仓现行文档只保留当前有效结论（现在是什么、决定了什么、还没定什么），删除被覆盖的旧结论、重复叙事与过期版本 / 日期 / 批次口径；历史过程进 `docs/archive/`，不留在现行文档。范围含 `AGENTS.md`、`docs/forAiDoc/`、`docs/process/`、`PROGRESS.md`、`todolist.md` 与人类文档；`README.md` / `Aris-Project.md` / `MEMORY.md` 改前单独确认，`docs/archive/`、`changelogs/` 与 `CHANGELOG.md` 历史段不动。验收：同一事实只剩一处、无互相矛盾的版本 / 批次 / 状态、链接与命令可用、每份文档头部状态与代码入口准确。
+- [] **开工前 2：文档当前切面化**——全仓现行文档只保留当前有效结论（现在是什么、决定了什么、还没定什么），删除被覆盖的旧结论、重复叙事与过期版本 / 日期 / 批次口径；历史过程进 `docs/archive/`，不留在现行文档。范围含 `AGENTS.md`、`docs/forAiDoc/`、`docs/process/`、`PROGRESS.md`、`todolist.md` 与人类文档；`README.md` / `Aris-Project.md` 改前单独确认；**`MEMORY.md` 现已授权可改、功能不变**；`docs/archive/`、`changelogs/` 与 `CHANGELOG.md` 历史段不动。验收：同一事实只剩一处、无互相矛盾的版本 / 批次 / 状态、链接与命令可用、每份文档头部状态与代码入口准确。**开发者口头解释的原因/取舍也必须当场写进对应文档，不只留在对话；`S14` `CONTRIBUTING/SECURITY` `S14` 原因、`SERVE` `S14`、menu、no no、`MEMORY allowed`、`API-CALL`、`S13 Python`、`raw` 等不能只解释不落地；再次出现同样歧义视为文档整顿未完成。**
 
 - [] Bug fix
 - [] WebUI重整，分为Dashboard与WebChat

@@ -71,7 +71,7 @@
 ### 5.2 报错文案（四态；§4.27⑬；`llm_error_mode`）
 
 - **本轮无法完成**向来源发一句；与前端三态/单工具失败分开。
-- **`off`** 不出现；**`raw`** **直接把原始报错发过去**（不映射不改写）；**`auto`** **映射摘要**（学 AstrBot `llm_error_messages`：`noProvider`/`providerNotFound`/`invalidProviderType`/`invalidSessionProviderType`/`requestFailed`/`blockedProvider` + 模板 + `LLM_ERROR_*` + 超时/鉴权/网络不可达/配额/未知；**不带 key/路径/traceback**；角色优先 + 内置文案；v1 zh-CN）；**`custom`** **我们自己配置的文字**。
+- **`off`** 不出现；**`raw`** **直接把原始报错发过去**（不映射不改写；**不等于 `auto`；`S9` 评估/抹掉 key/path/traceback/response body，不绕过安全**）；**`auto`** **映射摘要**（学 AstrBot `llm_error_messages`：`noProvider`/`providerNotFound`/`invalidProviderType`/`invalidSessionProviderType`/`requestFailed`/`blockedProvider` + 模板 + `LLM_ERROR_*` + 超时/鉴权/网络不可达/配额/未知；**不带 key/路径/traceback**；角色优先 + 内置文案；v1 zh-CN）；**`custom`** **我们自己配置的文字**。
 - **默认 `custom` + `llm_error_text="help"`**；**角色 `character.toml error_text`（不同角色语气，所以要角色级 custom）> 全局 `settings.llm_error_text`**；空/缺用全局；**`llm_error_message` 退役**；**文案常量不硬编码**；**`custom` 还是我们自己的，`auto` 才 AstrBot**。
 - **触发**：A 入口/配置 + B 执行失败；**C 不在范围**（单工具失败/后台维护/启动/门控/掉线/`queue_full`/记忆写失败/两周记失败/`session_stale`重建）；一轮最多一条；DB 不可用房间 5 分钟冷却；**`S9`**；**单工具失败不触发**。
 - **代码现状**：仍单一 `settings.llm_error_message` + `StreamDelta`，**四态 + `llm_error_text` + `error_text` 未实现**，`S9` 落；**本轮不改代码**。

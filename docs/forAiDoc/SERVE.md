@@ -1,7 +1,7 @@
 # serve 模块 —— 启动编排（`aris serve`）
 
 > **状态：方案定案 + 首期已实现（2026-09-19）。**
-> 本文是 serve 的唯一权威设计；商讨结论逐条落在下面，未定项标 `[待讨论]`。
+> 本文是 serve 的唯一权威设计；商讨结论逐条落在下面；**不 no-increment；当前 `S1` 已定 + `v1.x` 另列**。
 > 首期实现范围见 §10「实现次序」（步骤 1–2 已完成，3–5 待做）。
 
 ## 1. 定位与边界（定案）
@@ -239,7 +239,7 @@ serve 只管「启不启」。
   `aris modules enable|disable`
   只写文件、下一次启动生效。`aris serve` / `aris web` 都走它，
   测试在 `tests/conftest.py` 里调它，`webui.create_app()` 只搭 HTTP 层、不再自己
-  import 各模块（原先 `cli.py` 与 `webui/__init__.py` 各维护一套，必然漂移）。
+  import 各模块；`cli.py` 与 `webui/__init__.py` 不重复维护。
   依赖清单仍由各模块自己声明（如 `webui.REQUIRED_SERVICES`），避免「谁需要什么」
   的知识搬到 serve 里重新写一遍。
 - `aris web` → 先 `serve.assemble()`，再跑 `webui` 那一步（端口探测也在其中）；它和 `aris serve`
@@ -259,11 +259,11 @@ serve 只管「启不启」。
   长驻宿主。**现在只做启动编排**，不加会话管理、不加调度器（YAGNI）。
 - `#5 上下文压缩` / 记忆系统：与本模块无直接耦合。
 
-## 9. 待定（勿替用户做决定）
+## 9. `S1` 已定 + `v1.x`
 
-- **模型首次下载进度（2–3 分钟）**：**尽力而为做最简单百分比** + 阶段文字；**总量未知不假造百分比**；**不承诺精确**；**`S5` + `S13` + `SERVE` 对齐**；**不做复杂下载 UI**。v1.0 **已定，不再 `[待讨论]`**。
+- **模型首次下载进度（2–3 分钟）**：**尽力而为做最简单百分比** + 阶段文字；**总量未知不假造百分比**；**不承诺精确**；**`S5` + `S13` + `SERVE` 对齐**；**不做复杂下载 UI**。v1.0 **已定**。
 - **`--only` / `--skip` 也覆盖步骤内子动作**：不是只能跳整个模块；**`--only store.db` 只 `store.db`，不自动跑 `store.migrate`**；
-  **`--only store.db,store.migrate` 都跑；`--only store.db --skip store.migrate` 只自启 PG 不跑迁移**；**`--skip webui,store.embed`**；**`--skip store.migrate`** 只跳这一步；**可组合 `--only/--skip` + `--dry-run`**；`S1` + `SERVE`。v1.0 **已定，不再 `[待讨论]`**。
+  **`--only store.db,store.migrate` 都跑；`--only store.db --skip store.migrate` 只自启 PG 不跑迁移**；**`--skip webui,store.embed`**；**`--skip store.migrate`** 只跳这一步；**可组合 `--only/--skip` + `--dry-run`**；`S1` + `SERVE`。v1.0 **已定**。
 - **`[v1.x]` 第二实例「只起 WebUI」rescue 模式**：**v1.0 第二实例直接退出 1**；`instance.lock` `flock` 单写者不被抢；
   **v1.x `rescue mode`：第二实例只起 WebUI，不启动 `serve`/`store`/`inference`/`mcp`/`autorun`/`platforms`，不迁移，不启动 PG/embedding，不写 `<data>`，不释放/抢 `instance.lock`，不杀第一实例**；
   **读第一实例 `webui.json`/`<data>` read-only；WebUI rescue 给查看/诊断/恢复入口，不 `chat.submit`，不 `core.call` 写服务**；具体入口 `--rescue` v1.x 再定；**v1.0 不实现**。

@@ -76,7 +76,6 @@ aris web                      # 仅启动 WebUI
 
 本项目以 **AGPL-3.0-or-later** 发布，全文见 [`COPYING`](COPYING)。
 
-Copyright (C) 2026 kasamorin
 
 第三方依赖（含前端静态资源）与设计参考项目的许可信息见 [`NOTICE`](NOTICE)。
 

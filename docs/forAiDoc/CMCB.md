@@ -216,7 +216,7 @@ aris services list
 
 ### 已迁移（第四批：WebUI 管理层业务，2026-08-30）
 
-- 背景：WebUI 属管理层 UI，此前若直接跨模块 import 会违反总线规则。
+- 背景：WebUI 属管理层 UI，不跨模块 import，走总线规则。
 - 服务落位：
   - `core/llm/manage.py`（新建）、`core/llm/fetch.py`（追加）：注册全部
     `llm.providers.*` / `llm.fetch.*` 服务，接管提供商/模型管理，写回统一走
@@ -265,16 +265,15 @@ aris services list
 
 ### 未迁移（遗留，后续视需要处理）
 
-- ~~`session.py` 中 `self.browser.close()`、`cleanup_stale_browser_processes()`~~
   → **已随浏览器链路删除**（2026-08-12），无需处理。
-- ~~`loop.set_model`~~ → **已删除（v1.0 M1，2026-10-07）**：模型 id 不再存 loop 实例
+- `loop.set_model` **不存在**：模型 id 不再存 loop 实例
   （共享实例存模型 = "最后一个会话的模型"），改由 `iter_events(..., model_id=...)` 按调用传。
 
 ## 后续待办
 
 1. **事件总线首个真实使用者**：memory 模块入库成功时 emit
    `memory.saved`；voice 就绪时 emit `voice.ready`，验证事件链路。
-2. ~~**WebUI**~~ → **已完成（2026-08-30）**：webui 管理层业务全部走总线
+2. **WebUI**：webui 管理层业务全部走总线
    （见「第四批」），审计查询 `audit.recent` / `audit.summary` 服务化并被使用。
 
 > 枚举/魔法字符串收口与配置集中化**已完成**（2026-08-12）：
