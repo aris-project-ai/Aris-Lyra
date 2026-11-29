@@ -28,7 +28,6 @@ async def audit_page(
         request,
         "audit.html",
         {
-            "active_page": "audit",
             "records": records,
             "page": page,
             "total_pages": total_pages,
@@ -36,6 +35,7 @@ async def audit_page(
             "module": module or "",
             "action": action or "",
         },
+        active_page="audit",
     )
 
 

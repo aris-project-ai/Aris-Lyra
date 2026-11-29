@@ -1,0 +1,15 @@
+{
+  "name": "aris-webui",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Aris WebUI 前端源码（Tailwind v4 + daisyUI 5 + Alpine.js）",
+  "scripts": {
+    "build": "tailwindcss -i ./src/app.css -o ../src/aris/webui/static/app.css"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "alpinejs": "^3.17.5",
+    "daisyui": "^5.8.3",
+    "tailwindcss": "^4.3.5"
+  }
+}

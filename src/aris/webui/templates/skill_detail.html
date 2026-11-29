@@ -3,25 +3,25 @@
 {% block content %}
 <div class="flex justify-between items-center mb-6">
     <div>
-        <a href="/skills" class="text-sm text-blue-600 hover:underline">← 返回技能列表</a>
+        <a href="/skills" class="text-sm text-primary hover:underline">← 返回技能列表</a>
         <h2 class="text-2xl font-semibold mt-1">{{ skill.name }}</h2>
     </div>
     <div class="flex gap-2">
         <a href="/skills/{{ skill.name }}/edit"
-           class="px-3 py-1 text-sm bg-gray-200 rounded hover:bg-gray-300">编辑</a>
+           class="px-3 py-1 text-sm bg-base-300 rounded hover:bg-base-300">编辑</a>
         <button onclick="deleteSkill({{ skill.name | tojson }})"
-                class="px-3 py-1 text-sm bg-red-100 text-red-700 rounded hover:bg-red-200">删除</button>
+                class="px-3 py-1 text-sm bg-error/15 text-error rounded hover:bg-red-200">删除</button>
     </div>
 </div>
 
 {% if skill.has_tools %}
-<div class="bg-yellow-50 text-yellow-700 text-sm p-3 rounded mb-4">
+<div class="bg-warning/10 text-warning text-sm p-3 rounded mb-4">
     ⚠️ 该技能包含 tools.py（自定义工具）
 </div>
 {% endif %}
 
 <!-- Markdown 渲染区域 -->
-<div class="bg-white rounded-lg shadow p-6">
+<div class="rounded-box border border-base-300 bg-base-100 p-6">
     <div id="skill-content" class="prose max-w-none"></div>
     <textarea id="skill-raw" class="hidden">{{ skill.content }}</textarea>
 </div>

@@ -1,0 +1,7 @@
+{
+  "settings.title": "Settings",
+  "settings.profiles": "Profiles",
+  "settings.search": "Search settings",
+  "settings.pending": "Settings page lands in S8",
+  "settings.pending_hint": "Category tabs and save bar are wired; item list comes from config.items in S8"
+}

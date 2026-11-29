@@ -1,0 +1,19 @@
+{
+  "shell.nav_label": "Main navigation",
+  "shell.open_nav": "Open navigation",
+  "shell.close_nav": "Close navigation",
+  "shell.toggle_rail": "Collapse / expand sidebar",
+  "shell.view_dashboard": "Dashboard",
+  "shell.view_chat": "Chat",
+  "shell.characters": "Characters",
+  "shell.characters_placeholder": "Character list (chat lands in S11)",
+  "shell.logout": "Log out",
+  "shell.auth_disabled": "Auth disabled (local only)",
+  "shell.theme": "Theme",
+  "shell.theme_system": "System",
+  "shell.theme_light": "Light",
+  "shell.theme_dark": "Dark",
+  "shell.accent": "Accent",
+  "shell.accent_custom": "Custom",
+  "shell.accent_pick": "Pick"
+}

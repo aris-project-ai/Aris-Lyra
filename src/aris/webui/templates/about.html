@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ t('nav.about') }} - {{ app_name }}{% endblock %}
+{% block content %}
+<section class="mx-auto max-w-3xl space-y-4">
+    <h1 class="text-2xl font-semibold">{{ t('about.title') }}</h1>
+    <div class="setting-card">
+        <div>
+            <div class="setting-label">{{ t('about.version') }}</div>
+            <div class="setting-desc">{{ version }}</div>
+        </div>
+    </div>
+    <div class="setting-card">
+        <div>
+            <div class="setting-label">{{ t('about.source') }}</div>
+            <div class="setting-desc"><a class="link link-primary" href="{{ github_url }}" target="_blank" rel="noopener">{{ github_url }}</a></div>
+        </div>
+    </div>
+    <div class="setting-card">
+        <div>
+            <div class="setting-label">{{ t('about.license') }}</div>
+            <div class="setting-desc">AGPL-3.0-or-later</div>
+        </div>
+    </div>
+</section>
+{% endblock %}

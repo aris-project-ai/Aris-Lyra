@@ -26,9 +26,9 @@ async def skills_page(request: Request) -> HTMLResponse:
         request,
         "skills.html",
         {
-            "active_page": "skills",
             "skills": skills,
         },
+        active_page="skills",
     )
 
 
@@ -41,18 +41,18 @@ async def skill_detail(request: Request, name: str) -> HTMLResponse:
             request,
             "skills.html",
             {
-                "active_page": "skills",
                 "skills": call("skills.list") or [],
                 "error": f"技能 {name} 不存在",
             },
+            active_page="skills",
         )
     return render(
         request,
         "skill_detail.html",
         {
-            "active_page": "skills",
             "skill": skill,
         },
+        active_page="skills",
     )
 
 
@@ -79,9 +79,9 @@ async def skill_edit_page(request: Request, name: str) -> HTMLResponse:
         request,
         "skill_edit.html",
         {
-            "active_page": "skills",
             "skill": skill,
         },
+        active_page="skills",
     )
 
 

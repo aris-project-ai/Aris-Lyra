@@ -1,0 +1,9 @@
+{
+  "chat.no_sessions": "No sessions",
+  "chat.empty_state": "还没有对话",
+  "chat.empty_hint": "发送一条消息开始（对话界面随 S11 落地）",
+  "chat.attach": "添加图片",
+  "chat.input_placeholder": "输入消息…",
+  "chat.model": "模型",
+  "chat.send": "发送"
+}

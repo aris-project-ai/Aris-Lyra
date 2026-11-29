@@ -1,0 +1,64 @@
+{# 侧栏内容：品牌 + Dashboard|Chat 分段 + 导航 + 底部外链 + 主题切换 + 折叠按钮 #}
+<div class="flex items-center gap-2 px-4 pb-2 pt-4">
+    <span class="rail-brand text-lg font-bold tracking-tight">{{ app_name }}</span>
+    <span class="rail-brand-dot hidden">◇</span>
+</div>
+
+{# Dashboard | Chat 分段切换：两个主视图在同一外壳里 #}
+<div class="rail-segmented mx-3 mb-3">
+    <a href="/" class="btn btn-sm flex-1 {{ 'btn-primary' if nav_view == 'dashboard' else 'btn-ghost' }}">{{ t('shell.view_dashboard') }}</a>
+    <a href="/chat" class="btn btn-sm flex-1 {{ 'btn-primary' if nav_view == 'chat' else 'btn-ghost' }}">{{ t('shell.view_chat') }}</a>
+</div>
+
+{% if nav_view == 'chat' %}
+    {% include "_shell/_chat_sidebar.html" %}
+{% else %}
+    <nav class="rail-nav flex-1 overflow-y-auto px-2" aria-label="{{ t('shell.nav_label') }}">
+        {% for group in nav_groups %}
+            {% if group.children %}
+                <details class="rail-group" {% if group.active %}open{% endif %}>
+                    <summary class="rail-item {{ 'rail-item-active' if group.active }}" title="{{ group.label }}">
+                        <span class="rail-icon">{{ group.icon }}</span>
+                        <span class="rail-label">{{ group.label }}</span>
+                    </summary>
+                    <ul class="rail-children">
+                        {% for child in group.children %}
+                            <li>
+                                <a href="{{ child.href }}" class="rail-item rail-sub {{ 'rail-item-active' if child.active }}" title="{{ child.label }}">
+                                    <span class="rail-icon">{{ child.icon }}</span>
+                                    <span class="rail-label">{{ child.label }}</span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </details>
+            {% else %}
+                <a href="{{ group.href }}" class="rail-item {{ 'rail-item-active' if group.active }}" title="{{ group.label }}">
+                    <span class="rail-icon">{{ group.icon }}</span>
+                    <span class="rail-label">{{ group.label }}</span>
+                </a>
+            {% endif %}
+        {% endfor %}
+    </nav>
+{% endif %}
+
+{# 底部：外链 + 主题切换 + 折叠按钮（桌面）/ 收起按钮（手机） #}
+<div class="rail-foot px-3 pb-3 pt-2">
+    {% include "_shell/_theme.html" %}
+    <a href="{{ github_url }}" target="_blank" rel="noopener" class="rail-ext" title="GitHub">
+        <span class="rail-icon">⌘</span><span class="rail-label">GitHub ↗</span>
+    </a>
+    {% if not auth_disabled %}
+        <a href="/logout" class="rail-ext rail-ext-danger" title="{{ t('shell.logout') }}">
+            <span class="rail-icon">⏻</span><span class="rail-label">{{ t('shell.logout') }}</span>
+        </a>
+    {% else %}
+        <div class="rail-ext text-xs opacity-60">{{ t('shell.auth_disabled') }}</div>
+    {% endif %}
+    <button class="rail-ext hidden md:flex" @click="toggleCollapsed()" title="{{ t('shell.toggle_rail') }}">
+        <span class="rail-icon" x-text="collapsed ? '»' : '«'">«</span>
+    </button>
+    <button class="rail-ext flex md:hidden" @click="drawerOpen = false" title="{{ t('shell.close_nav') }}">
+        <span class="rail-icon">‹</span>
+    </button>
+</div>

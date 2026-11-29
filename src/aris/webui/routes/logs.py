@@ -67,7 +67,6 @@ async def logs_page(
         request,
         "logs.html",
         {
-            "active_page": "logs",
             "log_files": log_files,
             "current_file": file,
             "log_content": log_content,
@@ -76,6 +75,7 @@ async def logs_page(
             "total_lines": total_lines,
             "date": date,
         },
+        active_page="logs",
     )
 
 

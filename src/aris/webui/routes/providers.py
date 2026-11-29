@@ -36,12 +36,12 @@ async def providers_page(
         request,
         "providers.html",
         {
-            "active_page": "providers",
             "providers": providers,
             "selected": selected,
             "tab": tab,
             "missing": missing,
         },
+        active_page="providers",
     )
 
 
@@ -107,24 +107,24 @@ async def provider_fetch_page(
             request,
             "providers.html",
             {
-                "active_page": "providers",
                 "providers": _load_providers(),
                 "selected": pid,
                 "tab": "models",
                 "error": result["error"],
             },
+            active_page="providers",
         )
     return render(
         request,
         "fetch.html",
         {
-            "active_page": "providers",
             "pid": pid,
             "provider_name": result["provider_name"],
             "added": result["added"],
             "kept": result["kept"],
             "missing": result["missing"],
         },
+        active_page="providers",
     )
 
 

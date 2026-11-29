@@ -1,5 +1,9 @@
 * text=auto eol=lf
 
+# 前端构建产物（scripts/build-web.sh 生成，提交入库便于 diff 审阅）
+src/aris/webui/static/app.css text eol=lf linguist-generated=true
+src/aris/webui/static/alpine.js text eol=lf linguist-generated=true -diff
+
 *.py text eol=lf
 *.sh text eol=lf
 *.toml text eol=lf
