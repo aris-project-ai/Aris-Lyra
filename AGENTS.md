@@ -459,6 +459,9 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
   （或 `aris db start`）把它拉起来。
 - `pg_isready` 退出码 `1` 也可能是「在跑但拒绝本次探测」，只有 `2` 才算停。
 - 残留 `postmaster.pid` 与 run 目录里的 `.s.PGSQL.*`（含 `.lock`）都会挡住启动，两类一起清。
+- **`.s.PGSQL.<port>` 文件残留 ≠ 实例在跑**：停库（含 `-m fast`）后 socket 文件常留着。
+  任何「实例是否在跑」的快速判断都必须**真连一次 socket**（本地 socket 连不上的成本是微秒级），
+  只看文件存在会误判，进而白等连接池 5 秒超时。
 - `pg_ctl -o "-k <相对路径>"` 必失败（启动后会 chdir 到 PGDATA），一律传绝对路径。
 - 不要 `pkill -f 'data/pgdata'`：模式会匹配到自己的 shell。
 - 系统 PostgreSQL 未必装 pgvector；`CREATE EXTENSION vector` 会失败，用

@@ -31,6 +31,9 @@ async def backup_page(request: Request) -> HTMLResponse:
     except ServiceMissing as exc:
         logger.warning(str(exc))
         items, directory = [], ""
+    except Exception as exc:  # noqa: BLE001 —— 页面层宽容降级，不 500
+        logger.warning(f"读取备份清单失败：{exc}")
+        items, directory = [], ""
     return render(
         request,
         "backup.html",

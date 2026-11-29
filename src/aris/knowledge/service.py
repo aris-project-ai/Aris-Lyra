@@ -290,6 +290,10 @@ class KnowledgeService:
         try:
             # 只读统计：**不调 ensure_schema()**——建表 / 建索引归启动步骤（knowledge.start），
             # 每个页面请求都跑一遍会让知识库页卡好几秒（实测 3.8s）。
+            # 库没在跑时先零成本预检，避免白等连接池的 5 秒超时（页面从 5s 降到毫秒级）。
+            if not call("store.likely_running"):
+                info["error"] = "数据库未运行：在项目目录执行 `aris db start` 后刷新本页"
+                return info
             info["docs"] = int(
                 call("store.vector.count", DOCS_TABLE, where="deleted_at IS NULL") or 0
             )

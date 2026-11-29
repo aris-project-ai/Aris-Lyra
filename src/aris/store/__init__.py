@@ -257,6 +257,17 @@ def _ready() -> bool:
     return ready()
 
 
+def _likely_running() -> bool:
+    """总线服务：零成本粗判实例是否在跑（只探 socket，不建连接池）。
+
+    页面在库没起来时要快速降级，不能等 5 秒的连接池超时；
+    权威探活仍是 store.ready。
+    """
+    from .precheck import likely_running
+
+    return likely_running()
+
+
 def _pool_close() -> bool:
     """总线服务：关连接池（备份前「关池 → 停库」用；下次借出会自动重建）。"""
     from .pool import close_pool
@@ -323,6 +334,7 @@ def register() -> None:
     provide("store.db_status", _db_status)
     provide("store.stop", _stop)
     provide("store.ready", _ready)
+    provide("store.likely_running", _likely_running)
     provide("store.pool_close", _pool_close)
     provide("store.embed_preload", _embed_preload)
     provide("store.embed_status", _embed_status)

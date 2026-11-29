@@ -49,6 +49,9 @@ def knowledge_page(request: Request, q: str = "", top_k: int = 0, job: str = "")
     否则 SSE 日志流与整站都会被卡住。
     """
     status = _safe_status()
+    if status.get("error"):
+        # 库没在跑时 status 已给出可读提示：不要再调 sources / search 去白等连接超时
+        from ..templates import render as _render  # noqa: F401 —— 保持下方逻辑不变
     sources: list[dict] = []
     if status.get("enabled") and not status.get("error"):
         try:
