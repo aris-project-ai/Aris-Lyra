@@ -9,8 +9,9 @@
   "dashboard.characters": "角色",
   "dashboard.model_unset": "未选模型",
   "dashboard.thinking": "思考档位",
-  "dashboard.switch": "切换",
+  "dashboard.switch": "启用",
   "dashboard.no_characters": "还没有角色",
   "dashboard.no_characters_hint": "先用 CLI 创建角色（对话界面随 S11 落地）",
-  "dashboard.title": "仪表盘"
+  "dashboard.title": "仪表盘",
+  "dashboard.switch_hint": "该角色是否启用（会话开关随 S11 接真实状态）"
 }

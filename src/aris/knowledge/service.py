@@ -288,10 +288,13 @@ class KnowledgeService:
             "error": "",
         }
         try:
-            self.ensure_schema()
-            info["docs"] = len(self.list_sources())
+            # 只读统计：**不调 ensure_schema()**——建表 / 建索引归启动步骤（knowledge.start），
+            # 每个页面请求都跑一遍会让知识库页卡好几秒（实测 3.8s）。
+            info["docs"] = int(
+                call("store.vector.count", DOCS_TABLE, where="deleted_at IS NULL") or 0
+            )
             info["chunks"] = int(
-                call("store.vector.count", CHUNKS_TABLE, where="deleted_at IS NULL")
+                call("store.vector.count", CHUNKS_TABLE, where="deleted_at IS NULL") or 0
             )
         except Exception as exc:  # 状态查询不该因数据库未就绪而让页面 500  # noqa: BLE001
             logger.warning(f"知识库状态查询失败：{exc}")

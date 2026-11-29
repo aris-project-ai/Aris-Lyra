@@ -4,10 +4,15 @@
     <span class="rail-brand-dot hidden">◇</span>
 </div>
 
-{# Dashboard | Chat 分段切换：两个主视图在同一外壳里 #}
+{# Dashboard | Chat 分段切换：两个主视图在同一外壳里。
+   折叠态只留图标（文字收进 title），否则窄轨里两个按钮会把侧栏挤爆。 #}
 <div class="rail-segmented mx-3 mb-3">
-    <a href="/" class="btn btn-sm flex-1 {{ 'btn-primary' if nav_view == 'dashboard' else 'btn-ghost' }}">{{ t('shell.view_dashboard') }}</a>
-    <a href="/chat" class="btn btn-sm flex-1 {{ 'btn-primary' if nav_view == 'chat' else 'btn-ghost' }}">{{ t('shell.view_chat') }}</a>
+    <a href="/" title="{{ t('shell.view_dashboard') }}" class="btn btn-sm flex-1 {{ 'btn-primary' if nav_view == 'dashboard' else 'btn-ghost' }}">
+        <span class="rail-icon">◉</span><span class="rail-label">{{ t('shell.view_dashboard') }}</span>
+    </a>
+    <a href="/chat" title="{{ t('shell.view_chat') }}" class="btn btn-sm flex-1 {{ 'btn-primary' if nav_view == 'chat' else 'btn-ghost' }}">
+        <span class="rail-icon">◈</span><span class="rail-label">{{ t('shell.view_chat') }}</span>
+    </a>
 </div>
 
 {% if nav_view == 'chat' %}

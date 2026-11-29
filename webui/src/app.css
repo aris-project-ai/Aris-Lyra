@@ -157,6 +157,8 @@
   .shell-collapsed .rail-item { @apply justify-center; }
   .shell-collapsed .rail-segmented { @apply flex-col; }
   .shell-collapsed .rail-segmented .btn { @apply px-0; }
+  .shell-collapsed .rail-segmented .rail-label { @apply hidden; }
+  .shell-collapsed .rail-segmented .rail-icon { @apply block; }
 }
 
 /* x-cloak：Alpine 接管前不闪 */

@@ -65,8 +65,11 @@ def _gather_stats_impl() -> dict[str, Any]:
     log_dir = settings.data_dir / "logs" / today
     chat_count = len(list(log_dir.glob("*.jsonl"))) if log_dir.exists() else 0
 
-    # 平台账号数（未装配时为 0）
-    platforms = len(call("platforms.list") or [])
+    # 平台账号数：消息平台属 S9，未装配时服务不存在（三态会抛 ServiceMissing），
+    # 这里用 has_service 先探一下，避免每次打开首页刷一条 warning。
+    from aris.core import has_service
+
+    platforms = len(call("platforms.list") or []) if has_service("platforms.list") else 0
 
     # CPU / 内存：psutil 不在依赖里，用 /proc 读（Linux 专用，失败给 "-"）
     cpu, memory = _read_load()

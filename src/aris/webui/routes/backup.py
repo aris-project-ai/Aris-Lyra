@@ -35,7 +35,7 @@ async def backup_page(request: Request) -> HTMLResponse:
         request,
         "backup.html",
         {"items": items, "directory": directory},
-        active_page="settings",
+        active_page="backup",
     )
 
 

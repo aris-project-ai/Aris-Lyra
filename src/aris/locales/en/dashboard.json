@@ -9,8 +9,9 @@
   "dashboard.characters": "Characters",
   "dashboard.model_unset": "No model",
   "dashboard.thinking": "Thinking",
-  "dashboard.switch": "Switch",
+  "dashboard.switch": "Enabled",
   "dashboard.no_characters": "No characters yet",
   "dashboard.no_characters_hint": "Create a character via CLI (chat lands in S11)",
-  "dashboard.title": "Dashboard"
+  "dashboard.title": "Dashboard",
+  "dashboard.switch_hint": "Whether this character is enabled (wired to real state in S11)"
 }

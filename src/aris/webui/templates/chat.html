@@ -1,18 +1,19 @@
 {% extends "base.html" %}
 {% block title %}{{ t('nav.chat') }} - {{ app_name }}{% endblock %}
 {% block content %}
-<section class="mx-auto flex min-h-[70vh] max-w-4xl flex-col">
+{# 撑满可视高度：消息区吃掉剩余空间，输入框贴底并留出底部间距 #}
+<section class="mx-auto flex h-[calc(100vh-6rem)] max-w-4xl flex-col">
     {# 顶部 No sessions：不做会话标签栏（§4.1） #}
-    <div class="py-3 text-center text-sm opacity-60">{{ t('chat.no_sessions') }}</div>
+    <div class="shrink-0 py-3 text-center text-sm opacity-60">{{ t('chat.no_sessions') }}</div>
 
-    <div class="flex-1">
+    <div class="min-h-0 flex-1 overflow-y-auto">
         {% with message=t('chat.empty_state'), hint=t('chat.empty_hint') %}
             {% include "_state_empty.html" %}
         {% endwith %}
     </div>
 
-    {# 输入区外壳：消息提交随 S11 #}
-    <div class="mt-2 flex items-center gap-2 rounded-box border border-base-300 bg-base-100 p-2">
+    {# 输入区外壳：消息提交随 S11；shrink-0 保证永远贴底 #}
+    <div class="mb-4 mt-2 flex shrink-0 items-center gap-2 rounded-box border border-base-300 bg-base-100 p-2">
         <button class="btn btn-ghost btn-sm btn-square" disabled title="{{ t('chat.attach') }}">＋</button>
         <input class="input input-ghost flex-1" placeholder="{{ t('chat.input_placeholder') }}" disabled>
         <button class="btn btn-sm" disabled>{{ t('chat.model') }}</button>

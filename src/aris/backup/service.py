@@ -97,10 +97,41 @@ def list_backups(data_dir: Path | None = None) -> list[BackupInfo]:
     return sorted(infos, key=lambda item: item.created_at, reverse=True)
 
 
+def _cached_manifest(path: Path) -> Manifest:
+    """读 manifest，并用旁车 `.manifest.json` 缓存。
+
+    列表页每次都要 manifest，但解压整个备份包（可能几十 MB）只为了读一个小 JSON
+    太慢（实测进入备份页卡住数秒）。缓存按「包大小 + mtime」失效，包换了自动重读。
+    """
+    cache = path.with_name(path.name + ".manifest.json")
+    try:
+        stat = path.stat()
+        if cache.is_file():
+            raw = json.loads(cache.read_text(encoding="utf-8"))
+            if (
+                isinstance(raw, dict)
+                and raw.get("_size") == stat.st_size
+                and raw.get("_mtime") == int(stat.st_mtime)
+            ):
+                payload = {k: v for k, v in raw.items() if not k.startswith("_")}
+                return Manifest.from_dict(payload)
+    except OSError, ValueError, BackupError:
+        pass  # 缓存坏了就重读，不报错
+
+    manifest = read_package_manifest(path)
+    try:
+        stat = path.stat()
+        payload = manifest.to_dict() | {"_size": stat.st_size, "_mtime": int(stat.st_mtime)}
+        cache.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    except OSError as exc:
+        logger.debug(f"写 manifest 缓存失败（{cache}）：{exc}")
+    return manifest
+
+
 def _read_info(path: Path) -> BackupInfo | None:
     """从 manifest 拼一份列表条目；坏包跳过并记 warning。"""
     try:
-        manifest = read_package_manifest(path)
+        manifest = _cached_manifest(path)
     except BackupError as exc:
         logger.warning(f"跳过无法识别的备份 {path.name}：{exc}")
         return None
@@ -636,11 +667,12 @@ def _post_restore_check(root: Path) -> None:
 
 
 def delete_backup(package: Path) -> None:
-    """删除一个备份包与它的校验旁车。"""
+    """删除一个备份包与它的校验旁车 / manifest 缓存。"""
     if not package.is_file():
         raise BackupError(f"备份包不存在：{package}")
     package.unlink()
     package.with_name(package.name + ".sha256").unlink(missing_ok=True)
+    package.with_name(package.name + ".manifest.json").unlink(missing_ok=True)
 
 
 def verify_backup(package: Path) -> list[str]:

@@ -76,8 +76,7 @@ SETTINGS_TABS: tuple[str, ...] = (
 
 # Dashboard 侧栏（顺序即展示顺序；分组折叠见 §4.1）
 DASHBOARD_NAV: tuple[NavItem | NavGroup, ...] = (
-    NavItem("dashboard", "/", "nav.dashboard", "◉"),
-    NavItem("chat", "/chat", "nav.chat", "◈"),
+    # dashboard / chat 不放这里：顶部已有 Dashboard|Chat 分段切换，重复列会冗余
     NavItem("memory", "/memory", "nav.memory", "◍"),
     NavItem("history", "/history", "nav.history", "◔"),
     NavItem("knowledge", "/knowledge", "nav.knowledge", "◫"),

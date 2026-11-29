@@ -110,6 +110,7 @@ aris = [
     "locales/*/*.json",
     "webui/templates/*.html",
     "webui/static/*",
+    "webui/static/*.png",
 ]
 
 [tool.pytest.ini_options]
