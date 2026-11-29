@@ -12,5 +12,6 @@
   "nav.mcp": "MCP",
   "nav.settings": "Settings",
   "nav.about": "About",
-  "nav.backup": "Backup"
+  "nav.backup": "Backup",
+  "nav.password": "Password"
 }

@@ -444,8 +444,47 @@ def _cmd_llm_missing(args: argparse.Namespace) -> int:
     return 0
 
 
+def _web_password_set() -> int:
+    """交互式设置 WebUI 密码，写入 secrets.toml 的哈希（0600）。"""
+    import getpass
+
+    from .webui.secrets_store import write_password_hash
+
+    password = getpass.getpass(t("cli.web.password_prompt"))
+    if not password:
+        print(t("cli.web.password_empty"))
+        return 1
+    confirm = getpass.getpass(t("cli.web.password_confirm"))
+    if password != confirm:
+        print(t("cli.web.password_mismatch"))
+        return 1
+    path = write_password_hash(password)
+    print(t("cli.web.password_written", path=path))
+    print(t("cli.web.password_restart"))
+    return 0
+
+
+def _web_password_clear() -> int:
+    """删除 WebUI 密码（退回免鉴权模式，强制回环）。"""
+    from .webui.secrets_store import clear_password
+
+    changed = clear_password()
+    print(t("cli.web.password_cleared") if changed else t("cli.web.password_not_set"))
+    return 0
+
+
 def _cmd_web(args: argparse.Namespace) -> int:
-    """启动 WebUI 管理后台（组装走 serve.assemble()，端口探测归 webui 模块）。"""
+    """WebUI 入口：
+
+    - `aris web password set|clear`：管理登录密码（写 secrets.toml 哈希）；
+    - 否则启动管理后台（组装走 serve.assemble()，端口探测归 webui 模块）。
+    """
+    action = getattr(args, "web_password_command", None)
+    if action == "set":
+        return _web_password_set()
+    if action == "clear":
+        return _web_password_clear()
+
     from .serve import assemble
     from .webui import start_server
 
@@ -1402,6 +1441,19 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
     p_web = sub.add_parser("web", help=t("cli.help.web"))
     p_web.add_argument("--host", default=None, help=t("cli.help.web.host"))
     p_web.add_argument("--port", default=None, type=int, help=t("cli.help.web.port"))
+    p_web_sub = p_web.add_subparsers(dest="web_command")
+    p_web_password = p_web_sub.add_parser("password", help=t("cli.help.web.password"))
+    p_web_password_sub = p_web_password.add_subparsers(dest="web_password_command")
+    p_web_password_set = p_web_password_sub.add_parser("set", help=t("cli.help.web.password_set"))
+    p_web_password_set.add_argument(
+        "--stdin", action="store_true", help=t("cli.help.web.password_stdin")
+    )
+    p_web_password_set.set_defaults(func=_cmd_web)
+    p_web_password_clear = p_web_password_sub.add_parser(
+        "clear", help=t("cli.help.web.password_clear")
+    )
+    p_web_password_clear.set_defaults(func=_cmd_web)
+    p_web_password.set_defaults(func=_cmd_web, web_password_command="")
     p_web.set_defaults(func=_cmd_web)
 
     p_serve = sub.add_parser(

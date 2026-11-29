@@ -77,14 +77,44 @@ def verify_session(cookie_value: str) -> bool:
     return time.time() < expires
 
 
+def _password_hash() -> str:
+    """读 `ARIS_WEBUI_PASSWORD_HASH`（scrypt 哈希，推荐）。"""
+    return os.environ.get("ARIS_WEBUI_PASSWORD_HASH", "").strip()
+
+
+def _legacy_password() -> str:
+    """读旧明文 `ARIS_WEBUI_PASSWORD`（仅兼容老配置）。
+
+    **已弃用，未来版本移除**：明文密码不该落盘，请用 `aris web password set`
+    或 WebUI 设置页改成 hash（写 `ARIS_WEBUI_PASSWORD_HASH`）。
+    """
+    return os.environ.get("ARIS_WEBUI_PASSWORD", "")
+
+
+def warn_legacy_password() -> None:
+    """旧明文密码存在时提醒迁移（只提示，不阻断登录）。"""
+    if _legacy_password() and not _password_hash():
+        from loguru import logger
+
+        logger.warning(
+            "检测到明文密码 ARIS_WEBUI_PASSWORD：请改用 `aris web password set` 存入哈希"
+            "（该兼容项将在未来版本移除）"
+        )
+
+
 def is_password_configured() -> bool:
-    """检查 ARIS_WEBUI_PASSWORD 是否已配置。"""
-    return bool(os.environ.get("ARIS_WEBUI_PASSWORD"))
+    """是否已配置登录密码（hash 优先，兼容旧明文）。"""
+    return bool(_password_hash() or _legacy_password())
 
 
 def check_password(password: str) -> bool:
-    """验证密码。使用 secrets.compare_digest 防时序攻击。"""
-    expected = os.environ.get("ARIS_WEBUI_PASSWORD", "")
+    """验证密码：优先 scrypt hash，退回旧明文（常量时间比较）。"""
+    encoded = _password_hash()
+    if encoded:
+        from .password import verify_password
+
+        return verify_password(password, encoded)
+    expected = _legacy_password()
     if not expected:
         return False
     return secrets.compare_digest(password, expected)

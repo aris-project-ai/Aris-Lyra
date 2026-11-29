@@ -12,5 +12,6 @@
   "nav.mcp": "MCP",
   "nav.settings": "设置",
   "nav.about": "关于",
-  "nav.backup": "备份"
+  "nav.backup": "备份",
+  "nav.password": "登录密码"
 }

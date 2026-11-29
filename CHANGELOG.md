@@ -9,11 +9,20 @@
 
 ### 新增
 
+- `aris web password set|clear`，以及 WebUI 设置页「修改密码」（保存后强制登出）。
+
 ### 改进
 
 ### 修复
 
+- **WebUI 登录密码不再明文存储**：改为 scrypt 哈希（`ARIS_WEBUI_PASSWORD_HASH`）。
+  旧配置的明文 `ARIS_WEBUI_PASSWORD` 仍可登录，但启动时会提示迁移——**该兼容项将在未来版本移除**。
+- 「提供商 → 同步模型」在缺少 API key 时不再报 Internal Server Error，改为显示可读提示。
+- 知识库页与备份页在数据库未运行时不再卡数秒（零成本预检 + 清单缓存）。
+
 ### 升级注意
+
+- 建议执行一次 `aris web password set`，把明文密码迁成哈希。
 
 ## [0.5.4] - 2026-11-30
 

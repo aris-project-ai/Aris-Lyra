@@ -64,12 +64,16 @@ def create_app() -> FastAPI:
         ui,
     )
     from .routes import knowledge as knowledge_route
+    from .routes import (
+        password as password_route,
+    )
 
     app.include_router(dashboard.router)
     app.include_router(chat.router)
     app.include_router(about.router)
     app.include_router(ui.router)
     app.include_router(backup.router)
+    app.include_router(password_route.router)
     app.include_router(audit.router)
     app.include_router(providers.router)
     app.include_router(skills.router)
@@ -216,8 +220,9 @@ def start_server(host: str | None = None, port: int | None = None) -> str:
     actual_port = _free_port(bind_host, bind_port)
     if actual_port != bind_port:
         logger.warning(f"{bind_host}:{bind_port} 被占用，改用 {actual_port}")
-    from .auth import is_password_configured
+    from .auth import is_password_configured, warn_legacy_password
 
+    warn_legacy_password()
     app = create_app()
     if not is_password_configured():
         logger.warning("WebUI 运行在免鉴权模式：任何能访问该地址的请求都视为已登录")

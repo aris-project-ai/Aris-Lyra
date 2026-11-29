@@ -292,5 +292,17 @@
   "cli.profile.removed": "Profile removed: {cfid}",
   "cli.profile.restart_needed": "Takes effect after restart (aris serve).",
   "cli.profile.error": "Profile operation failed: {error}",
-  "cli.db.relocating": "{reason}; forcing a fresh portable instance…"
+  "cli.db.relocating": "{reason}; forcing a fresh portable instance…",
+  "cli.help.web.password": "Manage the WebUI login password (stores a hash in secrets.toml)",
+  "cli.help.web.password_set": "Set the password (prompted twice)",
+  "cli.help.web.password_stdin": "Read the password from stdin (for scripts)",
+  "cli.help.web.password_clear": "Remove the password (falls back to auth-free, loopback only)",
+  "cli.web.password_prompt": "New password: ",
+  "cli.web.password_confirm": "Repeat: ",
+  "cli.web.password_empty": "Password cannot be empty.",
+  "cli.web.password_mismatch": "Passwords do not match.",
+  "cli.web.password_written": "Password hash written to {path}",
+  "cli.web.password_restart": "Takes effect after restarting the WebUI (aris web).",
+  "cli.web.password_cleared": "Password removed: the WebUI falls back to auth-free mode (loopback only).",
+  "cli.web.password_not_set": "No password is currently set."
 }

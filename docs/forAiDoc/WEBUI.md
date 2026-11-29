@@ -86,7 +86,12 @@
 
 - **鉴权**：密码、一次登录 7 天；**HMAC 签名 `aris_session`**；**HttpOnly + SameSite=Lax，不设 Secure（无 HTTPS）**；登录限流 5/5min 不暴露剩余不封 IP不验证码；**免鉴权模式**：未配密码放行但**强制回环** + warning + 显式分支不松匹配；`/login` 302；`/logout`；**鉴权不前缀宽匹配，精确集合 + 前缀分离**。
 - **监听**：默认 `0.0.0.0`+`::`；**不暴露公网，仅局域网/VPN；鉴权密码必设**（免鉴权强制回环）。
-- **配置**：`<data>/config/webui.toml`；**CLI > toml > 代码默认**；`aris web --host/--port`；**不 `.env`**；**密钥 `<data>/config/secrets.toml`(0600)**，key 名即 env；**`ARIS_WEBUI_PASSWORD`**；**当前代码 `.env` + `ARIS_WEBUI_PASSWORD` → v1.0 `<data>/config/secrets.toml`，无 `.env`**；**不把 key 展示**。
+- **配置**：`<data>/config/webui.toml`；**CLI > toml > 代码默认**；`aris web --host/--port`；**不 `.env`**；**密钥 `<data>/config/secrets.toml`(0600)**，key 名即 env；**不把 key 展示**。
+- **密码一律存 hash，不落明文**：`ARIS_WEBUI_PASSWORD_HASH`，格式 `scrypt$n$r$p$<b64 salt>$<b64 hash>`；
+  标准库 `hashlib.scrypt`（`n=2^15` / `r=8` / `p=1` / `maxmem=64MB`，约 0.12s）。
+  旧配置的明文 `ARIS_WEBUI_PASSWORD` 仍可登录，但启动时 warning 提示迁移（**未来版本移除**）。
+- **改密码**：CLI `aris web password set|clear`；WebUI 设置页「修改密码」写入后**强制登出**。
+  两者都只写 `secrets.toml`（0600），不经环境变量。
 - **XSS**：marked.js 输出过 **DOMPurify**；SSE `tojson` + 文本节点；Jinja `job["items"]` 不 `.items`；**文案不硬编码 + i18n `t()` zh-CN**；`<data>`。
 - **`STT/TTS` / 全双工 / 插件 / 更细鉴权 v1.0 不做**；v1.1 插件。
 
