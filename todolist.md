@@ -13,7 +13,10 @@
 
 - [] Bug fix
 - [] WebUI重整，分为Dashboard与WebChat
-- [] WebUI 侧栏菜单清单（导航项与分组；等开发者给清单，代码只先做外壳与分组容器）
+- [x] WebUI 侧栏菜单清单（采用建议；不过度设计；代码先做外壳与分组容器）：
+  `Dashboard | Chat`；Dashboard：**总览 `/` / 记忆 `/memory` / 历史 `/history` / 知识库 `/knowledge` / 连接 `/providers` / 模型管理 `/models`**；
+  **工具**：`工具 `/tools` / 技能 `/skills` / MCP `/mcp` / 任务 `/autorun`**；**日志**：`日志 `/logs` / 审计 `/audit`（默认 hidden，`webui.show_audit=true` 才显示）**；
+  **设置 `/settings` / 关于 `/about`**；Chat 侧栏换角色列表（No sessions）；`hidden`/`advanced`/`experimental` 实验室；`memory` 与 `history` 分开；`provider` 与 `models` 分开。
 - [] WebUI 关于页（功能与彩蛋表已定，见 `docs/process/v1.0.0-plan.md` §4.23；布局等开发者画图）
 - [x] 宣布项目公开
 - [] 基于MyGO框架的GUI
