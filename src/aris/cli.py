@@ -750,7 +750,9 @@ def _cmd_store(args: argparse.Namespace) -> int:
 
 
 def _cmd_tools(args: argparse.Namespace) -> int:
-    """tools 命令：list —— agent 工具面清单（registry 全量 + 声明探询失败）。"""
+    """tools 命令：list —— agent 工具面清单（registry 全量 + 状态 + 来源）。"""
+    import json
+
     from aris.behavior.runtime import get_runtime
     from aris.serve import assemble
 
@@ -762,8 +764,21 @@ def _cmd_tools(args: argparse.Namespace) -> int:
         return 1
 
     items = runtime.registry.items()
-    visible = sum(1 for tool in items if tool.enabled)
     failures = runtime.registry.declaration_failures
+    if getattr(args, "json", False):
+        payload = [
+            {
+                "name": tool.definition.name,
+                "enabled": tool.enabled,
+                "owner": tool.owner or "behavior",
+                "description": tool.definition.description,
+            }
+            for tool in items
+        ]
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    visible = sum(1 for tool in items if tool.enabled)
     print(
         t(
             "cli.tools.summary",
@@ -774,13 +789,13 @@ def _cmd_tools(args: argparse.Namespace) -> int:
     )
     for tool in items:
         desc = tool.definition.description.replace("\n", " ")
-        flag = "" if tool.enabled else t("cli.tools.hidden_flag")
+        status = t("cli.tools.status_on") if tool.enabled else t("cli.tools.status_off")
         print(
             t(
                 "cli.tools.row",
                 name=tool.definition.name,
+                status=status,
                 owner=tool.owner or "behavior",
-                flag=flag,
                 desc=desc[:76],
             )
         )
@@ -1270,6 +1285,7 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
     p_tools = sub.add_parser("tools", help=t("cli.help.tools"))
     p_tools_sub = p_tools.add_subparsers(dest="tools_command")
     p_tools_list = p_tools_sub.add_parser("list", help=t("cli.help.tools.list"))
+    p_tools_list.add_argument("--json", action="store_true", help=t("cli.tools.json"))
     p_tools_list.set_defaults(func=_cmd_tools)
 
     p_services = sub.add_parser("services", help=t("cli.help.services"))

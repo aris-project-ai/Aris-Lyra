@@ -44,7 +44,8 @@ def provide(service: str, fn: Callable[..., Any]) -> None:
     重名注册时覆盖旧实现并记警告（幂等重注册场景：模块重载/热替换）。
     """
     with _services_lock:
-        if service in _services:
+        # 同一实现重复注册是幂等的（组装根与 CLI 入口都会调模块 register()），不吵
+        if service in _services and _services[service] is not fn:
             logger.warning(f"服务 {service} 被重复注册，覆盖旧实现")
         _services[service] = fn
 

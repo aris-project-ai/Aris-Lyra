@@ -52,7 +52,9 @@ class RegisteredTool:
 class ToolRegistry:
     """工具注册表：name → RegisteredTool。"""
 
-    def __init__(self) -> None:
+    def __init__(self, *, disabled: set[str] | None = None) -> None:
+        # tools.toml 的 [disabled].tools：注册时就定 enabled（装配后不可热改）
+        self._disabled = set(disabled or ())
         self._tools: dict[str, RegisteredTool] = {}
         # 登记表锁：mcp 的世代同步发生在 **mcp owner 线程**，agent loop 在主线程
         # 读 —— 同一把 RLock 保证整表/单条互不撕裂（RLock 允许嵌套 register）。
@@ -84,6 +86,8 @@ class ToolRegistry:
                     f"工具 {name} 重名注册（{owner or 'behavior 内置'} 覆盖 "
                     f"{self._tools[name].owner or 'behavior 内置'} 的旧定义）"
                 )
+            # tools.toml 关闭项优先（声明方给的 enabled 只是默认）
+            visible = enabled and name not in self._disabled
             self._tools[name] = RegisteredTool(
                 definition=ToolDefinition(
                     name=name, description=description, parameters=parameters
@@ -91,7 +95,7 @@ class ToolRegistry:
                 fn=fn,
                 needs_context=needs_context,
                 owner=owner,
-                enabled=enabled,
+                enabled=visible,
             )
 
     def register_spec(self, spec: ToolSpec) -> None:
@@ -111,6 +115,16 @@ class ToolRegistry:
             owner=spec.owner,
             enabled=spec.enabled,
         )
+
+    @property
+    def disabled(self) -> set[str]:
+        """tools.toml 关闭项（注册时的快照）。"""
+        return set(self._disabled)
+
+    def names(self) -> list[str]:
+        """已登记的工具名（含 disabled）。"""
+        with self._lock:
+            return list(self._tools)
 
     def items(self) -> list[RegisteredTool]:
         """全部登记项（按注册顺序，含 disabled），供 CLI / WebUI 工具页枚举。"""
@@ -165,6 +179,10 @@ class ToolRegistry:
         tool = self._tools.get(name)
         if tool is None:
             return f"[工具 {name} 未注册，无法执行]"
+        if name in self._disabled:
+            # 关掉的工具对模型不可见；手动执行也拒绝，只记 warning 不炸
+            logger.warning(f"工具 {name} 已在 tools.toml 关闭，拒绝执行")
+            return f"[工具 {name} 已关闭（data/config/tools.toml），无法执行]"
         try:
             if tool.needs_context:
                 result = tool.fn(**arguments, _context=context)

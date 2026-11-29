@@ -222,6 +222,9 @@ vim / nano / sed 直接改 TOML，不再加全量列表命令。
 
 ### T3 工具开关
 
+> 状态：已落地（2026-11-29）。`seed/config/tools.toml`、`ToolRegistry(disabled=...)`、
+> `aris tools list [--json]` 带状态与来源；`tests/test_tools_switch.py`。
+
 - 种子 `src/aris/seed/config/tools.toml`（随档），**只记关闭项，缺失 = 全开**：
 
   ```toml

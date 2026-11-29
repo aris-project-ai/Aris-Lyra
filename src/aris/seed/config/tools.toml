@@ -1,0 +1,7 @@
+# agent 工具开关（随配置档）
+#
+# 只记「关闭项」：缺失 = 全开。按工具名关闭（模块级整块关由 modules.toml 负责，
+# 按 owner 的整插件开关归插件系统 v1.1）。
+#
+# [disabled]
+# tools = ["web_search"]

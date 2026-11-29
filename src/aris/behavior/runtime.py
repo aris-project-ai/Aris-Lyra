@@ -50,7 +50,9 @@ class BehaviorRuntime:
         声明探询要求 owner 模块已被 import——时序由组装根保证。
         """
         self.engine = engine
-        self.registry = ToolRegistry()
+        from .conf import load_tools_config
+
+        self.registry = ToolRegistry(disabled=set(load_tools_config().disabled))
         self.skills: SkillManager | None = None
         if with_tools:
             register_builtin_tools(self.registry)
@@ -59,7 +61,17 @@ class BehaviorRuntime:
             # 各模块经 <模块名>.ai_tools 声明的 agent 工具探询收编；
             # 失败已在 registry 侧记 warning 并进 declaration_failures
             register_declared_tools(self.registry)
+            self._warn_unknown_disabled()
         self.loop = AgentLoop(engine, registry=self.registry)
+
+    def _warn_unknown_disabled(self) -> None:
+        """tools.toml 里出现未注册的名字只记 warning（插件 / 模块可能暂时关闭）。"""
+        known = set(self.registry.names())
+        unknown = sorted(self.registry.disabled - known)
+        if unknown:
+            logger.warning(
+                f"tools.toml 关闭项中这些工具未注册：{', '.join(unknown)}（保留原值，不自动清理）"
+            )
 
     def tool_count(self) -> int:
         """当前登记的工具数（启动探针用）。

@@ -11,8 +11,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..infra.toml import load_config
-
 
 @dataclass
 class LoopConfig:
@@ -49,5 +47,27 @@ class ToolsConfig:
 
 
 def load_tools_config() -> ToolsConfig:
-    """读 tools.toml（缺失 / 损坏按「全开」处理）。"""
-    return load_config(ToolsConfig(), "tools.toml")
+    """读 tools.toml（缺失 / 损坏按「全开」处理）。
+
+    TOML 形状是 `[disabled] tools = [...]`（表 + 数组，不是扁平键），
+    所以不用通用 `load_config`，直接读表里的 `disabled.tools`。
+    """
+    import tomllib
+
+    from ..infra.toml import config_path
+
+    path = config_path("tools.toml")
+    if path is None:
+        return ToolsConfig()
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except OSError, tomllib.TOMLDecodeError:
+        return ToolsConfig()
+    table = data.get("disabled")
+    if not isinstance(table, dict):
+        return ToolsConfig()
+    raw = table.get("tools")
+    if not isinstance(raw, list):
+        return ToolsConfig()
+    names = [str(name) for name in raw if isinstance(name, str) and name.strip()]
+    return ToolsConfig(disabled=names)

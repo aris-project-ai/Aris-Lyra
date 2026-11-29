@@ -190,8 +190,7 @@
   "cli.store.embed.row": "{dim}-dim | {preview} ... | {text}",
   "cli.tools.unavailable": "behavior runtime not assembled: {error}",
   "cli.tools.summary": "{total} tools: {visible} visible to the model, {failed} declaration failures",
-  "cli.tools.row": "- {name} [{owner}]{flag}: {desc}",
-  "cli.tools.hidden_flag": " (model-invisible)",
+  "cli.tools.row": "- {name} [{status}] [{owner}]: {desc}",
   "cli.tools.declaration_failed": "! Declaration not collected {provider}: {error}",
   "cli.services.summary": "{count} bus services:",
   "cli.services.row": "- {prefix:<12} {name}",
@@ -242,5 +241,8 @@
   "cli.chat.esc_hint": "\n[press ESC again to stop output]\n",
   "cli.chat.default_marker": "[default]",
   "cli.chat.current_model": "Current model: {model}\nAvailable models:\n{models}",
-  "cli.chat.unknown_command": "Unknown command /#{name}; type /#help for available commands"
+  "cli.chat.unknown_command": "Unknown command /#{name}; type /#help for available commands",
+  "cli.tools.status_on": "on",
+  "cli.tools.status_off": "off",
+  "cli.tools.json": "JSON output (for scripts / WebUI)"
 }

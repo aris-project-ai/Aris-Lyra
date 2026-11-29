@@ -190,8 +190,7 @@
   "cli.store.embed.row": "{dim} 维 | {preview} ... | {text}",
   "cli.tools.unavailable": "behavior 运行时未装配：{error}",
   "cli.tools.summary": "共 {total} 个工具：模型可见 {visible}，声明探询失败 {failed} 条",
-  "cli.tools.row": "- {name} [{owner}]{flag}: {desc}",
-  "cli.tools.hidden_flag": "（模型不可见）",
+  "cli.tools.row": "- {name} [{status}] [{owner}]: {desc}",
   "cli.tools.declaration_failed": "! 声明未收编 {provider}: {error}",
   "cli.services.summary": "共 {count} 个总线服务：",
   "cli.services.row": "- {prefix:<12} {name}",
@@ -242,5 +241,8 @@
   "cli.chat.esc_hint": "\n[再按一次 ESC 终止输出]\n",
   "cli.chat.default_marker": "[默认]",
   "cli.chat.current_model": "当前模型：{model}\n可用模型：\n{models}",
-  "cli.chat.unknown_command": "未知指令 /#{name}，输入 /#help 查看可用指令"
+  "cli.chat.unknown_command": "未知指令 /#{name}，输入 /#help 查看可用指令",
+  "cli.tools.status_on": "启用",
+  "cli.tools.status_off": "关闭",
+  "cli.tools.json": "JSON 输出（脚本 / WebUI 用）"
 }
