@@ -8,6 +8,7 @@ import pytest
 
 from aris.knowledge.chunking import ChunkingError, chunk_document
 from aris.knowledge.loaders import LoadError, iter_files, load_document
+from support.embedding import requires_embedding
 
 # ---------------------------------------------------------------------------
 # 分块：标题层级 + 定长兜底重叠
@@ -162,6 +163,7 @@ requires_pg = pytest.mark.skipif(
 
 
 @requires_pg
+@requires_embedding
 def test_ingest_search_remove_roundtrip(tmp_path: Path):
     """hash 幂等、变更重建、检索带来源、移除后查不到——一条链路全走通。"""
     from aris.knowledge import get_service

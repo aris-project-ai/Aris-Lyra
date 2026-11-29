@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from aris.knowledge.service import KnowledgeError, safe_filename
+from support.embedding import requires_embedding
 
 # ---------------------------------------------------------------------------
 # 文件名安全（无外部依赖）
@@ -181,6 +182,7 @@ def test_expired_job_is_reported_without_polling(client) -> None:
 
 
 @requires_pg
+@requires_embedding
 def test_webui_upload_ingest_search_remove(client, monkeypatch) -> None:
     """上传 → 后台摄入 → 轮询到完成 → 列表出现 → 检索命中 → 移除后消失。"""
     content = (
@@ -224,6 +226,7 @@ def test_webui_upload_ingest_search_remove(client, monkeypatch) -> None:
 
 
 @requires_pg
+@requires_embedding
 def test_uploaded_doc_is_retrievable_by_agent(client, llm_server, monkeypatch) -> None:
     """全链路：WebUI 上传 → 知识库 → Aris 自主调用 knowledge_search 作答。"""
     content = "# 值班表\n\n周三的值班人是 Morin，联系方式 13800000000。\n".encode()

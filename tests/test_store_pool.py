@@ -41,8 +41,12 @@ class _BrokenPool:
         raise pool.StoreUnavailable()
 
 
-def test_connection_raises_store_unavailable() -> None:
-    """借不到连接抛 StoreUnavailable，且不带 DSN / 路径。"""
+def test_connection_raises_store_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """借不到连接抛 StoreUnavailable，且不带 DSN / 路径。
+
+    用坏池模拟「库连不上」，不依赖本机 PG 是否在跑。
+    """
+    monkeypatch.setattr(pool, "get_pool", lambda *a, **k: _BrokenPool())
     with pytest.raises(pool.StoreUnavailable) as exc, pool.connection(timeout=0.2):
         pass
     message = str(exc.value)

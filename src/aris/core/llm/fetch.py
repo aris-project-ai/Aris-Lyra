@@ -395,7 +395,12 @@ def fetch_plan(pid: str) -> dict:
     provider = next((p for p in cfg.providers if p.id == pid), None)
     if provider is None:
         return {"error": f"提供方 {pid} 不存在"}
-    endpoint_ids = fetch_provider_models(provider)
+    try:
+        endpoint_ids = fetch_provider_models(provider)
+    except (AuthError, LLMError) as exc:
+        # 缺 key / 端点拒绝 / 网络问题都是「可预期的失败」：
+        # 返回可读提示让页面显示，而不是冒成 500 Internal Server Error。
+        return {"error": str(exc)}
     modelsdev = modelsdev_load(get_settings().data_dir)
     plan = plan_sync(provider, endpoint_ids, modelsdev)
 

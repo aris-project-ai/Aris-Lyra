@@ -44,6 +44,24 @@ requires_pg = pytest.mark.skipif(
 )
 
 
+def _embedding_available() -> bool:
+    """主进程能否跑本地 embedding（S5b 之前恒为 False：依赖已移出主进程）。"""
+    try:
+        from aris.store.embedding.local import LocalBekkoProvider
+
+        provider = LocalBekkoProvider()
+        provider.embed(["probe"])
+        return True
+    except Exception:  # noqa: BLE001 —— 任何失败都视为不可用
+        return False
+
+
+requires_embedding = pytest.mark.skipif(
+    not _embedding_available(),
+    reason="本地 embedding 不可用（S5b 前主进程不装推理依赖；见 DEPENDENCIES.md）",
+)
+
+
 @pytest.fixture
 def registry() -> ToolRegistry:
     """只挂 knowledge_search 的工具注册表（避免真去联网）。"""
@@ -70,6 +88,7 @@ def ingested_doc(tmp_path: Path):
 
 
 @requires_pg
+@requires_embedding
 def test_tool_returns_sourced_markdown(registry: ToolRegistry, ingested_doc: Path) -> None:
     """工具返回外层 JSON + 内部 markdown，且每条带来源路径与标题层级。"""
     raw = registry.execute("knowledge_search", {"query": "知识库数据库端口是多少"})
@@ -84,6 +103,7 @@ def test_tool_returns_sourced_markdown(registry: ToolRegistry, ingested_doc: Pat
 
 
 @requires_pg
+@requires_embedding
 def test_tool_respects_top_k(registry: ToolRegistry, ingested_doc: Path) -> None:
     raw = registry.execute("knowledge_search", {"query": "端口", "top_k": 1})
     payload = json.loads(raw)
@@ -93,6 +113,7 @@ def test_tool_respects_top_k(registry: ToolRegistry, ingested_doc: Path) -> None
 
 
 @requires_pg
+@requires_embedding
 def test_tool_reports_distance_for_weak_hits(registry: ToolRegistry, ingested_doc: Path) -> None:
     """不设相似度阈值（C4 定案）：无关查询也会返回最近片段，故必须给出距离供模型判断。"""
     unrelated = json.loads(registry.execute("knowledge_search", {"query": "量子纠缠退相干"}))
@@ -103,6 +124,7 @@ def test_tool_reports_distance_for_weak_hits(registry: ToolRegistry, ingested_do
 
 
 @requires_pg
+@requires_embedding
 def test_tool_reports_disabled(registry: ToolRegistry, ingested_doc: Path, monkeypatch) -> None:
     """知识库关闭时明确说明，不抛异常。"""
     monkeypatch.setattr("aris.knowledge.service.module_enabled", lambda name: False)
@@ -146,6 +168,7 @@ def test_tool_rejects_bad_arguments(registry: ToolRegistry) -> None:
 
 
 @requires_pg
+@requires_embedding
 def test_agent_loop_calls_knowledge_search(
     llm_server: MockLLMServer, registry: ToolRegistry, ingested_doc: Path
 ) -> None:

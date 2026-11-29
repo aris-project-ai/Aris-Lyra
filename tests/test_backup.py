@@ -16,6 +16,16 @@ from aris.backup.models import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_running_db(monkeypatch: pytest.MonkeyPatch) -> None:
+    """备份用例默认假设数据库未运行。
+
+    真实机器上 PG 可能正跑着（备份会拒绝），用例不能依赖环境状态；
+    需要「库在跑」的用例自己 monkeypatch 覆盖。
+    """
+    monkeypatch.setattr(service, "_database_running", lambda: False)
+
+
 @pytest.fixture
 def data_dir(tmp_path: Path) -> Path:
     """一个最小的 <data>/：config + characters + 一个可重建目录。"""
