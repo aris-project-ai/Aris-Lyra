@@ -53,6 +53,7 @@ def create_app() -> FastAPI:
     from .routes import (
         about,
         audit,
+        backup,
         chat,
         config,
         dashboard,
@@ -68,6 +69,7 @@ def create_app() -> FastAPI:
     app.include_router(chat.router)
     app.include_router(about.router)
     app.include_router(ui.router)
+    app.include_router(backup.router)
     app.include_router(audit.router)
     app.include_router(providers.router)
     app.include_router(skills.router)

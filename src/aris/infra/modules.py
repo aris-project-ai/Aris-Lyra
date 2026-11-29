@@ -1,4 +1,4 @@
-"""模块开关（data/config/modules.toml）：7 个业务模块的启停与依赖解析。
+"""模块开关（data/config/modules.toml）：业务模块的启停与依赖解析。
 
 规则（v0.4.4 W3；决策 D7 / D8）：
 - 关闭模块 = `serve.assemble()` **不 import** 它（模块服务在 import 时自注册，必须
@@ -45,6 +45,13 @@ MODULES: tuple[ModuleSpec, ...] = (
         "aris.store",
         services=("store.",),
         steps=("store.db", "store.embed"),
+    ),
+    ModuleSpec(
+        "backup",
+        "备份与恢复（tar.zst + manifest）",
+        "aris.backup",
+        services=("backup.",),
+        steps=(),
     ),
     ModuleSpec(
         "knowledge",
@@ -99,6 +106,7 @@ class ModulesConfig:
     """modules.toml 的 `[modules]` 表（缺键 = true）。"""
 
     store: bool = True
+    backup: bool = True
     knowledge: bool = True
     mcp: bool = True
     behavior: bool = True

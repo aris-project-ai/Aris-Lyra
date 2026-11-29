@@ -491,8 +491,8 @@
 55. **[x] 改 `docs/dev-flow.md`（2026-11-27 已改）**：发版改革落地：`docs/dev-flow.md` §6 完整交付流程 +
     §6.4 远端/同步回 fork / fetch-depth:0 / 人工润色 + `AGENTS` §8/§9 + `release.sh` 输出已同步；
     **不加** prepare workflow / release-gate / build-before-tag / dry-run workflow / nightly / 第三方工具 / 签名分离 / 双语。
-56. **[x] 让开发者设计 UI（2026-11-28 已拿 WebChat 草图）**：WebChat 草图已给（项目根 `屏幕截图_20261128_011104.png`
-    + `屏幕截图_20261128_014945.png`），#50 据此定案；**其余不画了：参考 `docs/process/assets` + `MEMORY.md` §15，不过度设计**。
+56. **[x] 让开发者设计 UI（2026-11-28 已拿 WebChat 草图）**：WebChat 草图已给（`docs/process/assets/webui-2026-11-28/chat-desktop.png`
+    + `chat-queue-detail.png`，另有同名 HTML 在 `tmp/webui-reference/`），#50 据此定案；**其余不画了：参考 `docs/process/assets` + `MEMORY.md` §15，不过度设计**。
 57. **[x] WebChat 抄 DeepSeek Harness（2026-11-28 已定）**：**只抄界面 / 交互 / 信息架构，不抄代码 / 组件 / 架构**
     （Harness 是 React SPA + pnpm workspace；Aris Jinja SSR + Alpine + 单页，**不引入 SPA，架构不改**）。
     `ui-chat` / `ui-conversation` / `ui-dockkit` 只作交互参考；**不做大面板**。

@@ -1,17 +1,17 @@
-# Aris-Project
+<p align="center">
+  <img src="assets/banner.png" alt="Aris Project" width="720">
+</p>
 
-[![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-76bad9)](COPYING)
-[![Python](https://img.shields.io/badge/python-3.14%2B-blue)](https://www.python.org/downloads/)
+<p align="center">
+  <a href="COPYING"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-76bad9" alt="License"></a>
+  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.14%2B-blue" alt="Python"></a>
+</p>
 
 > ## 当前 `0.4.7`（`alpha-v0.4.7`；上一个正式版 `0.4.5.1`；`v1.0.0` 「跨越」施工）
 >
 > uv sync && uv run aris serve : 一键启动
 > 本版修好首次发版暴露的 CI 问题并清理文档债，不含功能变更；第三方许可清单见 `NOTICE`
 > v1.0 前接口与数据格式可能变动，介意的话先别接自己的数据。
-
-<p align="center">
-  <img src="assets/banner.png" alt="Aris Project" width="640">
-</p>
 
 ## 简介
 在 2026-07 看了 Neuro-sama 后，萌生了自建的想法；恰逢 Agentic 爆发，于是，在 AI（Opencode 伟大，无需多言）的辅助下，本项目诞生了。

@@ -15,7 +15,8 @@
 **v1.0「跨越」开发周期已启动**，**开工前准备已收口**：模块特有细节、用户可设置项、开发者输入定案，
 S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0-plan.md` §5）。
 **`S1` 已完成**（2026-11-29）：T6 验收 → T2 i18n → T1 配置项元数据 → T3 工具开关 → T4 品牌 → T7 CMCB 三态 → T8 serve。
-**`S2` 进行中**（`feat/s2-webui-shell`）：Tailwind v4 + daisyUI 5 + Alpine 管线、三段式外壳、主题切换、三态原语、`/chat` 空壳、`/about`；文档 `docs/process/v1/S2-webui-shell.md`。
+**`S2` 已完成**（合并 `e62d1ff`）：Tailwind v4 + daisyUI 5 + Alpine 管线、三段式外壳、主题切换、三态原语、`/chat` 空壳、`/about`；文档 `docs/process/v1/S2-webui-shell.md`。
+**`S3` 进行中**（`feat/s3-backup`）：`src/aris/backup/`（打包 / manifest / 恢复 / 回滚）、`aris backup` CLI、`/backup` 页面；文档 `docs/process/v1/S3-backup.md`。
 填缝车道：单实例文件锁、知识库摄入改造、CLI 拆分。
 **在手 / 待商议**：见 `todolist.md`；**文档整顿 `open1/open2` done + `v1plan split` + `§5.4/§7` + no-increment + link/check**；`MEMORY`/`S5`/`S9`/`S10`/`WebUI` 等功能 `Sx`、`S14` 另定；不在 `PROGRESS` 复制 `todolist`.
 
