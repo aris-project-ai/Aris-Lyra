@@ -61,7 +61,7 @@
 - **标准接入流**：本地模型与外部提供商共用 `ProviderConfig` / `LLMModel` / 模型选择器 / fallback /
   角色绑定；本地条目在装配时投影成固定 id `local` 的 provider，引用写 `local/<model>`。
   与远端的差别由适配器承担——远端走 HTTP（`api_format`），本地走 IPC；配置文件里不写 `transport`。
-- **决策模型是例外**：不参与 chat 的模型选择 / 角色绑定，只投影成决策 provider，
+- **决策模型是例外：不是 LLM，单独一类 `decision provider`**；不参与 chat 的模型选择 / 角色绑定 / `default_model` / chat fallback，只投影成决策 provider，
   由 `decision.toml` 的 `model = "provider/model"` 选择。
 - **专用管理面**：下载、运行时安装、worker 生命周期、GPU / VRAM、加载 / 卸载由本地模型管理器负责；
   配置写 `<data>/config/inference.toml` / `<data>/models/` 下的 manifest，**不写 `providers.toml`**；

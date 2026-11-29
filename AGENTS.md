@@ -33,6 +33,7 @@
   `docs/process/v1.0.0-plan.md` → **对应 `docs/process/v1/Sx-<主题>.md`** → **对应 `docs/forAiDoc/<MODULE>.md`**；
   **`Sx` 已开写就必须读**，**`Sx` 没开写就看 §4 + §5 再说**。**不凭记忆 / 聊天记录判断**，**不确认不当成已定**，
   **找不到对应文档或有歧义就停下来问开发者**。
+- **任何功能开工前必须停下来告诉开发者**：不只是歧义；`WebUI`、`memory`、`S1-S14`、`Sx`、`WebChat`、`S2/S8/S11`、`S10`、`decision`、`S5 inference`、`S9`、`S13`、`S14` 等**功能实现前**必须先读契约 + 说清计划 + **等开发者确认后再动手**；文档整顿不是开始功能实现；`Sx` 不代替拍板；**当前 `open2` 未完 + `S1` 未开**。
 - **不擅自删不认识的改动**：看到不理解的代码、文档、未提交改动，先问，不要当垃圾清掉。
 - 对话中称「开发者」；。
 - **极为建议：先消歧义、再商议、拍板后动手。** 需求有歧义时先列出歧义点问开发者，
@@ -388,7 +389,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | 配置体系 | `docs/forAiDoc/CONFIG.md` |
 | 启动编排 `serve/` | `docs/forAiDoc/SERVE.md` |
 | 记忆系统（AMS） | `docs/forAiDoc/MEMORY.md` + `docs/process/v1.0.0-plan.md` §4.7 + `docs/process/v1/S10-*.md`（未开工）；**AI 改 `MEMORY.md` 需开发者批准** |
-| **决策模型（门控）** | `docs/process/v1.0.0-plan.md` §4.12——**与 LLM 提供商同一套基础设施但独立类型**；输出概率分布而非文本、**不调工具、不流式**；`/v1/systemone`（TypeSafe / HF Transformers / llama.cpp）与 OpenAI Decisions 两套协议；**本地决策模型 = Aris 托管、暂不推荐具体模型**；任何功能不得以「存在决策模型」为前提。**动这块之前必须先读该节，不要把它当成小模型或聊天补全** |
+| **决策模型（门控）** | `docs/process/v1.0.0-plan.md` §4.12——**决策模型不是 LLM，是单独一类（`decision provider`），不是对话模型/主模型，不是小模型兜底，不是 `openai_chat`/`openai_responses`/`anthropic_messages`，不是 `llm_error_mode`，不是 `thinking`，不是 `openai_live`/`full_duplex`**；**与 LLM 提供商同一套基础设施但独立类型**；输出概率分布而非文本、**不生成文本、不调工具、不流式、不 fallback 到 LLM、不与 chat fallback 混**；`/v1/systemone`（TypeSafe / HF Transformers / llama.cpp decision GGUF）与 OpenAI Decisions 两套协议；**`api_format systemone/openai_decisions/local` + `decision.model` `provider/model`；不是 `default_model`；不是 `fallback_models`；不参与 `memory`/`chat`**；**本地决策模型 = Aris 托管、暂不推荐具体模型**；任何功能不得以「存在决策模型」为前提。**动这块之前必须先读该节，不要把它当成小模型或聊天补全** |
 | 知识库 | `docs/forAiDoc/KNOWLEDGE-BASE.md` |
 | 通用 MCP 客户端 | `docs/forAiDoc/MCP.md` |
 | 技能系统 | `docs/forAiDoc/SKILLS.md` |

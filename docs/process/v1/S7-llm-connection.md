@@ -9,7 +9,8 @@
 
 把 LLM 配置收成**一层 provider（连接）**：协议在 provider 层、引用统一 `provider/model`、
 id 创建后不可改、fallback 只有顶层一条链；本地 / 决策投影到同一套 provider 抽象，
-全双工留 v1.x，各自走独立入口，不互相污染。
+**决策模型不是 LLM，是单独一类 `decision provider`**；不是 `openai_chat`/`openai_responses`/`anthropic_messages`；不是 `default_model`/`fallback_models`；不调工具、不流式、不生成文本、不 fallback 到 LLM；
+**全双工留 v1.x，各自走独立入口，不互相污染。**
 
 ## 2. 出口条件（DoD）
 
@@ -22,7 +23,7 @@ id 创建后不可改、fallback 只有顶层一条链；本地 / 决策投影�
 | 5 | 不粘滞、不竞速 | 下一次请求仍从会话模型或 `default_model` 开始；`llm.race` 服务与竞速代码删除 |
 | 6 | 删除受引用保护 | provider / 模型被 `default_model`、`fallback_models`、会话、角色、`decision.model` 引用时拒绝删除并列出位置 |
 | 7 | 本地投影可用 | 本地模型投影为固定 id `local` 的 provider，引用写 `local/<model>`；加载 + 推理计入本次总预算；加载失败 / busy / 预算不足跳下一条 |
-| 8 | 决策隔离 | `decision.model = "provider/model"`，只接受决策协议族与本地决策模型；无 fallback 链；失败降级到概率 / 规则 |
+| 8 | 决策隔离 | **决策模型不是 LLM，单独一类**；`decision.model = "provider/model"`，只接受决策协议族 `systemone`/`openai_decisions` + 本地 `local/<model>` decision；无 fallback 链、不 fallback 到 LLM；不调工具不流式不生成文本；失败降级到概率 / 规则 |
 | 9 | 全双工不进 v1.0 | `api_format = "openai_live"` 与 `full_duplex` 能力名只保留在契约文档；加载器遇到 `openai_live` 直接报「v1.x 支持」；不建适配器 / `full_duplex.toml` / 语音入口 |
 | 10 | 回归干净 | `bash scripts/check.sh` 全绿；`aris serve --dry-run` 启动检查通过 |
 

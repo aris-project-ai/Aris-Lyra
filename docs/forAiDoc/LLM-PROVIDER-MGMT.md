@@ -14,7 +14,7 @@
 - **id 稳定**：provider id 与模型 id 创建后不可改；`name` / `request_name` / 元信息可改。
   provider id 不能含 `/`；模型 id 在 provider 内唯一，可以含 `/`。
 - **协议族**：`openai_chat` / `openai_responses` / `anthropic_messages`（对话）、`systemone` /
-  `openai_decisions`（决策）、`local`（本地托管，内部投影）。`openai_live`（全双工）**v1.0 不可选**，
+  `openai_decisions`（**决策，不是 LLM，单独一类**）、`local`（本地托管，内部投影；chat 与 decision 分清）。`openai_live`（全双工）**v1.0 不可选**，
   加载器遇到直接报「v1.x 支持」。
 - **不提供官方预设与支持列表**：用户手动建连接、填地址 / 密钥名 / 模型；`api_format` 只描述协议，
   不描述厂商。
@@ -88,8 +88,9 @@ timeout = 30
 
 - **本地模型**（`local/<model>`）由 `inference` 投影，不写 `providers.toml`，管理入口在本地模型页；
   删除时执行同一套引用检查。详见 `docs/process/v1.0.0-plan.md` §4.29。
-- **决策模型**只由 `decision.model` 选择，协议族 `systemone` / `openai_decisions` / 本地 decision；
-  没有 fallback 链，失败降级到概率 / 规则（§4.12）。
+- **决策模型不是 LLM，是单独一类 `decision provider`**；只由 `decision.model` 选择，协议族 `systemone` / `openai_decisions` / 本地 decision；
+  **不是 `default_model`/`fallback_models`，不是 chat model，不调工具、不流式、不生成文本，不 `llm_error_mode`，不 `thinking`，不 `openai_live`**；
+  **没有 fallback 链，不 fallback 到 LLM，不与 chat fallback 混**，失败降级到概率 / 规则（§4.12）；任何功能不以存在决策模型为前提。
 - **全双工**整体移出 v1.0：只保留 `full_duplex` 能力名与 `FullDuplexAdapter` 接口文档（§4.28）；
   v1.0 不建适配器 / `full_duplex.toml` / 语音入口。
 - **错误处理**：必填配置缺失或非法 = 功能不可用 + error 日志；运行期请求失败按 §3.9 的占位与

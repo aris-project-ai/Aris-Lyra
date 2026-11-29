@@ -34,6 +34,7 @@ S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0
 - **记忆 / AMS**（`MEMORY.md`，**当前契约**；`memory/` 仅壳，S10）：**`Memorate`**；**不加锁 + 串行队列**；compact + 事件抽取 + **两周记（fortnightly journal）**；**`memory_write_events` 仅事件抽取**；**两周记只读 + `memory_write_fortnightly_journal`(只在该会话，必须调用，没调用提醒，读了但没写 vs 调用失败分开，**多次=完全覆盖**，不是事件/新事实，主进程一事务 `kind=fortnightly_journal`)**；**v1 不开放模型主动写事件/新事实**；**记忆写工具串行**；记忆键 `advanced`；**AI 改 `MEMORY.md` 需开发者批准**。
 - **全双工**：**v1.0 不做**；只留 `full_duplex` 能力名 + `FullDuplexAdapter` 文档；`openai_live` 加载器拒绝；§4.28 v1.x；**v1.0 不做 STT/TTS**（Edge TTS v1.x 语音批次；STT 待选型 v1.x）。
 - **本地模型体系 `inference` + embedding**（`S5-local-inference.md` + §4.29 + `EMBEDDING.md`）：**`inference` 不是只为 embedding**（chat + embedding + decision + worker + `inference.backends` + `inference.embed` + `local/<model>` + `<data>/models`/`<data>/runtime`）；**`store/embedding` Bekko provider 退役→`inference`**；**当前 Bekko，将要被 Granite R2 取代，不锁死单一模型；不定死 384；`S1`/`S5` 对齐**。**开工前必读 `S5`**。**`v1.0.0-plan` 拆分并入文档整顿**。
+- **决策模型不是 LLM**：单独 `decision provider`；`systemone/openai_decisions/local decision`；不是 `openai_chat`/`openai_responses`/`anthropic_messages`；不是 `default_model`/chat fallback/`llm_error`/`thinking`/`openai_live`；不调工具不流式不生成文本；no fallback to LLM；**§4.12 `S5` `S7` `S11`**；不以存在决策模型为前提。
 - **embedding**（§4.6/§4.29 + `EMBEDDING.md` + `S5`）：**本地 `inference`；推荐 `granite-embedding-97m-multilingual-r2`（Granite R2，384，Apache-2.0）取代 Bekko a25m；不锁死单一模型；`granite-embedding-311m-multilingual-r2`@384；取消冷侧 BGE-M3；旧库本机直接删；删表重建；影子表+原子切换保留；迁移兼容性 v1.0.0 后；代码 `BEKKO_A25M` 之后改**。
 - **knowledge**（`KNOWLEDGE-BASE.md` + S12）：`memory→总线→store`；**不做独立 skill**（A3；`knowledge_search` 普通工具）；**每文档一事务 + embedding 移出 + 文档级继续/环境级中止 + 不建状态列/不续传 + `ensure_index` 不连坐 + CLI `failed`→1 + Ctrl-C 130**；**store 池**(`pool_min=1/max=8/timeout=5`,`check_connection`,`StoreUnavailable`,`store.ready`,`pool`...);**S6...**。
 - **store**（§3.7 + S5）：**总线化 `store.connect` 池化上下文**；**`StoreUnavailable`**；**`store.ready`**；**迁移 `register` + commit**；**PG 18.6 + pgvector 0.8.6 + micromamba 精确钉**（S1 保 17/0.8.1，S5 切 + 重建 `<data>/pgdata`）；`store` 不认业务语义。
@@ -41,6 +42,10 @@ S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0
 - **i18n / 文案**：`t()` `zh-CN` 兜底；S1 全填；**v1 zh-CN**；**用户可见文案不硬编码**；**对外文案 `branding.py`**；**文案不做人味**。
 - **配置**：`<data>/config/` + seed；**扁平键不做预设**；**`S4` 前不新增随档模块配置文件**；**改配置 CLI 不加写命令**；`settings` `memory`...
 - **文档**：**`AGENTS > forAiDoc > PROGRESS/todolist`**；**`docs/forAiDoc` 只契约**；**状态→PROGRESS、待办→todolist、过程→archive**；**彻底抛弃增量式文档**；**`MEMORY.md` AI 改需批准**；**`README`/`Aris-Project.md` 要开发者同意**；**全面消除歧义 + 开工前文档重整**；`docs/dev-flow.md` 已改发版。
+
+## 功能开工前
+
+- **任何功能开工前必须停下来告诉开发者**：`WebUI`/`memory`/`S1-S14`/`Sx`/`WebChat`/`decision`/`S5`/`S9`/`S13`/`S14` 等先读契约 + 说清计划 + 等确认；`open2`/`S1`.
 
 ## 阻塞
 
