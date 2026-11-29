@@ -24,7 +24,8 @@ def _write_modules(path: Path, body: str) -> Path:
 
 def test_defaults_are_all_enabled() -> None:
     state = resolve_modules(ModulesConfig())
-    assert len(state.enabled) == len(MODULES) == 7
+    # 模块数随批次增加（S3 加了 backup）；这里只要求「默认全部启用」且数目一致
+    assert len(state.enabled) == len(MODULES)
     assert all(state.enabled.values())
     assert state.enabled_steps() == {}
     assert state.reasons == {}

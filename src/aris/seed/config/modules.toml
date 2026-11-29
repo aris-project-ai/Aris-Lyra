@@ -3,6 +3,7 @@
 
 [modules]
 store = true
+backup = true
 knowledge = true
 mcp = true
 behavior = true

@@ -823,6 +823,86 @@ def _cmd_services(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_backup(args: argparse.Namespace) -> int:
+    """备份与恢复：create / list / restore / delete / verify（S3）。"""
+    from pathlib import Path
+
+    from aris.backup import BackupError
+    from aris.backup.service import (
+        backups_dir,
+        create_backup,
+        delete_backup,
+        list_backups,
+        restore_backup,
+        verify_backup,
+    )
+
+    action = args.backup_command
+
+    try:
+        if action == "create":
+            result = create_backup(full=args.full, notes=args.notes or "", force=args.force)
+            print(t("cli.backup.created", path=result.path))
+            print(t("cli.backup.created_meta", size=result.info.size_bytes, files=result.info.name))
+            if result.excluded:
+                print(t("cli.backup.excluded", names=", ".join(result.excluded)))
+            print(t("cli.backup.duration", seconds=f"{result.duration_s:.1f}"))
+            return 0
+
+        if action == "list":
+            infos = list_backups()
+            if not infos:
+                print(t("cli.backup.empty", dir=backups_dir()))
+                return 0
+            print(t("cli.backup.list_header", dir=backups_dir(), count=len(infos)))
+            for info in infos:
+                print(
+                    t(
+                        "cli.backup.list_row",
+                        name=info.name,
+                        size=info.size_bytes,
+                        version=info.app_version,
+                        full="full" if info.full else "lite",
+                        notes=info.notes,
+                    )
+                )
+            return 0
+
+        if action == "restore":
+            package = Path(args.path)
+            if not args.yes:
+                print(t("cli.backup.restore_warning", path=package))
+                answer = input(t("cli.backup.confirm"))
+                if answer.strip().lower() not in ("y", "yes"):
+                    print(t("cli.backup.cancelled"))
+                    return 0
+            result = restore_backup(package)
+            print(t("cli.backup.restored", path=result.restored_from))
+            if result.pre_restore_snapshot:
+                print(t("cli.backup.snapshot", path=result.pre_restore_snapshot))
+            for warning in result.warnings:
+                print(t("cli.backup.warning", text=warning))
+            return 0
+
+        if action == "delete":
+            delete_backup(Path(args.path))
+            print(t("cli.backup.deleted", path=args.path))
+            return 0
+
+        if action == "verify":
+            warnings = verify_backup(Path(args.path))
+            print(t("cli.backup.verified", path=args.path))
+            for warning in warnings:
+                print(t("cli.backup.warning", text=warning))
+            return 0
+    except BackupError as exc:
+        print(t("cli.backup.error", error=exc))
+        return 1
+
+    print(t("common.unknown_subcommand", command="backup", value=action))
+    return 2
+
+
 def _extract_psql_passthrough(argv: list[str]) -> tuple[list[str], list[str]]:
     """摘出 `aris db psql` 之后的参数（原样透传，不参与 argparse）。
 
@@ -1289,6 +1369,27 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
     p_tools_list.add_argument("--json", action="store_true", help=t("cli.tools.json"))
     p_tools_list.set_defaults(func=_cmd_tools)
 
+    p_backup = sub.add_parser("backup", help=t("cli.help.backup"))
+    p_backup_sub = p_backup.add_subparsers(dest="backup_command")
+    p_backup_create = p_backup_sub.add_parser("create", help=t("cli.help.backup.create"))
+    p_backup_create.add_argument("--full", action="store_true", help=t("cli.help.backup.full"))
+    p_backup_create.add_argument("--force", action="store_true", help=t("cli.help.backup.force"))
+    p_backup_create.add_argument("--notes", default="", help=t("cli.help.backup.notes"))
+    p_backup_create.set_defaults(func=_cmd_backup)
+    p_backup_list = p_backup_sub.add_parser("list", help=t("cli.help.backup.list"))
+    p_backup_list.set_defaults(func=_cmd_backup)
+    p_backup_restore = p_backup_sub.add_parser("restore", help=t("cli.help.backup.restore"))
+    p_backup_restore.add_argument("path", help=t("cli.help.backup.path"))
+    p_backup_restore.add_argument("-y", "--yes", action="store_true", help=t("cli.help.backup.yes"))
+    p_backup_restore.set_defaults(func=_cmd_backup)
+    p_backup_delete = p_backup_sub.add_parser("delete", help=t("cli.help.backup.delete"))
+    p_backup_delete.add_argument("path", help=t("cli.help.backup.path"))
+    p_backup_delete.set_defaults(func=_cmd_backup)
+    p_backup_verify = p_backup_sub.add_parser("verify", help=t("cli.help.backup.verify"))
+    p_backup_verify.add_argument("path", help=t("cli.help.backup.path"))
+    p_backup_verify.set_defaults(func=_cmd_backup)
+    p_backup.set_defaults(func=_cmd_backup, backup_command="list")
+
     p_services = sub.add_parser("services", help=t("cli.help.services"))
     p_services_sub = p_services.add_subparsers(dest="services_command")
     p_services_list = p_services_sub.add_parser("list", help=t("cli.help.services.list"))
@@ -1301,6 +1402,7 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
         "knowledge": p_kb,
         "tools": p_tools,
         "services": p_services,
+        "backup": p_backup,
     }
     return parser, parsers
 
@@ -1319,7 +1421,17 @@ def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     # doctor / db / store / knowledge / serve / web 是环境与运维命令，始终显示 INFO
     # 级别——serve 的启动清单本身就是输出，web 的监听地址也要看得见
-    ops_commands = ("doctor", "db", "store", "knowledge", "serve", "web", "tools", "services")
+    ops_commands = (
+        "doctor",
+        "db",
+        "store",
+        "knowledge",
+        "serve",
+        "web",
+        "tools",
+        "services",
+        "backup",
+    )
     console_level = "INFO" if (args.verbose or args.command in ops_commands) else None
     # chat 命令默认不向控制台输出日志——全屏 TUI 由 prompt_toolkit 接管终端，
     # loguru 直接写 stderr 会破坏渲染（spinner 残留、界面错位）；日志仍写文件。
@@ -1344,7 +1456,7 @@ def main(argv: list[str] | None = None) -> int:
 
     _state = resolve_modules(load_modules())
     for _name, _import_path in _state.import_paths():
-        if _name in {"store", "knowledge"}:
+        if _name in {"store", "knowledge", "backup"}:
             _module = importlib.import_module(_import_path)
             _register = getattr(_module, "register", None)
             if callable(_register):
@@ -1357,6 +1469,7 @@ def main(argv: list[str] | None = None) -> int:
         "knowledge": "knowledge_command",
         "tools": "tools_command",
         "services": "services_command",
+        "backup": "backup_command",
     }
     for name, attr in sub_attr.items():
         if args.command == name and getattr(args, attr, None) is None:
