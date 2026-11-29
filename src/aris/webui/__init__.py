@@ -133,30 +133,85 @@ def probe_server() -> dict[str, Any]:
     }
 
 
+# 端口冲突时向上扫描的个数（SERVE.md §4 的代码常量）
+_PORT_SCAN = 10
+
+# 运行期地址文件（原子写；正常退出删除）
+WEBUI_STATE_FILE = "webui.json"
+
+
+def _free_port(host: str, start: int) -> int:
+    """从 `start` 起向上扫，返回第一个可绑定的端口；扫满仍不行抛 RuntimeError。"""
+    candidate = start
+    for _ in range(_PORT_SCAN):
+        if not port_in_use(host, candidate):
+            return candidate
+        candidate += 1
+    raise RuntimeError(f"端口 {host}:{start}~{candidate - 1} 都被占用")
+
+
+def _state_path():
+    from ..infra import paths
+
+    return paths.state_dir() / WEBUI_STATE_FILE
+
+
+def _write_state(host: str, port: int, version: str) -> None:
+    """原子写 `<data>/state/webui.json`（先写临时文件再 rename）。"""
+    import json
+    import os
+    from datetime import datetime
+
+    path = _state_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "addr": f"http://{host}:{port}",
+        "pid": os.getpid(),
+        "started_at": datetime.now().isoformat(timespec="seconds"),
+        "app_version": version,
+    }
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _remove_state() -> None:
+    """正常退出删除地址文件（崩溃残留由读者按 pid + /api/health 判失效）。"""
+    import contextlib
+
+    with contextlib.suppress(OSError):
+        _state_path().unlink(missing_ok=True)
+
+
 def start_server(host: str | None = None, port: int | None = None) -> str:
     """总线服务：启动 WebUI 管理后台（**阻塞**，`aris web` 与 `aris serve` 共用）。
 
-    端口被占用（多半是另一个 `aris web` / `aris serve` 在跑）时抛 RuntimeError，
-    由调用方决定是拒绝启动 webui 还是整体退出——见 docs/forAiDoc/SERVE.md 第 4 节。
+    端口被占时从配置端口向上扫 10 个（SERVE.md §4），不再拒绝启动；绑定成功后
+    原子写 `<data>/state/webui.json`，正常退出删除。
     """
     import uvicorn
     from loguru import logger
 
+    from .. import __version__
+
     bind_host, bind_port, warning = _resolve_bind(host, port)
     if warning:
         logger.warning(warning)
-    if port_in_use(bind_host, bind_port):
-        raise RuntimeError(
-            f"端口 {bind_host}:{bind_port} 已被占用，可能是另一个 `aris web` / `aris serve` 在运行"
-        )
+    actual_port = _free_port(bind_host, bind_port)
+    if actual_port != bind_port:
+        logger.warning(f"{bind_host}:{bind_port} 被占用，改用 {actual_port}")
     from .auth import is_password_configured
 
     app = create_app()
     if not is_password_configured():
         logger.warning("WebUI 运行在免鉴权模式：任何能访问该地址的请求都视为已登录")
-    logger.info(f"WebUI 启动：http://{bind_host}:{bind_port}")
-    uvicorn.run(app, host=bind_host, port=bind_port, log_level="info")
-    return f"http://{bind_host}:{bind_port}"
+    _write_state(bind_host, actual_port, __version__)
+    try:
+        logger.info(f"WebUI 启动：http://{bind_host}:{actual_port}")
+        uvicorn.run(app, host=bind_host, port=actual_port, log_level="info")
+    finally:
+        _remove_state()
+    return f"http://{bind_host}:{actual_port}"
 
 
 def register() -> None:

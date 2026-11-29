@@ -27,15 +27,22 @@ from .conf import ServeConfig
 
 @dataclass(frozen=True)
 class ServeStep:
-    """一个启动步骤。"""
+    """一个启动步骤（SERVE.md §3 / §5）。
+
+    level：`fatal`（立即中止）/ `required`（继续启动、结束时退出 1）/ `optional`。
+    resident：常驻步骤（WebUI / platforms）；有 resident 才保持前台。
+    needs：**只决定启动顺序与 `--only` 闭包**，不再「依赖失败就跳过依赖方」。
+    """
 
     name: str
     label: str
     probe: Callable[[], str]
-    level: str = "optional"  # required / optional（required 失败会让依赖它的步骤跳过）
+    level: str = "optional"  # fatal / required / optional
     start: Callable[[], str] | None = None  # None = import 即就绪，无启动动作
-    needs: tuple[str, ...] = ()  # 依赖的步骤名（--only 会自动补齐）
+    stop: Callable[[], object] | None = None  # 收尾动作（幂等；失败只记 warning）
+    needs: tuple[str, ...] = ()  # 只排序 / 闭包，不级联跳过
     blocks: bool = False  # True = 阻塞步骤（WebUI），编排方最后调用
+    resident: bool = False  # 常驻步骤（有它才保持前台）
 
 
 def _probe_services() -> str:
@@ -279,11 +286,16 @@ def _start_webui() -> str:
     return str(call("webui.start") or "")
 
 
+def _stop_webui() -> object:
+    """收尾动作：WebUI 自停（uvicorn 阻塞在 start 里，返回即已停）。"""
+    return None
+
+
 def build_steps(config: ServeConfig) -> list[ServeStep]:
     """按配置生成步骤表（列表顺序 = 启动顺序）。"""
     embed_start = _start_embed if config.preload_embedding else None
     return [
-        ServeStep("services", "services", _probe_services, level="required"),
+        ServeStep("services", "services", _probe_services, level="fatal"),
         ServeStep("data", "data", _probe_data, start=_start_data),
         ServeStep("core", "core.llm", _probe_llm),
         ServeStep("character", "character", _probe_character, start=_start_character),
@@ -294,6 +306,7 @@ def build_steps(config: ServeConfig) -> list[ServeStep]:
             lambda: _probe_db(config.init_db),
             level="required",
             start=lambda: _start_db(config.start_db, config.init_db),
+            stop=lambda: call("store.stop", only_self_started=True),
         ),
         ServeStep("store.embed", "store.embed", _probe_embed, start=embed_start),
         ServeStep(
@@ -304,7 +317,15 @@ def build_steps(config: ServeConfig) -> list[ServeStep]:
             needs=("store.db",),
         ),
         ServeStep("mcp", "mcp", _probe_mcp),
-        ServeStep("webui", "webui", _probe_webui, start=_start_webui, blocks=True),
+        ServeStep(
+            "webui",
+            "webui",
+            _probe_webui,
+            start=_start_webui,
+            blocks=True,
+            resident=True,
+            stop=_stop_webui,
+        ),
     ]
 
 

@@ -1,7 +1,7 @@
 # S1 契约与地基
 
-> 状态：进行中（T6 已落地，只验收；T1/T2/T3/T4/T7/T8 待开工）
-> 归档：S1 完成后在本行标「已完成」，暂不移入 `docs/archive/`，等 `v1.0.0` 大体完成、`S14` 之前再移动。
+> 状态：已完成（2026-11-29；T1–T8 全部落地并验收）
+> 归档：`v1.0.0` 大体完成、`S14` 之前再移入 `docs/archive/`（当前留在 `docs/process/v1/` 供后续批次引用）。
 > 契约：§6 的问题已答；2026-11-07 方案 D 落定；2026-11-11 补 T7 CMCB 缺失三态；
 > 2026-11-22 补 T8 serve 部分启动与 WebUI 端口 fallback，见 `docs/forAiDoc/SERVE.md`
 > 代码入口：`src/aris/infra/`（config_items / components / toml / settings / branding）、`src/aris/i18n/`、`src/aris/behavior/registry.py`、`src/aris/core/bus.py`、`src/aris/cli.py` → `src/aris/cli/`（S1 后 CLI 拆分）
@@ -316,6 +316,10 @@ S1 不碰这块。
 - **不做**：`call_required()` / `has_service` 语义变更 / 读 `modules.toml` 判断装配状态。
 
 ### T8 serve 部分启动与 WebUI 端口 fallback（2026-11-22 补）
+
+> 状态：已落地（2026-11-29）。`fatal`/`required`/`optional` 三档、`ok`/`degraded`/
+> `failed`/`skipped` 四态、`resident`/`stop`、`needs` 只排序、端口顺延 + `webui.json`；
+> `tests/test_serve.py`、`tests/test_serve_t8.py`。
 
 契约在 `docs/forAiDoc/SERVE.md` §3（步骤表）/ §4（端口）/ §5（三档四态、退出码、收尾），这里只记 S1 落地范围：
 

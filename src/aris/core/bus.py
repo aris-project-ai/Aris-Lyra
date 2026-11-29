@@ -44,6 +44,15 @@ CORE_SERVICE_PREFIXES = frozenset({"llm", "audit", "http", "config"})
 _assembled: frozenset[str] | None = None
 
 
+def _same_target(old: Callable[..., Any], new: Callable[..., Any]) -> bool:
+    """两个注册项是否指向同一实现（bound method 每次访问都是新对象）。"""
+    if old is new:
+        return True
+    return getattr(old, "__self__", object()) is getattr(new, "__self__", None) and getattr(
+        old, "__func__", None
+    ) is getattr(new, "__func__", None)
+
+
 def provide(service: str, fn: Callable[..., Any]) -> None:
     """注册一个服务（同步调用，可有返回值）。
 
@@ -51,7 +60,7 @@ def provide(service: str, fn: Callable[..., Any]) -> None:
     """
     with _services_lock:
         # 同一实现重复注册是幂等的（组装根与 CLI 入口都会调模块 register()），不吵
-        if service in _services and _services[service] is not fn:
+        if service in _services and not _same_target(_services[service], fn):
             logger.warning(f"服务 {service} 被重复注册，覆盖旧实现")
         _services[service] = fn
 

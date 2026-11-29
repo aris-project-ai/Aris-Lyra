@@ -32,7 +32,7 @@ from ..infra.settings import get_settings
 from .conf import ServeConfig, get_serve_config
 from .steps import ServeStep, build_steps
 
-_STATUS_SYMBOL = {"ok": "✓", "failed": "✗", "skipped": "–"}
+_STATUS_SYMBOL = {"ok": "✓", "degraded": "!", "failed": "✗", "skipped": "–"}
 _LABEL_WIDTH = 12
 
 
@@ -136,26 +136,19 @@ def run_plan(
     dry_run: bool = False,
     force_skip: dict[str, str] | None = None,
 ) -> tuple[list[StepOutcome], list[ServeStep]]:
-    """按序执行非阻塞步骤，返回 ``(结果, 待执行的阻塞步骤)``。
+    """按序执行非阻塞步骤，返回 `(结果, 待执行的常驻步骤)`。
 
-    ``dry_run=True`` 时只跑探针，不执行任何启动动作。``required`` 步骤失败后，
-    依赖它的步骤标记为 skipped（其余照常继续——serve 不整体退出）。
-    ``force_skip``：模块开关关闭的步骤 → 跳过原因（清单里显示「已关闭」）。
+    三档（SERVE.md §5）：`fatal` 立即中止；`required` 记 failed 后继续、结束时退出 1；
+    `optional` 只影响自己。`needs` 只负责顺序与 `--only` 闭包，**不再**「依赖失败就跳过
+    依赖方」——每个模块自己降级、残缺运行。
+    `dry_run=True` 只跑探针。`force_skip`：模块开关关闭的步骤 → 跳过原因。
     """
     outcomes: list[StepOutcome] = []
     deferred: list[ServeStep] = []
-    failed_required: set[str] = set()
     forced = force_skip or {}
-    planned = {step.name for step in steps}
     for step in steps:
         if step.name in forced:
             reason = forced[step.name]
-            logger.warning(f"跳过 {step.label}：{reason}")
-            outcomes.append(StepOutcome(step, "skipped", reason))
-            continue
-        blocked_by = [dep for dep in step.needs if dep not in planned or dep in failed_required]
-        if blocked_by:
-            reason = f"依赖的步骤未启用或失败（{', '.join(blocked_by)}），已跳过"
             logger.warning(f"跳过 {step.label}：{reason}")
             outcomes.append(StepOutcome(step, "skipped", reason))
             continue
@@ -169,25 +162,41 @@ def run_plan(
         except Exception as exc:  # noqa: BLE001
             logger.error(f"{step.label} 启动失败：{exc}")
             outcomes.append(StepOutcome(step, "failed", str(exc)))
-            if step.level == "required":
-                failed_required.add(step.name)
+            if step.level == "fatal":
+                logger.error("fatal 步骤失败，立即中止后续步骤")
+                break
         else:
             outcomes.append(StepOutcome(step, "ok", str(detail)))
     return outcomes, deferred
 
 
-def _teardown(config: ServeConfig) -> None:
-    """退出收尾：只停「本次 serve 自启的」数据库（原本在跑的不动）。"""
+def _teardown_steps(steps: list[ServeStep], config: ServeConfig) -> int:
+    """收尾：按装配顺序倒序调 stop（幂等；单个失败只 warning）。
+
+    固定语义（SERVE.md §5）：`platforms.stop` → `chat.drain` → WebUI 自停 →
+    `store.stop`；S1 时 platforms / chat.drain 可能还没装配，按「存在才调」处理。
+    返回退出码：收尾期间的二次 Ctrl-C → 130。
+    """
+    exit_code = 0
+    for step in reversed(steps):
+        if step.stop is None:
+            continue
+        try:
+            step.stop()
+        except KeyboardInterrupt:
+            logger.warning("再次收到中断：强制退出，数据库可能仍在运行（用 `aris db stop` 停）")
+            return 130
+        except Exception as exc:  # noqa: BLE001 —— 单个 stop 失败不连坐
+            logger.warning(f"收尾 {step.label} 失败：{exc}")
+    # chat.drain / platforms.stop 由对应模块提供，未装配时 call 返回 None（三态降级）
+    for service in ("platforms.stop", "chat.drain"):
+        try:
+            call(service)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"收尾 {service} 失败：{exc}")
     if not config.stop_db_on_exit:
         logger.info("按配置保留数据库运行（stop_db_on_exit = false）")
-        return
-    try:
-        stopped = call("store.stop", only_self_started=True)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(f"停止数据库失败：{exc}")
-        return
-    if stopped:
-        logger.info("已停止本次自启的数据库（原先就在运行的实例不受影响）")
+    return exit_code
 
 
 def _log_outcome(outcome: StepOutcome) -> None:
@@ -256,21 +265,22 @@ def serve(
     for outcome in outcomes:
         _log_outcome(outcome)
 
-    failed_required = [
-        outcome
-        for outcome in outcomes
-        if outcome.status == "failed" and outcome.step.level == "required"
-    ]
+    failed_fatal = [o for o in outcomes if o.status == "failed" and o.step.level == "fatal"]
+    failed_required = [o for o in outcomes if o.status == "failed" and o.step.level == "required"]
     if dry_run:
         passed = sum(outcome.status == "ok" for outcome in outcomes)
         failed = sum(outcome.status == "failed" for outcome in outcomes)
         logger.info(f"dry-run 结束：探针通过 {passed} 项、失败 {failed} 项；未启动任何东西")
-        return 1 if failed_required else 0
+        return 1 if (failed_fatal or failed_required) else 0
 
     logger.info(f"总线服务已注册 {len(services())} 个 · Ctrl-C 停止")
-    exit_code = 1 if failed_required else 0
+    exit_code = 1 if (failed_fatal or failed_required) else 0
+    if failed_fatal:
+        # fatal 已经中止了后续步骤，不必再拉起常驻步骤
+        _teardown_steps(plan, config)
+        return exit_code
     if not deferred:
-        # 没有常驻步骤（webui 未启用 / 被 --skip）时不该"起了又立刻停"——那等于白折腾
+        # 没有常驻步骤（webui 未启用 / 被 --skip）时不该「起了又立刻停」——那等于白折腾
         # 一遍，也让 `aris serve --only store.db` 这种用法彻底没用
         logger.warning(
             "没有常驻步骤（webui 未启用或被跳过）：不执行收尾，数据库保持运行"
@@ -288,11 +298,9 @@ def serve(
         logger.error(f"{deferred[0].label if deferred else 'serve'} 启动失败：{exc}")
         exit_code = 1
     finally:
-        try:
-            _teardown(config)
-        except KeyboardInterrupt:  # 二次 Ctrl-C：放弃收尾，立刻退出
-            logger.warning("再次收到中断：强制退出，数据库可能仍在运行（用 `aris db stop` 停）")
-            exit_code = 130
+        teardown_code = _teardown_steps(plan, config)
+        if teardown_code:
+            exit_code = teardown_code
     return exit_code
 
 

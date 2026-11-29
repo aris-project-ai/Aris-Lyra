@@ -86,8 +86,8 @@ def test_optional_failure_continues() -> None:
     assert calls == ["b"]
 
 
-def test_required_failure_skips_dependents() -> None:
-    """required 步骤失败后，依赖它的步骤跳过，其余照常（serve 不整体退出）。"""
+def test_required_failure_continues_starting() -> None:
+    """required 步骤失败后**不**跳过依赖方：每个模块自己降级、残缺运行（SERVE.md §5）。"""
 
     def boom() -> str:
         raise RuntimeError("PG 起不来")
@@ -99,12 +99,28 @@ def test_required_failure_skips_dependents() -> None:
         _step("web", start=_recorder(calls, "web")),
     ]
     outcomes, _ = run_plan(steps)
-    assert [o.status for o in outcomes] == ["failed", "skipped", "ok"]
-    assert calls == ["web"]
+    assert [o.status for o in outcomes] == ["failed", "ok", "ok"]
+    assert calls == ["kb", "web"]
 
 
-def test_skipped_dependency_skips_dependent() -> None:
-    """依赖的步骤没在计划里（被 --skip 掉）时，依赖方跳过而不是硬跑成失败。"""
+def test_fatal_aborts_remaining_steps() -> None:
+    """fatal 步骤失败立即中止，后续步骤不执行。"""
+
+    def boom() -> str:
+        raise RuntimeError("services 自检失败")
+
+    calls: list[str] = []
+    steps = [
+        _step("services", level="fatal", start=boom),
+        _step("db", start=_recorder(calls, "db")),
+    ]
+    outcomes, _ = run_plan(steps)
+    assert [o.status for o in outcomes] == ["failed"]
+    assert calls == []
+
+
+def test_skipped_step_is_not_run() -> None:
+    """--skip 掉的步骤不跑；依赖它的步骤照常（needs 不再级联跳过）。"""
     calls: list[str] = []
     steps = [
         _step("db"),
@@ -112,8 +128,8 @@ def test_skipped_dependency_skips_dependent() -> None:
     ]
     plan = select_steps(steps, None, ["db"])
     outcomes, _ = run_plan(plan)
-    assert [o.status for o in outcomes] == ["skipped"]
-    assert calls == []
+    assert [o.status for o in outcomes] == ["ok"]
+    assert calls == ["kb"]
 
 
 def test_blocking_step_is_deferred() -> None:
@@ -146,9 +162,11 @@ def test_builtin_steps_shape() -> None:
         "webui",
     ]
     levels = {s.name: s.level for s in steps}
-    # required 只有「服务表自检」与「数据库」两项
-    assert {n for n, level in levels.items() if level == "required"} == {"services", "store.db"}
+    # fatal 只有 services；required 只有 store.db（SERVE.md §3 / §5）
+    assert {n for n, level in levels.items() if level == "fatal"} == {"services"}
+    assert {n for n, level in levels.items() if level == "required"} == {"store.db"}
     assert [s.name for s in steps if s.blocks] == ["webui"]
+    assert [s.name for s in steps if s.resident] == ["webui"]
     assert {s.name: s.needs for s in steps}["knowledge"] == ("store.db",)
 
     # 关掉预热时，store.embed 退化为「只探针、无启动动作」
