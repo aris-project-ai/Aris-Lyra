@@ -1,56 +1,39 @@
 {% extends "base.html" %}
-{% block title %}仪表盘 - {{ app_name }}{% endblock %}
+{% block title %}{{ t('nav.dashboard') }} - {{ app_name }}{% endblock %}
 {% block content %}
-<h2 class="text-2xl font-semibold mb-6">仪表盘</h2>
+<h1 class="mb-6 text-2xl font-semibold">{{ t('dashboard.welcome') }}</h1>
 
-<!-- 统计卡片 -->
-<div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
-    <div class="bg-white rounded-lg shadow p-4">
-        <div class="text-sm text-gray-500">今日对话数</div>
-        <div class="text-3xl font-bold mt-1">{{ stats.chat_count }}</div>
-    </div>
-    <div class="bg-white rounded-lg shadow p-4">
-        <div class="text-sm text-gray-500">提供商状态</div>
-        <div class="text-3xl font-bold mt-1">
-            {% if stats.providers_healthy %}
-            <span class="text-green-600">正常</span>
-            {% else %}
-            <span class="text-yellow-600">异常</span>
-            {% endif %}
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    {% for title_key, value in [
+        ('dashboard.platforms', stats.platforms),
+        ('dashboard.messages', stats.chat_count),
+        ('dashboard.cpu', stats.cpu),
+        ('dashboard.memory', stats.memory),
+        ('dashboard.uptime', stats.uptime),
+        ('dashboard.status', stats.status),
+    ] %}
+        <div class="rounded-box border border-base-300 bg-base-100 p-5">
+            <div class="text-sm text-base-content/60">{{ t(title_key) }}</div>
+            <div class="mt-2 text-2xl font-semibold">{{ value }}</div>
         </div>
-    </div>
-    <div class="bg-white rounded-lg shadow p-4">
-        <div class="text-sm text-gray-500">活跃技能</div>
-        <div class="text-3xl font-bold mt-1">{{ stats.skills_count }}</div>
-    </div>
-    <div class="bg-white rounded-lg shadow p-4">
-        <div class="text-sm text-gray-500">审计条目</div>
-        <div class="text-3xl font-bold mt-1">{{ stats.audit_count }}</div>
-    </div>
+    {% endfor %}
 </div>
 
-<!-- 快捷入口 -->
-<h3 class="text-lg font-medium mb-4">快捷入口</h3>
-<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-    <a href="/providers" class="bg-white rounded-lg shadow p-4 hover:shadow-md transition-shadow text-center no-underline">
-        <div class="text-2xl mb-2">🔌</div>
-        <div class="text-sm">提供商管理</div>
-    </a>
-    <a href="/audit" class="bg-white rounded-lg shadow p-4 hover:shadow-md transition-shadow text-center no-underline">
-        <div class="text-2xl mb-2">📋</div>
-        <div class="text-sm">审计流水</div>
-    </a>
-    <a href="/skills" class="bg-white rounded-lg shadow p-4 hover:shadow-md transition-shadow text-center no-underline">
-        <div class="text-2xl mb-2">🧩</div>
-        <div class="text-sm">技能管理</div>
-    </a>
-    <a href="/config" class="bg-white rounded-lg shadow p-4 hover:shadow-md transition-shadow text-center no-underline">
-        <div class="text-2xl mb-2">⚙️</div>
-        <div class="text-sm">配置管理</div>
-    </a>
-    <a href="/logs" class="bg-white rounded-lg shadow p-4 hover:shadow-md transition-shadow text-center no-underline">
-        <div class="text-2xl mb-2">📄</div>
-        <div class="text-sm">日志查看</div>
-    </a>
+<h2 class="mb-3 mt-8 text-lg font-medium">{{ t('dashboard.characters') }}</h2>
+<div class="space-y-2">
+    {% if stats.characters %}
+        {% for character in stats.characters %}
+            <div class="flex flex-wrap items-center gap-3 rounded-box border border-base-300 bg-base-100 px-4 py-3">
+                <span class="min-w-24 font-medium">{{ character.name }}</span>
+                <span class="badge badge-ghost">{{ character.model or t('dashboard.model_unset') }}</span>
+                <span class="badge badge-ghost">{{ t('dashboard.thinking') }}: {{ character.thinking }}</span>
+                <a href="/chat" class="btn btn-sm ml-auto">{{ t('dashboard.switch') }}</a>
+            </div>
+        {% endfor %}
+    {% else %}
+        {% with message=t('dashboard.no_characters'), hint=t('dashboard.no_characters_hint') %}
+            {% include "_state_empty.html" %}
+        {% endwith %}
+    {% endif %}
 </div>
 {% endblock %}

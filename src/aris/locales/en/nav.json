@@ -1,0 +1,15 @@
+{
+  "nav.dashboard": "Dashboard",
+  "nav.chat": "Chat",
+  "nav.memory": "Memory",
+  "nav.history": "History",
+  "nav.knowledge": "Knowledge",
+  "nav.connections": "Connections",
+  "nav.providers": "Providers",
+  "nav.models": "Models",
+  "nav.tools": "Tools",
+  "nav.skills": "Skills",
+  "nav.mcp": "MCP",
+  "nav.settings": "Settings",
+  "nav.about": "About"
+}

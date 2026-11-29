@@ -79,7 +79,6 @@ def knowledge_page(request: Request, q: str = "", top_k: int = 0, job: str = "")
         request,
         "knowledge.html",
         {
-            "active_page": "knowledge",
             "status": status,
             "sources": sources,
             "tracked_job": tracked,
@@ -90,6 +89,7 @@ def knowledge_page(request: Request, q: str = "", top_k: int = 0, job: str = "")
             "search_error": search_error,
             "upload_accept": UPLOAD_ACCEPT,
         },
+        active_page="knowledge",
     )
 
 

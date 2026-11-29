@@ -1,0 +1,19 @@
+{
+  "shell.nav_label": "主导航",
+  "shell.open_nav": "展开导航",
+  "shell.close_nav": "收起导航",
+  "shell.toggle_rail": "折叠 / 展开侧栏",
+  "shell.view_dashboard": "Dashboard",
+  "shell.view_chat": "Chat",
+  "shell.characters": "角色",
+  "shell.characters_placeholder": "角色列表（对话界面随 S11 落地）",
+  "shell.logout": "退出登录",
+  "shell.auth_disabled": "免鉴权模式（本机）",
+  "shell.theme": "主题",
+  "shell.theme_system": "跟随系统",
+  "shell.theme_light": "浅色",
+  "shell.theme_dark": "深色",
+  "shell.accent": "强调色",
+  "shell.accent_custom": "自定义",
+  "shell.accent_pick": "取色"
+}

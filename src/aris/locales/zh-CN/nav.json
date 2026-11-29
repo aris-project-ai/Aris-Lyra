@@ -1,0 +1,15 @@
+{
+  "nav.dashboard": "Dashboard",
+  "nav.chat": "Chat",
+  "nav.memory": "记忆",
+  "nav.history": "历史",
+  "nav.knowledge": "知识库",
+  "nav.connections": "连接",
+  "nav.providers": "提供商",
+  "nav.models": "模型管理",
+  "nav.tools": "工具",
+  "nav.skills": "技能",
+  "nav.mcp": "MCP",
+  "nav.settings": "设置",
+  "nav.about": "关于"
+}

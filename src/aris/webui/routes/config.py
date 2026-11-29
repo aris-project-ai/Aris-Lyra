@@ -79,17 +79,18 @@ async def config_page(
     if module and module in _FLAT_MODULES:
         fields = _load_module_fields(module)
         current_module_label = _FLAT_MODULES.get(module, module)
+
     return render(
         request,
         "config.html",
         {
-            "active_page": "config",
             "env_vars": env_vars,
             "modules": modules,
             "current_module": module,
             "current_module_label": current_module_label,
             "fields": fields,
         },
+        active_page="config",
     )
 
 

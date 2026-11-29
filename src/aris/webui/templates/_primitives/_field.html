@@ -1,0 +1,6 @@
+{# 字段行：标签 + 说明 + 控件（由调用方通过 caller 写入） #}
+<label class="setting-field">
+    <span class="setting-label">{{ label }}{% if required %}<span class="text-error">*</span>{% endif %}</span>
+    {% if desc %}<span class="setting-desc">{{ desc }}</span>{% endif %}
+    <span class="setting-control">{{ caller() if caller is defined else '' }}</span>
+</label>

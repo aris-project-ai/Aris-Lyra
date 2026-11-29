@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="aris-light" data-accent="blue">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>{% block title %}{{ app_name }}{% endblock %}</title>
+    <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="bg-base-200 text-base-content antialiased">
+{% block content %}{% endblock %}
+</body>
+</html>

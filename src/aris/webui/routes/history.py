@@ -16,7 +16,6 @@ async def history_page(request: Request) -> HTMLResponse:
     return render(
         request,
         "history.html",
-        {
-            "active_page": "history",
-        },
+        {},
+        active_page="history",
     )

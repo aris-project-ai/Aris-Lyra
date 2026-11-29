@@ -1,0 +1,16 @@
+{
+  "dashboard.welcome": "Welcome!",
+  "dashboard.platforms": "平台账号",
+  "dashboard.messages": "今日对话",
+  "dashboard.cpu": "CPU",
+  "dashboard.memory": "内存",
+  "dashboard.uptime": "运行时长",
+  "dashboard.status": "状态",
+  "dashboard.characters": "角色",
+  "dashboard.model_unset": "未选模型",
+  "dashboard.thinking": "思考档位",
+  "dashboard.switch": "切换",
+  "dashboard.no_characters": "还没有角色",
+  "dashboard.no_characters_hint": "先用 CLI 创建角色（对话界面随 S11 落地）",
+  "dashboard.title": "仪表盘"
+}

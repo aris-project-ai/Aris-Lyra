@@ -1,0 +1,170 @@
+/*
+ * Aris WebUI 样式入口（构建产物：src/aris/webui/static/app.css）
+ *
+ * 构建：bash scripts/build-web.sh
+ * 来源：Tailwind CSS v4 + daisyUI 5；产物入库，不装 Node 也能跑 WebUI。
+ * 规则（AGENTS.md §4.1）：
+ * - 不写 tailwind.config.js（v4 已废弃），主题用 CSS 里的 @plugin 指令；
+ * - 模板里不拼动态类名，运行时类名进 safelist；
+ * - CSS 不 minify，头部保留构建来源，便于 diff 审阅。
+ */
+
+@import "tailwindcss" source(none);
+
+/* 扫描 Python 模板：Tailwind v4 用 @source 指定内容来源 */
+@source "../../src/aris/webui/templates/**/*.html";
+
+@plugin "daisyui" {
+  themes: aris-light --default, aris-dark --prefersdark;
+  logs: false;
+}
+
+/* 浅色主题：默认强调色蓝 #2563eb（600 档） */
+@plugin "daisyui/theme" {
+  name: "aris-light";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+  --color-base-100: oklch(100% 0 0);
+  --color-base-200: oklch(97% 0.002 250);
+  --color-base-300: oklch(93% 0.004 250);
+  --color-base-content: oklch(28% 0.02 250);
+  --color-primary: oklch(54.6% 0.215 262.9); /* #2563eb */
+  --color-primary-content: oklch(98% 0.01 250);
+  --color-secondary: oklch(60% 0.12 200);
+  --color-secondary-content: oklch(98% 0.01 200);
+  --color-accent: oklch(65% 0.18 160);
+  --color-accent-content: oklch(98% 0.01 160);
+  --color-neutral: oklch(40% 0.02 250);
+  --color-neutral-content: oklch(98% 0.005 250);
+  --color-info: oklch(65% 0.15 230);
+  --color-info-content: oklch(98% 0.01 230);
+  --color-success: oklch(62% 0.16 150);
+  --color-success-content: oklch(98% 0.01 150);
+  --color-warning: oklch(78% 0.16 80);
+  --color-warning-content: oklch(25% 0.05 80);
+  --color-error: oklch(58% 0.22 25);
+  --color-error-content: oklch(98% 0.01 25);
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* 深色主题：强调色 #3b82f6（500 档） */
+@plugin "daisyui/theme" {
+  name: "aris-dark";
+  default: false;
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: oklch(21% 0.01 250);
+  --color-base-200: oklch(25% 0.012 250);
+  --color-base-300: oklch(30% 0.014 250);
+  --color-base-content: oklch(92% 0.01 250);
+  --color-primary: oklch(62.3% 0.214 259.8); /* #3b82f6 */
+  --color-primary-content: oklch(98% 0.01 250);
+  --color-secondary: oklch(70% 0.1 200);
+  --color-secondary-content: oklch(20% 0.02 200);
+  --color-accent: oklch(72% 0.16 160);
+  --color-accent-content: oklch(20% 0.02 160);
+  --color-neutral: oklch(35% 0.02 250);
+  --color-neutral-content: oklch(95% 0.01 250);
+  --color-info: oklch(72% 0.14 230);
+  --color-info-content: oklch(20% 0.02 230);
+  --color-success: oklch(70% 0.15 150);
+  --color-success-content: oklch(20% 0.02 150);
+  --color-warning: oklch(82% 0.15 80);
+  --color-warning-content: oklch(22% 0.04 80);
+  --color-error: oklch(68% 0.2 25);
+  --color-error-content: oklch(20% 0.02 25);
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* 自定义主题色：预设 6 色 + 自由色（<data>/state/ui.json 持久化，S8 接设置页） */
+:root[data-accent="blue"] { --color-primary: oklch(54.6% 0.215 262.9); }
+:root[data-accent="cyan"] { --color-primary: oklch(60% 0.13 200); }
+:root[data-accent="green"] { --color-primary: oklch(55% 0.16 150); }
+:root[data-accent="purple"] { --color-primary: oklch(55% 0.2 300); }
+:root[data-accent="orange"] { --color-primary: oklch(62% 0.17 60); }
+:root[data-accent="pink"] { --color-primary: oklch(58% 0.2 350); }
+:root[data-accent="custom"] { --color-primary: var(--accent-custom, oklch(54.6% 0.215 262.9)); }
+:root[data-theme="aris-dark"][data-accent="blue"] { --color-primary: oklch(62.3% 0.214 259.8); }
+
+/* Markdown 渲染（DOMPurify 后的 HTML）——不用 @tailwindcss/typography，保持轻量 */
+.prose { line-height: 1.7; overflow-wrap: anywhere; }
+.prose h1 { font-size: 1.45rem; font-weight: 650; margin: 1rem 0 .5rem; }
+.prose h2 { font-size: 1.25rem; font-weight: 650; margin: 1rem 0 .5rem; }
+.prose h3 { font-size: 1.1rem; font-weight: 600; margin: .75rem 0 .4rem; }
+.prose p { margin: .5rem 0; }
+.prose ul, .prose ol { margin: .5rem 0; padding-left: 1.4rem; }
+.prose ul { list-style: disc; }
+.prose ol { list-style: decimal; }
+.prose li { margin: .2rem 0; }
+.prose code { background: var(--color-base-200); padding: .1rem .3rem; border-radius: .3rem; font-size: .875em; }
+.prose pre { background: var(--color-neutral); color: var(--color-neutral-content); padding: 1rem; border-radius: .6rem; overflow-x: auto; margin: .75rem 0; }
+.prose pre code { background: none; padding: 0; color: inherit; }
+.prose blockquote { border-left: 3px solid var(--color-base-300); padding-left: 1rem; color: var(--color-base-content)/70; margin: .75rem 0; }
+.prose table { border-collapse: collapse; width: 100%; margin: .75rem 0; }
+.prose th, .prose td { border: 1px solid var(--color-base-300); padding: .5rem; text-align: left; }
+.prose th { background: var(--color-base-200); font-weight: 550; }
+.prose a { color: var(--color-primary); text-decoration: underline; }
+.prose img { max-width: 100%; border-radius: .5rem; }
+/* ── 外壳（侧栏 / 折叠轨 / 抽屉）：§4.1 三段式 ── */
+@layer components {
+  .rail-brand { @apply text-lg font-bold tracking-tight; }
+  .rail-segmented { @apply flex gap-1 rounded-field bg-base-200 p-1; }
+  .rail-nav { @apply flex flex-col gap-0.5; }
+  .rail-item { @apply flex cursor-pointer items-center gap-2 rounded-field px-2.5 py-2 text-sm text-base-content/80 transition-colors hover:bg-base-200 hover:text-base-content; }
+  .rail-item-active { @apply bg-base-200 font-medium text-primary; }
+  .rail-sub { @apply pl-7 text-[0.8125rem]; }
+  .rail-icon { @apply flex w-5 shrink-0 justify-center text-base; }
+  .rail-label { @apply truncate; }
+  .rail-group > summary { @apply list-none; }
+  .rail-group > summary::-webkit-details-marker { @apply hidden; }
+  .rail-children { @apply flex flex-col gap-0.5; }
+  .rail-foot { @apply flex flex-col gap-1 border-t border-base-300; }
+  .rail-ext { @apply flex items-center gap-2 rounded-field px-2.5 py-1.5 text-xs text-base-content/70 hover:bg-base-200 hover:text-base-content; }
+  .rail-ext-danger:hover { @apply text-error; }
+
+  /* 设置页原语（§3.3 卡片 = 名称 + 一句简述 + 右侧控件） */
+  .setting-card { @apply flex items-center justify-between gap-4 rounded-box border border-base-300 bg-base-100 px-4 py-3; }
+  .setting-label { @apply text-sm font-medium; }
+  .setting-desc { @apply mt-0.5 text-xs text-base-content/60; }
+  .setting-raw { @apply mt-1 block text-[0.6875rem] text-base-content/40; }
+  .setting-control { @apply shrink-0; }
+  .setting-field { @apply flex flex-col gap-1; }
+  .setting-savebar { @apply sticky bottom-2 z-20 mt-4 flex items-center gap-2 rounded-box border border-base-300 bg-base-100 px-3 py-2 shadow-lg; }
+}
+
+/* 折叠图标轨：只留图标（桌面） */
+@media (min-width: 768px) {
+  .shell-collapsed .shell-rail { @apply w-[4.5rem]; }
+  .shell-collapsed .rail-brand { @apply hidden; }
+  .shell-collapsed .rail-brand-dot { @apply block; }
+  .shell-collapsed .rail-label { @apply hidden; }
+  .shell-collapsed .rail-sub { @apply pl-0; }
+  .shell-collapsed .rail-item { @apply justify-center; }
+  .shell-collapsed .rail-segmented { @apply flex-col; }
+  .shell-collapsed .rail-segmented .btn { @apply px-0; }
+}
+
+/* x-cloak：Alpine 接管前不闪 */
+[x-cloak] { @apply hidden; }
+/* 主题面板（外壳底部） */
+@layer components {
+  .rail-theme { @apply w-full; }
+  .rail-theme > summary { @apply list-none; }
+  .rail-theme > summary::-webkit-details-marker { @apply hidden; }
+  .rail-theme-panel { @apply mt-1 flex flex-col gap-2 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg; }
+}

@@ -1,0 +1,37 @@
+{# 主题 / 强调色切换：悬浮面板，提交到 POST /ui/theme（写 <data>/state/ui.json） #}
+<details class="rail-theme">
+    <summary class="rail-ext" title="{{ t('shell.theme') }}">
+        <span class="rail-icon">◐</span><span class="rail-label">{{ t('shell.theme') }}</span>
+    </summary>
+    <form class="rail-theme-panel" method="post" action="/ui/theme">
+        <input type="hidden" name="next_path" value="{{ request.url.path }}">
+
+        <div class="text-xs font-medium opacity-70">{{ t('shell.theme') }}</div>
+        <div class="flex gap-1">
+            {% for value, key in [('system', 'shell.theme_system'), ('light', 'shell.theme_light'), ('dark', 'shell.theme_dark')] %}
+                <label class="btn btn-xs flex-1 {{ 'btn-primary' if ui.theme == value else 'btn-ghost' }}">
+                    <input class="hidden" type="radio" name="theme" value="{{ value }}" {% if ui.theme == value %}checked{% endif %}>{{ t(key) }}
+                </label>
+            {% endfor %}
+        </div>
+
+        <div class="text-xs font-medium opacity-70">{{ t('shell.accent') }}</div>
+        <div class="flex flex-wrap gap-1">
+            {% for accent in ['blue', 'cyan', 'green', 'purple', 'orange', 'pink'] %}
+                <label class="btn btn-xs btn-circle {{ 'btn-primary' if ui.accent == accent else 'btn-ghost' }}" title="{{ accent }}">
+                    <input class="hidden" type="radio" name="accent" value="{{ accent }}" {% if ui.accent == accent %}checked{% endif %}>●
+                </label>
+            {% endfor %}
+            <label class="btn btn-xs {{ 'btn-primary' if ui.accent == 'custom' else 'btn-ghost' }}">
+                <input class="hidden" type="radio" name="accent" value="custom" {% if ui.accent == 'custom' %}checked{% endif %}>{{ t('shell.accent_custom') }}
+            </label>
+        </div>
+        <label class="flex items-center gap-2 text-xs">
+            <span class="opacity-70">{{ t('shell.accent_pick') }}</span>
+            <input type="color" class="h-6 w-8 rounded border border-base-300" name="accent_custom"
+                   value="{{ ui.accent_custom or '#2563eb' }}">
+        </label>
+
+        <button class="btn btn-xs btn-primary w-full" type="submit">{{ t('common.save') }}</button>
+    </form>
+</details>

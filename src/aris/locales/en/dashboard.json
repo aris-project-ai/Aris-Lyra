@@ -1,0 +1,16 @@
+{
+  "dashboard.welcome": "Welcome!",
+  "dashboard.platforms": "Platforms",
+  "dashboard.messages": "Messages today",
+  "dashboard.cpu": "CPU",
+  "dashboard.memory": "Memory",
+  "dashboard.uptime": "Uptime",
+  "dashboard.status": "Status",
+  "dashboard.characters": "Characters",
+  "dashboard.model_unset": "No model",
+  "dashboard.thinking": "Thinking",
+  "dashboard.switch": "Switch",
+  "dashboard.no_characters": "No characters yet",
+  "dashboard.no_characters_hint": "Create a character via CLI (chat lands in S11)",
+  "dashboard.title": "Dashboard"
+}

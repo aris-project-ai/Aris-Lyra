@@ -1,0 +1,9 @@
+{# 设置页卡片：名称 + 一句简述 + 右侧控件槽 #}
+<div class="setting-card">
+    <div class="min-w-0">
+        <div class="setting-label">{{ label }}</div>
+        {% if desc %}<div class="setting-desc">{{ desc }}</div>{% endif %}
+        {% if raw_key %}<code class="setting-raw">{{ raw_key }}</code>{% endif %}
+    </div>
+    <div class="setting-control">{{ caller() if caller is defined else '' }}</div>
+</div>

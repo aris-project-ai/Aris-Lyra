@@ -50,10 +50,24 @@ def create_app() -> FastAPI:
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
     # 注册路由
-    from .routes import audit, config, dashboard, history, logs, providers, skills
+    from .routes import (
+        about,
+        audit,
+        chat,
+        config,
+        dashboard,
+        history,
+        logs,
+        providers,
+        skills,
+        ui,
+    )
     from .routes import knowledge as knowledge_route
 
     app.include_router(dashboard.router)
+    app.include_router(chat.router)
+    app.include_router(about.router)
+    app.include_router(ui.router)
     app.include_router(audit.router)
     app.include_router(providers.router)
     app.include_router(skills.router)
