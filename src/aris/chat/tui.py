@@ -33,6 +33,7 @@ from prompt_toolkit.layout.dimension import Dimension
 from prompt_toolkit.layout.layout import Layout
 from prompt_toolkit.widgets import TextArea
 
+from ..i18n import t
 from .commands import PROMPT_ARIS, PROMPT_USER, parse_command
 from .session import ChatSession
 
@@ -133,9 +134,7 @@ class ChatTUI:
         self._state_start = 0  # 状态行起点（Aris: 提示符之后的位置）
         self._spinner_char = _SPINNER_FRAMES[0]
         self._tool_name = ""
-        self._append_output(
-            "开始与 Aris 对话（输入 /help 查看指令，ESC 两次中断回复，Ctrl-C 退出）\n"
-        )
+        self._append_output(t("cli.chat.tui_start") + "\n")
 
         self.app = Application(
             layout=Layout(HSplit([self.output_area, self.input_area])),
@@ -165,7 +164,7 @@ class ChatTUI:
         """把状态行渲染到输出区：`Aris: ⠋ 工具调用: 名称`（有工具名时）。"""
         state = self._spinner_char
         if self._tool_name:
-            state += f" 工具调用: {self._tool_name}"
+            state += t("cli.chat.tool_running", name=self._tool_name)
         self._output_text = self._output_text[: self._state_start] + state
         self._set_output_document()
 
@@ -179,7 +178,7 @@ class ChatTUI:
             self._tool_name = name
             self._render_state_line()
         else:
-            self._append_output(f"\n  [调用工具: {name}]\n")
+            self._append_output(t("cli.chat.tool_call_line", name=name))
 
     def _clear_state_line(self) -> None:
         """内容到达：移除 spinner 与工具名，保留 `Aris: ` 前缀直接输出内容。"""
@@ -233,10 +232,10 @@ class ChatTUI:
             now = time.monotonic()
             if now - self._last_esc < _ESC_DOUBLE_GAP:
                 self._cancel_event.set()
-                self._append_output("\n[已中断本次回复]\n")
+                self._append_output(t("cli.chat.interrupted"))
             else:
                 self._last_esc = now
-                self._append_output("\n[再按一次 ESC 终止输出]\n")
+                self._append_output(t("cli.chat.esc_hint"))
 
         # 鼠标事件：带 SHIFT 修饰时放行（return NotImplemented 不消费），
         # 让终端恢复系统文本选中；其余事件委托给默认处理器（点击定位/滚动）。
@@ -343,7 +342,7 @@ class ChatTUI:
             elif isinstance(item, DegradedNotice):
                 # 降级提示：告知本回合实际生效的模型
                 self._clear_state_line()
-                self._append_output(f"\n[已降级到模型: {item.model_id}]\n")
+                self._append_output(t("cli.chat.degraded", model=item.model_id))
             else:
                 self._clear_state_line()  # 首个内容 delta：移除 spinner 与工具名
                 self._append_output(item)

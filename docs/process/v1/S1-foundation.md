@@ -192,6 +192,9 @@ vim / nano / sed 直接改 TOML，不再加全量列表命令。
 
 ### T2 i18n 基建
 
+> 状态：已落地（2026-11-29）。`i18n/` + `locales/{zh-CN,en}/`、CLI 全量 `t()`、
+> `doctor` 改 `print`、`tests/test_i18n.py`。
+
 - `src/aris/i18n/__init__.py`：`t(key, **params)`、`set_locale()` / `current_locale()` /
   `detect_locale()`、按命名空间懒加载、缺失 key 回退 `zh-CN` 并记 DEBUG；`zh-CN` 也没有时返回 key 本身。
 - **插值（2026-11-08 定）**：简单 `{name}` 占位（`str.format_map`），缺参数保留占位并记 DEBUG；

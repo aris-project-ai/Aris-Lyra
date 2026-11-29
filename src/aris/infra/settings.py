@@ -75,6 +75,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="ARIS_", extra="ignore")
 
     log_level: str = "INFO"
+    # 语言：auto（按 POSIX 探测）/ zh-CN / en；CLI 用户可见文案按它走 t()
+    language: str = "auto"
     data_dir: Path = Field(default_factory=_default_data_dir)
 
     # LLM 连接

@@ -6,5 +6,8 @@
 [settings]
 log_level = "INFO"
 
+# 界面语言：auto（按 POSIX 探测）/ zh-CN / en；临时覆盖用环境变量 ARIS_LANGUAGE
+language = "auto"
+
 # llm_fallback_timeout = 30.0   # 一次请求的总时间预算（秒），含 fallback 切换
 # llm_first_token_stall = 3.0   # 首字占位阈值（秒），超时先显示占位提示

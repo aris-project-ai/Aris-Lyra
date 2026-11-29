@@ -9,25 +9,31 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-# 指令名 -> 说明（按展示顺序）
-COMMANDS: dict[str, str] = {
-    "/#help": "查看可用指令",
-    "/#clear": "清空屏幕",
-    "/#new-s": "开启新会话（新 `session_id`，清空对话历史）",
-    "/#model": "查看或切换模型（`/#model <id>`）",
-    "/#quit": "退出对话（同 `/#exit`）",
-    "/#exit": "退出对话（同 `/#quit`）",
-}
+from ..i18n import t
+
+# 指令名 -> 说明 key（按展示顺序）
+COMMANDS: tuple[tuple[str, str], ...] = (
+    ("/#help", "chat.cmd.help"),
+    ("/#clear", "chat.cmd.clear"),
+    ("/#new-s", "chat.cmd.new_s"),
+    ("/#model", "chat.cmd.model"),
+    ("/#quit", "chat.cmd.quit"),
+    ("/#exit", "chat.cmd.exit"),
+)
 
 # 提示符（与 TUI / 回退模式一致）
-PROMPT_USER = "你> "
-PROMPT_ARIS = "Aris: "
+PROMPT_USER = t("cli.chat.prompt_user")
+PROMPT_ARIS = t("cli.chat.prefix")
 
-COMMAND_HELP = (
-    "可用指令：\n"
-    + "\n".join(f"  {name:<10} {desc}" for name, desc in COMMANDS.items())
-    + ("\n交互：Enter 发送，Shift+Enter 换行；回复期间双击 ESC 可中断；Ctrl-C 退出。")
-)
+
+def command_help() -> str:
+    """可用指令帮助（按当前语言渲染）。"""
+    rows = "\n".join(f"  {name:<10} {t(key)}" for name, key in COMMANDS)
+    return t("cli.chat.help.title") + rows + t("cli.chat.help.interaction")
+
+
+# 兼容旧调用点（chat/__init__ 曾导出常量）——按当前语言渲染一次
+COMMAND_HELP = command_help()
 
 
 @dataclass(frozen=True)

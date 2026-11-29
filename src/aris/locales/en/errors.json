@@ -1,0 +1,4 @@
+{
+  "internal": "Internal error: {error}",
+  "usage": "Usage error: {error}"
+}

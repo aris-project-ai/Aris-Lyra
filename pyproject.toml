@@ -102,6 +102,7 @@ aris = [
     "py.typed",
     "csrc/demo.c",
     "seed/config/*.toml",
+    "locales/*/*.json",
     "webui/templates/*.html",
     "webui/static/*",
 ]

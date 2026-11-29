@@ -1,0 +1,4 @@
+{
+  "internal": "内部错误：{error}",
+  "usage": "用法错误：{error}"
+}

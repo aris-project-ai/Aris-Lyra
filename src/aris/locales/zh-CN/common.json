@@ -1,0 +1,9 @@
+{
+  "yes": "是",
+  "no": "否",
+  "none": "无",
+  "empty": "（空）",
+  "common.unknown_subcommand": "未知的 {command} 子命令：{value}",
+  "common.python": "Python: {version}（需要 >= {min}）",
+  "common.data_dir": "数据目录: {path}"
+}

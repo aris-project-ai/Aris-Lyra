@@ -1,10 +1,7 @@
 """CLI 入口（argparse 子命令式）。
 
-现有子命令：
-- doctor：环境自检（Python 版本、C 扩展、配置目录）
-- llm test：手动验证 LLM 连接（流式对话，用于调试 fallback）
-- chat：文字对话（交互循环或单次问答，基于 core/llm）
-后续按阶段新增：voice 等。
+用户可见文案一律走 `aris.i18n.t()`（v1：CLI 全量 zh-CN / en）；
+日志消息不翻，仍用 loguru。
 """
 
 import argparse
@@ -13,52 +10,54 @@ import re
 import sys
 from pathlib import Path
 
-from loguru import logger
-
 from . import __version__
 from .core.llm.config import LLMModel
+from .i18n import set_locale, t
 from .infra.logging import setup_logging
 from .infra.settings import get_settings
 
+# Python 最低版本（与 pyproject.toml 的 requires-python 对应）
+_MIN_PYTHON = "3.14"
+
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
-    """环境自检：Python 版本、C 扩展可用性、配置与数据目录。"""
+    """环境自检：Python 版本、C 扩展可用性、配置与数据目录（结果走 t()）。"""
     ok = True
 
-    logger.info(f"Aris {__version__}")
-    logger.info(f"Python: {sys.version.split()[0]} (需要 >= 3.14)")
+    print(t("cli.info.version", version=__version__))
+    print(t("common.python", version=sys.version.split()[0], min=_MIN_PYTHON))
 
     try:
         from aris.csrc import demo_available
 
         if demo_available():
-            logger.info("C 扩展: 已加载（demo.so 可用）")
+            print(t("cli.doctor.csrc.loaded"))
         else:
-            logger.warning("C 扩展: 未加载（未编译 demo.so，主功能不受影响）")
+            print(t("cli.doctor.csrc.missing"))
     except ImportError as e:  # 防御：csrc 模块本身异常时降级
-        logger.warning(f"C 扩展: 模块异常（{e}），已降级")
+        print(t("cli.doctor.csrc.error", error=e))
 
     from .infra import paths
 
     seeded = paths.seed_config()
     if seeded:
-        logger.info(f"配置: 首次播种 {', '.join(seeded)} → {paths.config_dir()}")
+        print(t("cli.doctor.config.seeded", files=", ".join(seeded), dir=paths.config_dir()))
     else:
-        logger.info(f"配置目录: {paths.config_dir()}")
+        print(t("cli.doctor.config.dir", dir=paths.config_dir()))
     if not paths.secrets_file().exists():
-        logger.warning("密钥: secrets.toml 缺失（需要 LLM key 时填 data/config/secrets.toml）")
+        print(t("cli.doctor.secrets.missing", path=paths.config_dir() / "secrets.toml"))
 
     settings = get_settings()
-    logger.info(f"数据目录: {settings.data_dir}")
+    print(t("common.data_dir", path=settings.data_dir))
 
     # data/ 分层（可迁移性 D14）：必须带的项缺了只提示——首次运行本来就没有
     from .infra.paths import CARRIED_PATHS, missing_carried
 
     missing = missing_carried(settings.data_dir)
     if missing:
-        logger.info(f"分层: 缺 {'、'.join(missing)}（启动时创建 / 首次运行生成）")
+        print(t("cli.doctor.layers.missing", names="、".join(missing)))
     else:
-        logger.info(f"分层: {'、'.join(CARRIED_PATHS)} 齐备（换机可整体拷走）")
+        print(t("cli.doctor.layers.ok", names="、".join(CARRIED_PATHS)))
 
     # 外部组件：清单钉的版本 vs 本机实际。PG 大版本不一致意味着必须重建 data/pgdata，
     # 不自动处理（数据无价），只在这里提示。
@@ -66,46 +65,50 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     from .store.pgenv import detect
 
     try:
-        logger.info(f"外部组件平台: {platform_key()}（详情 `aris components list`）")
+        print(t("cli.doctor.components.platform", platform=platform_key()))
     except ComponentsError as exc:
-        logger.warning(f"外部组件: {exc}")
+        print(t("cli.doctor.components.error", error=exc))
     env = detect()
     if env.initialized:
+        version_file = env.pgdata / "PG_VERSION"
         try:
-            installed = (env.pgdata / "PG_VERSION").read_text(encoding="utf-8").strip()
+            installed = version_file.read_text(encoding="utf-8").strip()
         except OSError as exc:
-            logger.warning(f"PostgreSQL: 读取 {env.pgdata / 'PG_VERSION'} 失败（{exc}）")
+            print(t("cli.doctor.pg.read_error", path=version_file, error=exc))
         else:
             expected_major = POSTGRESQL.version.split(".")[0]
             if installed.split(".")[0] != expected_major:
-                logger.warning(
-                    f"PostgreSQL: 数据目录是 {installed}，清单钉的是 {POSTGRESQL.version}"
-                    "（大版本变更需重建 data/pgdata，不会自动做）"
+                print(
+                    t(
+                        "cli.doctor.pg.mismatch",
+                        installed=installed,
+                        expected=POSTGRESQL.version,
+                    )
                 )
             else:
-                logger.info(f"PostgreSQL: 数据目录 {installed}，与清单主版本一致")
+                print(t("cli.doctor.pg.ok", installed=installed))
 
     # 模块状态：与 `aris serve` 共用同一份探针（不再各写一套自检）
     from .serve import probe_all
 
     outcomes = probe_all()
     for outcome in outcomes:
-        (logger.success if outcome.status == "ok" else logger.warning)(outcome.line)
+        print(outcome.line)
     failed_required = [o for o in outcomes if o.status == "failed" and o.step.level == "required"]
     if failed_required:
-        logger.error(f"{len(failed_required)} 个必需项未就绪，按上面提示处理后重试")
+        print(t("cli.doctor.required_failed", count=len(failed_required)))
         ok = False
 
     if ok:
-        logger.success("环境自检通过")
+        print(t("cli.doctor.passed"))
     return 0 if ok else 1
 
 
 def _provider_key_status(provider) -> str:
     """提供方密钥状态文本：[就位] / [缺 key]。"""
     if os.environ.get(provider.api_key_env):
-        return f"{provider.api_key_env} [就位]"
-    return f"{provider.api_key_env} [缺 key]"
+        return t("cli.llm.key_ready", env=provider.api_key_env)
+    return t("cli.llm.key_missing", env=provider.api_key_env)
 
 
 def _format_context(n: int | None) -> str:
@@ -128,25 +131,27 @@ def _cmd_llm_list(args: argparse.Namespace) -> int:
     try:
         providers = load_providers(settings.llm_providers_file)
     except ProviderConfigError as e:
-        logger.error(str(e))
+        print(t("cli.llm.error.provider_missing", id=e))
         return 1
     default_model = providers.resolve_default_model()
 
     for provider in providers.ordered_providers():
-        print(f"提供方: {provider.id} ({provider.name})")
-        print(f"  地址: {provider.base_url}")
-        print(f"  传输: {provider.transport} | 密钥: {_provider_key_status(provider)}")
+        print(t("cli.llm.provider", id=provider.id, name=provider.name))
+        print(t("cli.llm.base_url", url=provider.base_url))
+        print(
+            t("cli.llm.transport", transport=provider.transport, key=_provider_key_status(provider))
+        )
         if not provider.models:
-            print("  模型: （空）")
+            print(t("cli.llm.models_empty"))
             continue
-        print("  模型:")
+        print(t("cli.llm.models"))
         for m in provider.models:
-            marker = "  [默认]" if m.id == default_model else ""
+            marker = f"  {t('llm.default_marker')}" if m.id == default_model else ""
             caps = ", ".join(m.capabilities) if m.capabilities else "-"
-            name_col = f"{m.id}{marker}".ljust(34)
+            name_col = f"{m.id}{marker}".ljust(40)
             context = _format_context(m.context_length)
-            print(f"    - {name_col}  capabilities: {caps:<20}  context: {context}")
-    print(f"\n默认模型: {default_model}")
+            print(t("cli.llm.model_row", name=name_col, caps=caps, context=context))
+    print(t("cli.llm.default_model", model=default_model))
     return 0
 
 
@@ -159,13 +164,13 @@ def _cmd_llm_check(args: argparse.Namespace) -> int:
     try:
         issues = call("llm.providers.check") or []
     except ProviderConfigError as e:
-        logger.error(str(e))
+        print(t("cli.llm.error.provider_missing", id=e))
         return 1
     if not issues:
-        logger.success("LLM 配置体检通过")
+        print(t("cli.llm.check_ok"))
         return 0
     for level, message in issues:
-        (logger.error if level == "error" else logger.warning)(f"[{level}] {message}")
+        print(t("cli.llm.check_issue", level=level, message=message))
     err_count = sum(1 for level, _ in issues if level == "error")
     return 1 if err_count else 0
 
@@ -190,7 +195,7 @@ def _cmd_llm_test(args: argparse.Namespace) -> int:
         text=args.message,
         system=args.system,
     )
-    print("Aris: ", end="", flush=True)
+    print(t("cli.chat.prefix"), end="", flush=True)
     for delta in call("llm.stream", request):
         print(delta, end="", flush=True)
     print()
@@ -213,7 +218,7 @@ def _pick_fetch_provider(providers, provider_id: str | None):
         for p in providers.providers:
             if p.id == provider_id:
                 return p
-        logger.error(f"提供方不存在: {provider_id}")
+        print(t("cli.llm.error.provider_missing", id=provider_id))
         return None
     default = providers.resolve_default_model()
     if default:
@@ -252,19 +257,21 @@ def _run_candidate_picker(title: str, candidates: list[LLMModel]) -> set[str] | 
     def build_text() -> str:
         items = pages[page]
         lines = [
-            f"# {title}",
-            f"  页面 {page + 1}/{len(pages)}，系列 {_series_prefix(items[0].id)}，"
-            f"已选 {len(selected)} 个",
+            t("cli.picker.title", title=title),
+            t(
+                "cli.picker.page",
+                page=page + 1,
+                total=len(pages),
+                series=_series_prefix(items[0].id),
+                selected=len(selected),
+            ),
             "",
         ]
         for i, m in enumerate(items):
             mark = "[x]" if m.id in selected else "[ ]"
             cursor = ">" if i == row else " "
             lines.append(f" {cursor}{mark} {m.id:<28} {meta_line(m)}")
-        lines += [
-            "",
-            " ↑/↓ 或 j/k 移动   空格 勾选/取消   p/n 翻页   回车 确认   q/ESC 放弃",
-        ]
+        lines += ["", t("cli.picker.hint")]
         return "\n".join(lines)
 
     text_control = FormattedTextControl(HTML)
@@ -346,38 +353,38 @@ def _cmd_llm_fetch(args: argparse.Namespace) -> int:
     try:
         providers = load_providers(settings.llm_providers_file)
     except ProviderConfigError as e:
-        logger.error(str(e))
+        print(t("cli.llm.error.provider_missing", id=e))
         return 1
 
     provider = _pick_fetch_provider(providers, args.provider_id)
     if provider is None:
         return 1
 
-    print(f"拉取 {provider.id} /models ...", flush=True)
+    print(t("cli.llm.fetch.fetching", provider=provider.id), flush=True)
     try:
         endpoint_ids = fetch_provider_models(provider)
     except (LLMError, AuthError) as e:
-        logger.error(str(e))
+        print(t("cli.web.error", error=e))
         return 1
-    print(f"  端点共 {len(endpoint_ids)} 个模型")
+    print(t("cli.llm.fetch.endpoint_count", count=len(endpoint_ids)))
 
     modelsdev = modelsdev_load(settings.data_dir, refresh=args.refresh)
     plan = plan_sync(provider, endpoint_ids, modelsdev)
 
     # ---- 打印 diff ----
     d = plan.diff
-    print(f"\n对比 {provider.id}（本地 {len(provider.models)} 个）:")
-    print(f"  云有本地无（添加候选）: {len(d.added)} 个")
+    print(t("cli.llm.fetch.compare", provider=provider.id, count=len(provider.models)))
+    print(t("cli.llm.fetch.added", count=len(d.added)))
     for mid in d.added:
         print(f"    + {mid}")
-    print(f"  两边都有（保留）: {len(d.kept)} 个")
+    print(t("cli.llm.fetch.kept", count=len(d.kept)))
     if d.missing:
-        print(f"  本地有云无（→ 移除并记入缺失文件）: {len(d.missing)} 个")
+        print(t("cli.llm.fetch.missing", count=len(d.missing)))
         for mid in d.missing:
             print(f"    - {mid}")
 
     if not args.write:
-        print("\n（dry-run，未写入任何文件；确认后加 --write 应用变更）")
+        print(t("cli.llm.fetch.dry_run"))
         return 0
 
     # ---- 选择要添加的候选 ----
@@ -387,11 +394,11 @@ def _cmd_llm_fetch(args: argparse.Namespace) -> int:
         selected = {c.id for c in plan.candidates if c.id in wanted}
         missing_wanted = wanted - {c.id for c in plan.candidates}
         if missing_wanted:
-            logger.warning(f"--add 中不在端点/候选的模型: {sorted(missing_wanted)}")
+            print(t("cli.llm.error.add_not_candidate", items=sorted(missing_wanted)))
     elif sys.stdin.isatty() and plan.candidates:
-        picked = _run_candidate_picker(f"选择要添加的模型（{provider.id}）", plan.candidates)
+        picked = _run_candidate_picker(f"{provider.id}", plan.candidates)
         if picked is None:
-            print("已放弃，未写入。")
+            print(t("cli.llm.fetch.aborted"))
             return 0
         selected = picked
     else:
@@ -410,12 +417,12 @@ def _cmd_llm_fetch(args: argparse.Namespace) -> int:
         providers_path=settings.llm_providers_file,
         keep=sorted(keep),
     )
-    print(f"\n已写入 {settings.llm_providers_file}")
-    print(f"  新增: {sorted(selected)}")
-    print(f"  移除(记入缺失): {sorted(set(d.missing) - keep)}")
-    print(f"  保留(keep): {sorted(keep)}")
-    print(f"  备份: {settings.llm_providers_file}.bak")
-    print(f"  缺失记录: {missing_file_path()}（共 {len(recorded)} 条，只读查看）")
+    print(t("cli.llm.fetch.written", path=settings.llm_providers_file))
+    print(t("cli.llm.fetch.selected", items=sorted(selected)))
+    print(t("cli.llm.fetch.removed", items=sorted(set(d.missing) - keep)))
+    print(t("cli.llm.fetch.kept_list", items=sorted(keep)))
+    print(t("cli.llm.fetch.backup", path=f"{settings.llm_providers_file}.bak"))
+    print(t("cli.llm.fetch.missing_record", path=missing_file_path(), count=len(recorded)))
     return 0
 
 
@@ -426,13 +433,13 @@ def _cmd_llm_missing(args: argparse.Namespace) -> int:
     entries = load_missing()
     path = missing_file_path()
     if not entries:
-        print(f"缺失记录为空（{path}）。")
+        print(t("cli.llm.missing.empty", path=path))
         return 0
 
-    print(f"缺失模型共 {len(entries)} 个（{path}）：")
+    print(t("cli.llm.missing.list", count=len(entries), path=path))
     for e in entries:
-        print(f"  [{e.provider}] {e.model}  (自 {e.last_seen})")
-    print("\n只读记录：无宽限期、不自动恢复；模型回到端点后重新同步即可加回。")
+        print(t("cli.llm.missing.row", provider=e.provider, model=e.model, date=e.last_seen))
+    print(t("cli.llm.missing.note"))
     return 0
 
 
@@ -445,7 +452,7 @@ def _cmd_web(args: argparse.Namespace) -> int:
     try:
         start_server(host=args.host, port=args.port)
     except RuntimeError as exc:  # 端口冲突等：给出可读错误而不是栈
-        logger.error(str(exc))
+        print(t("cli.web.error", error=exc))
         return 1
     return 0
 
@@ -468,7 +475,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
             dry_run=args.dry_run,
         )
     except ValueError as exc:  # 步骤名写错：直接报错，不猜用户意图
-        logger.error(str(exc))
+        print(t("cli.serve.error.unknown_step", error=exc))
         return 2
 
 
@@ -493,7 +500,7 @@ def _cmd_chat(args: argparse.Namespace) -> int:
         tools_enabled=not args.no_tools,
     )
     if args.message:
-        print("Aris: ", end="", flush=True)
+        print(t("cli.chat.prefix"), end="", flush=True)
         for delta in session.ask(args.message):
             print(delta, end="", flush=True)
         print()
@@ -503,10 +510,15 @@ def _cmd_chat(args: argparse.Namespace) -> int:
 
 def _db_env_summary(env) -> str:
     """数据库环境一行摘要（来源 / 可执行 / 数据目录 / 端口 / 角色 / 库名）。"""
-    bin_dir = str(env.bin_dir) if env.bin_dir else "（未安装）"
-    return (
-        f"来源: {env.source} | 可执行: {bin_dir} | 数据目录: {env.pgdata} | "
-        f"端口: {env.port} | 角色: {env.user} | 库: {env.dbname}"
+    bin_dir = str(env.bin_dir) if env.bin_dir else t("cli.db.bin_missing")
+    return t(
+        "cli.db.env_summary",
+        source=env.source,
+        bin=bin_dir,
+        pgdata=env.pgdata,
+        port=env.port,
+        user=env.user,
+        dbname=env.dbname,
     )
 
 
@@ -524,7 +536,7 @@ def _cmd_db(args: argparse.Namespace) -> int:
         try:
             env = bootstrap_env(env)
         except BootstrapError as e:
-            logger.error(str(e))
+            print(t("cli.web.error", error=e))
             return 1
         print(_db_env_summary(env))
         return 0
@@ -532,24 +544,24 @@ def _cmd_db(args: argparse.Namespace) -> int:
     if action == "status":
         print(_db_env_summary(env))
         if not env.installed:
-            logger.warning("PostgreSQL 未安装——运行 aris db init 自动获取便携实例")
+            print(t("cli.db.status.not_installed"))
             return 1
         running = is_running(env)
-        print(f"运行状态: {'运行中' if running else '已停止'}")
+        print(t("cli.db.status.running") if running else t("cli.db.status.stopped"))
         if running and not args.no_probe:
             try:
                 from aris.store.db import health
 
                 info = health(env)
             except Exception as e:  # 探活失败只提示，不改 status 的退出码语义  # noqa: BLE001
-                logger.warning(f"连接失败: {e}")
+                print(t("cli.db.connect_failed", error=e))
             else:
-                vector = info["vector_version"] or "未安装"
-                print(f"服务端: PostgreSQL {info['server_version']} | pgvector: {vector}")
+                vector = info["vector_version"] or t("cli.components.missing")
+                print(t("cli.db.status.server", server=info["server_version"], vector=vector))
         return 0
 
     if not env.installed:
-        logger.error("PostgreSQL 未安装，请先运行 aris db init")
+        print(t("cli.db.error.not_installed"))
         return 1
 
     if action == "start":
@@ -560,13 +572,16 @@ def _cmd_db(args: argparse.Namespace) -> int:
         try:
             env = align_user(env)  # 换机后角色名可能与宿主用户名不同，在线复核并写标记
         except BootstrapError as e:
-            logger.warning(f"角色探测未完成：{e}")
-        state = "已启动" if started else "已在运行"
-        logger.info(f"数据库{state}（端口 {env.port}，角色 {env.user}）")
+            print(t("cli.db.role_probe_failed", error=e))
+        print(
+            t("cli.db.started", port=env.port, user=env.user)
+            if started
+            else t("cli.db.already_running", port=env.port, user=env.user)
+        )
         return 0
 
     if action == "stop":
-        logger.info("数据库已停止" if stop(env) else "数据库本就未运行")
+        print(t("cli.db.stopped") if stop(env) else t("cli.db.not_running"))
         return 0
 
     if action == "migrate":
@@ -577,22 +592,22 @@ def _cmd_db(args: argparse.Namespace) -> int:
         from aris.store.migrate import run as run_migrations
 
         if not is_running(env):
-            logger.error("数据库未运行，先执行 aris db start")
+            print(t("cli.db.error.not_running"))
             return 1
         try:
             with closing(connect(env)) as conn:
                 done = run_migrations(conn)
         except MigrationError as e:
-            logger.error(str(e))
+            print(t("cli.web.error", error=e))
             return 1
         done_sql = f"：{', '.join(done)}" if done else ""
-        print(f"本次应用 {len(done)} 条迁移{done_sql}")
+        print(t("cli.db.migrated", count=len(done), suffix=done_sql))
         return 0
 
     if action == "psql":
         return subprocess.call([str(env.tool("psql")), *args.psql_args], env=env.tool_env())
 
-    logger.error(f"未知的 db 子命令: {action}")
+    print(t("common.unknown_subcommand", command="db", value=action))
     return 1
 
 
@@ -601,10 +616,7 @@ def _cmd_knowledge(args: argparse.Namespace) -> int:
     from aris.infra.modules import module_enabled
 
     if not module_enabled("knowledge"):
-        logger.error(
-            "knowledge 模块已关闭（data/config/modules.toml）；"
-            "先执行 `aris modules enable knowledge`"
-        )
+        print(t("cli.knowledge.error.disabled"))
         return 1
 
     from aris.knowledge import KnowledgeError, get_service
@@ -617,49 +629,72 @@ def _cmd_knowledge(args: argparse.Namespace) -> int:
             outcomes = service.ingest(args.paths)
             for item in outcomes:
                 tail = f"  ({item['reason']})" if item["reason"] else ""
-                print(f"{item['status']:>7}  {item['chunks']:>4} 块  {item['path']}{tail}")
-            print(f"共处理 {len(outcomes)} 个文件")
+                print(
+                    t(
+                        "cli.knowledge.add.row",
+                        status=item["status"],
+                        chunks=item["chunks"],
+                        path=item["path"],
+                        tail=tail,
+                    )
+                )
+            print(t("cli.knowledge.add.done", count=len(outcomes)))
             return 0
 
         if action == "list":
             sources = service.list_sources()
             if not sources:
-                print("知识库为空（用 aris knowledge add <路径> 摄入）")
+                print(t("cli.knowledge.list.empty"))
                 return 0
             for item in sources:
-                print(f"{item['chunks']:>4} 块  {item['bytes']:>9} B  {item['source_path']}")
-            print(f"共 {len(sources)} 个文档")
+                print(
+                    t(
+                        "cli.knowledge.list.row",
+                        chunks=item["chunks"],
+                        bytes=item["bytes"],
+                        path=item["source_path"],
+                    )
+                )
+            print(t("cli.knowledge.list.done", count=len(sources)))
             return 0
 
         if action == "remove":
             info = service.remove(args.path)
             if info["removed"]:
-                print(f"已移除 {info['source_path']}（{info['chunks']} 块）")
+                print(
+                    t("cli.knowledge.remove.done", path=info["source_path"], count=info["chunks"])
+                )
             else:
-                print(f"未找到活跃文档：{info['source_path']}")
+                print(t("cli.knowledge.remove.missing", path=info["source_path"]))
             return 0
 
         if action == "search":
             result = service.search(args.query, limit=args.top_k)
             if not result["results"]:
-                print("无结果")
+                print(t("cli.knowledge.search.empty"))
                 return 0
             for hit in result["results"]:
                 heading = f" › {hit['heading_path']}" if hit["heading_path"] else ""
                 print(
-                    f"[{hit['id']}] {hit['source_path']}{heading}  distance={hit['distance']:.4f}"
+                    t(
+                        "cli.knowledge.search.row",
+                        id=hit["id"],
+                        path=hit["source_path"],
+                        heading=heading,
+                        distance=f"{hit['distance']:.4f}",
+                    )
                 )
                 print("    " + hit["content"][:200].replace("\n", " "))
             return 0
 
         if action == "reindex":
-            print(f"索引已就绪：{service.ensure_index()}")
+            print(t("cli.knowledge.reindex.done", detail=service.ensure_index()))
             return 0
     except KnowledgeError as e:
-        logger.error(str(e))
+        print(t("cli.web.error", error=e))
         return 1
 
-    logger.error(f"未知的 knowledge 子命令: {action}")
+    print(t("common.unknown_subcommand", command="knowledge", value=action))
     return 1
 
 
@@ -668,9 +703,7 @@ def _cmd_store(args: argparse.Namespace) -> int:
     from aris.infra.modules import module_enabled
 
     if not module_enabled("store"):
-        logger.error(
-            "store 模块已关闭（data/config/modules.toml）；先执行 aris modules enable store"
-        )
+        print(t("cli.store.error.disabled"))
         return 1
 
     from aris.store.conf import get_store_config
@@ -680,34 +713,39 @@ def _cmd_store(args: argparse.Namespace) -> int:
 
     if args.store_command == "info":
         print(
-            f"provider: {cfg.embedding_provider} | model: {cfg.local_model} | "
-            f"batch: {cfg.batch_size} | truncate: {cfg.truncate_dim or '-'}"
+            t(
+                "cli.store.info.summary",
+                provider=cfg.embedding_provider,
+                model=cfg.local_model,
+                batch=cfg.batch_size,
+                truncate=cfg.truncate_dim or "-",
+            )
         )
         provider = get_provider()
-        print(f"维度: {provider.dimension}")
+        print(t("cli.store.info.dim", dim=provider.dimension))
         try:
             vectors = provider.embed(["维度探针"])
         except EmbeddingError as e:
-            logger.error(str(e))
+            print(t("cli.web.error", error=e))
             return 1
-        print(f"自检: 通过（返回 {len(vectors[0])} 维向量）")
+        print(t("cli.store.info.ok", dim=len(vectors[0])))
         return 0
 
     texts = list(args.text)
     if not texts and not sys.stdin.isatty():
         texts = [line for line in sys.stdin.read().splitlines() if line.strip()]
     if not texts:
-        logger.error("没有可编码的文本：给参数，或从 stdin 逐行传入")
+        print(t("cli.store.error.no_text"))
         return 1
 
     try:
         vectors = get_provider().embed(texts)
     except EmbeddingError as e:
-        logger.error(str(e))
+        print(t("cli.web.error", error=e))
         return 1
     for text, vec in zip(texts, vectors, strict=True):
         preview = ", ".join(f"{v:+.4f}" for v in vec[:5])
-        print(f"{len(vec)} 维 | {preview} ... | {text[:40]}")
+        print(t("cli.store.embed.row", dim=len(vec), preview=preview, text=text[:40]))
     return 0
 
 
@@ -720,19 +758,34 @@ def _cmd_tools(args: argparse.Namespace) -> int:
     try:
         runtime = get_runtime()
     except Exception as exc:  # noqa: BLE001 —— 组装降级时给明确报错而非裸 traceback
-        logger.error(f"behavior 运行时未装配：{exc}")
+        print(t("cli.tools.unavailable", error=exc))
         return 1
 
     items = runtime.registry.items()
     visible = sum(1 for tool in items if tool.enabled)
     failures = runtime.registry.declaration_failures
-    print(f"共 {len(items)} 个工具：模型可见 {visible}，声明探询失败 {len(failures)} 条")
+    print(
+        t(
+            "cli.tools.summary",
+            total=len(items),
+            visible=visible,
+            failed=len(failures),
+        )
+    )
     for tool in items:
         desc = tool.definition.description.replace("\n", " ")
-        flag = "" if tool.enabled else "（模型不可见）"
-        print(f"- {tool.definition.name} [{tool.owner or 'behavior'}]{flag}: {desc[:76]}")
+        flag = "" if tool.enabled else t("cli.tools.hidden_flag")
+        print(
+            t(
+                "cli.tools.row",
+                name=tool.definition.name,
+                owner=tool.owner or "behavior",
+                flag=flag,
+                desc=desc[:76],
+            )
+        )
     for provider, error in failures:
-        print(f"! 声明未收编 {provider}: {error}")
+        print(t("cli.tools.declaration_failed", provider=provider, error=error))
     return 0
 
 
@@ -747,10 +800,10 @@ def _cmd_services(args: argparse.Namespace) -> int:
 
     assemble()
     names = sorted(services())
-    print(f"共 {len(names)} 个总线服务：")
+    print(t("cli.services.summary", count=len(names)))
     for name in names:
         prefix = name.split(".", 1)[0]
-        print(f"- {prefix:<12} {name}")
+        print(t("cli.services.row", prefix=prefix, name=name))
     return 0
 
 
@@ -776,27 +829,27 @@ def _cmd_info(args: argparse.Namespace) -> int:
 
     env = os.environ.get("ARIS_DATA_DIR", "").strip()
     if env:
-        source = f"ARIS_DATA_DIR={env}"
+        source = t("cli.info.source.env", dir=env)
     elif paths._find_dev_root_via_cwd() is not None:
-        source = f"开发树 {Path.cwd().resolve()}"
+        source = t("cli.info.source.dev_cwd", dir=Path.cwd().resolve())
     elif paths._find_dev_root_via_file() is not None:
-        source = "开发树（按包路径判定）"
+        source = t("cli.info.source.dev_file")
     else:
-        source = "安装（默认 ~/.aris-project）"
+        source = t("cli.info.source.install", path="~/.aris-project")
 
     settings = get_settings()
     state = resolve_modules(load_modules())
     enabled = sum(1 for ok in state.enabled.values() if ok)
-    print(f"Aris {__version__}")
-    print(f"Python: {sys.version.split()[0]}（需要 >= 3.14）")
-    print(f"数据目录: {paths.data_root()}  [{source}]")
-    print(f"配置目录: {paths.config_dir()}")
-    print(f"状态目录: {paths.state_dir()}")
-    print(f"日志目录: {paths.logs_dir()}")
-    print(f"配置模板: {paths.SEED_CONFIG_DIR}")
-    print(f"providers: {settings.llm_providers_file}")
-    print(f"工作目录: {Path.cwd().resolve()}")
-    print(f"模块: 启用 {enabled}/{len(MODULES)}（详情 `aris modules list`）")
+    print(t("cli.info.version", version=__version__))
+    print(t("cli.info.python", version=sys.version.split()[0], min=_MIN_PYTHON))
+    print(t("cli.info.data_dir", path=paths.data_root(), source=source))
+    print(t("cli.info.config_dir", path=paths.config_dir()))
+    print(t("cli.info.state_dir", path=paths.state_dir()))
+    print(t("cli.info.logs_dir", path=paths.logs_dir()))
+    print(t("cli.info.seed", path=paths.SEED_CONFIG_DIR))
+    print(t("cli.info.providers", path=settings.llm_providers_file))
+    print(t("cli.info.cwd", path=Path.cwd().resolve()))
+    print(t("cli.info.modules", enabled=enabled, total=len(MODULES)))
     return 0
 
 
@@ -816,26 +869,39 @@ def _cmd_components(args: argparse.Namespace) -> int:
     except ComponentsError:
         current = None
 
-    print("外部组件（事实来源：src/aris/infra/components.py）")
+    print(t("cli.components.title"))
     for item in items:
         kind = item["kind"]
         if kind == "archive":
-            print(f"- {item['id']} {item['version']}（下载文件）")
+            print(t("cli.components.archive", id=item["id"], version=item["version"]))
             for platform, url in item["urls"].items():
-                digest = item["sha256"].get(platform, "缺失")
-                mark = "  ← 当前平台" if platform == current else ""
+                digest = item["sha256"].get(platform, t("cli.components.missing"))
+                mark = t("cli.components.platform_mark") if platform == current else ""
                 print(f"    {platform}{mark}")
-                print(f"      地址: {url}")
-                print(f"      sha256: {digest}")
+                print(t("cli.components.url", url=url))
+                print(t("cli.components.sha", digest=digest))
         elif kind == "conda":
-            print(f"- {item['id']} {item['version']}（conda / {item['channel']}）")
+            print(
+                t(
+                    "cli.components.conda",
+                    id=item["id"],
+                    version=item["version"],
+                    channel=item["channel"],
+                )
+            )
         else:
             print(
-                f"- {item['id']}（HF 模型）{item['repo']} @ {item['revision']}"
-                f"（{item['dimension']} 维，{item['license']}）"
+                t(
+                    "cli.components.model",
+                    id=item["id"],
+                    repo=item["repo"],
+                    revision=item["revision"],
+                    dim=item["dimension"],
+                    license=item["license"],
+                )
             )
     if current is None:
-        print("当前平台不在支持范围（只支持 linux-64 / linux-aarch64）")
+        print(t("cli.components.unsupported"))
     return 0
 
 
@@ -875,31 +941,41 @@ def _cmd_config(args: argparse.Namespace) -> int:
     command = args.config_command
 
     if command == "path":
-        print(f"配置目录: {paths.config_dir()}")
+        print(t("cli.config.path.header", dir=paths.config_dir()))
         for name in _config_names():
             user = paths.config_dir() / name
             if user.is_file():
-                print(f"  {name:<22} 用户  {user}")
+                print(t("cli.config.path.user", name=name, path=user))
             else:
                 seed = paths.seed_config_file(name)
-                print(f"  {name:<22} 种子  {seed if seed is not None else '（缺失）'}")
+                print(
+                    t("cli.config.path.seed", name=name, path=seed or t("cli.config.path.missing"))
+                )
         return 0
 
     if command == "list":
         for name in _config_names():
             user = paths.config_dir() / name
             resolved = config_path(name)
-            source = "用户" if user.is_file() else "种子"
+            source = t("cli.config.list.user") if user.is_file() else t("cli.config.list.seed")
             has_file = resolved is not None and resolved.is_file()
             size = f"{resolved.stat().st_size}" if has_file and resolved is not None else "-"
-            print(f"- {name:<22} {source}  {size:>6} B  {resolved or '（缺失）'}")
+            print(
+                t(
+                    "cli.config.list.row",
+                    name=name,
+                    source=source,
+                    size=size,
+                    path=resolved or t("cli.config.path.missing"),
+                )
+            )
         return 0
 
     if command == "show":
         name = args.name if args.name.endswith(".toml") else f"{args.name}.toml"
         p = config_path(name)
         if p is None:
-            logger.error(f"没有这个配置文件：{name}（可用 `aris config list` 查看）")
+            print(t("cli.config.error.not_found", name=name))
             return 1
         print(f"# {p}")
         print(_mask_toml(p.read_text(encoding="utf-8")).rstrip())
@@ -931,29 +1007,32 @@ def _cmd_config(args: argparse.Namespace) -> int:
                 table = None
             known = {spec.name for spec in MODULES}
             if table is None:
-                errors.append(f"{module_file}: 缺少 [modules] 表")
+                errors.append(t("cli.config.validate.no_table", file=module_file))
             elif not isinstance(table, dict):
-                errors.append(f"{module_file}: [modules] 不是表")
+                errors.append(t("cli.config.validate.not_table", file=module_file))
             else:
                 errors.extend(
-                    f"{module_file}: 未知模块开关 {name!r}" for name in sorted(set(table) - known)
+                    t("cli.config.validate.unknown_module", file=module_file, name=name)
+                    for name in sorted(set(table) - known)
                 )
                 errors.extend(
-                    f"{module_file}: {name} 不是布尔值"
+                    t("cli.config.validate.not_bool", file=module_file, name=name)
                     for name, value in table.items()
                     if not isinstance(value, bool)
                 )
         state = resolve_modules(load_modules())
         errors.extend(
-            f"模块 {name}: {reason}" for name, reason in state.reasons.items() if "依赖" in reason
+            t("cli.config.validate.module", name=name, reason=reason)
+            for name, reason in state.reasons.items()
+            if "依赖" in reason
         )
 
         if errors:
             for line in errors:
-                logger.error(f"配置校验: {line}")
-            print(f"配置校验：{checked} 个文件，{len(errors)} 个问题")
+                print(t("cli.config.validate.problem", line=line))
+            print(t("cli.config.validate.failed", checked=checked, errors=len(errors)))
             return 1
-        print(f"配置校验：{checked} 个文件全部通过（TOML 可解析、模块开关合法、依赖满足）")
+        print(t("cli.config.validate.ok", checked=checked))
         return 0
 
     if command == "env":
@@ -963,11 +1042,11 @@ def _cmd_config(args: argparse.Namespace) -> int:
             env_key = f"ARIS_{key.upper()}"
             shown = "***" if _SECRET_KEY_RE.search(key) else value
             print(f"{env_key}={shown}")
-        print(f"\n配置文件: {paths.config_dir()}（优先）/ 种子 {paths.SEED_CONFIG_DIR}")
-        print(f"密钥文件: {paths.secrets_file()}")
+        print(t("cli.config.env.file", dir=paths.config_dir(), seed=paths.SEED_CONFIG_DIR))
+        print(t("cli.config.env.secrets", path=paths.secrets_file()))
         return 0
 
-    logger.error(f"未知的 config 子命令：{command}")
+    print(t("common.unknown_subcommand", command="config", value=command))
     return 2
 
 
@@ -985,19 +1064,19 @@ def _cmd_modules(args: argparse.Namespace) -> int:
 
     if command in {"enable", "disable"}:
         if not args.name:
-            logger.error(f"用法：aris modules {command} <name>")
+            print(t("cli.modules.error.usage", command=command))
             return 2
         enabled = command == "enable"
         try:
             path = set_module_enabled(args.name, enabled)
         except ValueError as exc:
-            logger.error(str(exc))
+            print(t("cli.web.error", error=exc))
             return 2
-        print(f"已写入 {path}：{args.name} = {str(enabled).lower()}")
+        print(t("cli.modules.written", path=path, name=args.name, value=str(enabled).lower()))
         warning = switch_warning(args.name, enabled)
         if warning:
-            print(f"注意：{warning}")
-        print("下一次启动生效（不影响当前进程）。")
+            print(t("cli.modules.warning", warning=warning))
+        print(t("cli.modules.next_start"))
         return 0
 
     cfg = load_modules()
@@ -1006,233 +1085,213 @@ def _cmd_modules(args: argparse.Namespace) -> int:
     if command == "status":
         for spec in MODULES:
             if state.enabled.get(spec.name, False):
-                print(f"- {spec.name:<10} 启用")
+                print(t("cli.modules.status.enabled", name=spec.name))
             else:
-                print(f"- {spec.name:<10} 关闭  ← {state.reasons.get(spec.name, '')}")
+                print(
+                    t(
+                        "cli.modules.status.disabled",
+                        name=spec.name,
+                        reason=state.reasons.get(spec.name, ""),
+                    )
+                )
         blocked = [n for n, r in state.reasons.items() if "依赖" in r]
         if blocked:
-            print("\n依赖未满足（先启用依赖的模块）：")
+            print(t("cli.modules.status.blocked_title"))
             for name in blocked:
-                print(f"  - {name}: {state.reasons[name]}")
+                print(t("cli.modules.status.blocked_row", name=name, reason=state.reasons[name]))
         return 0
 
-    print(f"模块开关（{len(MODULES)} 个；文件 data/config/modules.toml）")
+    print(t("cli.modules.list.header", count=len(MODULES)))
     for spec in MODULES:
         raw = getattr(cfg, spec.name, True)
         enabled = state.enabled.get(spec.name, False)
         mark = "✓" if enabled else "✗"
         deps = ",".join(spec.depends_on) or "-"
         steps = ",".join(spec.steps) or "-"
-        print(f"- {mark} {spec.name:<10} 用户={str(raw).lower():<5} 依赖={deps:<12} 步骤={steps}")
+        print(
+            t(
+                "cli.modules.list.row",
+                mark=mark,
+                name=spec.name,
+                raw=str(raw).lower(),
+                deps=deps,
+                steps=steps,
+            )
+        )
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
-    """CLI 主入口。"""
-    parser = argparse.ArgumentParser(
-        prog="aris", description="Aris —— 基于大语言模型、类似 Neuro-sama 的赛博生命体"
-    )
+def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.ArgumentParser]]:
+    """构建顶层 argparse 解析器与子命令解析器表（每次调用都重新构建）。"""
+    parser = argparse.ArgumentParser(prog="aris", description=t("cli.app.description"))
     parser.add_argument("--version", action="version", version=f"Aris {__version__}")
-    parser.add_argument(
-        "--verbose",
-        action="store_true",
-        help="在控制台显示 INFO 级别日志（默认只显示 WARNING 及以上，日志全量写文件）",
-    )
+    parser.add_argument("--verbose", action="store_true", help=t("cli.help.verbose"))
     sub = parser.add_subparsers(dest="command")
 
-    p_doctor = sub.add_parser("doctor", help="环境自检")
+    p_doctor = sub.add_parser("doctor", help=t("cli.help.doctor"))
     p_doctor.set_defaults(func=_cmd_doctor)
 
-    p_info = sub.add_parser("info", help="版本 / 路径 / 模块开关等环境事实（只读）")
+    p_info = sub.add_parser("info", help=t("cli.help.info"))
     p_info.set_defaults(func=_cmd_info)
 
-    p_components = sub.add_parser("components", help="外部组件清单：版本 / 来源 / 校验值（只读）")
+    p_components = sub.add_parser("components", help=t("cli.help.components"))
     p_components_sub = p_components.add_subparsers(dest="components_command")
-    p_components_list = p_components_sub.add_parser(
-        "list", help="列出便携 PG / pgvector / micromamba / embedding 模型"
+    p_components_list = p_components_sub.add_parser("list", help=t("cli.help.components.list"))
+    p_components_list.add_argument(
+        "--json", action="store_true", help=t("cli.help.components.json")
     )
-    p_components_list.add_argument("--json", action="store_true", help="JSON 输出（脚本用）")
     p_components_list.set_defaults(func=_cmd_components)
     p_components.set_defaults(func=_cmd_components, components_command="list")
 
-    p_config = sub.add_parser("config", help="配置事实（只读：path/list/show/validate/env）")
+    p_config = sub.add_parser("config", help=t("cli.help.config"))
     p_config_sub = p_config.add_subparsers(dest="config_command")
-    p_config_path = p_config_sub.add_parser(
-        "path", help="打印配置目录与每个文件的来源（用户/种子）"
-    )
+    p_config_path = p_config_sub.add_parser("path", help=t("cli.help.config.path"))
     p_config_path.set_defaults(func=_cmd_config)
-    p_config_list = p_config_sub.add_parser("list", help="列出全部配置文件与大小（只读）")
+    p_config_list = p_config_sub.add_parser("list", help=t("cli.help.config.list"))
     p_config_list.set_defaults(func=_cmd_config)
-    p_config_show = p_config_sub.add_parser("show", help="打印某个配置（密钥脱敏）")
-    p_config_show.add_argument("name", help="文件名，如 settings / settings.toml / secrets")
+    p_config_show = p_config_sub.add_parser("show", help=t("cli.help.config.show"))
+    p_config_show.add_argument("name", help=t("cli.help.config.show.name"))
     p_config_show.set_defaults(func=_cmd_config)
-    p_config_validate = p_config_sub.add_parser("validate", help="校验全部 TOML 与模块开关")
+    p_config_validate = p_config_sub.add_parser("validate", help=t("cli.help.config.validate"))
     p_config_validate.set_defaults(func=_cmd_config)
-    p_config_env = p_config_sub.add_parser("env", help="打印进程最终生效的 ARIS_* 设置")
+    p_config_env = p_config_sub.add_parser("env", help=t("cli.help.config.env"))
     p_config_env.set_defaults(func=_cmd_config)
     p_config.set_defaults(func=_cmd_config, config_command="list")
 
-    p_modules = sub.add_parser("modules", help="模块开关（list / status / enable / disable）")
+    p_modules = sub.add_parser("modules", help=t("cli.help.modules"))
     p_modules_sub = p_modules.add_subparsers(dest="modules_command")
-    p_modules_list = p_modules_sub.add_parser("list", help="列出 7 个模块的开关与依赖")
+    p_modules_list = p_modules_sub.add_parser("list", help=t("cli.help.modules.list"))
     p_modules_list.set_defaults(func=_cmd_modules)
-    p_modules_status = p_modules_sub.add_parser("status", help="按依赖解析后的实际启停与原因")
+    p_modules_status = p_modules_sub.add_parser("status", help=t("cli.help.modules.status"))
     p_modules_status.set_defaults(func=_cmd_modules)
-    p_modules_enable = p_modules_sub.add_parser(
-        "enable", help="启用模块（写 modules.toml，下次启动生效）"
-    )
-    p_modules_enable.add_argument(
-        "name", help="模块名：store / knowledge / mcp / behavior / webui / character / voice"
-    )
+    p_modules_enable = p_modules_sub.add_parser("enable", help=t("cli.help.modules.enable"))
+    p_modules_enable.add_argument("name", help=t("cli.help.modules.name"))
     p_modules_enable.set_defaults(func=_cmd_modules)
-    p_modules_disable = p_modules_sub.add_parser(
-        "disable", help="关闭模块（写 modules.toml，下次启动生效）"
-    )
-    p_modules_disable.add_argument("name", help="模块名（同上）")
+    p_modules_disable = p_modules_sub.add_parser("disable", help=t("cli.help.modules.disable"))
+    p_modules_disable.add_argument("name", help=t("cli.help.modules.name_same"))
     p_modules_disable.set_defaults(func=_cmd_modules)
     p_modules.set_defaults(func=_cmd_modules, modules_command="list")
 
-    p_llm = sub.add_parser("llm", help="LLM 提供方与模型管理")
+    p_llm = sub.add_parser("llm", help=t("cli.help.llm"))
     p_llm_test = p_llm.add_subparsers(dest="llm_command")
-    p_list = p_llm_test.add_parser("list", help="列出提供方与模型（含密钥状态/元数据）")
+    p_list = p_llm_test.add_parser("list", help=t("cli.help.llm.list"))
     p_list.set_defaults(func=_cmd_llm_list)
-    p_check = p_llm_test.add_parser(
-        "check", help="配置体检（重复 id / 缺 key / 默认模型），有问题非零退出"
-    )
+    p_check = p_llm_test.add_parser("check", help=t("cli.help.llm.check"))
     p_check.set_defaults(func=_cmd_llm_check)
-    p_test = p_llm_test.add_parser("test", help="手动验证 LLM 连接（流式）")
-    p_test.add_argument(
-        "--model",
-        default=None,
-        help="统一模型 id（默认取 data/config/providers.toml 的 default_model）",
-    )
-    p_test.add_argument("--message", default="用一句话介绍你自己。", help="要发送的用户消息")
-    p_test.add_argument(
-        "--system",
-        default="你是 Aris，一个基于大语言模型、类似 Neuro-sama 的赛博生命体，说话简洁自然。",
-        help="系统提示词",
-    )
+    p_test = p_llm_test.add_parser("test", help=t("cli.help.llm.test"))
+    p_test.add_argument("--model", default=None, help=t("cli.help.llm.model"))
+    p_test.add_argument("--message", default=None, help=t("cli.help.llm.message"))
+    p_test.add_argument("--system", default=None, help=t("cli.help.llm.system"))
     p_test.set_defaults(func=_cmd_llm_test)
 
-    p_fetch = p_llm_test.add_parser(
-        "fetch", help="与 /models 端点同步模型列表（对比/勾选/写回/缺失记录）"
-    )
+    p_fetch = p_llm_test.add_parser("fetch", help=t("cli.help.llm.fetch"))
     p_fetch.add_argument(
-        "provider_id", nargs="?", default=None, help="目标提供方（默认取 default_model 所在）"
+        "provider_id", nargs="?", default=None, help=t("cli.help.llm.fetch.provider")
     )
-    p_fetch.add_argument("--refresh", action="store_true", help="强制刷新 models.dev 缓存")
-    p_fetch.add_argument(
-        "--write", action="store_true", help="应用变更并写回（默认只打印 diff，不落盘）"
-    )
-    p_fetch.add_argument("--add", default=None, help="只添加指定模型（逗号分隔，跳过勾选）")
-    p_fetch.add_argument(
-        "--keep", default=None, help="保留这些模型不移除、不记缺失（逗号分隔，即使云端已消失）"
-    )
-    p_fetch.add_argument("--delete", default=None, help="从不添加候选的模型中排除（逗号分隔）")
+    p_fetch.add_argument("--refresh", action="store_true", help=t("cli.help.llm.fetch.refresh"))
+    p_fetch.add_argument("--write", action="store_true", help=t("cli.help.llm.fetch.write"))
+    p_fetch.add_argument("--add", default=None, help=t("cli.help.llm.fetch.add"))
+    p_fetch.add_argument("--keep", default=None, help=t("cli.help.llm.fetch.keep"))
+    p_fetch.add_argument("--delete", default=None, help=t("cli.help.llm.fetch.delete"))
     p_fetch.set_defaults(func=_cmd_llm_fetch)
 
-    p_missing = p_llm_test.add_parser("missing", help="缺失模型记录（同步后从端点消失，只读）")
+    p_missing = p_llm_test.add_parser("missing", help=t("cli.help.llm.missing"))
     p_missing_sub = p_missing.add_subparsers(dest="missing_command")
-    p_missing_list = p_missing_sub.add_parser("list", help="列出缺失模型记录")
+    p_missing_list = p_missing_sub.add_parser("list", help=t("cli.help.llm.missing.list"))
     p_missing_list.set_defaults(func=_cmd_llm_missing)
 
-    p_retired = p_llm_test.add_parser("retired", help="[已退役] 旧命令别名，请改用 missing list")
+    p_retired = p_llm_test.add_parser("retired", help=t("cli.help.llm.retired"))
     p_retired.set_defaults(func=_cmd_llm_missing)
 
-    p_chat = sub.add_parser("chat", help="文字对话（交互循环或单次问答）")
-    p_chat.add_argument("message", nargs="?", help="要发送的消息；不提供则进入交互对话循环")
-    p_chat.add_argument(
-        "--model",
-        default=None,
-        help="统一模型 id（默认取 data/config/providers.toml 的 default_model）",
-    )
-    p_chat.add_argument(
-        "--system",
-        default=None,
-        help="自定义系统提示词（默认使用内置 Aris 人设）",
-    )
-    p_chat.add_argument(
-        "--thinking",
-        action="store_true",
-        help="开启思考模式（默认关闭，关闭时首字响应更快）",
-    )
-    p_chat.add_argument(
-        "--no-tools",
-        action="store_true",
-        help="禁用工具调用（默认开启内置工具）",
-    )
+    p_chat = sub.add_parser("chat", help=t("cli.help.chat"))
+    p_chat.add_argument("message", nargs="?", help=t("cli.help.chat.message"))
+    p_chat.add_argument("--model", default=None, help=t("cli.help.llm.model"))
+    p_chat.add_argument("--system", default=None, help=t("cli.help.chat.system"))
+    p_chat.add_argument("--thinking", action="store_true", help=t("cli.help.chat.thinking"))
+    p_chat.add_argument("--no-tools", action="store_true", help=t("cli.help.chat.no_tools"))
     p_chat.set_defaults(func=_cmd_chat)
 
-    p_web = sub.add_parser("web", help="启动 WebUI 管理后台")
-    p_web.add_argument("--host", default=None, help="监听地址（默认 0.0.0.0）")
-    p_web.add_argument("--port", default=None, type=int, help="监听端口（默认 9690）")
+    p_web = sub.add_parser("web", help=t("cli.help.web"))
+    p_web.add_argument("--host", default=None, help=t("cli.help.web.host"))
+    p_web.add_argument("--port", default=None, type=int, help=t("cli.help.web.port"))
     p_web.set_defaults(func=_cmd_web)
 
     p_serve = sub.add_parser(
         "serve",
-        help="一键启动各模块（组装根；前台运行，Ctrl-C 停止）",
-        description="按序拉起各模块：PG 自启 + 迁移、embedding 后台预热、knowledge 建表、"
-        "WebUI 并入；失败分级（required 仅 store.db）且降级必记日志。",
+        help=t("cli.help.serve"),
+        description=t("cli.help.serve.description"),
     )
-    p_serve.add_argument("--only", default=None, help="只启动列出的步骤（逗号分隔）")
-    p_serve.add_argument("--skip", default=None, help="跳过列出的步骤（逗号分隔）")
-    p_serve.add_argument(
-        "--dry-run", action="store_true", help="只跑探针并打印清单，不启动任何东西"
-    )
+    p_serve.add_argument("--only", default=None, help=t("cli.help.serve.only"))
+    p_serve.add_argument("--skip", default=None, help=t("cli.help.serve.skip"))
+    p_serve.add_argument("--dry-run", action="store_true", help=t("cli.help.serve.dry_run"))
     p_serve.set_defaults(func=_cmd_serve)
 
-    p_db = sub.add_parser("db", help="数据库环境管理（便携 PostgreSQL + pgvector）")
+    p_db = sub.add_parser("db", help=t("cli.help.db"))
     p_db_sub = p_db.add_subparsers(dest="db_command")
-    p_db_init = p_db_sub.add_parser("init", help="获取/初始化数据库环境（幂等）")
+    p_db_init = p_db_sub.add_parser("init", help=t("cli.help.db.init"))
     p_db_init.set_defaults(func=_cmd_db)
-    p_db_start = p_db_sub.add_parser("start", help="启动数据库服务")
+    p_db_start = p_db_sub.add_parser("start", help=t("cli.help.db.start"))
     p_db_start.set_defaults(func=_cmd_db)
-    p_db_stop = p_db_sub.add_parser("stop", help="停止数据库服务")
+    p_db_stop = p_db_sub.add_parser("stop", help=t("cli.help.db.stop"))
     p_db_stop.set_defaults(func=_cmd_db)
-    p_db_status = p_db_sub.add_parser("status", help="查看环境与运行状态")
-    p_db_status.add_argument("--no-probe", action="store_true", help="跳过连接探活")
+    p_db_status = p_db_sub.add_parser("status", help=t("cli.help.db.status"))
+    p_db_status.add_argument("--no-probe", action="store_true", help=t("cli.help.db.no_probe"))
     p_db_status.set_defaults(func=_cmd_db)
-    p_db_migrate = p_db_sub.add_parser("migrate", help="应用待执行的 schema 迁移")
+    p_db_migrate = p_db_sub.add_parser("migrate", help=t("cli.help.db.migrate"))
     p_db_migrate.set_defaults(func=_cmd_db)
-    p_db_psql = p_db_sub.add_parser("psql", help="进入 psql（后续参数原样透传）")
+    p_db_psql = p_db_sub.add_parser("psql", help=t("cli.help.db.psql"))
     p_db_psql.set_defaults(func=_cmd_db, psql_args=[])
 
-    p_store = sub.add_parser("store", help="存储/向量基础设施（embedding 调试）")
+    p_store = sub.add_parser("store", help=t("cli.help.store"))
     p_store_sub = p_store.add_subparsers(dest="store_command")
-    p_store_info = p_store_sub.add_parser("info", help="打印 embedding 配置并做一次自检")
+    p_store_info = p_store_sub.add_parser("info", help=t("cli.help.store.info"))
     p_store_info.set_defaults(func=_cmd_store)
-    p_store_embed = p_store_sub.add_parser(
-        "embed", help="编码文本并打印维度与向量片段（不给参数则从 stdin 逐行读）"
-    )
-    p_store_embed.add_argument("text", nargs="*", help="待编码文本")
+    p_store_embed = p_store_sub.add_parser("embed", help=t("cli.help.store.embed"))
+    p_store_embed.add_argument("text", nargs="*", help=t("cli.help.store.text"))
     p_store_embed.set_defaults(func=_cmd_store)
 
-    p_kb = sub.add_parser("knowledge", help="知识库（摄入 / 列举 / 移除 / 检索）")
+    p_kb = sub.add_parser("knowledge", help=t("cli.help.knowledge"))
     p_kb_sub = p_kb.add_subparsers(dest="knowledge_command")
-    p_kb_add = p_kb_sub.add_parser("add", help="摄入文件或目录（递归；md / txt / html）")
-    p_kb_add.add_argument("paths", nargs="+", help="文件或目录路径")
+    p_kb_add = p_kb_sub.add_parser("add", help=t("cli.help.knowledge.add"))
+    p_kb_add.add_argument("paths", nargs="+", help=t("cli.help.knowledge.paths"))
     p_kb_add.set_defaults(func=_cmd_knowledge)
-    p_kb_list = p_kb_sub.add_parser("list", help="列出已摄入文档")
+    p_kb_list = p_kb_sub.add_parser("list", help=t("cli.help.knowledge.list"))
     p_kb_list.set_defaults(func=_cmd_knowledge)
-    p_kb_remove = p_kb_sub.add_parser("remove", help="移除一个文档及其块（软删）")
-    p_kb_remove.add_argument("path", help="文档路径")
+    p_kb_remove = p_kb_sub.add_parser("remove", help=t("cli.help.knowledge.remove"))
+    p_kb_remove.add_argument("path", help=t("cli.help.knowledge.path"))
     p_kb_remove.set_defaults(func=_cmd_knowledge)
-    p_kb_search = p_kb_sub.add_parser("search", help="纯向量检索（带来源标识）")
-    p_kb_search.add_argument("query", help="检索词")
-    p_kb_search.add_argument("--top-k", type=int, default=None, help="返回条数（默认读配置）")
+    p_kb_search = p_kb_sub.add_parser("search", help=t("cli.help.knowledge.search"))
+    p_kb_search.add_argument("query", help=t("cli.help.knowledge.query"))
+    p_kb_search.add_argument("--top-k", type=int, default=None, help=t("cli.help.knowledge.top_k"))
     p_kb_search.set_defaults(func=_cmd_knowledge)
-    p_kb_reindex = p_kb_sub.add_parser("reindex", help="建 HNSW 索引（幂等）")
+    p_kb_reindex = p_kb_sub.add_parser("reindex", help=t("cli.help.knowledge.reindex"))
     p_kb_reindex.set_defaults(func=_cmd_knowledge)
 
-    p_tools = sub.add_parser("tools", help="agent 工具面（列表 / 状态）")
+    p_tools = sub.add_parser("tools", help=t("cli.help.tools"))
     p_tools_sub = p_tools.add_subparsers(dest="tools_command")
-    p_tools_list = p_tools_sub.add_parser("list", help="列出已登记的 agent 工具与声明探询失败条目")
+    p_tools_list = p_tools_sub.add_parser("list", help=t("cli.help.tools.list"))
     p_tools_list.set_defaults(func=_cmd_tools)
 
-    p_services = sub.add_parser("services", help="CMCB 总线服务管理")
+    p_services = sub.add_parser("services", help=t("cli.help.services"))
     p_services_sub = p_services.add_subparsers(dest="services_command")
-    p_services_list = p_services_sub.add_parser("list", help="列出全部已注册的总线服务")
+    p_services_list = p_services_sub.add_parser("list", help=t("cli.help.services.list"))
     p_services_list.set_defaults(func=_cmd_services)
+
+    parsers = {
+        "llm": p_llm,
+        "db": p_db,
+        "store": p_store,
+        "knowledge": p_kb,
+        "tools": p_tools,
+        "services": p_services,
+    }
+    return parser, parsers
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI 主入口。"""
+    set_locale()
+    parser, parsers = _build_parser()
 
     # `db psql` 之后的参数不参与 argparse（-c 这类选项会被误判），解析前先摘出
     raw_argv = list(sys.argv[1:] if argv is None else argv)
@@ -1271,29 +1330,18 @@ def main(argv: list[str] | None = None) -> int:
         if _name in {"store", "knowledge"}:
             importlib.import_module(_import_path)
 
-    if args.command == "llm" and args.llm_command is None:
-        p_llm.print_help()
-        return 0
-
-    if args.command == "db" and args.db_command is None:
-        p_db.print_help()
-        return 0
-
-    if args.command == "store" and args.store_command is None:
-        p_store.print_help()
-        return 0
-
-    if args.command == "knowledge" and args.knowledge_command is None:
-        p_kb.print_help()
-        return 0
-
-    if args.command == "tools" and args.tools_command is None:
-        p_tools.print_help()
-        return 0
-
-    if args.command == "services" and args.services_command is None:
-        p_services.print_help()
-        return 0
+    sub_attr = {
+        "llm": "llm_command",
+        "db": "db_command",
+        "store": "store_command",
+        "knowledge": "knowledge_command",
+        "tools": "tools_command",
+        "services": "services_command",
+    }
+    for name, attr in sub_attr.items():
+        if args.command == name and getattr(args, attr, None) is None:
+            parsers[name].print_help()
+            return 0
 
     return args.func(args)
 

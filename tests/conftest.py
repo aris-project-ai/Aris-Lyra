@@ -35,8 +35,13 @@ from aris.serve import assemble as _assemble  # noqa: E402
 # 测试也是宿主——create_app() 不再自己 import 各模块，建应用前得先注册好服务。
 _assemble()
 
+# 语言固定为 zh-CN：CI / 终端环境的 LANG 可能把 t() 切成 en，让断言中文输出的用例随机失败。
+# 需要别的语言的用例自己 set_locale。
+from aris.i18n import set_locale as _set_locale  # noqa: E402
 from support.mock_http import MockHTTP  # noqa: E402
 from support.mock_llm_server import MockLLMServer  # noqa: E402
+
+_set_locale("zh-CN")
 
 
 @pytest.fixture

@@ -1,0 +1,9 @@
+{
+  "yes": "yes",
+  "no": "no",
+  "none": "none",
+  "empty": "(empty)",
+  "common.unknown_subcommand": "Unknown {command} subcommand: {value}",
+  "common.python": "Python: {version} (requires >= {min})",
+  "common.data_dir": "Data dir: {path}"
+}

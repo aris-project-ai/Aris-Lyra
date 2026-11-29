@@ -24,11 +24,12 @@ from ..behavior import BehaviorRuntime, LoopEventType
 from ..behavior.runtime import get_runtime
 from ..core import call, has_service
 from ..core.llm import LLMEngine, Message, MessageRole
+from ..i18n import t
 from .commands import (
-    COMMAND_HELP,
     PROMPT_ARIS,
     PROMPT_USER,
     ParsedCommand,
+    command_help,
     parse_command,
 )
 
@@ -180,7 +181,7 @@ class ChatSession:
     def new_session(self) -> str:
         """开启新会话（新 `session_id`，清空内存上下文，保留系统提示词），返回反馈文本。"""
         self.history = [Message(role=MessageRole.SYSTEM, content=self._system_prompt)]
-        return "已开启新会话，对话历史已清空。"
+        return t("cli.chat.new_session")
 
     def set_model(self, model_id: str) -> str:
         """切换模型；id 不在可用列表时返回错误文本，不切换。"""
@@ -188,9 +189,9 @@ class ChatSession:
             # 模型是会话状态（不是 loop 的），改这里即可——ask() 每轮按调用传给 loop
             self.model_id = model_id
             self._degraded_model = None  # 手动切模型：退出降级模式
-            return f"已切换模型：{model_id}"
+            return t("cli.chat.model_switched", model=model_id)
         hint = "\n".join(f"  {mid}" for mid in self.available_models)
-        return f"未知模型 {model_id}，可用模型：\n{hint}"
+        return t("cli.chat.model_unknown", model=model_id, models=hint)
 
     def close(self) -> None:
         """释放会话占用的资源。幂等，可安全多次调用。
@@ -204,7 +205,7 @@ class ChatSession:
         if parsed.name in {"quit", "exit"}:
             return CommandResult(text="", quit=True)
         if parsed.name == "help":
-            return CommandResult(text=COMMAND_HELP)
+            return CommandResult(text=command_help())
         if parsed.name in {"new-s", "#new-s"}:
             return CommandResult(text=self.new_session())
         if parsed.name == "clear":
@@ -212,12 +213,15 @@ class ChatSession:
         if parsed.name == "model":
             if parsed.arg:
                 return CommandResult(text=self.set_model(parsed.arg))
+            marker = t("cli.chat.default_marker")
             models = "\n".join(
-                f"  {mid}{'  [默认]' if mid == self._default_model else ''}"
+                f"  {mid}{'  ' + marker if mid == self._default_model else ''}"
                 for mid in self.available_models
             )
-            return CommandResult(text=f"当前模型：{self.model_id}\n可用模型：\n{models}")
-        return CommandResult(text=f"未知指令 /#{parsed.name}，输入 /#help 查看可用指令")
+            return CommandResult(
+                text=t("cli.chat.current_model", model=self.model_id, models=models)
+            )
+        return CommandResult(text=t("cli.chat.unknown_command", name=parsed.name))
 
     def ask(
         self,
@@ -293,7 +297,7 @@ class ChatSession:
             return ChatTUI(self).run()
 
         # 非终端回退：逐行问答，Ctrl-C 中断本次回复
-        print("开始与 Aris 对话（输入 /help 查看可用指令，/quit 退出）")
+        print(t("cli.chat.repl_start"))
         while True:
             _discard_pending_input()  # 清掉上一轮回复期间残留的输入
             try:
@@ -317,12 +321,17 @@ class ChatSession:
             for delta in self.ask(
                 user_text,
                 on_tool=lambda name, result: print(
-                    f"\n  [调用工具 {name} → {result[: _chat_config.tool_result_preview_len]}]\n",
+                    t(
+                        "cli.chat.tool_call",
+                        name=name,
+                        result=result[: _chat_config.tool_result_preview_len],
+                    )
+                    + "\n",
                     end="",
                     flush=True,
                 ),
-                on_stall=lambda t: print(f"\n[{t}]\n", end="", flush=True),
-                on_degraded=lambda m: print(f"\n[已降级到模型: {m}]\n", end="", flush=True),
+                on_stall=lambda text: print(t("cli.chat.stall", text=text), end="", flush=True),
+                on_degraded=lambda m: print(t("cli.chat.degraded", model=m), end="", flush=True),
             ):
                 print(delta, end="", flush=True)
             print()
