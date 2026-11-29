@@ -244,6 +244,9 @@ vim / nano / sed 直接改 TOML，不再加全量列表命令。
 
 ### T4 品牌尾巴
 
+> 状态：已落地（2026-11-29）。`branding.py` 是唯一来源；`pyproject.toml` 的 URL
+> 加注释指向它；`*.egg-info/` 为构建产物、已 gitignore，grep 验收时排除。
+
 - `src/aris/infra/branding.py` 是唯一来源（已有 `APP_NAME` / `GITHUB_URL`）；
 - 清理：`*.egg-info` 残留、模板 / 文案里硬编码的项目名与仓库地址；
 - **`pyproject.toml` 的 URL 是唯一例外**（2026-11-07 定）：PEP 621 不支持动态 `urls`，它读不了

@@ -41,6 +41,8 @@ dependencies = [
 [project.scripts]
 aris = "aris.cli:main"
 
+# 显示名与仓库地址的唯一来源是 src/aris/infra/branding.py；PEP 621 不支持动态 urls，
+# 这里只能手写一份，发版前人工对一次（见 docs/process/v1/S1-foundation.md T4）。
 [project.urls]
 Homepage = "https://github.com/aris-project-ai/Aris-Project"
 Repository = "https://github.com/aris-project-ai/Aris-Project"
