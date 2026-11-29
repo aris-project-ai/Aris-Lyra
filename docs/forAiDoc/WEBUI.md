@@ -29,7 +29,8 @@
   底部外链；`«`；状态持久化。
 - 切到 Chat：侧栏换**角色列表**（一行一角色；头像位 v1.x）；点角色切会话。
 - WebChat 与 Dashboard 同一外壳；顶部 **No sessions**；**先拆壳后长肉**；**S11 渲染**；先 P1–P4 + 外壳。
-- 效果图硬规则：先看 `docs/process/assets/webui-2026-11-01/`；只定骨架不逐像素；**图里没画到的问开发者不自行延伸**；任务单 `docs/process/assets/ui-design-tasks.md`。
+- 效果图硬规则：先看 `docs/process/assets/webui-2026-11-01/` + `docs/process/assets/webui-2026-11-28/`；只定骨架不逐像素；
+  **图里没画到的按已定契约不自行延伸**；**不需要再补图**；**不过度设计**。
 
 ## 4. WebChat（#50；§4.1）
 
@@ -40,9 +41,26 @@
 - **输入区**：`+` 传**图片/文件**（v1 只图片）；**大片空白 = 输入框**；`Model` + 小字 `context percentage`（**只展示**）；点 `Model` 浮层 `provider/model` + `Thinking`；**Send 图标 / Stop 圆心正方形；点一下优雅、点两下强制；已执行工具不回滚；不做 `/#stop`**。
 - **QueueDock**：流式期间、不限、只本人、Delete + 立即停止当前输出并发送、**不是 steer**、**编辑 v1.x**、不做大面板/排序/拖拽/批量；**`queue_max_messages=200`**；`chat.queue.status`。
 - **调试三开关**：思考链 / 工具调用 / 记忆命中；默认全关；存 `<data>/state/`；不进 `<data>/config/`。
-- **空态/错误态/加载/SSE 断线重连最终图待开发者补**（参考 DSH + AstrBot；已备三态 + retry + `onopen` + 断线分隔 + 不补历史）。
+- **空态/错误态/加载/SSE 断线重连已最后收敛，不等图，不过度设计**（见下 §5；参考 DSH + AstrBot + 已给草图；`S11` 渲染）。
 
 ## 5. 前端三态 + 报错文本（不要混）
+
+### WebChat 空态 / 错误态 / 加载态 / SSE 最终收敛（根据 Aris 项目性质，不过度设计）
+
+- **根据项目性质**：Aris 是**赛博生命 / 拟人**，**不是多会话 SPA/SaaS**；**WebChat No sessions + 单一当前会话 + 不回溯**；**并发输入串行 `chat.submit`**；
+  **Matrix/TUI/WebChat 同队列**；**Jinja SSR + Alpine 不 SPA**；**`core.call`**；**CLI ≥ 前端**；**WebChat 不改全局设置**；**记忆独立 Dashboard**；
+  **v1 不 STT/TTS/全双工、只图片**；**诚实/透明 + `Do something` + 调试开关**；**`S9/S11` 落，不改代码**。
+- **空态**：**首屏无消息 `No sessions` + composer 保留 + 不假造历史 + 不假装有工具**；**不是错误、不发报错文案**；**`_state_empty` 数据区空另算**；
+  **`Do something` 无工具不显示**；**QueueDock 无待发不显示**；**`/history`/memory `uninitialized`/`_state_empty` 分开**；**`session_stale` 重建不发报错文案**。
+- **加载**：**`_state_loading` 区域级、不遮整页、不重挂 composer、最小高、`aria-live`**；**不等于 `thinking`/`Do something`/streaming**；
+  **模型中 `thinking.efforts` + `Do something` + `QueueDock` + `Stop` + `chat.queue.status`**；**不 `alert()`**；**`queue_full` 不报错文案**；**没输出 `Stop` 不显示**。
+- **错误**：**`_state_error` retry** + **`_state_empty` 分开**；**`Do something` 工具红标题、单工具失败不整轮失败、不触发报错文案**；
+  **整轮失败 `llm_error_mode off/raw/auto/custom` + `custom`+`help` + `error_text`>`llm_error_text`**；**raw/auto/custom 与 `_state_error` 分开**；
+  **`session_stale`/`queue_full`/SSE/记忆/工具 分开**；**服务端映射、不 `alert()`、不暴露 key/路径/traceback**；**`S9`**。
+- **SSE**：**`text/event-stream` + `EventSource` + cookie + `onopen` + `onerror` + `tojson` + 文本节点 + 不 token query + 不 XSS + CPU 不 `async def`**；
+  **`onopen` 恢复、断线分隔、不补历史、不 `Last-Event-ID` replay、不重发 `chat.submit`、不重跑工具、不重复已输出、不重新发报错文案**；
+  **连接态单独，不混 `_state_*`/`llm_error_mode`/`queue_full`**；**`SSE 插分隔不补历史`**；**DSH 退避参考不抄架构，AstrBot retry 参考不抄观感**；**历史 `/history` 另走 `core.call`**。
+- **不加额外态/不做大面板/不做 SPA/不做重试注入/不做 `steer`/不做编辑待发 v1/不做 `/#stop`**。
 
 ### 5.1 前端三态（加载 / 空 / 错；§4.27⑧）
 

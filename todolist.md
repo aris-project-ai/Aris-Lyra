@@ -451,7 +451,7 @@
     **Send = 发送图标，Stop = 圆心正方形，点一下优雅、点两下强制**；**待发预览条**（流式期间、不限条数、
     **只显示 WebChat 自己的待发**、**Delete + 立即停止当前输出并发送**，**编辑留 v1.x**，**不是 steer**）；
     **WebChat 不改其它设置**（#49：只会话级快捷项，全局回 Dashboard）；**抄 DeepSeek Harness = 只抄界面 /
-    交互 / 信息架构，不抄代码 / 组件 / 架构**（Jinja SSR 不改）；**空态 / 错误态 / SSE 待开发者补图后定**。
+    交互 / 信息架构，不抄代码 / 组件 / 架构**（Jinja SSR 不改）；**空态 / 错误态 / 加载 / SSE 已按 `WEBUI.md` + §4.27 收敛，不再等图，不过度设计**。
     契约见 §4.1 / §4.4；**同一套 `chat.submit` 队列**，不是另起一个。
 51. **[x] 时间感知功能（2026-11-26 已定）**：保留 `get_current_time` + `time_gap_minutes` 现有被动插入；
     新增 `chat.toml` `time_awareness_enabled`（默认 **false**）、`time_awareness_refresh_minutes`（默认 **30**）、
@@ -485,7 +485,7 @@
     §6.4 远端/同步回 fork / fetch-depth:0 / 人工润色 + `AGENTS` §8/§9 + `release.sh` 输出已同步；
     **不加** prepare workflow / release-gate / build-before-tag / dry-run workflow / nightly / 第三方工具 / 签名分离 / 双语。
 56. **[x] 让开发者设计 UI（2026-11-28 已拿 WebChat 草图）**：WebChat 草图已给（项目根 `屏幕截图_20261128_011104.png`
-    + `屏幕截图_20261128_014945.png`），#50 据此定案；**后续界面（Dashboard 其它页 / 手机端 / 空态错误态）仍由开发者设计**。
+    + `屏幕截图_20261128_014945.png`），#50 据此定案；**其余不画了：参考 `docs/process/assets` + `MEMORY.md` §15，不过度设计**。
 57. **[x] WebChat 抄 DeepSeek Harness（2026-11-28 已定）**：**只抄界面 / 交互 / 信息架构，不抄代码 / 组件 / 架构**
     （Harness 是 React SPA + pnpm workspace；Aris Jinja SSR + Alpine + 单页，**不引入 SPA，架构不改**）。
     `ui-chat` / `ui-conversation` / `ui-dockkit` 只作交互参考；**不做大面板**。
