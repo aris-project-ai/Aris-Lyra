@@ -27,11 +27,14 @@ from . import paths
 
 
 def _config_path(name: str) -> Path | None:
-    """用户配置优先，缺失时用随包种子模板。"""
-    user = paths.config_dir() / name
-    if user.is_file():
-        return user
-    return paths.seed_config_file(name)
+    """用户配置优先，缺失时用随包种子模板（S4 起支持配置档）。
+
+    `settings.toml` 与 `secrets.toml` 的归属不同：前者随档、后者全局，
+    统一走 `infra.toml.config_path()` 的解析顺序，避免两处规则打架。
+    """
+    from .toml import config_path
+
+    return config_path(name)
 
 
 def _read_toml(name: str) -> dict:

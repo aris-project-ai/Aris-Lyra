@@ -25,10 +25,30 @@ def config_dir() -> Path:
 
 
 def config_path(filename: str) -> Path | None:
-    """配置文件路径：用户配置优先，缺失时退回随包种子模板（都没有则 None）。"""
-    user = paths.config_dir() / filename
-    if user.is_file():
-        return user
+    """配置文件路径：按「随档 → 全局 → 种子」解析（S4）。
+
+    - **随档文件**（`profile.PROFILE_FILES`）：先查 `<config>/<active cfid>/`，
+      缺失再查旧平铺位置（v1.0.0 前不保证迁移，读到就继续用）；
+    - **全局文件**（`profile.GLOBAL_FILES`）：只查 `<config>/` 根；
+    - **未知文件**：两个位置都试（保持向后兼容）；
+    - 最后退回随包种子模板。
+    """
+    from . import profile
+
+    root = paths.config_dir()
+    candidates: list[Path] = []
+    if profile.is_profile_file(filename):
+        candidates.append(profile.profile_dir(profile.active_cfid()) / filename)
+        candidates.append(root / filename)  # 旧平铺位置，仅兼容读取
+    elif profile.is_global_file(filename):
+        candidates.append(root / filename)
+    else:
+        candidates.append(profile.profile_dir(profile.active_cfid()) / filename)
+        candidates.append(root / filename)
+
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
     return paths.seed_config_file(filename)
 
 

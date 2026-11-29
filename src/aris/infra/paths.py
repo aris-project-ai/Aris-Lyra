@@ -74,6 +74,17 @@ def config_dir() -> Path:
     return data_root() / "config"
 
 
+def profile_config_dir() -> Path:
+    """当前配置档的目录（`<data>/config/<cfid>`）。
+
+    配置档逻辑在 `infra/profile.py`；这里只是给 `toml.config_path()` 一个入口，
+    避免 `infra/toml.py` 反过来 import 更多东西。
+    """
+    from . import profile  # 延迟导入：profile 依赖 paths，避免循环
+
+    return profile.profile_dir(profile.active_cfid())
+
+
 def state_dir() -> Path:
     return data_root() / "state"
 
@@ -119,37 +130,31 @@ def seed_config_file(name: str) -> Path | None:
 def seed_config() -> list[str]:
     """把种子模板幂等播种到 data/config/。
 
+    S4 起按「随档 / 全局」分流（见 `infra/profile.py`）：
+    - 随档文件 → `<config>/<active cfid>/`；
+    - 全局文件 → `<config>/` 根。
+
     只补缺失的文件，绝不覆盖用户改动；secrets.toml 新建后置 0600。
     返回本次真正新建的文件名列表（供启动清单打印）。
     """
-    from loguru import logger
+    from . import profile  # 延迟导入：profile 依赖本模块
 
     created: list[str] = []
     if not SEED_CONFIG_DIR.is_dir():
         return created
 
-    cfg = config_dir()
+    # 先把配置根建出来，否则 active 写入会失败
     try:
-        cfg.mkdir(parents=True, exist_ok=True)
+        config_dir().mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        logger.warning(f"配置目录创建失败（{cfg}）：{exc}；改用随包模板的默认值")
+        from loguru import logger
+
+        logger.warning(f"配置目录创建失败（{config_dir()}）：{exc}；改用随包模板的默认值")
         return created
 
-    for template in sorted(SEED_CONFIG_DIR.glob("*.toml")):
-        target = cfg / template.name
-        if target.exists():
-            continue
-        try:
-            target.write_bytes(template.read_bytes())
-        except OSError as exc:
-            logger.warning(f"播种配置失败（{template.name}）：{exc}")
-            continue
-        if template.name == "secrets.toml":
-            try:
-                target.chmod(0o600)
-            except OSError as exc:
-                logger.warning(f"secrets.toml 权限设置失败：{exc}")
-        created.append(template.name)
+    profile.warn_legacy_layout()
+    created.extend(profile.ensure_default_profile())
+    profile.seed_global(created=created)
     return created
 
 
