@@ -7,7 +7,7 @@
 #   4. 当前分支是 develop 或 release/*，且无未合并的本地 feature 分支
 #   5. 号码未被任何渠道占用（alpha-vX.Y.Z / beta-vX.Y.Z / vX.Y.Z / 历史 vX.Y.Z-beta）
 #   6. 号码大于已发布的最后一个号
-#   7. CHANGELOG.md 有非空的 [<ver>] 段，且 changelogs/<ver>.md 不存在（归档只放旧版本）
+#   7. CHANGELOG.md 有非空的 [<ver>] 段、只保留该段，且 changelogs/<ver>.md 不存在（归档只放旧版本）
 # 通过则输出发布流程提示并 exit 0；否则列出问题 exit 1。
 # 用法：bash scripts/release-check.sh
 
@@ -145,6 +145,21 @@ if [ -n "$ver" ] && [ -e "$ARCHIVED" ]; then
     fail=1
 fi
 
+# CHANGELOG.md 只允许 [Unreleased] + 当前最新版本两段；旧版本必须已归档
+if [ -f "$CHANGELOG" ] && [ -n "$ver" ]; then
+    recorded="$(grep -oE '^## \[[^]]+\]' "$CHANGELOG" | sed -E 's/^## \[(.*)\]$/\1/' | grep -v '^Unreleased$' || true)"
+    recorded_count="$(printf '%s\n' "$recorded" | grep -c . || true)"
+    if [ "$recorded_count" -ne 1 ]; then
+        echo "[FAIL] $CHANGELOG 应只保留一个版本段（当前: ${recorded//$'\n'/、}）；旧版本请移入 changelogs/"
+        fail=1
+    elif [ "$recorded" != "$ver" ]; then
+        echo "[FAIL] $CHANGELOG 的最新版本段是 [$recorded]，与当前版本 $ver 不一致"
+        fail=1
+    else
+        echo "[ ok ] $CHANGELOG 仅保留 [Unreleased] 与最新版本 [$ver]"
+    fi
+fi
+
 # ---- 5. 号码占用 ----
 if [ -n "$ver" ]; then
     if existing="$(version_existing_tag "$ver")"; then
@@ -170,19 +185,33 @@ fi
 echo
 if [ "$fail" -eq 0 ]; then
     echo "结果：PASS（可进入版本发布流程）"
-    echo "  1. 发版准备：bash scripts/release.sh [--beta] <版本|patch|minor|major>（从 develop 切 release 分支并 bump）"
-    echo "  2. 封 CHANGELOG.md 的版本段，提交 chore(release): ..."
-    echo "  3. 推送 ${cur} 到 fork（origin），向上游开 PR：${cur} → main"
-    echo "  4. 在 PR 上开启原生自动合并：gh pr merge --auto --merge"
-    echo "     （需上游已开 Allow auto-merge，且 main 的必需检查含 check + integration）"
     case "$cur" in
-    release/beta-*) tag_hint="beta-v$ver" ;;
-    release/*) tag_hint="v$ver" ;;
-    *) tag_hint="alpha-v$ver（develop 专用，不进 main）" ;;
+    release/beta-*)
+        echo "  1. 需要「亮点」就补进 CHANGELOG.md 的 [$ver] 段（可选）"
+        echo "  2. git add -A && git commit -m 'chore(release): beta-v$ver'"
+        echo "  3. git push origin $cur（由开发者执行）"
+        echo "  4. 上游开 PR：$cur → main，并开启原生自动合并：gh pr merge --auto --merge"
+        echo "  5. 合并后在上游 main 打 tag 并推送：beta-v$ver"
+        echo "  6. 再开 PR：main → develop（--no-ff 合并），随后删除 $cur"
+        ;;
+    release/*)
+        echo "  1. 需要「亮点」就补进 CHANGELOG.md 的 [$ver] 段（可选）"
+        echo "  2. git add -A && git commit -m 'chore(release): v$ver'"
+        echo "  3. git push origin $cur（由开发者执行）"
+        echo "  4. 上游开 PR：$cur → main，并开启原生自动合并：gh pr merge --auto --merge"
+        echo "  5. 合并后在上游 main 打 tag 并推送：v$ver"
+        echo "  6. 再开 PR：main → develop（--no-ff 合并），随后删除 $cur"
+        ;;
+    *)
+        echo "  1. 需要「亮点」就补进 CHANGELOG.md 的 [$ver] 段（可选）"
+        echo "  2. git add -A && git commit -m 'chore(release): 版本号 bump 至 $ver'"
+        echo "  3. git tag alpha-v$ver（tag 必须指向这次提交）"
+        echo "  4. 推送：git push origin develop && git push origin alpha-v$ver（由开发者执行）"
+        echo "  5. 上游 develop PR 合并后推同号 tag：git push upstream alpha-v$ver"
+        echo "  6. alpha 不单独开 PR、不进 main；tag 触发 smoke 档 CI"
+        ;;
     esac
-    echo "  5. 合并后在上游 main 打 tag 并推送：$tag_hint"
-    echo "  6. 再开 PR：main → develop（--no-ff 合并），随后删除 release 分支"
-    echo "  7. 不创建 GitHub Release（等 GUI 打包后补）"
+    echo "  最后：不创建 GitHub Release（等 GUI 打包后补）"
     exit 0
 fi
 

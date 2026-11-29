@@ -1,8 +1,7 @@
-forAiTools.md
+# 模型
 *.gguf
-tavily-quickstart
 
-# 历史存档：保留在本机、不再入库（见 AGENTS.md §10）
+# 历史存档：保留在本机
 docs/archive/
 
 # Python
@@ -12,10 +11,10 @@ __pycache__/
 *.pyo
 *.egg-info/
 
-# 旧版 .env（v0.4.4 起配置改 TOML，留在本机不要入库）
+# 环境
 .env
 
-# 运行时数据（配置 / 密钥 / 数据库 / 日志全在 data/，不进 git；模板见 src/aris/seed/config/）
+# 运行时数据
 data/
 
 
@@ -27,7 +26,6 @@ data/
 htmlcov/
 
 # 编辑器 / 系统杂项
-.workbuddy/
 .vscode/
 .idea/
 *.swp
@@ -44,3 +42,10 @@ dist/
 *.so
 *.o
 *.dll
+
+# Agent相关
+.workbuddy
+.commandcode
+
+# 参考仓库 / 临时（自家参考项目，不入库、不被测试 / lint 影响）
+tmp/

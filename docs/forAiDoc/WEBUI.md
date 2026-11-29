@@ -1,326 +1,103 @@
-# Aris WebUI（管理后台）
+# Aris WebUI（Dashboard + WebChat）
 
-> **状态：v3 实现完成（2026-08-23）；v1.0 将重整（2026-11-01 定）。**
-> v1.0 起拆成 **Dashboard（运维后台）+ WebChat（对话界面）**，技术栈 Tailwind v4 + daisyUI 5 + Alpine，
-> 设置页覆盖全部配置项；以 `docs/process/v1.0.0-prep.md` §3.3 / §4.1 为准，开工时重写本文。
-> 本文记录的是**当前 v3 实现**，可作为现状参考。
+> 状态：契约
+> 代码入口：`src/aris/webui/`（当前实现 = 旧 v3；`aris web`）
+> 事实查看：`aris web`、`aris doctor`、`aris serve`、`aris modules list|status`、`aris config list|show`、`aris services list`、`aris info`
+> 契约真相在 `docs/process/v1.0.0-plan.md` §4.1 + §3.3 + §4.27 + §4.4 + §4.26 + `docs/process/v1.0.0-plan.md`（CLI 拆分 `S1`）+
+> `todolist.md` 49/50；本文只收 WebUI 专属约束 + 当前实现，**不重复 §4.1**；**当前代码 vs 目标 v1.0 / `S2`/`S8`/`S11` 待做分清**；
+> **不写 service/config 表/文件名清单；v1.x 文档重置之前本文件不完全可信。**
 
-## 定位与边界
+## 1. 定位与边界
 
-给运维者用的控制面板：查看与操作 Aris 内部模块。读操作为主，部分写操作
-（提供商增删、fetch 写回、技能增删改、配置保存）。
+- **拆成 Dashboard（运维后台）+ WebChat（对话界面）一外壳**；TUI 仍只作开发调试；**最终对话界面不是 TUI**。
+- **前端只有 WebUI / GUI（MyGO webview）/ 未来手机端**；**前端不承载业务逻辑**；**所有路由 `core.call`**；**CLI 属后端，CLI 能力 ≥ 前端**。
+- **网页对话**：v1.0 做 WebChat；**群聊 v1.x**；**不做 SPA**；**`STT/TTS` / 全双工 v1.0 不做**。
+- **`/history`**：§4.26 **运维只读**，不是「多对话切换」；**No sessions**。
 
-**做**：审计流水 / 提供商与模型管理（增删+fetch审核+缺失只读） / 技能管理（增删改） /
-配置管理 / 日志查看 / 系统状态 / 对话历史查看。
+## 2. 技术栈
 
-**不做**：网页对话。STT/TTS 管理、输出审核、插件管理——随对应模块落地。
+- **当前 v3 实现**：FastAPI + uvicorn；Jinja2 SSR；**htmx**；**UnoCSS runtime（本地）**；marked.js + **DOMPurify**；SSE；单 worker；**CPU 不写 `async def`**。
+- **v1.0 目标（§4.1）**：**Jinja SSR + Tailwind v4 + daisyUI 5 + Alpine，不引入 SPA，架构不改**；
+  **Node 工具链只在仓库根 `webui/`**，Python/wheel 不带 `package.json`/node_modules；**产物 `src/aris/webui/static/` 提交入库**；
+  **`scripts/build-web.sh`** 一条命令；CI 重跑校验产物一致；**不拼动态类名 + safelist + CSS 不 minify + generated**；**GUI 复用同一产物只做壳**。
+- **深浅色**：两套 token + `prefers-color-scheme`；**v1 不做界面深浅切换入口、不做换肤主题**；**主题色预设 6 + 自定义**；默认蓝 `#2563eb/#3b82f6`；**`<data>/state/ui.json`**；同步原生窗口底色；**不能像 AstrBot Vue3+Vuetify+Sneat**。
+- **抄 DeepSeek Harness = 只抄界面/交互/信息架构，不抄代码/组件/架构**（DSH 是 React SPA；`ui-chat`/`ui-conversation`/`ui-dockkit` 只作参考；**不做大面板**）。
 
-**网络访问**：监听默认绑定 `0.0.0.0`（IPv4）+ `::`（IPv6），
-即本机及局域网均可访问。**限制外部访问**：不暴露在公网，
-只有通过同局域网或 VPN 才能连接。鉴权密码必设。
+## 3. 布局
 
-## 技术栈
+- 三段式响应式；**不引入 SPA**；桌面/平板展开 + 折叠图标轨 + 手机覆盖抽屉；品牌 `Aris Project` + **`Dashboard | Chat`**；
+  底部外链；`«`；状态持久化。
+- 切到 Chat：侧栏换**角色列表**（一行一角色；头像位 v1.x）；点角色切会话。
+- WebChat 与 Dashboard 同一外壳；顶部 **No sessions**；**先拆壳后长肉**；**S11 渲染**；先 P1–P4 + 外壳。
+- 效果图硬规则：先看 `docs/process/assets/webui-2026-11-01/` + `docs/process/assets/webui-2026-11-28/`；只定骨架不逐像素；
+  **图里没画到的按已定契约不自行延伸**；**不需要再补图**；**不过度设计**。
 
-| 层 | 选型 | 理由 |
-|---|---|---|
-| 后端 | FastAPI + uvicorn | 异步、pydantic 已是依赖、表单/模板/静态齐备 |
-| 模板 | Jinja2（服务端渲染） | `{% extends %}` + `{% include %}` 模板继承，公共组件（导航栏、页头）复用 |
-| 前端交互 | htmx | 启停开关、fetch 审核勾选、页面局部刷新，无需 SPA |
-| 样式 | UnoCSS runtime（本地文件） | 从 CDN 下载到 `static/`（~180KB），零构建步骤，原子化 CSS 写法，VitePress 风格简洁现代 |
-| Markdown | marked.js（本地文件） | 从 CDN 下载到 `static/`，前端渲染 SKILL.md 全文，零 Python 依赖 |
-| 实时 | SSE | 审计日志流 + 实时日志流推送 |
-| 新增依赖 | `fastapi` / `uvicorn` / `jinja2` / `python-multipart` | 后两者：模板渲染 + 表单解析 |
+## 4. WebChat（#50；§4.1）
 
-> **为什么 CSS/JS 本地化而非 CDN**：本地工具没理由依赖外网，断网也能用。
-> 从 CDN 下载 UnoCSS 全量 CSS（~300KB）+ marked.js（~50KB）到 `static/`，
-> 零构建步骤意味着 `aris web` 一条命令启动。将来若页面增多可切 Vite 按需生成。
+- **叫 WebChat 不是 WebSetting**；**只会话级快捷项**（模型 / 思考档位 / 调试开关 / 停止 / 队列）；**写 TOML 全局配置回 Dashboard 设置页**；#49。
+- **No sessions**，不回溯；`/history` 运维只读；**`chat.submit` 同一队列**，不另起。
+- **非气泡**：自己右、Aris 左；整行；圆头像 + `Name` + 正文；**来源 `Character → Platform name`**；**`Do something`**（调了什么 + 几次；错误工具红标题 = 工具 + 错误）。
+- **`thinking.efforts` off/low/high/max 角色级**；`off_supported=false` 隐藏。
+- **输入区**：`+` 传**图片/文件**（v1 只图片）；**大片空白 = 输入框**；`Model` + 小字 `context percentage`（**只展示**）；点 `Model` 浮层 `provider/model` + `Thinking`；**Send 图标 / Stop 圆心正方形；点一下优雅、点两下强制；已执行工具不回滚；不做 `/#stop`**。
+- **QueueDock**：流式期间、不限、只本人、Delete + 立即停止当前输出并发送、**不是 steer**、**编辑 v1.x**、不做大面板/排序/拖拽/批量；**`queue_max_messages=200`**；`chat.queue.status`。
+- **调试三开关**：思考链 / 工具调用 / 记忆命中；默认全关；存 `<data>/state/`；不进 `<data>/config/`。
+- **空态/错误态/加载/SSE 断线重连已最后收敛，不等图，不过度设计**（见下 §5；参考 DSH + AstrBot + 已给草图；`S11` 渲染）。
 
-> **为什么用 Jinja2 模板继承而不用前端 include.js**：公共组件直接 Jinja2
-> `{% extends "base.html" %}` + `{% include "nav.html" %}` 即可，
-> 少维护一层前端依赖，数据渲染也在模板层完成。
+## 5. 前端三态 + 报错文本（不要混）
 
-## 模块结构
+### WebChat 空态 / 错误态 / 加载态 / SSE 最终收敛（根据 Aris 项目性质，不过度设计）
 
-```
-src/aris/webui/
-├── __init__.py        # create_app() 工厂
-├── auth.py            # 密码登录 + 7 天 session cookie（HMAC 签名，零依赖）
-├── rate_limit.py      # 登录限流（内存计数器）
-├── sse.py             # SSE 实时推送（loguru sink + 审计推送 + 客户端管理）
-├── middleware.py       # 请求日志中间件（通过 loguru 记录 HTTP 请求）
-├── templates.py       # Jinja2 模板渲染工具
-├── routes/
-│   ├── auth.py        # 登录/登出
-│   ├── dashboard.py   # 仪表盘（聚合统计 + 快捷入口）
-│   ├── audit.py       # 审计流水（查询/筛选/分页 + SSE 实时流）
-│   ├── providers.py   # 提供商管理（增删 + fetch 审核 + 缺失记录）
-│   ├── skills.py      # 技能管理（增删改 SKILL.md）
-│   ├── config.py      # 配置管理（查看/编辑 config/*.toml + 备份）
-│   ├── logs.py        # 日志查看（历史日志/分页 + SSE 实时日志流）
-│   └── history.py     # 对话历史（占位页，后续实现）
-├── templates/
-│   ├── base.html      # 基础骨架（导航栏 + head + footer）
-│   ├── login.html
-│   ├── dashboard.html
-│   ├── audit.html
-│   ├── providers.html
-│   ├── fetch.html     # fetch 审核页面
-│   ├── skills.html
-│   ├── skill_detail.html
-│   ├── skill_edit.html
-│   ├── config.html
-│   ├── logs.html
-│   └── history.html   # 占位页
-└── static/
-    ├── uno.js         # UnoCSS runtime（从 CDN 下载，~180KB）
-    └── marked.min.js  # marked.js（从 CDN 下载，~40KB）
-```
+- **根据项目性质**：Aris 是**赛博生命 / 拟人**，**不是多会话 SPA/SaaS**；**WebChat No sessions + 单一当前会话 + 不回溯**；**并发输入串行 `chat.submit`**；
+  **Matrix/TUI/WebChat 同队列**；**Jinja SSR + Alpine 不 SPA**；**`core.call`**；**CLI ≥ 前端**；**WebChat 不改全局设置**；**记忆独立 Dashboard**；
+  **v1 不 STT/TTS/全双工、只图片**；**诚实/透明 + `Do something` + 调试开关**；**`S9/S11` 落，不改代码**。
+- **空态**：**首屏无消息 `No sessions` + composer 保留 + 不假造历史 + 不假装有工具**；**不是错误、不发报错文案**；**`_state_empty` 数据区空另算**；
+  **`Do something` 无工具不显示**；**QueueDock 无待发不显示**；**`/history`/memory `uninitialized`/`_state_empty` 分开**；**`session_stale` 重建不发报错文案**。
+- **加载**：**`_state_loading` 区域级、不遮整页、不重挂 composer、最小高、`aria-live`**；**不等于 `thinking`/`Do something`/streaming**；
+  **模型中 `thinking.efforts` + `Do something` + `QueueDock` + `Stop` + `chat.queue.status`**；**不 `alert()`**；**`queue_full` 不报错文案**；**没输出 `Stop` 不显示**。
+- **错误**：**`_state_error` retry** + **`_state_empty` 分开**；**`Do something` 工具红标题、单工具失败不整轮失败、不触发报错文案**；
+  **整轮失败 `llm_error_mode off/raw/auto/custom` + `custom`+`help` + `error_text`>`llm_error_text`**；**raw/auto/custom 与 `_state_error` 分开**；
+  **`session_stale`/`queue_full`/SSE/记忆/工具 分开**；**服务端映射、不 `alert()`、不暴露 key/路径/traceback**；**`S9`**。
+- **SSE**：**`text/event-stream` + `EventSource` + cookie + `onopen` + `onerror` + `tojson` + 文本节点 + 不 token query + 不 XSS + CPU 不 `async def`**；
+  **`onopen` 恢复、断线分隔、不补历史、不 `Last-Event-ID` replay、不重发 `chat.submit`、不重跑工具、不重复已输出、不重新发报错文案**；
+  **连接态单独，不混 `_state_*`/`llm_error_mode`/`queue_full`**；**`SSE 插分隔不补历史`**；**DSH 退避参考不抄架构，AstrBot retry 参考不抄观感**；**历史 `/history` 另走 `core.call`**。
+- **不加额外态/不做大面板/不做 SPA/不做重试注入/不做 `steer`/不做编辑待发 v1/不做 `/#stop`**。
 
-CLI：`aris web --host 0.0.0.0 --port 9690`；host / port / session 天数进
-`data/config/webui.toml`（cfgtoml 加载）。
+### 5.1 前端三态（加载 / 空 / 错；§4.27⑧）
 
-## 页面清单（MVP，7 页）
+- 每个数据区域三态齐全；**加载**区域内一行不遮整页；**空**一句话 + 下一步；**错**可重试 + 错误文案**服务端集中映射，前端只显示**；表单 inline；**3 s toast**；**不 `alert()`**。
+- 收成 Jinja include：`_state_loading.html` / `_state_empty.html` / `_state_error.html`。
+- **不是「报错文案」**。**`session_stale`** 重建等不发报错文案。**CMCB 三态**是服务缺失，另一回事。
 
-| 页面 | 路由 | 功能 | 实时性 |
-|---|---|---|---|
-| 仪表盘 | `/` | 审计聚合统计 + 系统状态 + 各模块快捷入口卡片 | 按需刷新 |
-| 审计流水 | `/audit` | 查询/筛选审计记录（按时间/模块/操作）、分页 | **部分实时**（SSE 日志流） |
-| 提供商管理 | `/providers` | 提供方增删、模型列表、fetch 对比勾选写回、缺失记录（只读） | 按需刷新 |
-| 技能管理 | `/skills` | 技能卡片列表、创建/编辑/删除 SKILL.md、查看全文（Markdown 渲染） | 按需刷新 |
-| 知识库 | `/knowledge` | 上传资料（后台摄入 + 轮询进度）、文档列表与移除、检索试验、重建索引 | **部分实时**（轮询任务进度） |
-| 配置管理 | `/config` | 查看/编辑 config/*.toml（表单）、.env 状态（只读） | 按需刷新 |
-| 日志查看 | `/logs` | 历史日志文件浏览 + 实时日志流 | **部分实时**（SSE 日志流） |
-| 对话历史 | `/history` | **占位页**（后续实现，待会话重新定义后补充） | — |
+### 5.2 报错文案（四态；§4.27⑬；`llm_error_mode`）
 
-## 各页面详细设计
+- **本轮无法完成**向来源发一句；与前端三态/单工具失败分开。
+- **`off`** 不出现；**`raw`** **直接把原始报错发过去**（不映射不改写；**不等于 `auto`；`S9` 评估/抹掉 key/path/traceback/response body，不绕过安全**）；**`auto`** **映射摘要**（学 AstrBot `llm_error_messages`：`noProvider`/`providerNotFound`/`invalidProviderType`/`invalidSessionProviderType`/`requestFailed`/`blockedProvider` + 模板 + `LLM_ERROR_*` + 超时/鉴权/网络不可达/配额/未知；**不带 key/路径/traceback**；角色优先 + 内置文案；v1 zh-CN）；**`custom`** **我们自己配置的文字**。
+- **默认 `custom` + `llm_error_text="help"`**；**角色 `character.toml error_text`（不同角色语气，所以要角色级 custom）> 全局 `settings.llm_error_text`**；空/缺用全局；**`llm_error_message` 退役**；**文案常量不硬编码**；**`custom` 还是我们自己的，`auto` 才 AstrBot**。
+- **触发**：A 入口/配置 + B 执行失败；**C 不在范围**（单工具失败/后台维护/启动/门控/掉线/`queue_full`/记忆写失败/两周记失败/`session_stale`重建）；一轮最多一条；DB 不可用房间 5 分钟冷却；**`S9`**；**单工具失败不触发**。
+- **代码现状**：仍单一 `settings.llm_error_message` + `StreamDelta`，**四态 + `llm_error_text` + `error_text` 未实现**，`S9` 落；**本轮不改代码**。
 
-### 仪表盘 `/`
+### 5.3 SSE
 
-- 顶部统计卡片：今日对话数 / 提供商健康状态 / 活跃技能数 / 审计条目数
-- 系统状态区域：各服务运行状态（LLM 连接、数据库连通性等）
-- 下方快捷入口网格：提供商管理、审计、技能、配置、日志
-- 简单聚合，不做图表（KISS）
-- **提供商健康状态来源**：启动时 check 一次 + 运行中请求失败时被动更新
+- `text/event-stream`；**cookie 鉴权**，不用 token query；浏览器自带重连 + **`onopen` 恢复文案** + **断线分隔线**；**SSE 插分隔不补历史**；`tojson` + 文本节点；无订阅者静默丢；**CPU 不 `async def`**。
+- **DSH 参考**：`ConnectionRecoveryConfig` 退避（`backoffBaseMs=500/factor=2/max=10000`、`generationReadyWarnMs=3000/timeout=15000`）；**不抄架构**。
+- **AstrBot 参考**：`ChatLoadError` + `retry` + no-data + loading；**不抄观感**。
 
-### 审计 `/audit`
+## 6. 鉴权 / 配置 / 安全
 
-- 主体：表格（时间 / 模块 / 操作 / 结果 / 详情）
-- 筛选栏：时间范围、模块下拉、操作类型
-- 分页：每页 50 条
-- 右上角「实时」按钮：开启 SSE 连接，新审计条目自动追加到表格顶部
+- **鉴权**：密码、一次登录 7 天；**HMAC 签名 `aris_session`**；**HttpOnly + SameSite=Lax，不设 Secure（无 HTTPS）**；登录限流 5/5min 不暴露剩余不封 IP不验证码；**免鉴权模式**：未配密码放行但**强制回环** + warning + 显式分支不松匹配；`/login` 302；`/logout`；**鉴权不前缀宽匹配，精确集合 + 前缀分离**。
+- **监听**：默认 `0.0.0.0`+`::`；**不暴露公网，仅局域网/VPN；鉴权密码必设**（免鉴权强制回环）。
+- **配置**：`<data>/config/webui.toml`；**CLI > toml > 代码默认**；`aris web --host/--port`；**不 `.env`**；**密钥 `<data>/config/secrets.toml`(0600)**，key 名即 env；**`ARIS_WEBUI_PASSWORD`**；**当前代码 `.env` + `ARIS_WEBUI_PASSWORD` → v1.0 `<data>/config/secrets.toml`，无 `.env`**；**不把 key 展示**。
+- **XSS**：marked.js 输出过 **DOMPurify**；SSE `tojson` + 文本节点；Jinja `job["items"]` 不 `.items`；**文案不硬编码 + i18n `t()` zh-CN**；`<data>`。
+- **`STT/TTS` / 全双工 / 插件 / 更细鉴权 v1.0 不做**；v1.1 插件。
 
-### 提供商管理 `/providers`
+## 7. CLI 拆分 + 共享底层 + `<data>`
 
-- 左侧面板：提供方列表（卡片式），每个卡片显示名称、密钥状态（✅/❌）、模型数量
-- 右侧面板：选中提供方的详情
-  - **模型列表**：表格（id / name / context / capabilities / thinking_default），支持排序
-  - **添加提供方**：弹窗表单（id / name / base_url / api_key_env）
-  - **删除提供方**：二次确认后删除
-  - **fetch 审核**：点击「同步模型」→ 显示 dry-run diff（新增/保留/缺失）→ 勾选确认 → 写回
-  - **缺失记录**：独立 tab，只读列出同步后从端点消失的模型（provider / model / last_seen），不支持删除或修复
+- **CLI 拆分** `aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块；`parser/main/commands/*`；`--version`(唯一源 `__version__`)+`--help`；`aris.cli:main`；**S1 后纯搬运**；`arisp/arisp-gui`；**`aris web` → `cli/commands/*`**。
+- **「CLI 拆分」vs「不为复用改 CLI→共享底层」分开**：拆包 + **共享底层函数**（`load_providers`/`fetch.*`/`audit.*`/`core.call`），**不为 WebUI 改 CLI**。
+- **`<data>`**，不写 `data/`；运行时数据不进 git；`assets/`（项目根图标/横幅）不是 `<data>`；`tmp/` 项目根参考不进 `<data>`。
 
-### 技能管理 `/skills`
+## 8. 当前实现 vs v1.0 目标 / Sx（S2/S8/S11）
 
-- 卡片网格：每个 skill 一张卡（name / description / 启用状态）
-- 点击进入详情页：
-  - SKILL.md 内容展示（marked.js 前端渲染 Markdown）+ 编辑按钮
-  - 编辑模式：textarea 在线编辑 + marked.js 实时预览，保存写回文件
-  - 删除按钮（二次确认）
-- 创建按钮：弹窗填 name / description，自动生成 SKILL.md 骨架并创建目录
-
-### 知识库 `/knowledge`（2026-09-18 落地）
-
-- **上传**：多文件（md / txt / html），**落盘到 `data/knowledge/`（同名覆盖）**，
-  再走 `knowledge.ingest` 摄入；落盘是为了让 `source_path` 稳定可引用、可重摄
-- **后台摄入 + 轮询**：摄入要跑本地 embedding（CPU 密集），故路由只登记任务
-  （`webui/tasks.py`，内存态、保留最近 20 条）并由 FastAPI BackgroundTasks 执行，
-  页面每秒 `GET /knowledge/jobs/{id}` 拉进度，完成后自动刷新
-- **文档列表**：来源路径 / 标题 / 块数 / 大小 / 摄入时间 + 移除（软删）
-- **检索试验**：页面内直接检索，显示来源路径、标题层级与**距离**（用于判断质量）
-- **重建索引**：`knowledge.reindex`（HNSW，幂等）
-- 限额与目录由 `data/config/knowledge.toml` 控制（`max_file_bytes` / `max_files_per_upload`
-  / `upload_dir`）；文件名只取 basename + 后缀白名单 + 落盘前再校验父目录（防穿越）
-- 检索路由刻意用**同步 def**：首次检索要加载本地模型（约 20s），走线程池避免阻塞
-  单 worker 的事件循环（否则 SSE 日志流与整站都会被卡住）
-
-### 配置管理 `/config`
-
-- 左侧：模块列表（卡片）：chat / search / audit / logging / notify / webui
-- 右侧：选中模块的配置表单（每个 key-value 一行：标签 + 输入框 + 当前值）
-- 顶部：.env 状态（只读，显示 `ARIS_*` 变量名 + 是否已配置 ✅/❌，不显示值）
-- 保存前自动备份旧配置到 `data/backup/config/<文件名>-<ISO时间戳>.toml`
-- 保存后提示「重启生效」，不做自动热重载（后续评估）
-- 密钥管理走终端，.env 不在 UI 中编辑
-- 类型校验：根据 dataclass 字段类型校验（int/float/string）
-
-### 日志查看 `/logs`
-
-- 左侧：日期选择器 + 日志文件列表（`aris.log`、轮转文件 `.1` `.2` 等）
-- 右侧：日志内容展示（等宽字体，按日志级别着色：ERROR 红 / WARNING 黄 / INFO 灰）
-- 右上角「实时」按钮：开启 SSE 连接，新日志条目自动追加到底部
-- 分页：每页 200 行，支持滚动加载
-- 数据来源：`<data_dir>/logs/YYYY-MM-DD/aris.log`
-
-### 对话历史 `/history`
-
-- **占位页**：显示「后续实现」提示，待大会话机制落地后补充具体设计
-- 后续将展示：按日期选择 → 展示当天所有小会话 → 按大会话分组的时间线视图
-- 数据来源：`<data_dir>/logs/YYYY-MM-DD/<HH-MM-SS±时区>.jsonl`
-
-## 鉴权（定案）
-
-- 至少一个密码，一次登录 **7 天有效**。
-- 密码来源：`.env` 的 `ARIS_WEBUI_PASSWORD`（密钥只进 .env）。
-- 会话：登录成功签发 `aris_session` cookie（HMAC 签名令牌，payload 含
-  签发时间 + 过期时间，`Max-Age=7 天`）；`/logout` 清除。
-- **Cookie 安全属性**（2026-08-23 定案）：
-  - `HttpOnly=True`：防 JS 读取 cookie
-  - `SameSite=Lax`：防 CSRF，管理后台不需要跨站 POST
-  - `Secure`：**不设**（无 HTTPS，设了浏览器会拒绝发送）
-- **登录失败限流**（2026-08-23 定案）：
-  - 5 分钟内允许 5 次失败，超限锁定 5 分钟
-  - 内存计数器（单进程够用，重启清零——重启本身是运维操作）
-  - 错误提示不暴露剩余次数（防枚举）
-  - 不封 IP（LAN 环境，封了可能把自己锁在外面）
-  - 不做验证码（KISS，LAN 环境没必要）
-- **无密码模式（2026-09-18 定案，取代原「未配置即拒绝登录」）**：
-  - 未配置 `ARIS_WEBUI_PASSWORD` 时进入**免鉴权模式**：中间件走显式分支整段放行
-    （不是"任意匹配即通过"，避免松匹配式绕过）；`/login` 直接 302 回 `/`，
-    导航隐藏「退出」并显示「免鉴权模式（本机）」。
-  - **护栏**：免鉴权模式下监听地址被强制降级为回环（`resolve_bind_host()`）——
-    即便传 `--host 0.0.0.0` 也只会绑 `127.0.0.1`，并在日志里明确提示原因与出路。
-    这样"本机开发不想配密码"与"不能裸奔到局域网"两件事同时成立。
-  - 启动日志另打一条「WebUI 运行在免鉴权模式」的 warning，绝不静默放开。
-- 配置了密码时行为与以前完全一致（重定向登录 + 7 天会话 + 限流）。
-- 起步仅密码，无账号体系；未来如需可加 token / 更细权限。
-
-## 逻辑复用（定案）
-
-cli.py 里 `_cmd_llm_list / _cmd_llm_check / _cmd_llm_fetch / _cmd_llm_missing`
-的逻辑嵌在 argparse + print + prompt_toolkit 里。**不拆 CLI**（能跑不动），
-webui 直接调用底层模块（`load_providers`、`fetch.plan_sync / apply_sync /
-load_missing`、`audit.query_recent / query_summary` 等），勾选 / 确认 / 渲染
-换成页面交互。两套 UI 共享同一批底层函数，行为天然一致。
-
-- 只读（list / check / audit / skills / config / logs / history）：先做。
-- 写操作（provider 增删、fetch `--write`、skill 增删改、config 保存）：页面二次确认后直连底层函数。
-
-## 配置
-
-`data/config/webui.toml`（cfgtoml）：
-
-```toml
-host = "0.0.0.0"
-port = 9690
-session_days = 7
-```
-
-密码不在此文件——密钥一律 `.env`（`ARIS_WEBUI_PASSWORD`）。
-
-**参数优先级**（2026-08-23 定案）：CLI 参数 > toml 配置 > 代码默认值。
-
-## SSE 鉴权（定案）
-
-- 审计日志流 + 实时日志流均为 SSE 长连接。
-- 鉴权方式：**cookie**（与页面同源，浏览器自动携带，零额外代码）。
-- HTMX `hx-sse` 扩展若默认不带 cookie，改用原生 `EventSource`
-  （同源请求自动携带 cookie）。
-- 不用 token query param（URL 暴露有日志泄露风险）。
-
-## 接入点
-
-- CLI 子命令 `aris web`：构造 `create_app()` 后 uvicorn.run。
-- 路由按需构造依赖（`get_settings()`、`load_providers()`），不共享会话状态
-  （管理后台无状态请求，无需会话对象）。
-
-## UI 设计风格
-
-- **浅色主题**，简洁现代（VitePress 风格：大留白、清晰层级、柔和配色）
-- **左侧固定导航栏** + 右侧内容区
-- 组件：表格、表单、卡片、开关、按钮、弹窗
-- 图标：Lucide（SVG sprite，轻量）
-- 响应式：基础适配（本机用为主，不急需但要做）
-
-## 验证计划（实现时）
-
-1. pytest + FastAPI TestClient：未登录跳登录页、密码错误拒绝、登录成功发
-   cookie、7 天有效期（校验签名与过期）、各页面 200。
-2. 登录限流：连续 5 次错误密码后第 6 次被拒，等 5 分钟后恢复。
-3. `/providers` 列表与 check 结果正确渲染（含密钥状态）。
-4. fetch 流程：dry-run 展示 diff → 勾选 → 写回（用 mock provider 或本地
-   临时 providers 文件，避免动真配置）。
-5. `/skills` 列出真实 skill 并展示 SKILL.md 全文（marked.js 渲染）；
-   创建/编辑/删除流程。
-6. `/config` 读取 toml 配置并渲染表单，保存后文件内容正确，备份文件存在。
-7. `/audit` SSE 实时日志流验证。
-8. `/logs` 历史日志加载 + SSE 实时日志流验证。
-9. `/history` 占位页正常显示。
-10. 手动起服过一遍（默认绑定 0.0.0.0:9690，本机与局域网均可达）。
-
-## 实现前置决策（2026-08-22 审查，2026-08-23 全部定案）
-
-以下 8 项在设计审查中发现缺口，已全部定案：
-
-| # | 事项 | 定案 |
-|---|---|---|
-| 1 | 对话历史格式 | JSON Lines，字段：ts/role/content/model/thinking/usage/tools，文件名 `HH-MM-SS±时区.jsonl` |
-| 2 | Markdown 渲染 | marked.js 本地文件（前端渲染），SKILL.md 是可信内容，零 Python 依赖 |
-| 3 | SSE 鉴权 | cookie（同源自动携带），不用 token query param |
-| 4 | Cookie 安全属性 | HttpOnly=True + SameSite=Lax，不设 Secure（无 HTTPS） |
-| 5 | 登录限流 | 5 次/5 分钟，内存计数器，重启清零 |
-| 6 | 提供商健康状态 | 启动时 check 一次 + 运行中请求失败时被动更新 |
-| 7 | --host/--port 优先级 | CLI > toml > 代码默认值 |
-| 8 | plugins.html 模板 | 插件管理页面已移至「后续讨论」，占位页不需要 |
-
-### 新增决策（2026-08-23）
-
-| 事项 | 定案 |
-|---|---|
-| CSS/JS 本地化 | UnoCSS + marked.js 从 CDN 下载到 `static/`，断网可用 |
-| 网络访问限制 | 限制外部访问，仅局域网/VPN 可连接 |
-| 配置管理页面 | `/config`，表单编辑 config/*.toml，.env 只读，保存前备份到 data/backup |
-| 日志查看页面 | `/logs`，历史日志浏览 + SSE 实时日志流 |
-| 对话历史页面 | 占位页，待大会话机制落地后补充 |
-| 热重载 | 先鸽，后续评估改动量 |
-
-## 会话模型（2026-08-23 定案；**2026-09-28 按商讨 D2/D5 修订**）
-
-> **修订要点**：① **compact 后不再"新开会话"**——同一 `session_id` 继续，旧消息被摘要
-> 替换（成本考虑，旧描述已作废）；② 小会话**是先天属性**（一次 LLM 调用的上下文），
-> 不是我们"切"出来的；③ 大会话是**从消息时间线按时间聚类算出来的派生分组**，与 session
-> 正交；④ 会话历史**落 PG**，`data/logs/` 的 chat.log 降为人类可读请求日志。
-
-两层会话结构：
-
-| 概念 | 定义 | 边界控制 | 存储对应 |
-|---|---|---|---|
-| **小会话** | 一次 LLM 调用的上下文（system + 消息序列），**先天属性** | 上下文接近模型上限时 **compact**（摘要替换旧消息，**同一 `session_id` 继续**）；`/new` 仅 TUI 调试手段（手动开新 id、干净重来） | `memory_sessions` + `memory_messages`（PG） |
-| **大会话** | 时间上连续的一批消息，「组内紧凑、组间有断点」 | **按消息时间戳做时间聚类**（见下），与 session 边界无关 | `memory_conversations`（物化，可重算） |
-
-关键点：
-- **小会话不需我们"切"**：它就是"当前这段上下文"；compact 是同一会话内的刷新动作，
-  **`session_id` 不变**——新开会话会让提示缓存前缀全失效、摘要重复搬运，成本暴增
-- **compact vs new 的区别**（2026-08-23 定案，2026-09-28 修订）：
-  - compact：总结当前上下文 → **同一会话内**用摘要替换更早的消息（原文全量留在 PG，
-    标记可归档），继续对话
-  - new：开一个新 `session_id` = 仅 system prompt（干净重来，丢弃上下文）
-  - 自动路径走 compact，不是 new；`/new` 仅 TUI 调试手段
-- **大会话 ≠ 容器**：它是从消息时间线算出的分组，因此**一个大会话可以横跨多个小会话，
-  一个小会话也可能被时间断点切开**（中间隔了几小时没说话）
-- **大会话分组算法（2026-09-28 定，D3）**：k=2 的 1D k-means——组间离差平方和
-  $d^2_{12}=\frac{m(n-m)}{n}(\bar x_2-\bar x_1)^2$ 在工程上等价于**取最大消息间隔处切分**；
-  数据点 = **消息时间戳**；递归切到子段"足够连续"为止（**不切太细**——连续聊几个小时算同一段）
-- **大会话是记忆整理的触发单元**（"这段聊完了"），不是小会话
-- **会话历史落 PG**（2026-09-28 定案）：`memory_sessions`（含 `cid` / `summary`）/
-  `memory_messages` / `memory_conversations`；`chat.log` 只记请求级人类可读日志
-- 两层边界都是自动的——用户（语音交互）完全不需要关心会话管理
-
-## 后续讨论（未定事项）
-
-1. 更细鉴权（token、角色）。
-2. STT/TTS 管理、输出审核——随对应模块落地。
-3. 插件管理——随插件系统落地。
-4. 是否暴露 REST API 供移动端 / 其他客户端调用（现阶段页面直调内部函数，
-   需要时再加 API 层）。
-5. 前端交互升级（若页面复杂度上升，评估是否引入更多 JS 库）。
-6. 配置热重载（保存 toml 后发信号让运行中模块重新读取）。
+- **已实现（旧 v3）**：FastAPI + Jinja + htmx + UnoCSS + marked/DOMPurify + SSE + 鉴权 + providers + skills + config + logs + audit + knowledge + history + `core.call` 部分 + `webui.toml` + `<data>` + `.env` 现状…；**见代码/CLI，不抄表**。
+- **目标 v1.0 / 待做**：Tailwind+daisyUI；Dashboard|Chat；角色侧栏；主题；`ui.json`；`_state_*.html`；三态；**WebChat 全部**；**报错文案四态**；**`secrets.toml`**；**S2 WebUI 重整 / S8 设置页 / S11 WebChat 渲染**。
+- **Sx 不是现在建**；`Sx` 已开写必读、未开看 §4+§5；**开工或文档重整时再写**；**CLI 拆分在 S1**；`S1` 后填缝；**不为 WebUI 改 CLI**。

@@ -118,7 +118,7 @@ skills/<name>/
   验证「激活 → 手册回填 TOOL 消息 → 第二轮基于手册回答」闭环（已跑通）。
 - 真实链路：`uv run aris chat` 说「帮我记个备忘：明早9点开产品周会」，
   模型应自主调 `activate_skill("note")` → `note_save`；再问「我之前的备忘是什么」
-  应调 `note_read`/`note_list` 并正确回答；数据落盘 `data/notes/`。
+  应调 `note_read`/`note_list` 并正确回答；数据落盘 `<data>/notes/`。
 - 未激活不污染：新会话中（未激活任何 skill）`registry` 工具表应只含
   `activate_skill` + 内置工具，不含 skill 工具。
 

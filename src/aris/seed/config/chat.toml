@@ -15,3 +15,15 @@ log_rotation_bytes = 10485760
 
 # 非 TUI 环境下工具结果预览截断长度（字符）
 tool_result_preview_len = 60
+
+# --- 时间感知（§4.4，S6 落地）---
+# time_awareness_enabled = false
+# time_awareness_refresh_minutes = 30
+# time_awareness_show_timezone = false
+
+# --- 工具循环（§3.9，S7 落地；以下为契约默认值，代码落地前不生效）---
+# eager: wait=默认输出完再执行 / native=原生信号提前执行(默认) / auto=兼容自解析 / manual=强兼全自解析
+# eager = "native"
+# tool_call_concurrency = 1            # 默认串行；并行实验性：1 / 0不限 / >=2上限（experimental）
+# tool_timeout_s = 120                 # 单工具超时秒；0=不限；per-tool timeout_s 覆盖
+# tool_result_max_chars = 20000        # 单工具结果最大字符；0=不限；per-tool max_result_chars 覆盖

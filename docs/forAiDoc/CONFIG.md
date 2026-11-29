@@ -5,22 +5,22 @@
 
 ## 一处来源
 
-配置只有一处：**`data/config/`**（路径由 `src/aris/infra/paths.py` 决定，随 `ARIS_DATA_DIR` 变化）。
+配置只有一处：**`<data>/config/`**（路径由 `src/aris/infra/paths.py` 决定，随 `ARIS_DATA_DIR` 变化）。
 目录内文件缺失时回落到**随包种子模板** `src/aris/seed/config/`；首次启动把模板幂等播种到
-`data/config/`（只补缺失、不覆盖用户改动，`secrets.toml` 播种时置 0600）。
+`<data>/config/`（只补缺失、不覆盖用户改动，`secrets.toml` 播种时置 0600）。
 
 | 文件 | 管什么 | 读取方式 |
 |---|---|---|
-| `settings.toml` | 启动级参数（`[settings]` 表，非密钥） | 键映射成 `ARIS_<KEY>` 后由 pydantic-settings 读（`config.py`） |
-| `secrets.toml` | 密钥，键名**就是**环境变量名 | `setdefault` 进 `os.environ`（`config.py`） |
-| `providers.toml` | LLM 提供方（base_url / key 环境变量名 / 超时 / transport / 模型） | `core/llm/config.py`；`ARIS_LLM_PROVIDERS_FILE` 可覆盖路径 |
+| `settings.toml` | 启动级参数（`[settings]` 表，非密钥） | 键映射成 `ARIS_<KEY>` 后由 pydantic-settings 读（`infra/settings.py`） |
+| `secrets.toml` | 密钥，键名**就是**环境变量名 | `setdefault` 进 `os.environ`（`infra/settings.py`） |
+| `providers.toml` | LLM 提供方（`api_format` / base_url / key 环境变量名 / 超时 / 模型） | `core/llm/config.py`；`ARIS_LLM_PROVIDERS_FILE` 可覆盖路径 |
 | `<module>.toml` | 模块可调参数（chat / search / logging / audit / notify / serve / knowledge / store / webui / mcp） | `cfgtoml.load_config`（tomllib） |
 | `modules.toml` | 模块开关（`[modules]`，7 个业务模块，缺键=true） | `modules.py`；serve 装配 / `aris modules` |
 
 ## 优先级
 
 ```
-代码内 dataclass 默认值  <  随包种子模板  <  data/config/*.toml  <  进程环境变量
+代码内 dataclass 默认值  <  随包种子模板  <  <data>/config/*.toml  <  进程环境变量
 ```
 
 - 缺文件、缺键、解析失败：**静默用默认值**并记 warning，不抛异常。
@@ -56,18 +56,31 @@ _search_config = load_config(SearchConfig(), "search.toml")
 - 关闭 = `serve.assemble()` **不 import** 该模块（模块服务在 import 时自注册，所以必须先读开关再 import）。
 - `aris modules enable|disable` 只改 TOML 布尔值（保留注释），**下一次启动生效**，不动运行中的进程。
 - 依赖关系：`knowledge → store`、`webui → store + knowledge`；依赖被关时依赖方级联关闭，
-  serve 记 error 日志并把对应启动步骤标 skipped，**不退出程序**（required 仍只有启用 store 时的 `store.db`）。
+  serve 记 error 日志并把对应启动步骤标 skipped，**不立即退出**（`store.db` 失败在结束时会退出 1，
+  见 `SERVE.md` §5）。
 - `knowledge.toml` 不再有 `enabled`（v0.4.4 W3 并入 modules.toml）。
 - 只读事实：`aris modules list|status`、`aris config path|list|show|validate|env`、`aris info`
+
+### 模块关闭 ≠ 资源不可用
+
+- **关闭**（`modules.toml` 键为 `false`）：`serve.assemble()` 不 import、不 `register()`；依赖它的模块
+  **级联关闭**，步骤标 `skipped`。
+- **资源不可用**（PG 没起、Matrix 连不上、模型没有 key）：模块**已装配**，自己降级运行（`degraded`），
+  **不级联关闭**依赖方；失败写 error / warning，不静默。
+- `needs` 只决定启动顺序与 `--only` 闭包，不再「依赖失败就跳过依赖方」。
+- 每个模块都必须能单独运行（功能可以残缺），见 `AGENTS.md` §6 与 `SERVE.md` §5。
 
 ## 收口原则（2026-08-12 定案，2026-10 沿用）
 
 - **枚举 → 代码内 `StrEnum`**（逻辑类型，不进配置）：`MessageRole` / `LoopEventType` /
   `TransportKind` / `ApiFormat` / `FinishReason` / `WebSearchResultType` / `AuditKind`。
 - **实现细节 → 模块顶部常量**（无人会调）。
-- **真正可调参数 → `data/config/<module>.toml`**；新增时先在模块加 dataclass 字段，
+- **真正可调参数 → `<data>/config/<module>.toml`**；新增时先在模块加 dataclass 字段，
   再把默认模板放进 `src/aris/seed/config/`，不新增环境变量入口。
-- **密钥永远只在 `data/config/secrets.toml`**；其他 toml 只写 key 的环境变量名。
+- **CLI 只读**：`aris config path|list|show|validate|env` 不提供写命令（不设 `config edit`）；
+  写配置 = 设置页（正常用户）或编辑器（救援 / 脚本化）。设置页对「调坏会明显变差」的数值项
+  默认隐藏，由一个模块级「高级参数」开关放出，开关状态存 `<data>/state/ui.json`（不是配置项）。
+- **密钥永远只在 `<data>/config/secrets.toml`**；其他 toml 只写 key 的环境变量名。
 
 ## 新增配置的步骤
 

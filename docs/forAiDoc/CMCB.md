@@ -1,4 +1,8 @@
-# 跨模块通讯总线（CMCB）架构文档
+# 跨模块通讯总线（CMCB）
+
+> 状态：契约
+> 代码入口：`src/aris/core/bus.py`
+> 事实查看：`aris services list`
 
 > 2026-08-12 定案并落地。本文档是跨模块通讯总线（CMCB）的**唯一权威说明**，
 > 后续改动 bus 相关代码或新增服务时，须同步更新本文件。
@@ -58,11 +62,13 @@
 
 ### 3. 命名规范
 
-- **服务**：`module.service` 两级，如 `llm.stream`、`llm.deltas`、
-  `tools.execute`、`loop.run`。
-- **事件**：`domain.event` 两级，如 `memory.saved`（规划）、`mcp.tools_changed`（已实现）。
-- **前缀**：`core.` 是模块名不是项目名——项目名 aris 随时可能改，
-  函数名绝不含 `aris`，减小改名成本。
+- **服务**：`domain.verb`，2~3 段，如 `llm.stream`、`tools.execute`、`loop.run`、
+  `store.vector.search`、`llm.providers.load`。
+- **事件**：`domain.event`，2 段，如 `mcp.tools_changed`（已实现）、`memory.saved`（规划）；
+  跨模块的系统事件用 `system.`（`system.freeze` / `system.thaw`），此时 `system` 不是模块名。
+- **前缀是功能域，不是目录名**：多数等于顶层模块（`store` / `knowledge` / `mcp` / `character` / `webui`）；
+  `core` 与 `behavior` 下的能力用自己的名字（`llm` / `audit` / `http` / `loop` / `tools` / `skills`）。
+- **代码标识符不含 `aris`**：项目名随时可能改，服务名、事件名、函数名都不带项目名，减小改名成本。
 
 ## 架构总览
 
@@ -87,10 +93,10 @@ from aris.core import call, emit, provide, subscribe, query_recent, query_summar
 # 注册服务（实例自注册，重名覆盖 + warning）
 provide("llm.stream", engine.stream)
 
-# 调用服务（同步；服务不存在返回 None + 模糊匹配建议日志）
+# 调用服务（同步；缺失语义见下文「缺失三态」）
 result = call("llm.stream", request)
 
-# 服务存在性检查（供启动自检等场景；call 对未注册服务宽容返回 None）
+# 服务存在性检查（供启动自检等场景；不要用它替代模块开关判断）
 provided = has_service("llm.stream")
 
 # 事件订阅与发布
@@ -103,7 +109,8 @@ summary = query_summary()            # 聚合统计
 ```
 
 **健壮性保证**（对应「后期加模块也稳」的需求）：
-- 服务不存在：返回 `None`，打 ERROR 日志 + `difflib` 模糊建议
+- 服务缺失按**三态**处理（见下节）：只有「归属模块本次没装配」才返回 `None`；
+  「模块已装却缺服务」与「前缀拼错」抛 `ServiceMissing`，附 `difflib` 模糊建议
   （"是不是想调用: xxx"）。
 - 服务执行抛异常：透传异常给调用方，但先记审计 `ok=False`。
 - 事件无订阅者：静默丢弃（事件是松耦合通知，不强求接收方）。
@@ -112,6 +119,36 @@ summary = query_summary()            # 聚合统计
 - 线程安全：注册表/订阅表都用 `threading.Lock`，为将来 auto 模块的
   后台线程调用预留。
 
+### 缺失三态（2026-11-11 定）
+
+**动机**：过去所有缺失都返回 `None` + ERROR 日志，把两类完全不同的事混在一起——
+「模块关着，服务本来就不该有」是预期降级，「模块开着，服务却没了」是装配 bug，
+「前缀拼错」是笔误。调用方（尤其是 `call(...) or {}` 的宽容写法）无法区分。
+
+**判定顺序**（`call` 找不到服务时）：
+
+1. 前缀能反查到归属模块，且该模块**本次没装配** → debug 日志 + 返回 `None`；
+2. 前缀能反查到归属模块，且该模块**已装配** → 抛 `ServiceMissing(service, owner)`；
+3. 前缀属于 core 常驻域，或前缀根本不存在 → 抛 `ServiceMissing(service, owner=None)`。
+
+**归属映射**：直接用 `infra/modules.py` 的 `ModuleSpec.services`（模块 → 服务名前缀），
+反查出「前缀 → 模块」。不新增第二份映射表；新模块只要声明 `services=` 就自动纳入。
+
+**装配集从哪来**：`serve.assemble()` 把 `resolve_modules()` 的**实际装配结果**注入总线。
+因此 `--skip` / `--only` 让「配置说开、实际没装」也表现为预期降级；**不读
+`modules.toml`**——读盘只能知道「配置说开」，不能知道「这次真装了吗」。
+
+**没跑过 `assemble()` 的场合**（直接 `import aris.core` 的脚本）：保守保持旧行为，
+miss 一律返回 `None`。好处是裸用总线的脚本不会被新语义打断，代价是这类路径没有三态收益。
+
+**`ServiceMissing`**：继承 `RuntimeError`，字段 `service` / `owner` / `suggestions`，
+消息里同时给出「归属模块」与最相近的已注册服务。CLI 顶层与 WebUI 路由各接一次，
+转成非零退出 / 错误页；其余调用点不写兜底——装配 bug 应该炸在看得见的地方。
+
+**为什么不做 `call_required()` 双方法**：双方法把「这个服务是否可选」的判断交给调用点，
+而可选性其实由**模块开关**唯一决定；两套真相必然漂移，且全仓调用点要人工逐个判断。
+三态让总线用机器可读的事实自己判断，调用点零改动。
+
 ### `src/aris/core/audit.py` —— 审计统计层
 
 - 内存环形缓冲（`deque(maxlen=2000)`），只留最近 2000 条，防内存膨胀。
@@ -119,45 +156,32 @@ summary = query_summary()            # 聚合统计
 - 全局单例 `default_audit`，bus 直接调用。
 - 聚合统计：按目标合并（count / total_ms / avg_ms / errors）。
 
-## 服务注册表（当前全部服务）
+## 服务清单
 
-| 服务名 | 注册来源 | 用途 | 调用方 |
-|---|---|---|---|
-| `llm.stream` | `LLMEngine.__init__`（组装期 `serve.assemble()`） | 纯文本流式（简单场景） | `cli.py llm test` |
-| `llm.deltas` | `LLMEngine.__init__`（组装期 `serve.assemble()`） | 完整增量流式（含完成事件/tool_calls） | `behavior/loop.py`（内部直调注入的 engine） |
-| `tools.execute` | `ToolRegistry.__init__`（组装期 `serve.assemble()`） | 执行工具，返回文本结果 | `behavior/loop.py`（内部直调注入的 registry；服务供外部经总线用） |
-| `loop.run` | `AgentLoop.__init__`（组装期 `serve.assemble()`） | 跑完整「LLM↔工具」循环，产出事件流 | `chat/session.py` |
-| `character.system_prompt(cid)` | `character/__init__.py` 模块级 | 按 `cid` 返回该角色系统提示词（**`cid` 必填**，防静默串号） | `chat/session.py`（默认人设，`--system` 可覆盖） |
-| `character.list` | `character/__init__.py` 模块级 | 角色清单（`cid` / `name` / `path`） | `serve` character 探针 |
-| `character.resolve(cid=None)` | `character/__init__.py` 模块级 | 解析角色：显式 `cid` 校验存在，缺省取最早一个（空目录则播种默认角色） | `chat/session.py`、`serve` 启动动作 |
-| `skills.menu` | `SkillManager.__init__` | 返回技能清单（注入 system prompt 供模型判断何时激活） | `chat/session.py`（工具启用时） |
-| `audit.recent` | `core/bus.py` 模块级 | 最近审计流水（分页，按 wall_ts 倒序） | `webui` 审计页 |
-| `audit.summary` | `core/bus.py` 模块级 | 审计聚合统计 | `webui` 仪表盘 |
-| `llm.providers.load` | `core/llm/manage.py` 模块级 | 加载提供商配置 | `webui` 提供商页 |
-| `llm.providers.add/delete` | `core/llm/manage.py` 模块级 | 增删提供商（结构化写回 toml） | `webui` 提供商页 |
-| `llm.providers.model_add/model_delete` | `core/llm/manage.py` 模块级 | 增删模型 | `webui` 提供商页 |
-| `llm.fetch.plan/apply` | `core/llm/fetch.py` 模块级 | /models 同步：生成计划 / 应用计划 | `webui` 提供商页 |
-| `llm.missing.list` | `core/llm/fetch.py` 模块级 | 缺失模型记录（只读）：同步后从端点消失的模型 | `webui` 提供商页 |
-| `skills.list/detail` | `behavior/skills/manager.py` 模块级 | 技能清单 / 详情 | `webui` 技能页 |
-| `skills.create/save/delete` | `behavior/skills/manager.py` 模块级 | 技能增改删 | `webui` 技能页 |
-| `knowledge.ai_tools` | `knowledge/__init__.py` 模块级 | agent 工具声明（`list[ToolSpec]`，契约 `core/tools.py`；`.ai_tools` 后缀由 behavior 探询） | behavior 装配（`register_declared_tools`） |
-| `tools.sync_generation(specs, owner)` | `ToolRegistry.__init__`（组装期 `serve.assemble()`） | 世代同步：旧代（同 owner）全量卸下 ↔ 新代全量登记；新代校验失败保旧代 | `mcp/_runtime.py`（动态工具换装） |
-| `mcp.ai_tools` | `mcp/__init__.py` 模块级 | agent 工具声明（触发连接 + 目录拉取；失败 server 不连坐） | behavior 装配（`register_declared_tools`） |
-| `mcp.call_tool(server, tool, arguments)` | `mcp/__init__.py` 模块级 | 执行一次 MCP 工具调用（文本归一化，失败抛 MCPToolError） | `mcp` 自家工具壳（fn 闭包直调，不过总线） |
-| `mcp.status` | `mcp/__init__.py` 模块级 | server 状态快照（不触发连接） | `serve` mcp 探针；将来的 WebUI 工具页 |
+**本文件不再维护服务表**——清单必然漂移，看命令：
 
-> 注：`llm.*` 提供商管理服务由 `core/llm/manage.py`、`core/llm/fetch.py`
-> **模块级注册**（import 即注册），无核心类实例；注册触发与启动自检归**组装根**
-> `serve.assemble()`（2026-09-19 上收，原先散在 `webui.create_app()` 里）。
-> 依赖清单由各模块自己声明（如 `webui.REQUIRED_SERVICES`），由 serve 的
-> `services` 步骤统一核验，缺一则记 ERROR 并让 serve 以非零码退出。
+```bash
+aris services list
+```
 
-> 注：`activate_skill` 是注册在 `ToolRegistry` 里的普通工具（经 `tools.execute`
-> 总线执行），**不是**独立服务。skill 系统详见 `docs/forAiDoc/SKILLS.md`。
+契约层面只保留三条：
 
-> 注：曾规划 `browser.close` / `browser.cleanup` 服务，因浏览器链路
-> （Playwright）已整体删除（2026-08-12，见 `docs/forAiDoc/WEB-SEARCH.md`），
-> 不再需要。
+- **注册方式**：核心类在自己的 `__init__` 里 `provide` 自己（实例自注册）；可关模块的模块级
+  `provide()` / 迁移登记收进模块级 `register()`，由组装根 `serve.assemble()` 按模块开关显式调用；
+  包 `__init__.py` 只做定义 / re-export，不产生注册副作用。`core` 是常驻基础设施，保持 import 即注册。
+- **依赖核验**：各模块声明 `REQUIRED_SERVICES`，由 serve 的 `services` 步骤统一核验，
+  缺一则记 ERROR 并以非零码退出。
+- **只有注册到总线的东西才算服务**：注册在 `ToolRegistry` 里的工具（如 `activate_skill`）
+  不是服务，它们经 `tools.execute` 执行。
+- **import 边界守门**：`tests/test_import_boundaries.py` 禁止**跨业务模块直接 import**；
+  放行 `core` / `infra` / 组装根 `cli` / `serve` / **迁移登记** / **运行时依赖注入**（`chat → behavior`）；
+  `serve` 只有 `cli` 入口与测试可 import。
+- **`ToolSpec`**（`core/tools.py`）：`name / description / parameters / fn / owner / needs_context / enabled`
+  + §3.9（2026-11-27，契约已定、S7 落地）`concurrency_safe`（可选，不写不可并行）/ `read_only` / `timeout_s` / `max_result_chars`；
+  统一 `ToolResult`；默认串行 + 并行实验性 `tool_call_concurrency`；eager `chat.toml eager`；详见 §3.9。
+
+> 曾规划 `browser.close` / `browser.cleanup`，因浏览器链路（Playwright）整体删除
+> （2026-08-12，见 `docs/forAiDoc/WEB-SEARCH.md`），不再需要。
 
 ## 迁移状态
 
@@ -167,19 +191,19 @@ summary = query_summary()            # 聚合统计
   v1.0 M1 上收后是进程级共享实例——避免共享单槽服务被别的会话顶掉），仍注册 `loop.run`
   供外部经总线用。
 - `chat/session.py`：经注入的运行时用 loop（`loop.run` 服务保留）。
-- `cli.py` `llm test`：调 `llm.stream` 走总线。
+- `aris llm test`：调 `llm.stream` 走总线。
 
 ### 已迁移（第二批：character，2026-08-12；v1.0 M2 起为按 cid 的角色载体）
 
 - `character/__init__.py`：模块级注册 `character.system_prompt(cid)` / `character.list` /
-  `character.resolve`；人设来自 `data/characters/<cid>/character.toml`（加载器 `character/carrier.py`）。
+  `character.resolve`；人设来自 `<data>/characters/<cid>/character.toml`（加载器 `character/carrier.py`）。
 - `chat/session.py`：默认系统提示词从本地硬编码改为
   `call("character.system_prompt", cid)`（`cid` 缺省时先经 `character.resolve`；服务缺失才用兜底文本），
   `--system` 可覆盖；显式 `--system` 不触碰角色目录。
 - `chat/__init__.py`：删掉包级直引 `ARIS_SYSTEM_PROMPT`（原属总线违例）。
 
-> 注：character 无核心类实例，采用模块级注册（import 即注册）；服务注册表是
-> 全局的，模块加载顺序无关紧要——session 在构造时经 call 获取即可。
+> 注：character 无核心类实例，模块级注册收进 `register()`，由 `serve.assemble()` 显式调用；
+> 服务注册表是全局的，模块加载顺序无关紧要——session 在构造时经 call 获取即可。
 
 ### 已迁移（第三批：Skills，2026-08-12）
 
@@ -192,12 +216,12 @@ summary = query_summary()            # 聚合统计
 
 ### 已迁移（第四批：WebUI 管理层业务，2026-08-30）
 
-- 背景：WebUI 属管理层 UI，此前若直接跨模块 import 会违反总线规则。
+- 背景：WebUI 属管理层 UI，不跨模块 import，走总线规则。
 - 服务落位：
   - `core/llm/manage.py`（新建）、`core/llm/fetch.py`（追加）：注册全部
     `llm.providers.*` / `llm.fetch.*` 服务，接管提供商/模型管理，写回统一走
     `fetch.write_providers`（tomli-w 结构化防注入）；原 `llm.retired.*` 已在 v0.4.4 W5
-    退役，改为只读的 `llm.missing.list`（`data/state/llm-list-missing.json`）。
+    退役，改为只读的 `llm.missing.list`（`<data>/state/llm-list-missing.json`）。
   - `behavior/skills/manager.py`（追加）：注册 `skills.*` CRUD 服务，
     技能目录用包内绝对路径 `SKILLS_DIR`，与运行时同源、与 CWD 解耦。
   - `core/bus.py`（追加）：注册 `audit.recent` / `audit.summary`（内部封
@@ -220,7 +244,7 @@ summary = query_summary()            # 聚合统计
   这些是装配动作，直接 import 引用，不视为「模块间通讯」。
 - **同模块内部调用**：`behavior` 内部各文件间（browser/web/tools）互调，
   不走总线（同一模块无需解耦）。
-- **CLI 组装**：`cli.py` 创建 engine/session，属于组装根，保持直接引用。
+- **CLI 组装**：`cli` 创建 engine/session，属于组装根，保持直接引用。
 - **纯数据/类型引用**：`Message`/`ChatRequest`/`ToolDefinition` 等
   数据结构跨模块共享，import 类型即可，不经总线。
 
@@ -241,16 +265,15 @@ summary = query_summary()            # 聚合统计
 
 ### 未迁移（遗留，后续视需要处理）
 
-- ~~`session.py` 中 `self.browser.close()`、`cleanup_stale_browser_processes()`~~
   → **已随浏览器链路删除**（2026-08-12），无需处理。
-- ~~`loop.set_model`~~ → **已删除（v1.0 M1，2026-10-07）**：模型 id 不再存 loop 实例
+- `loop.set_model` **不存在**：模型 id 不再存 loop 实例
   （共享实例存模型 = "最后一个会话的模型"），改由 `iter_events(..., model_id=...)` 按调用传。
 
 ## 后续待办
 
 1. **事件总线首个真实使用者**：memory 模块入库成功时 emit
    `memory.saved`；voice 就绪时 emit `voice.ready`，验证事件链路。
-2. ~~**WebUI**~~ → **已完成（2026-08-30）**：webui 管理层业务全部走总线
+2. **WebUI**：webui 管理层业务全部走总线
    （见「第四批」），审计查询 `audit.recent` / `audit.summary` 服务化并被使用。
 
 > 枚举/魔法字符串收口与配置集中化**已完成**（2026-08-12）：

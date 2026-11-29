@@ -1,7 +1,7 @@
 # 知识库（Knowledge Base）
 
 > 状态：**首期已实现（契约）**；二期（PDF / 混合检索 / 多库）**尚未开工**，
-> 以 `docs/process/v1.0.0-prep.md` §4.9 为准，开工时按那节重写本文。
+> 以 `docs/process/v1.0.0-plan.md` §4.9 为准，开工时按那节重写本文。
 > 代码入口：`src/aris/knowledge/`；事实查看：`aris knowledge ...`。
 > 本文前半部分（§3–§5）记录的是**首期定案**，实现已完成，可以照此理解现状。
 
@@ -23,7 +23,7 @@
 
 | 既有记录 | 关系 |
 |---|---|
-| `SKILLS.md` 演进待办「知识库做成独立 skill」 | 旧定位是 skill 形态；知识库需要**常驻检索服务**，如何结合待定（议题 A3） |
+| skills 系统（`SKILLS.md`，已实现） | 知识库**不做成独立 skill**（A3 已定：不做 skill，经大总线暴露；不加 `knowledge` skill 包）；检索工具 `knowledge_search` 是普通 agent 工具 |
 | 开发路线第 4 项 **记忆系统**（`memory/`） | 知识库是**独立模块 `knowledge/`**，底层向量与数据库设施由新建 `store/` 共享（A1 已定案，见 4.1） |
 
 **注意**：知识库的出现**不取消记忆系统主线**，两者先后次序与关系尚未商讨决定。
@@ -34,7 +34,7 @@
 
 以下来自 `docs/forAiDoc/EMBEDDING.md`，直接沿用：
 
-- **Embedding 双 provider**：热记忆本地 Bekko-embedding-v1-a25m（384 维，
+- **Embedding 双 provider**：热记忆本地 embedding（**当前 Bekko，将要被 Granite R2 取代；维度随模型，不定死 384**，
   OpenVINO CPU）/ 冷记忆云端 Cloudflare BGE-M3（1024 维），**维度不同不混表**，
   各建独立 pgvector 表
 - **存储**：PostgreSQL + pgvector；**向量检索由数据库执行**，与 provider 无关
@@ -60,11 +60,11 @@
 
 1. `ARIS_PG_BIN` 环境变量（显式覆盖，指向外部安装）
 2. PATH 中的 `pg_config` / `postgres`（系统已装则直接用）
-3. 项目内 `data/pg/bin/postgres`（脚本此前自动装的）
+3. 项目内 `<data>/pg/bin/postgres`
 4. 全无 → 自动下载（见 3.2）
 
 `ARIS_PG_SOURCE=auto|project|system` 可收窄来源（默认 `auto`）：`project` 跳过系统
-`pg_config`，`system` 跳过 `data/pg`；`ARIS_PG_BIN` 始终最优先。系统 PostgreSQL 未必
+`pg_config`，`system` 跳过 `<data>/pg`；`ARIS_PG_BIN` 始终最优先。系统 PostgreSQL 未必
 装了 pgvector，此时 `CREATE EXTENSION vector` 会失败——用 `project` 强制走便携实例。
 
 ### 3.2 获取方式：micromamba + conda-forge（定案）
@@ -77,12 +77,16 @@ postgresql-*-linux-x64-binaries.tar.gz` 现返回 **403**（改走 `getfile.jsp`
 
 - `postgresql` 与 `pgvector` **同源**，版本匹配由 solver 保证（conda-forge 上
   `pgvector` 有 linux-64 / linux-aarch64）
-- **实测取到 PostgreSQL 17.11 + pgvector 0.8.1**：`pgvector=0.8.6` 与
-  `postgresql=17` 依赖冲突（libpq 17.0 钳制），故规格写 `pgvector>=0.8`、
-  **不锁补丁版本**，由 solver 决定；日后要用 0.8.6+ 需换 PG 大版本或源码编译
-- 由 **micromamba 单文件静态二进制**驱动，**免 root、免编译**，安装到 `data/pg/`
-  （`.gitignore` 已覆盖 `data/`，仓库零体积增长）
-- 首次下载实测约 **40MB**（29 个包；原先估的 300MB 偏保守）——走单一路径，
+- **精确钉死**（不写 `>=`：浮动在 PG 大版本钳制下会静默落到旧版本，等于假约束）。
+  目标版本是 `postgresql=18.6` + `pgvector=0.8.6`（2026-11-06 定），两者**绑死**——
+  pgvector 0.8.6 要求 `libpq >=18.6`，PG 17 最高只能配 0.8.1。
+  **S1 收编清单时先保持 `17` / `0.8.1`**（与现有 `<data>/pgdata` 一致），
+  S5 连同 `<data>/pgdata` 重建一起切到 `18.6` / `0.8.6`。
+  版本常量在 `infra/components.py`，升级 = 改那里 + 发版。
+- 由 **micromamba 单文件静态二进制**驱动，**免 root、免编译**，安装到 `<data>/pg/`
+  （`.gitignore` 已覆盖 `<data>/`，仓库零体积增长）；下载地址**按 CPU 架构选**
+  （`micromamba-linux-64` / `micromamba-linux-aarch64`），sha256 按架构分开记
+- 首次下载实测约 **40MB**（29 个包）——走单一路径，
   不保留"系统 pacman 优先"的双路径分支
 
 **pgvector 直接取 conda-forge 预编译包，不源码编译。** 依据（已读源码确认）：
@@ -96,7 +100,7 @@ pgvector 在 glibc Linux + GCC/Clang 上会自动启用 `USE_TARGET_CLONES`
 
 ### 3.3 实现形态与职责（幂等）
 
-**实现落点在 `store/` 模块（Python），不另写 shell 脚本**——原先设想的
+**实现落点在 `store/` 模块（Python），不另写 shell 脚本**
 `scripts/pg-bootstrap.sh` / `pg-ctl.sh` **取消**：探测与生命周期统一在 Python 编排
 （`subprocess` 调 `initdb` / `pg_ctl` / `psql`），避免 shell 与 Python 两套探测逻辑
 日后各自漂移。
@@ -106,27 +110,31 @@ pgvector 在 glibc Linux + GCC/Clang 上会自动启用 `USE_TARGET_CLONES`
 | `store/pgenv.py` | 探针链 + `PgEnv`（bin / pgdata / run / port / user / db）+ DSN 拼装 |
 | `store/bootstrap.py` | micromamba 获取（sha256 校验）→ conda 环境 → `initdb` → 启停 → 建库 → 建扩展 → `versions.txt` |
 | `store/db.py` | psycopg 连接与探活（对外总线服务 `store.health`） |
-| `store/conf.py` + `data/config/store.toml` | embedding 可调参数（provider / 模型 / batch / 截断维度） |
+| `store/conf.py` + `<data>/config/store.toml` | embedding 可调参数（provider / 模型 / batch / 截断维度）；外部组件镜像 `[mirror]` |
 | `store/embedding/` | embedding 抽象（Protocol）+ 本地 Bekko provider（懒加载；总线服务 `store.embed`） |
 | `store/migrate.py` | 轻量迁移：按 `(owner, version)` 记录到 `store_schema_migrations`，每条单事务，防历史改写 |
 | `store/vector.py` | pgvector 通用 helper：建 HNSW 索引 / upsert / 近邻检索 / 维度读取（标识符校验 + 算子白名单） |
 
 - CLI：`aris db init|start|stop|status|psql`（`psql` 的后续参数原样透传）
-- 服务端口默认 **55432**，避开将来系统 PG 的 5432；socket 落 `data/pg/run`，
+- 服务端口默认 **55432**，避开将来系统 PG 的 5432；socket 落 `<data>/pg/run`，
   仅监听 `127.0.0.1`
-- micromamba **固定版本 + sha256 常量写死** `bootstrap.py`（升级时两处一起人工更新）
+- micromamba 的**版本 / 架构相关 URL / sha256 常量收在 `infra/components.py`**（2026-11-06 定），
+  与 PG、embedding 同一份清单；升级 = 改该文件 + 发版。用户层 `store.toml` 的 `[mirror]`
+  只能覆盖 `url`（`sha256` 永远取清单）
 - Python 侧依赖 `psycopg[binary]`（自带 libpq，不依赖系统 libpq）
 - **系统已装则不下载**（`ARIS_PG_BIN` / `pg_config` 命中）：只确保库与扩展存在；
   系统 PG 缺 pgvector 时用 `ARIS_PG_SOURCE=project` 改走便携实例（CI 即如此）
 
 **实现状态（2026-09-18 跑通）**：
 
-- **数据库**：`aris db init|start|stop|status|psql` 全部可用；实测 PostgreSQL **17.11** +
-  pgvector **0.8.1**（`data/pg` 约 166MB，另有包缓存 `data/pg-pkgs` 约 91MB 可随时删）。
-  micromamba 与 conda 的根前缀、包缓存、元数据缓存以及 `HOME` 全部收在 `data/` 下，
+- **数据库**：`aris db init|start|stop|status|psql` 全部可用；2026-09-18 首次跑通时为
+  PostgreSQL **17.11** + pgvector **0.8.1**；**18.6 + 0.8.6 定为目标，S5 切换**
+  （`<data>/pg` 约 166MB，另有包缓存 `<data>/pg-pkgs` 约 91MB 可随时删）。
+  **升级必须重建 `<data>/pgdata`**：PG 大版本变了，集群目录不兼容，`pg_upgrade` 不在支持范围内。
+  micromamba 与 conda 的根前缀、包缓存、元数据缓存以及 `HOME` 全部收在 `<data>/` 下，
   不污染用户主目录；`pg_ctl` 启动失败时会附带服务日志末尾，便于定位。
-- **embedding**：`aris store info|embed` 可用；实测本地 Bekko a25m **384 维**编码通过，
-  模型缓存落 `data/models`（约 224MB）。
+- **embedding**：`aris store info|embed` 可用；实测本地 Bekko a25m（v1 推荐改 Granite R2；不锁死单一模型） **384 维**编码通过，
+  模型缓存落 `<data>/models`（约 224MB）。
 - **迁移与向量 helper（2026-09-18 续）**：`aris db migrate` 可用；临时表上实测
   「建 HNSW 索引 → upsert → 余弦近邻检索 → where 过滤 → 维度读取」全链路通过，
   集成用例在 PG 未运行时自动跳过。`store/` 对外共 10 个总线服务：
@@ -160,7 +168,7 @@ pgvector 在 glibc Linux + GCC/Clang 上会自动启用 `USE_TARGET_CLONES`
 | `knowledge/` | 知识库业务：摄入、分块、来源管理、检索语义 | 连接经总线 `store.connect` 取得（DSN/凭据归 store），业务 SQL 归自己 |
 
 - `memory/` 后续实现时**复用 `store/`**，不自建第二套连接/迁移/embedding。
-- **模型本体（Bekko 等）放 `data/models/`**，不进仓库（与「数据不进 git」一致）。
+- **模型本体（Bekko 等）放 `<data>/models/`**，不进仓库（与「数据不进 git」一致）。
 - 依赖方向：`knowledge →（总线）→ store`；底层永不反向依赖业务模块。
 
 **A2 —— 存储实现细节归 `store/`**：热/冷两套 provider、维度差异（384/1024）、
@@ -170,7 +178,7 @@ pgvector 在 glibc Linux + GCC/Clang 上会自动启用 `USE_TARGET_CLONES`
 **A3 —— 不做 skill。** 知识库属**内部底层设施**，能力经**大总线**暴露；
 skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延迟。
 
-**启用开关**：`data/config/modules.toml` 的 `[modules] knowledge`（v0.4.4 W3 起并入；
+**启用开关**：`<data>/config/modules.toml` 的 `[modules] knowledge`（v0.4.4 W3 起并入；
 关闭后知识库不装配、服务不注册，依赖它的 WebUI 也会被级联跳过）。
 
 **总线服务（实施时落表）**：
@@ -222,7 +230,7 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 
 ### 5.2 C. 存储与切分
 
-- **C1 向量维度：384（本地 Bekko）**。理由（用户决策）：**云端是给 `memory/` 冷侧
+- **C1 向量维度：本地 embedding 随模型，不定死 384；当前 Bekko 将要被 Granite R2 取代**。理由（用户决策）：**云端是给 `memory/` 冷侧
   用的，与知识库无关**；且 Cloudflare 可能断联，走云端需额外写断联降级逻辑。代价与对策：
   - 本地 Bekko 属**重依赖**（sentence-transformers / OpenVINO，常驻约 1.5 GiB），
     放 dependency-group `embedding` 并默认安装；`store/` 对其
@@ -251,11 +259,11 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 
 | 分层 | 文件 | 说明 |
 |---|---|---|
-| 表 | `knowledge/migrations.py` | `knowledge_docs`（文档级）+ `knowledge_chunks`（块级，384 维向量、冗余 source_path/title 以便单表检索） |
+| 表 | `knowledge/migrations.py` | `knowledge_docs`（文档级）+ `knowledge_chunks`（块级，本地 embedding 向量、维度随模型不定死 384、冗余 source_path/title 以便单表检索） |
 | 载入 | `knowledge/loaders.py` | md / txt / html；html 用 BeautifulSoup 转 markdown（trafilatura 会抹平标题层级，实测弃用） |
 | 分块 | `knowledge/chunking.py` | 标题层级切 + 定长兜底重叠；代码围栏内的 `#` 不算标题 |
 | 业务 | `knowledge/service.py` | 摄入（hash 幂等 + 软删重建）/ 列举 / 移除 / 纯向量检索 / 建索引 |
-| 入口 | `aris knowledge add\|list\|remove\|search\|reindex` | 开关 `data/config/modules.toml: [modules] knowledge` |
+| 入口 | `aris knowledge add\|list\|remove\|search\|reindex` | 开关 `<data>/config/modules.toml: [modules] knowledge` |
 
 **实测（2026-09-18）**：
 - `uv run pytest` **78 passed**，含端到端用例「摄入 → 幂等跳过 → 变更重建 →
@@ -276,12 +284,23 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 > Aris 判断比硬设阈值更稳妥；将来若加 rerank / 混合检索，再评估是否引入阈值。
 
 **已实现（续二，2026-09-18）**：WebUI 知识库页 `/knowledge`（B3 二阶段）——
-多文件上传（md / txt / html）→ 落盘 `data/knowledge/`（**同名覆盖**）→
+多文件上传（md / txt / html）→ 落盘 `<data>/knowledge/`（**同名覆盖**）→
 后台任务摄入 + 页面轮询进度；文档列表 / 移除 / 检索试验 / 重建索引。
-限额与目录见 `data/config/knowledge.toml`；安全上文件名只取 basename + 后缀白名单 +
+限额与目录见 `<data>/config/knowledge.toml`；安全上文件名只取 basename + 后缀白名单 +
 落盘前再校验父目录（防穿越）。详见 `docs/forAiDoc/WEBUI.md`。
 
 **待实现**：PDF 与混合检索（第二阶段）。
+
+### 5.5 摄入中断与失败（2026-11-22 定，v1.0 契约）
+
+- **每文档一个事务，embedding 在事务外做**：读 hash → 解析 / 切块 → 算向量（不占连接）→ 短事务
+  （复核 hash、软删旧版本、插新版本）。中断 / 掉线只回滚当前文档，旧版本保留，重跑按 hash 幂等。
+- **不设状态列 / 进度字段 / 断点续传**：「同一路径存在活跃文档版本」即成功；进度只存在于本次输出
+  或 WebUI 任务里，避免「进度与数据不一致」的竞态。
+- **文档级错误继续、环境级错误中止**：解析失败、切不出块、同路径并发写入记 `failed` 后继续；
+  连接失效、embedding 不可用、维度不符等中止整批，已提交的文档保留。
+- **索引构建失败不连坐**：已写入的文档仍可检索（退化为精确扫描），只记 warning。
+- 细节与退出码见 `docs/process/v1.0.0-plan.md` §4.9；连接失效语义见同文件 §3.7。
 
 ---
 
@@ -294,10 +313,11 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 |---|---|---|---|
 | 2026-09-14 | 定位 | 面向外部资料的**独立 RAG 知识检索能力**，与个人记忆分开 | 需明确与 `memory/` 的边界（A1） |
 | 2026-09-18 | 数据库部署（原前置阻塞） | **micromamba + conda-forge** 便携 PostgreSQL + pgvector，脚本探测缺失后自动获取，不依赖系统安装（见第 3 节） | 前置阻塞解除；代码只认 DSN，不影响 A/B/C/D |
-| 2026-09-18 | A1/A2/A3 边界与归属 | 新建 **`store/`**（embedding + PG 基础设施）+ **`knowledge/`** 两模块，共享底层、依赖单向；**不做 skill**，经大总线暴露；开关 `data/config/knowledge.toml: enabled`（v0.4.4 起并入 modules.toml） | 目录结构与服务表定型；`memory/` 后续复用 `store/` |
+| 2026-09-18 | A1/A2/A3 边界与归属 | 新建 **`store/`**（embedding + PG 基础设施）+ **`knowledge/`** 两模块，共享底层、依赖单向；**不做 skill**，经大总线暴露；开关 `<data>/config/knowledge.toml: enabled`（v0.4.4 起并入 modules.toml） | 目录结构与服务表定型；`memory/` 后续复用 `store/` |
 | 2026-09-18 | D1/D2/D3/D4 检索侧 | agent 工具**自主调用**（无自动注入）；第一阶段**纯向量**；结果格式沿用 web_search 约定 + **必带来源**；与记忆**两条独立通路** | 对外契约定型；`knowledge_search` 工具与 `store.embed` 服务可直接实现 |
 | 2026-09-18 | B1–B4 摄入侧 | 本地文件/目录 + HTML 起步（**无 PDF / 目录监听 / 对话沉淀**）；**CLI 先行**，**agent 不给摄入权**；content hash 幂等 + **软删重建** | 摄入链路定型；`knowledge_docs` / `knowledge_chunks` 两表 |
-| 2026-09-18 | C1–C4 存储与切分 | 维度 **384 本地 Bekko**（不占云端）；标题层级切 + 定长兜底重叠；元数据 11 字段 + `meta jsonb`；HNSW cosine `m=16` / `ef_construction=64`，先导数据后建索引 | 表结构定型；本地 embedding 列可选依赖 + 摄入限并发 |
+| 2026-09-18 | C1–C4 存储与切分 | 维度 **本地 embedding 随模型，不定死 384；当前 Bekko→Granite R2**（不占云端）；标题层级切 + 定长兜底重叠；元数据 11 字段 + `meta jsonb`；HNSW cosine `m=16` / `ef_construction=64`，先导数据后建索引 | 表结构定型；本地 embedding 列可选依赖 + 摄入限并发 |
 | 2026-09-18 | 实现次序 | **`store/` 底层先行**，再做 `knowledge/`，`memory/` 随后复用 | 下一步进入实现 |
+| 2026-11-22 | 摄入中断与失败 | 每文档一事务、embedding 在事务外；不建状态列 / 不续传；文档级错误继续、环境级中止；索引失败不连坐（见 5.5） | S5 / S12 按此实现 |
 
 （待续）

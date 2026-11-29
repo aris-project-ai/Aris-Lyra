@@ -1,79 +1,53 @@
 # 开发进度
 
-> 只记**当前**状态与在手的事；历史条目不在仓库内。
-> 开工前先读本文件，再读 `todolist.md`（待办唯一真相源）与 AGENTS.md §10 路由。
+> 只记**当前**状态与在手的事；**历史条目不在仓库内**（归 `docs/archive/` / commit）。
+> 开工前先读本文件，再读 `todolist.md`（待办唯一真相源）与 `AGENTS.md` §10 路由。
+> **彻底抛弃增量式文档**：只写当前有效结论，**不堆历史、不留 `~~已定~~` / 已被取代、不写原先…现在…**。
 
 ## 当前版本
 
-`0.4.5`（tag `v0.4.5`，正式版，2026-11-01 发布）。当前做 `0.4.5.1` 收尾补丁：
-**文档修理 + 已有 CI 修复，不加任何功能**。
+`0.4.7`（tag `alpha-v0.4.7`，alpha 开发通道）。上一个正式版是 `0.4.5.1`。
+**「跨越」开发周期从 `alpha-v0.4.6` 起算**（v1.0.0 本身即「跨越」；中版本代号从 v1.1 起、各版本周期开始时再定，见 `AGENTS.md` §9）。
 
 ## 当前阶段
 
-**v0.4.5 已发布**：变更记录、CI 分档、发版脚本与文档合规落地。
-`check` 本地通过（`bash scripts/check.sh`）；推送 `develop` 后确认远端绿。`integration` 还没在
-远端跑绿——等 0.4.5.1 发版 PR 首次真实运行（本版修掉了它选中系统 PostgreSQL 的问题）。
+**v1.0「跨越」开发周期已启动**，**开工前准备已收口**：模块特有细节、用户可设置项、开发者输入定案，
+S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0-plan.md` §5）。
+**开工前 `1/2` `[x]`；下一步 `S1`；重大功能 `S1` 开工前先停下来告诉开发者 + 等确认**（`docs/process/v1/S1-foundation.md`）；单实例文件锁、知识库摄入改造、CLI 拆分走填缝车道。
+**在手 / 待商议**：见 `todolist.md`；**文档整顿 `open1/open2` done + `v1plan split` + `§5.4/§7` + no-increment + link/check + `S14` `S14`**；`MEMORY`/`S5`/`S9`/`S10`/`WebUI`/`S1` 功能 `Sx` `S14` 另定；不在 `PROGRESS` 复制 `todolist`.
 
-**v0.4.5.1 进行中**，完成后进入 **v1.0「跨越」**：
+### 已收口（当前有效；完整契约在对应文档，这里不重复）
 
-| 项 | 状态 |
-|---|---|
-| pytest 假失败（模块级 `skipif` 早于 autouse fixture） | 已修，随 0.4.5.1 发布 |
-| integration 选中系统 PG、缺 pgvector | 已修（`ARIS_PG_SOURCE=project`），待发版 PR 验证 |
-| `docs/dev-flow.md` 错误陈述、`gh` 改网页优先 | 本版修 |
-| `PROGRESS.md` 刷新、`V1.0-PLAN.md` 归档、`todolist.md` 结算 | 本版做 |
-| `CHANGELOG` 归档 `[0.4.5]` 并封 `[0.4.5.1]` | 发版时做 |
+- **S1–S14 施工**：顺序不变；**`v1.0.0-plan.md` §5**；**`§5.4/§7` 收空 + no-increment + `S14` `S14` + `todolist`**；**`CONTRIBUTING`/`SECURITY` S14**；**CLI 拆分 S1 后**。
+- **设置项元数据**：`hidden` / `advanced` / `experimental` 三标记不合并；`S1`/`S8`；**`experimental` → 实验室 tab**；**`apply=hot` 只真提供 `reload()`**；**`Item(experimental=true)`**；`MEMORY.md` 记忆键 `advanced` 隐藏（`S10`）。
+- **LLM 连接**（§4.2 / `LLM-PROVIDER-MGMT` / `S7`）：**provider=connection 单层**；`api_format`（`openai_chat`/`openai_responses`/`anthropic_messages`/`systemone`/`openai_decisions`/`local`）；**引用 `provider/model`**；id 不可改；**全局单链 fallback**（占位→重试一次→链→停）；**已输出/已执行工具后不切换**；**默认模型必配**；**`openai_live` v1.x**；**旧 `providers.toml` 不迁移**；**`chat.max_tokens` 全局**；**思考链响应驱动协议续接**（§4.3.1）。
+- **工具系统**（§3.9 / `todolist` 52）：`ToolSpec` 加 `concurrency_safe`(可选/不写串行)+`read_only`+`timeout_s`+`max_result_chars`；统一 `ToolResult`；`tool_timeout_s=120`/`tool_result_max_chars=20000`（`0`不限,`None`跟随全局）；**eager 四模式 `wait|native|auto|manual` 默认 `native`**；**并行实验性** `tool_call_concurrency=1`（`experimental`,`1`,`0`不限,`≥2`）；**默认串行 + 写串行 + 写关卡 + 按序回填**；**单工具失败不发报错文案**；**eager 后不切 fallback**；`ToolCallAssembler`；S7 T2.5；S1/seed/AGENTS/CMCB 同步；**未实现**。
+- **报错文案**（§4.27⑬）：**本轮无法完成**向来源发一句；**`llm_error_mode` `off`/`raw`(原始错误)/`auto`(AstrBot `llm_error_messages` 映射摘要 + `noProvider`... + 角色优先)/`custom`(我们自己的)**（默认 `custom`+`"help"`）；**角色 `character.toml error_text`（不同角色语气）> `settings.llm_error_text`**；`llm_error_message`→`llm_error_text`；**单工具失败/后台维护/启动/门控/掉线/`queue_full` 不在范围**；**`S9`**。
+- **serve**（§SERVE）：**单实例 `<data>/state/instance.lock` `flock`**（不写 pid/不删/自动释放/不依赖 PG；`serve`/`aris web` 持锁，`aris chat` 退内存，短命令不参与）；**三档 `fatal`/`required`/`optional` + 四态**；退出码 `0/1/2/130`；**收尾**；**`needs` 只排序**；**WebUI 端口 fallback + `webui.json`**；`aris web` 同锁；`os.execv` 交接 fd。
+- **会话状态机**（§4.4）：`chat_sessions.status=active|closed`；每 `cid` 唯一 active（部分唯一索引）；`/#new-s` 与空闲轮换一个事务；**执行时解析 active**；**`session_stale`**；**active 丢失自动重建 + error + WebUI 标记，不发报错文案**；**当前会话不可删**；`chat.session_idle_hours`(24,上限120)。
+- **命令 / 控制项**：`/#` 统一（`/#new`=手动 compact，`/#new-s`=新会话；移除 `/new`/`/#reset`/`/#stop`；**`/#stop` 不做**，WebChat 按钮/新消息顶掉）；**改会话状态走队列**（`/#new-s`/`/#new`/`/#model`/`/#name`）；**`/#help`/`/#sid`/`/#stats` 直接答**；**先冲刷再独立执行；命令不进历史；`/#new-s` 不确认**。
+- **背压**：`queue_max_messages=200` 丢最旧 + `queue_overflow_preview_*`；`chat.queue.status` + WebUI QueueDock。
+- **时间感知**（§4.4）：`time_gap_minutes`(10,0关)；**`time_gap` 改 `[当前时间 … 周X]` 格式**；**`time_awareness_*`**（`enabled=false`,`refresh_minutes=30`,`show_timezone=false`；最近 X 分钟无时间信息 → 下一轮末条 user 最前 `[当前时间 … 周X(+tz)]`；三来源；不进历史；不做主动问候）；**记忆 `[YYYY-MM-DD HH:MM]` 过去时间**；**`get_current_time` 返回**；`get_current_time` 保留；S6。
+- **CLI 拆分**：**`aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块**；`parser`/`main`/`commands/*`；**`--version`(唯一源)+`--help`**；`aris.cli:main`；S1 后纯搬运；**契约已定、未实现**。
+- **发版改革**（≈ AstrBot 量级，不抄 Ruff 基础设施级；`docs/dev-flow.md` §6 + `AGENTS` §8/§9）：**release.sh→人工润色 CHANGELOG→release PR→auto-merge→tag→main→develop PR→合并→同步回 fork→git pull upstream/git pull→push**；**人工润色固定一步**；`release-check`；`fetch-depth:0` 按需；**不加** prepare workflow/release-gate/build-before-tag/dry-run workflow/nightly/第三方/签名分离/双语/日历版本；**版本号**：纯数字 `X.Y.Z(.W)`+三渠道 tag+号码全线唯一+「跨越」+`bump-version.sh`+AI 不发版不 push+`__version__` 唯一源+**迁移兼容性 v1.0.0 后**；**版本号规则另议**。
+- **WebChat**（§4.1 + `todolist` 50）：Jinja SSR 不改；**No sessions**（拟人+单一会话不回溯）；**非气泡自己右/Aris 左**；**`Do something` 工具组+错误红标题**；**`thinking.efforts` 角色级**；**输入区 `+`+输入框+`Model`+`context percentage`+Model 浮层**；**Send/Stop(优雅/强制)**；**QueueDock 待发条（不限/只自己/Delete+立即停止当前输出并发送，编辑 v1.x，不是 steer）**；**WebChat 不改其它设置**；**抄 DeepSeek Harness=只抄界面不抄架构**；**空态/错误态/加载/SSE 已收敛不等图**；**S11 渲染**；**同一 `chat.submit`**；**开发者草图已给 + root 截图已移 `docs/process/assets/webui-2026-11-28/`**。
+- **记忆 / AMS**（`MEMORY.md`，**当前契约**；`memory/` 仅壳，S10）：**`Memorate`**；**不加锁 + 串行队列**；compact + 事件抽取 + **两周记（fortnightly journal）**；**`memory_write_events` 仅事件抽取**；**两周记只读 + `memory_write_fortnightly_journal`(只在该会话，必须调用，没调用提醒，读了但没写 vs 调用失败分开，**多次=完全覆盖**，不是事件/新事实，主进程一事务 `kind=fortnightly_journal`)**；**v1 不开放模型主动写事件/新事实**；**记忆写工具串行**；记忆键 `advanced`；**AI 改 `MEMORY.md` 需开发者批准**。
+- **全双工**：**v1.0 不做**；只留 `full_duplex` 能力名 + `FullDuplexAdapter` 文档；`openai_live` 加载器拒绝；§4.28 v1.x；**v1.0 不做 STT/TTS**（Edge TTS v1.x 语音批次；STT 待选型 v1.x）。
+- **本地模型体系 `inference` + embedding**（`S5-local-inference.md` + §4.29 + `EMBEDDING.md`）：**`inference` 不是只为 embedding**（chat + embedding + decision + worker + `inference.backends` + `inference.embed` + `local/<model>` + `<data>/models`/`<data>/runtime`）；**`store/embedding` Bekko provider 退役→`inference`**；**当前 Bekko，将要被 Granite R2 取代，不锁死单一模型；不定死 384；`S1`/`S5` 对齐**。**开工前必读 `S5`**。**`v1.0.0-plan` 拆分并入文档整顿**。
+- **决策模型不是 LLM**：单独 `decision provider`；`systemone/openai_decisions/local decision`；不是 `openai_chat`/`openai_responses`/`anthropic_messages`；不是 `default_model`/chat fallback/`llm_error`/`thinking`/`openai_live`；不调工具不流式不生成文本；no fallback to LLM；**§4.12 `S5` `S7` `S11`**；不以存在决策模型为前提。
+- **embedding**（§4.6/§4.29 + `EMBEDDING.md` + `S5`）：**本地 `inference`；推荐 `granite-embedding-97m-multilingual-r2`（Granite R2，384，Apache-2.0）取代 Bekko a25m；不锁死单一模型；`granite-embedding-311m-multilingual-r2`@384；取消冷侧 BGE-M3；旧库本机直接删；删表重建；影子表+原子切换保留；迁移兼容性 v1.0.0 后；代码 `BEKKO_A25M` 之后改**。
+- **knowledge**（`KNOWLEDGE-BASE.md` + S12）：`memory→总线→store`；**不做独立 skill**（A3；`knowledge_search` 普通工具）；**每文档一事务 + embedding 移出 + 文档级继续/环境级中止 + 不建状态列/不续传 + `ensure_index` 不连坐 + CLI `failed`→1 + Ctrl-C 130**；**store 池**(`pool_min=1/max=8/timeout=5`,`check_connection`,`StoreUnavailable`,`store.ready`,`pool`...);**S6...**。
+- **store**（§3.7 + S5）：**总线化 `store.connect` 池化上下文**；**`StoreUnavailable`**；**`store.ready`**；**迁移 `register` + commit**；**PG 18.6 + pgvector 0.8.6 + micromamba 精确钉**（S1 保 17/0.8.1，S5 切 + 重建 `<data>/pgdata`）；`store` 不认业务语义。
+- **import 边界守门**：`tests/test_import_boundaries.py`；**禁跨业务模块直接 import**；放行 `core`/`infra`/`cli`/`serve`/迁移登记/运行时注入；`serve` 仅 `cli`/测试；**不扩 mypy**；**`scripts/check.sh` 全绿**。
+- **i18n / 文案**：`t()` `zh-CN` 兜底；S1 全填；**v1 zh-CN**；**用户可见文案不硬编码**；**对外文案 `branding.py`**；**文案不做人味**。
+- **配置**：`<data>/config/` + seed；**扁平键不做预设**；**`S4` 前不新增随档模块配置文件**；**改配置 CLI 不加写命令**；`settings` `memory`...
+- **文档**：**`AGENTS > forAiDoc > PROGRESS/todolist`**；**`docs/forAiDoc` 只契约**；**状态→PROGRESS、待办→todolist、过程→archive**；**彻底抛弃增量式文档**；**`MEMORY.md` AI 改需批准**；**`README`/`Aris-Project.md` 要开发者同意**；**全面消除歧义 + 开工前文档重整**；`docs/dev-flow.md` 已改发版。
 
-## 模块状态
+## 功能开工前
 
-| 模块 | 状态 |
-|---|---|
-| `core/` | 完成：CMCB 总线（服务 + 事件 + 审计）、LLM 多提供方 / fallback / 流式 / 工具调用 |
-| `store/` | 完成：便携 PG + pgvector、本地 embedding（Bekko 384 维）、迁移机制、向量 helper |
-| `knowledge/` | 首期完成：摄入 / 分块 / 纯向量检索 / CLI / agent 工具 / WebUI 页 |
-| `behavior/` | 完成：agent loop、工具注册表（世代同步）、内置工具、skills；工具声明式收编（`.ai_tools`） |
-| `mcp/` | 完成：通用 MCP 客户端（stdio / streamable-http，owner 线程 + 同步总线服务） |
-| `chat/` | 完成：会话逻辑 + TUI（调试用） |
-| `character/` | 完成：角色载体 `data/characters/<cid>/` |
-| `serve/` | 完成：`aris serve` 一条命令起全套；唯一组装根 |
-| `webui/` | 完成：鉴权 / 仪表盘 / 审计 / 提供商 / 技能 / 配置 / 日志 / 知识库；配置页体验待重做 |
-| `memory/` | **暂停开发**：设计审查发现重大缺陷，重启由开发者决定（见 `docs/forAiDoc/MEMORY.md`） |
-| `voice/` | 占位：STT / TTS 选型未定 |
-| `autorun/` | 方向已定，暂不实现（只留设计） |
+- **重大功能开工前停下来告诉开发者，不是每个小改动都问**：`WebUI`/`memory`/`S1-S14`/`Sx`/`WebChat`/`decision`/`S5`/`S9`/`S13`/`S14` 先读契约 + 说清计划 + 等确认；`open2`/`S1`；trivial/no-increment/小修/测试不重复打断。
 
-## v0.4.5 已落地
+## 阻塞
 
-- **变更记录**：根 `CHANGELOG.md` 只留 `[Unreleased]` 与最新版本，旧版本归档到 `changelogs/`。
-- **CI 分档**：`check`（所有 PR / `develop` / `main` 推送）、`integration`（发版 PR 到 main，
-  真 PG + embedding + 全量测试 + 冷启动）、`smoke`（alpha tag）。
-- **发版脚本**：`scripts/release.sh` 只做本地准备（校验、切分支、bump、检查），不推送、不打 tag。
-- **文档与合规**：`docs/dev-flow.md` 发版节重写、README 变更记录与许可证段、`NOTICE`。
-
-## 0.4.5.1 修复
-
-- `tests/test_store_portability.py`：PG 二进制探针的跳过条件改为运行时判断。模块级 `skipif`
-  在收集阶段求值，早于 autouse fixture 把 `shutil.which` 打成 `None`；装了系统 PostgreSQL 的
-  CI runner 会先被判成「已安装」，用例内再探测却得到「未安装」，变成假失败。
-- `ARIS_PG_SOURCE=auto|project|system`：收窄便携 PG 探针链。系统 PostgreSQL 未必装
-  pgvector，`integration` 设 `project` 强制走 `data/pg`（`ARIS_PG_BIN` 仍最高优先）。
-- `docs/dev-flow.md`：修正「fork PR 首次带 workflow 也能跑」的错误陈述，补 bootstrap 坑；
-  `gh` 命令改为网页操作步骤。
-
-## 阻塞 / 待决
-
-- **上游仓库设置**：需开发者确认已开启 **Allow auto-merge** 并导入 `.github/rulesets/`
-  （`main` 要求 `check` + `integration`，`develop` 要求 `check`）。0.4.5 因 `main` 上还没有
-  workflow 走了 bypass 合并（bootstrap），0.4.5.1 起按正常 auto-merge 验证。
-- **安装态数据目录**：暂用 `~/.project-aris`；上不上 XDG（`~/.local/share/aris`）待定（不上 Flatpak）。
-- **memory 设计重审**：暂不恢复开发；重启时间按开发者意愿决定。
-- STT 选型：候选 Groq Whisper / 通义听悟。
-- mypy 检查范围：当前只查 `core` + `store`，扩到其余模块的时间待定。
-- `CONTRIBUTING.md` / `SECURITY.md`：0 字节占位，v1 P7 重写（面向人类、不引用 AI 文档）。
-
-## 下一步
-
-1. **0.4.5.1 发版**：`bash scripts/release.sh 0.4.5.1` → 归档 `[0.4.5]`、封 `[0.4.5.1]` →
-   `release-check.sh` → 上游 PR（**不 bypass**，等 `check` + `integration` 全绿）→ 开 auto-merge →
-   tag `v0.4.5.1` → `main → develop` 回合并。
-2. **v1.0「跨越」**：施工入口 `docs/process/v1.0.0-prep.md`，待办见 `todolist.md`。
-3. 可选技术债：`cli.py` 拆包、模块开关测试的总线快照隔离。
+- （当前无阻塞。）
+- **S14**：`CONTRIBUTING.md` / `SECURITY.md` 正文（`S14` 唯一收尾硬阻塞，发布前；**不阻塞 `S1`**；时机 `S14`，正文程度 `S14` 再定，**现在不知道怎么写，S14 根据 v1 实际开发 + 其他项目写**；0 字节）。
