@@ -9,6 +9,10 @@
 
 ### 新增
 
+- **多配置档**：`aris config profile list|use|new|rename|rm`。每档一套独立配置
+  （聊天 / 搜索 / 记忆 / 知识库等），默认档 `normalconfig` 固定不可删；
+  服务端口、密钥、提供商、MCP 连接仍全局共用。切换后需重启生效。
+
 ### 改进
 
 ### 修复

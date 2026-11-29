@@ -1029,12 +1029,67 @@ def _config_names() -> list[str]:
     return sorted(names)
 
 
+def _cmd_config_profile(args: argparse.Namespace) -> int:
+    """配置档管理：list / use / new / rename / rm（S4）。"""
+    from .infra import profile
+
+    action = getattr(args, "profile_command", None) or "list"
+
+    try:
+        if action == "list":
+            infos = profile.list_profiles()
+            if not infos:
+                print(t("cli.profile.empty", dir=profile.config_root()))
+                return 0
+            print(t("cli.profile.list_header", dir=profile.config_root(), count=len(infos)))
+            for info in infos:
+                marks = []
+                if info.is_active:
+                    marks.append(t("cli.profile.active"))
+                if info.is_default:
+                    marks.append(t("cli.profile.default"))
+                suffix = f"  [{' / '.join(marks)}]" if marks else ""
+                print(t("cli.profile.list_row", cfid=info.cfid) + suffix)
+            return 0
+
+        if action == "use":
+            profile.use_profile(args.cfid)
+            print(t("cli.profile.used", cfid=args.cfid))
+            print(t("cli.profile.restart_needed"))
+            return 0
+
+        if action == "new":
+            info = profile.create_profile(args.cfid)
+            print(t("cli.profile.created", cfid=info.cfid, path=info.path))
+            return 0
+
+        if action == "rename":
+            profile.rename_profile(args.old, args.new)
+            print(t("cli.profile.renamed", old=args.old, new=args.new))
+            print(t("cli.profile.restart_needed"))
+            return 0
+
+        if action == "rm":
+            profile.remove_profile(args.cfid)
+            print(t("cli.profile.removed", cfid=args.cfid))
+            return 0
+    except profile.ProfileError as exc:
+        print(t("cli.profile.error", error=exc))
+        return 1
+
+    print(t("common.unknown_subcommand", command="config profile", value=action))
+    return 2
+
+
 def _cmd_config(args: argparse.Namespace) -> int:
     """配置事实（只读）：path / list / show / validate / env，不写任何文件。"""
     from .infra import paths
     from .infra.toml import config_path
 
     command = args.config_command
+
+    if command == "profile":
+        return _cmd_config_profile(args)
 
     if command == "path":
         print(t("cli.config.path.header", dir=paths.config_dir()))
@@ -1252,6 +1307,35 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
     p_config_validate.set_defaults(func=_cmd_config)
     p_config_env = p_config_sub.add_parser("env", help=t("cli.help.config.env"))
     p_config_env.set_defaults(func=_cmd_config)
+    p_config_profile = p_config_sub.add_parser("profile", help=t("cli.help.config.profile"))
+    p_config_profile_sub = p_config_profile.add_subparsers(dest="profile_command")
+    p_config_profile_list = p_config_profile_sub.add_parser(
+        "list", help=t("cli.help.config.profile.list")
+    )
+    p_config_profile_list.set_defaults(func=_cmd_config)
+    p_config_profile_use = p_config_profile_sub.add_parser(
+        "use", help=t("cli.help.config.profile.use")
+    )
+    p_config_profile_use.add_argument("cfid", help=t("cli.help.config.profile.cfid"))
+    p_config_profile_use.set_defaults(func=_cmd_config)
+    p_config_profile_new = p_config_profile_sub.add_parser(
+        "new", help=t("cli.help.config.profile.new")
+    )
+    p_config_profile_new.add_argument("cfid", help=t("cli.help.config.profile.cfid"))
+    p_config_profile_new.set_defaults(func=_cmd_config)
+    p_config_profile_rename = p_config_profile_sub.add_parser(
+        "rename", help=t("cli.help.config.profile.rename")
+    )
+    p_config_profile_rename.add_argument("old", help=t("cli.help.config.profile.old"))
+    p_config_profile_rename.add_argument("new", help=t("cli.help.config.profile.new_cfid"))
+    p_config_profile_rename.set_defaults(func=_cmd_config)
+    p_config_profile_rm = p_config_profile_sub.add_parser(
+        "rm", help=t("cli.help.config.profile.rm")
+    )
+    p_config_profile_rm.add_argument("cfid", help=t("cli.help.config.profile.cfid"))
+    p_config_profile_rm.set_defaults(func=_cmd_config)
+    p_config_profile.set_defaults(func=_cmd_config, profile_command="list")
+
     p_config.set_defaults(func=_cmd_config, config_command="list")
 
     p_modules = sub.add_parser("modules", help=t("cli.help.modules"))
