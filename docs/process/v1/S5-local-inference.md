@@ -85,6 +85,9 @@
 
 ### 安装
 
+> 版本策略见 `docs/forAiDoc/DEPENDENCIES.md`：**worker 依赖不锁精确版本**，只约束主版本范围，
+> 装最新兼容版并写进 `runtime.json`。
+
 - 统一走 `uv`：`uv pip install --python <venv>/bin/python --extra-index-url <index> <spec>`。
 - 装完写 `runtime.json`：`backend / variant / python / packages / aris_version / installed_at`。
 - 变体名用 wheel 索引名（`cpu` / `cu124` / `rocm72` / `vulkan`），与 `llama-cpp-python` 的索引一致。

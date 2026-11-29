@@ -403,6 +403,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | 当前阶段施工文档（过程性） | `docs/process/`（阶段结束后移入 `docs/archive/`） |
 | 项目蓝图 | `docs/forAiDoc/Aris-Project.md` |
 | embedding（`store/` 侧） | `docs/forAiDoc/EMBEDDING.md` |
+| **依赖版本管理（锁什么 / 不锁什么）** | `docs/forAiDoc/DEPENDENCIES.md` |
 | **本地模型 / `inference` / 本地推理 / 本地 embedding** | `docs/process/v1/S5-local-inference.md` + `docs/forAiDoc/EMBEDDING.md` + `docs/process/v1.0.0-plan.md` §4.6 / §4.29 + §3.8 组件清单；**`inference` 不是只为 embedding**；**当前 Bekko，将要被 Granite R2 `granite-embedding-97m-multilingual-r2` 取代，不锁死单一模型；不定死 384；`Bekko provider 退役`→`inference`；`S1`/`S5` 对齐** |
 | **CLI 拆分** | `docs/process/v1.0.0-plan.md` §5.2 + `todolist` + `AGENTS` §4/§6（`aris/cli/`）；**CLI 组装根，不做可开关模块** |
 
