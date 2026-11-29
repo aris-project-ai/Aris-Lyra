@@ -18,8 +18,6 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from aris.infra.toml import load_config
-
 from ..behavior import BehaviorRuntime, LoopEventType
 from ..behavior.runtime import get_runtime
 from ..core import call, has_service
@@ -32,6 +30,7 @@ from .commands import (
     command_help,
     parse_command,
 )
+from .conf import get_chat_config
 
 # 兜底人设：仅当 character 模块未注册（服务缺失）时使用，正常路径不会走到
 _FALLBACK_SYSTEM_PROMPT = (
@@ -57,20 +56,7 @@ def _default_system_prompt(cid: str | None) -> str:
     return call("character.system_prompt", resolved) or _FALLBACK_SYSTEM_PROMPT
 
 
-@dataclass
-class ChatConfig:
-    """chat 模块可调参数（data/config/chat.toml）。"""
-
-    # LLM 采样参数：None = 不传（由提供方决定默认值）
-    temperature: float | None = None  # 采样温度，0=确定性，1=随机性较高
-    top_p: float | None = None  # 核采样概率质量，0.9=从前 90% token 采样
-    log_rotation_bytes: int = 10 * 1024 * 1024
-    tool_result_preview_len: int = 60
-    # 默认角色 cid（None = 自动：空目录播种默认角色，否则用最早创建的那个）
-    character: str | None = None
-
-
-_chat_config = load_config(ChatConfig(), "chat.toml")
+_chat_config = get_chat_config()
 
 
 @dataclass

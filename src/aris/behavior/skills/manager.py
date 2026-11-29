@@ -282,8 +282,8 @@ def skills_delete(name: str) -> bool:
     return True
 
 
-def _register_skills_services() -> None:
-    """注册技能 CRUD 总线服务（模块导入时调用）。"""
+def register_skills_services() -> None:
+    """注册技能 CRUD 总线服务（由 `behavior.register()` 调用，import 不注册）。"""
     from aris.core.bus import provide
 
     provide("skills.list", skills_list)
@@ -291,6 +291,3 @@ def _register_skills_services() -> None:
     provide("skills.create", skills_create)
     provide("skills.save", skills_save)
     provide("skills.delete", skills_delete)
-
-
-_register_skills_services()

@@ -43,10 +43,13 @@ def _resolve(cid: str | None = None) -> str:
     return get_store().resolve(cid)
 
 
-# 注册为统一服务：任何模块经 call("character.*") 取角色信息
-provide("character.system_prompt", _system_prompt)
-provide("character.list", _list)
-provide("character.resolve", _resolve)
+def register() -> None:
+    """注册 character 的总线服务（由组装根按模块开关显式调用）。"""
+    # 注册为统一服务：任何模块经 call("character.*") 取角色信息
+    provide("character.system_prompt", _system_prompt)
+    provide("character.list", _list)
+    provide("character.resolve", _resolve)
+
 
 __all__ = [
     "CHARACTERS_DIR",

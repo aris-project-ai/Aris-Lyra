@@ -13,12 +13,12 @@ from ..i18n import t
 
 # 指令名 -> 说明 key（按展示顺序）
 COMMANDS: tuple[tuple[str, str], ...] = (
-    ("/#help", "chat.cmd.help"),
-    ("/#clear", "chat.cmd.clear"),
-    ("/#new-s", "chat.cmd.new_s"),
-    ("/#model", "chat.cmd.model"),
-    ("/#quit", "chat.cmd.quit"),
-    ("/#exit", "chat.cmd.exit"),
+    ("/#help", "cli.chat.cmd.help"),
+    ("/#clear", "cli.chat.cmd.clear"),
+    ("/#new-s", "cli.chat.cmd.new_s"),
+    ("/#model", "cli.chat.cmd.model"),
+    ("/#quit", "cli.chat.cmd.quit"),
+    ("/#exit", "cli.chat.cmd.exit"),
 )
 
 # 提示符（与 TUI / 回退模式一致）

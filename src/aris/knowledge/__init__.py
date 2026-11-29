@@ -21,22 +21,34 @@ from typing import Any
 
 from ..core import provide
 from ..infra.modules import module_enabled
-from . import migrations  # noqa: F401  —— import 即登记建表迁移
 from .conf import KnowledgeConfig, get_knowledge_config
 from .service import KnowledgeError, KnowledgeService, get_service
 from .tools import tool_specs
 
 _service = get_service()
 
-provide("knowledge.ingest", _service.ingest)
-provide("knowledge.sources", _service.list_sources)
-provide("knowledge.remove", _service.remove)
-provide("knowledge.search", _service.search)
-provide("knowledge.reindex", _service.ensure_index)
-provide("knowledge.upload", _service.upload)
-provide("knowledge.status", _service.status)
-# agent 工具声明（.ai_tools 契约）：behavior 装配时探询收编，见 core/tools.py
-provide("knowledge.ai_tools", tool_specs)
+
+def register() -> None:
+    """注册 knowledge 的总线服务并登记迁移（由组装根按模块开关显式调用）。
+
+    可关模块的 `__init__.py` 只做定义 / re-export：`provide()` 与迁移登记都
+    收在这里，否则关掉模块只 import 一下也会注册服务 / 建表（AGENTS §6）。
+    """
+    from . import migrations  # noqa: F401  —— 登记建表迁移
+
+    provide("knowledge.ingest", _service.ingest)
+    provide("knowledge.sources", _service.list_sources)
+    provide("knowledge.remove", _service.remove)
+    provide("knowledge.search", _service.search)
+    provide("knowledge.reindex", _service.ensure_index)
+    provide("knowledge.upload", _service.upload)
+    provide("knowledge.status", _service.status)
+    # agent 工具声明（.ai_tools 契约）：behavior 装配时探询收编，见 core/tools.py
+    provide("knowledge.ai_tools", tool_specs)
+    provide("knowledge.start", _start)
+
+
+_register_hook = register  # 供组装根显式调用（见 serve.assemble）
 
 
 def _start() -> dict[str, Any]:
@@ -53,8 +65,6 @@ def _start() -> dict[str, Any]:
     _service.ensure_index()
     return {"enabled": True, "docs": status["docs"], "chunks": status["chunks"]}
 
-
-provide("knowledge.start", _start)
 
 # knowledge 依赖的总线服务（本模块声明；serve 的 `services` 步骤启动时统一核验）
 REQUIRED_SERVICES = (

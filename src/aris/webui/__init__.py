@@ -113,16 +113,9 @@ def port_in_use(host: str, port: int) -> bool:
 
 def _resolve_bind(host: str | None = None, port: int | None = None) -> tuple[str, int, str]:
     """解析监听地址：`data/config/webui.toml` → 免鉴权护栏；返回 (host, port, 警告文案)。"""
-    from dataclasses import dataclass
+    from .conf import get_webui_config
 
-    from aris.infra.toml import load_config
-
-    @dataclass
-    class WebUIConfig:
-        host: str = "0.0.0.0"
-        port: int = 9690
-
-    web_config = load_config(WebUIConfig(), "webui.toml")
+    web_config = get_webui_config()
     from .auth import resolve_bind_host
 
     bind_host, warning = resolve_bind_host(host or web_config.host)
@@ -166,6 +159,7 @@ def start_server(host: str | None = None, port: int | None = None) -> str:
     return f"http://{bind_host}:{bind_port}"
 
 
-# 启动动作由 webui 自己提供（serve 只经总线调用，不代它做事）
-provide("webui.probe", probe_server)
-provide("webui.start", start_server)
+def register() -> None:
+    """注册 webui 的总线服务（由组装根按模块开关显式调用）。"""
+    provide("webui.probe", probe_server)
+    provide("webui.start", start_server)

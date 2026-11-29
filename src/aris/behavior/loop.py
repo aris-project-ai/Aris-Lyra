@@ -26,6 +26,7 @@ from aris.core.llm.engine import LLMEngine
 from aris.core.llm.message import ChatRequest, FinishReason, Message, MessageRole
 from aris.infra.toml import load_config
 
+from .conf import LoopConfig
 from .registry import ToolRegistry
 
 # 流式文本增量事件回调（TUI / 非 TTY 都通过它把内容推给界面）
@@ -46,14 +47,7 @@ class LoopEventType(StrEnum):
     INTERRUPTED = "interrupted"  # 用户中断（调用方应回滚未完成 user 消息）
 
 
-@dataclass
-class LoopConfig:
-    """agent loop 可调参数（data/config/chat.toml）。"""
-
-    max_rounds: int = 8
-
-
-_loop_config = load_config(LoopConfig(), "chat.toml")
+_loop_config = load_config(LoopConfig(), "chat.toml")  # 配置类定义在 conf.py
 
 
 @dataclass

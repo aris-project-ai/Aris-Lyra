@@ -283,22 +283,29 @@ def _embed_status() -> dict[str, Any]:
     return dict(_embed_state)
 
 
-provide("store.health", _health)
-provide("store.embed", _embed)
-provide("store.embed_dimension", _embed_dimension)
-provide("store.connect", _connect)
-provide("store.migrate.run", _migrate_run)
-provide("store.migrate.pending", _migrate_pending)
-provide("store.vector.search", _vector_search)
-provide("store.vector.upsert", _vector_upsert)
-provide("store.vector.ensure_index", _vector_ensure_index)
-provide("store.vector.dimension", _vector_dimension)
-provide("store.vector.count", _vector_count)
-provide("store.start", _start)
-provide("store.db_status", _db_status)
-provide("store.stop", _stop)
-provide("store.embed_preload", _embed_preload)
-provide("store.embed_status", _embed_status)
+def register() -> None:
+    """注册 store 的总线服务（由组装根按模块开关显式调用）。
+
+    可关模块的 `__init__.py` 只做定义 / re-export，不在此处 `provide()`：
+    否则「关掉 store 只 import 一下」也会把服务注册进去（AGENTS §6）。
+    """
+    provide("store.health", _health)
+    provide("store.embed", _embed)
+    provide("store.embed_dimension", _embed_dimension)
+    provide("store.connect", _connect)
+    provide("store.migrate.run", _migrate_run)
+    provide("store.migrate.pending", _migrate_pending)
+    provide("store.vector.search", _vector_search)
+    provide("store.vector.upsert", _vector_upsert)
+    provide("store.vector.ensure_index", _vector_ensure_index)
+    provide("store.vector.dimension", _vector_dimension)
+    provide("store.vector.count", _vector_count)
+    provide("store.start", _start)
+    provide("store.db_status", _db_status)
+    provide("store.stop", _stop)
+    provide("store.embed_preload", _embed_preload)
+    provide("store.embed_status", _embed_status)
+
 
 __all__ = [
     "BootstrapError",
@@ -315,6 +322,7 @@ __all__ = [
     "get_store_config",
     "is_running",
     "probe_runnable",
+    "register",
     "start",
     "stop",
 ]

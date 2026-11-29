@@ -26,6 +26,18 @@ from .runtime import (
 )
 from .tools import register_builtin_tools
 
+
+def register() -> None:
+    """注册 behavior 的模块级总线服务（由组装根按模块开关显式调用）。
+
+    工具执行 / agent loop / skills.menu 由进程级运行时持有，随 `BehaviorRuntime`
+    构造注册；这里只补「不依赖运行时」的技能 CRUD 服务。
+    """
+    from .skills.manager import register_skills_services
+
+    register_skills_services()
+
+
 # behavior 依赖的外部总线服务（本模块声明；serve 的 `services` 步骤启动时统一核验）。
 # 只列**别的模块**提供的：`tools.*` / `loop.*` / `skills.*` 是本模块自注册，不列。
 REQUIRED_SERVICES = ("http.request",)

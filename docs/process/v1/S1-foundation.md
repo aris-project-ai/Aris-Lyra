@@ -35,6 +35,10 @@
 
 ### T1 配置项元数据
 
+> 状态：已落地（2026-11-29）。`infra/config_items.py` + 顶层 `config_registry.py` +
+> `config.items` 总线服务 + 各模块 `register()`；`tests/test_config_items.py`、
+> `tests/test_import_isolation.py`。
+
 **新增** `src/aris/infra/config_items.py`：
 
 - `Item(...)`：只写「额外语义」（`section` / `control` / `apply` / `required` / `auto_empty` /

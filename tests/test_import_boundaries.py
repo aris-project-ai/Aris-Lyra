@@ -126,7 +126,9 @@ def _record(
     # 同模块、core/infra、组装根一律放行
     if target_module == src_module or target_module in ALLOWED_TARGETS:
         return
-    if src_module in {"cli", "serve"}:
+    # config_registry 是配置事实入口（load_all 的固定清单），只读各模块 conf.py，
+    # 不跑启动步骤；它需要列出 serve / webui 等全局配置，因此等同组装根放行。
+    if src_module in {"cli", "serve", "config_registry"}:
         return
 
     # serve 是启动器不是库：任何模块不得 import aris.serve

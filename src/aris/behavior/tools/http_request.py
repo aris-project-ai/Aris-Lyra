@@ -25,12 +25,12 @@ from __future__ import annotations
 import hashlib
 import json
 import urllib.parse
-from dataclasses import dataclass
 from enum import StrEnum
 
 from aris.core import call
 from aris.infra.toml import load_config
 
+from ..conf import HttpRequestConfig
 from ..registry import ToolRegistry
 from .web_common import extract_page
 
@@ -42,15 +42,7 @@ class HttpRequestResultType(StrEnum):
     ERROR = "http_request_error"  # 请求失败（宽容降级）
 
 
-@dataclass
-class HttpRequestConfig:
-    """http_request 工具可调参数（data/config/search.toml）。"""
-
-    http_request_max_chars: int = 4000  # 单次返回内容上限（字符）
-    http_request_timeout_seconds: float = 20.0
-
-
-_http_config = load_config(HttpRequestConfig(), "search.toml")
+_http_config = load_config(HttpRequestConfig(), "search.toml")  # 配置类在 behavior/conf.py
 
 # 允许的 HTTP 方法白名单
 _ALLOWED_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE"}

@@ -63,8 +63,8 @@ def _violations() -> list[str]:
     found: list[str] = []
     for path in sorted(_SRC.rglob("*.py")):
         rel = path.relative_to(_SRC)
-        if rel.parts[0] == "serve" or rel.as_posix() == "cli.py":
-            continue  # 启动器自身与 CLI 入口例外（AGENTS.md §6）
+        if rel.parts[0] == "serve" or rel.as_posix() in {"cli.py", "config_registry.py"}:
+            continue  # 启动器 / CLI 入口 / 配置事实入口例外（AGENTS.md §6）
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         found.extend(_scan(rel, _module_name(rel), tree))
     return found

@@ -65,9 +65,12 @@ def _status() -> dict[str, Any]:
     return get_runtime().status_snapshot()
 
 
-provide("mcp.ai_tools", _tool_specs)
-provide("mcp.call_tool", _call_tool)
-provide("mcp.status", _status)
+def register() -> None:
+    """注册 mcp 的总线服务（由组装根按模块开关显式调用）。"""
+    provide("mcp.ai_tools", _tool_specs)
+    provide("mcp.call_tool", _call_tool)
+    provide("mcp.status", _status)
+
 
 __all__ = [
     "MCPToolError",

@@ -81,11 +81,13 @@ def assemble() -> None:
     from aris.core.llm import manage as _manage  # noqa: F401  —— llm.providers.*
 
     for module_name, import_path in state.import_paths():
-        importlib.import_module(import_path)
+        module = importlib.import_module(import_path)
+        # 可关模块的 provide() / 迁移登记收在模块级 register()（AGENTS §6）
+        register = getattr(module, "register", None)
+        if callable(register):
+            register()
         logger.debug(f"模块已装配：{module_name}（{import_path}）")
     if state.enabled.get("behavior"):
-        from aris.behavior.skills import manager as _skills  # noqa: F401
-
         try:
             runtime = get_runtime()
         except Exception as exc:  # noqa: BLE001 —— 组装期降级：只有 LLM 相关入口不可用

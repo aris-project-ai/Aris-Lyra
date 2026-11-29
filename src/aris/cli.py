@@ -1328,7 +1328,10 @@ def main(argv: list[str] | None = None) -> int:
     _state = resolve_modules(load_modules())
     for _name, _import_path in _state.import_paths():
         if _name in {"store", "knowledge"}:
-            importlib.import_module(_import_path)
+            _module = importlib.import_module(_import_path)
+            _register = getattr(_module, "register", None)
+            if callable(_register):
+                _register()
 
     sub_attr = {
         "llm": "llm_command",
