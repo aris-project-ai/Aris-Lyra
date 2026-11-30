@@ -322,7 +322,7 @@
   "cli.help.inference.runtime_install": "Install an inference runtime (needs network)",
   "cli.help.inference.runtime_remove": "Remove all versions of a backend x variant",
   "cli.help.inference.backend": "Backend: llama_cpp / onnx_runtime",
-  "cli.help.inference.variant": "Wheel variant: cpu / cu124 / rocm72 / vulkan",
+  "cli.help.inference.variant": "Variant (ONNX: cpu/cuda/openvino/directml; llama.cpp: cpu/cu124/rocm72/vulkan)",
   "cli.help.inference.runtime_version": "Custom version label (defaults to install time)",
   "cli.help.inference.runtime_force": "Reinstall even if present and healthy",
   "cli.inference.runtime_list_header": "Inference runtimes ({count}):",
@@ -365,5 +365,12 @@
   "cli.help.tui.no_tools": "Disable tool calls (built-in tools are on by default)",
   "cli.help.inference.models_add": "Download and register a recommended model (metadata filled in)",
   "cli.inference.models_added": "Ready: {model}\n  {dimension} dim / {pooling} pooling\n  {path}",
-  "cli.inference.models_bad_id": "Invalid model id: {model}"
+  "cli.inference.models_bad_id": "Invalid model id: {model}",
+  "cli.help.inference.backends": "List inference backends x variants (installability, size)",
+  "cli.inference.backends_header": "Backend variants (detected: {gpu}):",
+  "cli.inference.backends_row": "- {backend}/{variant}  {device}  {size} MB{mark}  {state}",
+  "cli.inference.backends_default": " (default)",
+  "cli.inference.backends_ok": "installable",
+  "cli.inference.backends_blocked": "blocked",
+  "cli.inference.backends_reason": "    {detail}"
 }

@@ -810,6 +810,8 @@ def _cmd_inference(args: argparse.Namespace) -> int:
         return _inference_status(args, json_module=json)
     if action == "hardware":
         return _inference_hardware(args, json_module=json)
+    if action == "backends":
+        return _inference_backends(args, json_module=json)
     if action == "runtime":
         return _inference_runtime(args)
     if action == "models":
@@ -890,6 +892,62 @@ def _inference_hardware(args: argparse.Namespace, *, json_module) -> int:
     )
     cpu = info["cpu"]
     print(t("cli.inference.cpu_row", cores=cpu["cores"], threads=cpu["threads"]))
+    return 0
+
+
+def _inference_backends(args: argparse.Namespace, *, json_module) -> int:
+    """`aris inference backends`：列出后端 × 变体与各自的包 / 设备要求。
+
+    这是「我该装哪个变体」的唯一查询入口（CLI ≥ WebUI）：
+    ONNX 与 llama.cpp 的变体名不同，页面和外设都靠这份清单对齐。
+    """
+    from aris.inference.backends import BACKENDS
+    from aris.inference.runtime.detect import detect_gpu, variant_available
+
+    gpu = detect_gpu()
+    rows: list[dict[str, object]] = []
+    for name, spec in sorted(BACKENDS.items()):
+        for variant, v_spec in spec.variants.items():
+            ok, why = variant_available(variant, gpu)
+            rows.append(
+                {
+                    "backend": name,
+                    "variant": variant,
+                    "default": variant == spec.default_variant,
+                    "formats": list(spec.formats),
+                    "capabilities": list(spec.capabilities),
+                    "device": v_spec.device,
+                    "packages": list(v_spec.packages),
+                    "index_url": v_spec.index_url,
+                    "estimated_mb": v_spec.estimated_mb,
+                    "installable": ok,
+                    "detail": why,
+                }
+            )
+    if getattr(args, "json", False):
+        print(json_module.dumps(rows, ensure_ascii=False, indent=2))
+        return 0
+    print(t("cli.inference.backends_header", gpu=gpu.name or gpu.detail))
+    for row in rows:
+        mark = t("cli.inference.backends_default") if row["default"] else ""
+        state = (
+            t("cli.inference.backends_ok")
+            if row["installable"]
+            else t("cli.inference.backends_blocked")
+        )
+        print(
+            t(
+                "cli.inference.backends_row",
+                backend=row["backend"],
+                variant=row["variant"],
+                device=row["device"],
+                size=row["estimated_mb"],
+                mark=mark,
+                state=state,
+            )
+        )
+        if not row["installable"]:
+            print(t("cli.inference.backends_reason", detail=row["detail"]))
     return 0
 
 
@@ -1806,6 +1864,12 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
     p_inference_hw.add_argument("--json", action="store_true", help=t("cli.inference.json"))
     p_inference_hw.set_defaults(func=_cmd_inference)
 
+    p_inference_backends = p_inference_sub.add_parser(
+        "backends", help=t("cli.help.inference.backends")
+    )
+    p_inference_backends.add_argument("--json", action="store_true", help=t("cli.inference.json"))
+    p_inference_backends.set_defaults(func=_cmd_inference)
+
     p_inference_runtime = p_inference_sub.add_parser(
         "runtime", help=t("cli.help.inference.runtime")
     )
@@ -1818,12 +1882,9 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
         "install", help=t("cli.help.inference.runtime_install")
     )
     p_rt_install.add_argument("backend", help=t("cli.help.inference.backend"))
-    p_rt_install.add_argument(
-        "--variant",
-        default="cpu",
-        choices=["cpu", "cu124", "rocm72", "vulkan"],
-        help=t("cli.help.inference.variant"),
-    )
+    # 变体名随后端而变（ONNX 用 cpu/cuda/openvino/directml，llama.cpp 用 cpu/cu124/rocm72/vulkan），
+    # 所以不在 argparse 里写死 choices，交给后端自己校验并列出可选值。
+    p_rt_install.add_argument("--variant", default=None, help=t("cli.help.inference.variant"))
     p_rt_install.add_argument(
         "--version", default=None, help=t("cli.help.inference.runtime_version")
     )
@@ -1835,12 +1896,7 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
         "remove", help=t("cli.help.inference.runtime_remove")
     )
     p_rt_remove.add_argument("backend", help=t("cli.help.inference.backend"))
-    p_rt_remove.add_argument(
-        "--variant",
-        default="cpu",
-        choices=["cpu", "cu124", "rocm72", "vulkan"],
-        help=t("cli.help.inference.variant"),
-    )
+    p_rt_remove.add_argument("--variant", default=None, help=t("cli.help.inference.variant"))
     p_rt_remove.set_defaults(func=_cmd_inference)
     p_inference_runtime.set_defaults(func=_cmd_inference, runtime_command="list")
 

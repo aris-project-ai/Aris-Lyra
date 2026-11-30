@@ -137,14 +137,22 @@ def detect_gpu() -> GpuInfo:
 
 
 def variant_available(variant: str, gpu: GpuInfo | None = None) -> tuple[bool, str]:
-    """某个 wheel 变体在当前机器上是否可装（闸门）。
+    """某个变体在当前机器上是否可装（闸门）。
 
     返回 `(可装, 说明)`；不可装时的说明要能直接展示给用户（含可行变体建议）。
+
+    **闸门只管「包能不能装、能不能跑」**，不管「跑得好不好」：
+    ONNX 的 `openvino` 变体在纯 CPU 上也能装（OpenVINO EP 会退回 CPU 执行），
+    只是没有加速收益——这属于「能跑」，不拦。
     """
     info = gpu if gpu is not None else detect_gpu()
     if variant == "cpu":
         return True, "CPU 变体，任何机器都可装"
-    if variant == "cu124":
+    if variant == "openvino":
+        return True, "OpenVINO 变体；没有 Intel GPU / NPU 时会退回 CPU 执行，只是没有加速"
+    if variant == "directml":
+        return False, "DirectML 只有 Windows wheel，Linux 上装不到；请改用 cpu 或 cuda 变体"
+    if variant in ("cu124", "cuda"):
         if info.kind == "cuda":
             return True, f"检测到 CUDA 设备：{info.name}"
         return False, "未检测到 CUDA 设备；请改用 cpu 变体，或先安装 NVIDIA 驱动"

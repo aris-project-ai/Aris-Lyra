@@ -94,28 +94,31 @@ def runtime_list() -> list[dict[str, Any]]:
 def runtime_install(
     backend: str,
     *,
-    variant: str = "cpu",
+    variant: str | None = None,
     version: str | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
-    """总线服务：装一个推理后端（幂等；蓝绿切换）。"""
-    from .backends.install_spec import imports_for, spec_for
+    """总线服务：装一个推理后端变体（幂等；蓝绿切换）。
+
+    `variant` 留空 = 用该后端的默认变体（`BackendSpec.default_variant`），
+    不再把 "cpu" 糊死在签名里——llama.cpp 的默认变体与 ONNX 未必同名。
+    """
+    from .backends.install_spec import spec_for
     from .runtime.install import install_backend
 
     spec = spec_for(backend)
-    result = install_backend(
-        spec, variant=variant, version=version, imports=imports_for(backend), force=force
-    )
-    return dict(result)
+    return dict(install_backend(spec, variant=variant, version=version, force=force))
 
 
-def runtime_remove(backend: str, *, variant: str = "cpu") -> list[str]:
-    """总线服务：卸载某个后端 × 变体的全部版本。"""
+def runtime_remove(backend: str, *, variant: str | None = None) -> list[str]:
+    """总线服务：卸载某个后端 × 变体的全部版本（变体留空 = 默认变体）。"""
     from .backends.install_spec import spec_for
     from .runtime.install import uninstall_backend
 
-    spec_for(backend)  # 未知后端在这里就报错，不静默删目录
-    return uninstall_backend(backend, variant)
+    spec = spec_for(backend)  # 未知后端 / 变体在这里就报错，不静默删目录
+    resolved = variant or spec.default_variant
+    spec.variant(resolved)
+    return uninstall_backend(backend, resolved)
 
 
 def model_add_recommended(model_id: str, *, progress: Any = None) -> dict[str, Any]:

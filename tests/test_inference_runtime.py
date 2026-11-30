@@ -163,9 +163,10 @@ def test_check_disk_uses_double_size(tmp_path: Path) -> None:
 
 
 def test_install_rejects_gpu_variant_without_gpu(tmp_path: Path) -> None:
-    spec = install.BackendSpec(backend="onnx_runtime", packages=("onnxruntime>=1.20,<2",))
+    from aris.inference.backends import spec_for
+
     with pytest.raises(layout.ProvisionError) as excinfo:
-        install.install_backend(spec, variant="cu124", root=tmp_path)
+        install.install_backend(spec_for("llama_cpp"), variant="cu124", root=tmp_path)
     assert excinfo.value.code == "runtime.variant_unavailable"
 
 
@@ -178,12 +179,38 @@ def test_verify_rejects_missing_interpreter(tmp_path: Path) -> None:
 
 def test_backend_specs_are_declared() -> None:
     """v1 只支持两个后端；未知后端要报可读错误。"""
-    from aris.inference.backends.install_spec import known_backends, spec_for
+    from aris.inference.backends import known_backends, spec_for
 
     assert set(known_backends()) == {"llama_cpp", "onnx_runtime"}
-    assert spec_for("onnx_runtime").packages
+    spec = spec_for("onnx_runtime")
+    assert spec.default_variant == "cpu"
+    assert spec.variant("cpu").packages
     with pytest.raises(ValueError):
         spec_for("nope")
+
+
+def test_onnx_variants_match_real_packages() -> None:
+    """变体名必须对应真实存在的包（DirectML 只有 Windows wheel，Linux 装不到）。"""
+    from aris.inference.backends import spec_for
+
+    spec = spec_for("onnx_runtime")
+    assert set(spec.variants) == {"cpu", "cuda", "openvino", "directml"}
+    assert "onnxruntime>=" in spec.variant("cpu").packages[0]
+    assert "onnxruntime-gpu" in spec.variant("cuda").packages[0]
+    assert "onnxruntime-openvino" in spec.variant("openvino").packages[0]
+    assert "onnxruntime-directml" in spec.variant("directml").packages[0]
+    # 每个变体都必须带协议层依赖（漏了 worker 会在握手前 ModuleNotFoundError）
+    for variant in spec.variants.values():
+        assert any("msgpack" in pkg for pkg in variant.packages)
+
+
+def test_llama_cpp_variants_use_distinct_indexes() -> None:
+    from aris.inference.backends import spec_for
+
+    spec = spec_for("llama_cpp")
+    assert spec.variant("cpu").index_url == ""
+    assert "cu124" in spec.variant("cu124").index_url
+    assert spec.variant("cu124").index_url != spec.variant("rocm72").index_url
 
 
 @pytest.mark.skipif(
@@ -192,13 +219,10 @@ def test_backend_specs_are_declared() -> None:
 )
 def test_real_install_onnx_runtime(tmp_path: Path) -> None:
     """真装 onnx_runtime/cpu 并自检——T6 embedding 的前提。"""
-    spec = install.BackendSpec(
-        backend="onnx_runtime",
-        packages=("onnxruntime>=1.20,<2", "tokenizers>=0.21,<1", "numpy>=1.26,<3"),
-    )
-    result = install.install_backend(
-        spec, variant="cpu", root=tmp_path, imports=("onnxruntime", "tokenizers", "numpy")
-    )
+    from aris.inference.backends import spec_for
+
+    spec = spec_for("onnx_runtime")
+    result = install.install_backend(spec, variant="cpu", root=tmp_path)
     assert result["created"] is True
     target = layout.path_for("onnx_runtime", "cpu", str(result["version"]), root=tmp_path)
     assert target.python.is_file()
@@ -216,7 +240,9 @@ def test_real_install_onnx_runtime(tmp_path: Path) -> None:
 )
 def test_real_install_is_green_blue(tmp_path: Path) -> None:
     """蓝绿：新版本装进新目录，旧目录保留。"""
-    spec = install.BackendSpec(backend="onnx_runtime", packages=("numpy>=1.26,<3",))
+    from aris.inference.backends import spec_for
+
+    spec = spec_for("onnx_runtime")
     first = install.install_backend(spec, variant="cpu", version="v1", root=tmp_path)
     second = install.install_backend(spec, variant="cpu", version="v2", root=tmp_path)
     assert first["created"] and second["created"]

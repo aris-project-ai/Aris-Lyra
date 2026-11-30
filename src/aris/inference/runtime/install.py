@@ -12,12 +12,12 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
 from loguru import logger
 
+from ..backends.base import BackendSpec, VariantSpec
 from .detect import check_disk, detect_gpu, variant_available
 from .layout import (
     ProvisionError,
@@ -36,23 +36,8 @@ WORKER_PYTHON = "3.13"
 # uv 下载超时（秒）：GB 级 wheel 首次下载很慢，但挂死不可接受
 INSTALL_TIMEOUT_S = 1800
 
-# 体积估算（MB）：装前磁盘检查用（S5 §14「体积账」）
-ESTIMATED_MB: dict[str, int] = {
-    "cpu": 200,
-    "cu124": 1000,
-    "rocm72": 1200,
-    "vulkan": 300,
-}
-
-
-@dataclass(frozen=True, slots=True)
-class BackendSpec:
-    """一个后端要装什么（由 `backends/` 给出）。"""
-
-    backend: str
-    packages: tuple[str, ...]
-    # 需要额外索引的包（如 llama-cpp-python 的 GPU wheel 索引）：变体 → 索引 URL
-    extra_index: dict[str, str] = field(default_factory=dict)
+# `BackendSpec` / `VariantSpec` 归 `backends/base.py`：安装器只负责「按规格装」，
+# 规格本身（哪个后端有几个变体、每个变体装什么包）是后端的知识。
 
 
 def _uv() -> str:
@@ -129,19 +114,27 @@ def _pip_index() -> str:
     )
 
 
-def install_packages(target: RuntimePath, spec: BackendSpec) -> list[str]:
-    """往 venv 里装 spec 声明的包，返回装了什么。"""
+def install_packages(target: RuntimePath, variant: VariantSpec) -> list[str]:
+    """往 venv 里装变体声明的包，返回装了什么。
+
+    索引优先级：变体自带的 `index_url`（llama.cpp 的 GPU wheel）> 用户配的镜像 > PyPI。
+    变体索引是**必需**的（包只能在那个索引里找），所以它排在第一个 `--index-url`。
+    """
     create_venv(target)
     cmd = [_uv(), "pip", "install", "--python", str(target.python)]
-    index = _pip_index()
-    if index:
-        cmd.extend(["--index-url", index])
-    extra = spec.extra_index.get(spec.backend, "")
-    if extra:
-        cmd.extend(["--extra-index-url", extra])
-    cmd.extend(spec.packages)
+    if variant.index_url:
+        cmd.extend(["--index-url", variant.index_url])
+        mirror = _pip_index()
+        if mirror:
+            # 镜像作为**补充**索引：GPU wheel 只在官方索引里有，镜像给其余依赖加速
+            cmd.extend(["--extra-index-url", mirror])
+    else:
+        mirror = _pip_index()
+        if mirror:
+            cmd.extend(["--index-url", mirror])
+    cmd.extend(variant.packages)
     _run(cmd, env=_uv_env())
-    return list(spec.packages)
+    return list(variant.packages)
 
 
 def verify(target: RuntimePath, imports: tuple[str, ...] = ()) -> tuple[bool, str]:
@@ -163,50 +156,55 @@ def verify(target: RuntimePath, imports: tuple[str, ...] = ()) -> tuple[bool, st
 def install_backend(
     spec: BackendSpec,
     *,
-    variant: str = "cpu",
+    variant: str | None = None,
     version: str | None = None,
-    imports: tuple[str, ...] = (),
     root: Path | None = None,
     force: bool = False,
 ) -> dict[str, object]:
-    """装一个后端（幂等）：已装且健康就直接返回，不重建。
+    """装一个后端变体（幂等）：已装且健康就直接返回，不重建。
 
-    返回可 JSON 化的摘要，供 CLI / WebUI 共用。
+    变体的包清单与自检项都从 `BackendSpec` 取，调用方不用另传 `imports`——
+    少一个参数就少一处能写错的地方。
     """
     from ... import __version__
 
-    ok, why = variant_available(variant)
+    resolved_variant = variant or spec.default_variant
+    variant_spec = spec.variant(resolved_variant)
+
+    ok, why = variant_available(resolved_variant)
     if not ok:
         raise ProvisionError(why, code="runtime.variant_unavailable")
 
     resolved_version = version or datetime.now(UTC).strftime("%Y%m%d%H%M%S")
-    target = path_for(spec.backend, variant, resolved_version, root=root)
+    target = path_for(spec.backend, resolved_variant, resolved_version, root=root)
 
-    if not force and current_version(spec.backend, variant, root=root) == resolved_version:
-        healthy, detail = verify(target, imports)
+    if not force and current_version(spec.backend, resolved_variant, root=root) == (
+        resolved_version
+    ):
+        healthy, detail = verify(target, variant_spec.imports)
         if healthy:
             return {
                 "created": False,
                 "backend": spec.backend,
-                "variant": variant,
+                "variant": resolved_variant,
                 "version": resolved_version,
                 "path": str(target.dir),
                 "detail": detail,
             }
 
-    fits, disk_detail = check_disk(target.root, ESTIMATED_MB.get(variant, 500))
+    fits, disk_detail = check_disk(target.root, variant_spec.estimated_mb)
     if not fits:
         raise ProvisionError(disk_detail, code="runtime.disk_full")
 
-    logger.info(f"安装运行时 {spec.backend}/{variant} → {target.dir}")
-    packages = install_packages(target, spec)
-    healthy, detail = verify(target, imports)
+    logger.info(f"安装运行时 {spec.backend}/{resolved_variant} → {target.dir}")
+    packages = install_packages(target, variant_spec)
+    healthy, detail = verify(target, variant_spec.imports)
     if not healthy:
         raise ProvisionError(f"装完自检失败：{detail}", code="runtime.broken")
 
     manifest = RuntimeManifest(
         backend=spec.backend,
-        variant=variant,
+        variant=resolved_variant,
         version=resolved_version,
         python=WORKER_PYTHON,
         packages=packages,
@@ -215,11 +213,11 @@ def install_backend(
     )
     write_manifest(target, manifest)
     previous = switch_current(target)
-    logger.success(f"运行时就绪：{spec.backend}/{variant}/{resolved_version}（{detail}）")
+    logger.success(f"运行时就绪：{spec.backend}/{resolved_variant}/{resolved_version}（{detail}）")
     return {
         "created": True,
         "backend": spec.backend,
-        "variant": variant,
+        "variant": resolved_variant,
         "version": resolved_version,
         "path": str(target.dir),
         "previous": str(previous) if previous else None,
@@ -249,7 +247,6 @@ def uninstall_backend(backend: str, variant: str, *, root: Path | None = None) -
 
 
 __all__ = [
-    "ESTIMATED_MB",
     "INSTALL_TIMEOUT_S",
     "WORKER_PYTHON",
     "BackendSpec",

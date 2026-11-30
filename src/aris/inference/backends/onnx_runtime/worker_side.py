@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -35,6 +36,14 @@ class EmbeddingError(RuntimeError):
 POOLING_CLS = "cls"
 POOLING_MEAN = "mean"
 
+# 设备名 → ONNX Runtime 的 EP 名。auto 交给 `_select_providers` 按可用列表挑。
+EP_NAMES: dict[str, str] = {
+    "cpu": "CPUExecutionProvider",
+    "cuda": "CUDAExecutionProvider",
+    "openvino": "OpenVINOExecutionProvider",
+    "directml": "DmlExecutionProvider",
+}
+
 
 def create() -> OnnxEmbedding:
     """工厂函数（worker 按名字调用）。"""
@@ -55,6 +64,8 @@ class OnnxEmbedding:
         self._batch_size = 16
         self._threads = 0
         self._native_context = 0
+        self._ep = "auto"
+        self._active_ep = ""
         self._normalize = True
         self._padding_ok = True
 
@@ -81,7 +92,7 @@ class OnnxEmbedding:
         if self._threads:
             options.intra_op_num_threads = self._threads
             options.inter_op_num_threads = 1
-        providers = ["CPUExecutionProvider"]
+        providers = self._select_providers(ort)
         try:
             self._session = ort.InferenceSession(
                 str(model_path), sess_options=options, providers=providers
@@ -90,8 +101,36 @@ class OnnxEmbedding:
             # onnxruntime 的异常类型不稳定，统一转成可读错误
             raise EmbeddingError(f"加载 ONNX 失败：{exc}", code="model.load_failed") from exc
 
+        # 实际生效的 EP（写进 capabilities 供页面显示）；取不到就留空，不影响推理
+        with contextlib.suppress(Exception):
+            providers = self._session.get_providers()
+            self._active_ep = providers[0] if providers else ""
         self._tokenizer = self._load_tokenizer(root)
         self._dimension = self._probe_dimension()
+
+    def _select_providers(self, ort: Any) -> list[str]:
+        """从**实际可用**的 EP 里挑（`get_available_providers()` 说了算）。
+
+        为什么不能按声明的 EP 硬来：`get_all_providers()` 认得 19 个 EP 名，
+        但包里没编进去的 EP 调用时直接报错。实测标准 `onnxruntime` 只有 CPU EP，
+        CUDA EP 要 `onnxruntime-gpu`、OpenVINO EP 要 `onnxruntime-openvino`。
+        """
+        available = list(ort.get_available_providers())
+        wanted = self._ep
+        if wanted and wanted != "auto":
+            target = EP_NAMES.get(wanted, "")
+            if target and target in available:
+                return [target] + [p for p in available if p != target]
+            raise EmbeddingError(
+                f"变体里没有 {wanted} EP（可用：{', '.join(available)}）；"
+                "装对应变体后再用（如 onnx_runtime/cuda）",
+                code="device.not_available",
+            )
+        # auto：按「加速优先、CPU 兜底」的顺序取第一个可用的
+        for name in ("CUDAExecutionProvider", "OpenVINOExecutionProvider"):
+            if name in available:
+                return [name, "CPUExecutionProvider"]
+        return ["CPUExecutionProvider"]
 
     def _apply_params(self, root: Path, params: dict[str, Any]) -> None:
         """参数优先级：调用参数 > artifact 的 embedding.json > 默认值。"""
@@ -114,6 +153,7 @@ class OnnxEmbedding:
             cores = os.cpu_count() or 1
             threads = min(max(cores // 2, 1), 8)
         self._threads = threads
+        self._ep = str(merged.get("device", "auto") or "auto")
 
     def _read_meta(self, root: Path) -> dict[str, Any]:
         """读 artifact 自带的 `embedding.json`（不存在则空）。"""
@@ -197,6 +237,7 @@ class OnnxEmbedding:
             "pooling": self._pooling,
             "max_length": self._max_length,
             "native_context": self._native_context,
+            "device": self._active_ep or "CPUExecutionProvider",
         }
 
     def embed(self, texts: list[str]) -> list[list[float]]:

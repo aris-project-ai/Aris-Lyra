@@ -722,10 +722,24 @@ memory_identities (                    -- 平台身份 → 实体；当前发言
 - **切换前的那张表保留 `storage.retention_days`**（默认 7 天，可配 0~30；0 = 切换成功即删）：保留期内可回滚
   （把绑定指回旧表）；到期自动清理，WebUI 显示剩余天数。
 - **允许换，但必须提示「需要全量重写向量，耗时可能很长」**：红色按钮 + 二次确认（CLI 两次 y 或 `-y`）；换后按本节流程重建（新建影子表，不原地改维度）。
+- **换模型 ≠ 换变体**：同一模型换 `cpu` → `cuda` 变体（或 EP）**不重写向量**——向量由模型权重决定，
+  与执行设备无关；只有换**模型身份**（provider / model / revision）才需要重建。
 
 ### 12.2 后端与默认值
 
-- 后端：`auto | openvino | onnx-cpu | onnx-cuda | onnx-directml | torch | llama.cpp`；`auto` 按硬件探测（Intel iGPU/NPU → OpenVINO，CUDA → onnx-cuda，否则 CPU）。
+- **两个概念分开**（S5b 实测）：**推理后端** = 执行框架（`onnx_runtime` / `llama_cpp`；`openvino`
+  不是独立后端，而是 ONNX 的一个变体），**变体** = 同一框架下按硬件区分的产物。
+- **变体在安装期决定，运行期只能从「已装进来的 EP」里挑**：`onnxruntime` 只带 CPU EP，
+  `onnxruntime-gpu` 才带 CUDA EP，`onnxruntime-openvino` 带 OpenVINO EP。
+  `get_all_providers()` 认得 19 个 EP 名，`get_available_providers()` 只回包里编进去的那些——
+  **能识别 ≠ 可用**。
+- ONNX 变体：`cpu` / `cuda` / `openvino` / `directml`；llama.cpp 变体：`cpu` / `cu124` / `rocm72` / `vulkan`。
+  **`directml` 只有 Windows wheel**，Linux 装不到（v1 本地推理只保证 Linux x86_64）。
+- 设备选择走 `inference.toml` 的 `device`（`auto` / `cpu` / `cuda` / `openvino` / `directml`）：
+  `auto` 按「CUDA → OpenVINO → CPU」取第一个**实际可用**的 EP；显式指定但该 EP 不存在时报
+  `device.not_available` 并提示装哪个变体。
+- **不设 `torch` 后端**：v1 的本地推理只有 ONNX Runtime 与 llama.cpp 两条路径；
+  `transformers` / `torch` 那套留给以后的插件体系，不为它单独建运行时。
 - **首次启动只播种配置、不初始化任何库**（v1 §4.6）：LLM 云端、embedding 云端、存储本地是**创建记忆库 / 知识库时的建议默认**，不是启动默认；建库才建表。
 - **联网模型列表 vs 允许模型列表**：联网列表只读展示；用户手动添加或点「+」才进允许列表；实测结果（上下文长度、tools/vision/thinking、emb 维度）写回允许列表元信息；联网列表消失只标 `unavailable`，**不自动删除**。
 

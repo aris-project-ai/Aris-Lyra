@@ -322,7 +322,7 @@
   "cli.help.inference.runtime_install": "安装推理运行时（需联网，首次数分钟）",
   "cli.help.inference.runtime_remove": "卸载某个后端 × 变体的全部版本",
   "cli.help.inference.backend": "推理后端：llama_cpp / onnx_runtime",
-  "cli.help.inference.variant": "wheel 变体：cpu / cu124 / rocm72 / vulkan",
+  "cli.help.inference.variant": "变体（ONNX: cpu/cuda/openvino/directml；llama.cpp: cpu/cu124/rocm72/vulkan）",
   "cli.help.inference.runtime_version": "自定版本标签（默认按安装时间生成）",
   "cli.help.inference.runtime_force": "强制重装（即使已装且健康）",
   "cli.inference.runtime_list_header": "推理运行时（共 {count} 个）：",
@@ -365,5 +365,12 @@
   "cli.help.tui.no_tools": "禁用工具调用（默认开启内置工具）",
   "cli.help.inference.models_add": "下载并登记一个推荐模型（元信息自动写全）",
   "cli.inference.models_added": "已就位：{model}\n  {dimension} 维 / {pooling} pooling\n  {path}",
-  "cli.inference.models_bad_id": "模型 id 非法：{model}"
+  "cli.inference.models_bad_id": "模型 id 非法：{model}",
+  "cli.help.inference.backends": "列出推理后端 × 变体（含可装性与体积）",
+  "cli.inference.backends_header": "推理后端变体（检测到：{gpu}）：",
+  "cli.inference.backends_row": "- {backend}/{variant}  {device}  {size} MB{mark}  {state}",
+  "cli.inference.backends_default": "（默认）",
+  "cli.inference.backends_ok": "可装",
+  "cli.inference.backends_blocked": "不可装",
+  "cli.inference.backends_reason": "    {detail}"
 }

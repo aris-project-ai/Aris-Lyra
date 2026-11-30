@@ -42,10 +42,16 @@
 
 - **独立模块** `src/aris/inference/`，服务前缀 `inference.`；**不扩进 `store`**——当年把 PG 与
   embedding 都放 `store` 只是因为「都在本地 + 只有一个模型」，模型可换 / 多后端之后不成立。
-- **术语三层**：**本地模型**（用户可见条目）/ **推理后端**（llama.cpp、ONNX Runtime、vLLM-Omni、
-  SGLang-Omni）/ **运行时**（`<data>/runtime/` 下的隔离 venv）。代码里不用 `runtime` / `engine` /
-  `serving` 当模块名——`runtime` 已被 `behavior/runtime.py` 与 `<data>/runtime/` 占用，`engine` 指
-  `core/llm`，`serving` 特指对外 HTTP。
+- **术语四层**（S5b 起把「变体」单列）：**本地模型**（用户可见条目）/ **推理后端**（llama.cpp、
+  ONNX Runtime、vLLM-Omni）/ **变体**（同一后端按硬件区分的产物）/ **运行时**（`<data>/runtime/`
+  下的隔离 venv）。代码里不用 `runtime` / `engine` / `serving` 当模块名——`runtime` 已被
+  `behavior/runtime.py` 与 `<data>/runtime/` 占用，`engine` 指 `core/llm`，`serving` 特指对外 HTTP。
+- **变体在安装期决定**：ONNX 的 EP / llama.cpp 的 CUDA 编译版本都是**编进 wheel 的**，运行期换不了。
+  实测标准 `onnxruntime` 只带 CPU EP（`get_all_providers()` 认得 19 个，`get_available_providers()`
+  只有一个）。变体清单：ONNX `cpu` / `cuda` / `openvino` / `directml`（**仅 Windows**），
+  llama.cpp `cpu` / `cu124` / `rocm72` / `vulkan`。
+- **`openvino` 是变体不是后端**：它提供 OpenVINO EP 而不是另一套推理引擎；
+  没有 Intel GPU / NPU 时会退回 CPU 执行（可装、无加速），所以闸门放行。
 - **层级**：`inference` 是**叶子基础设施模块**，只依赖 `infra` / `core`，不碰数据库、不 import
   业务模块；`store` 经总线调 `inference.embed` 取向量，方向恒为单向。
 - **子包**：`catalog/`（推荐清单 + 自定义 + manifest）、`download.py`、`runtime/`（后端 venv 供给）、
@@ -76,9 +82,12 @@
   llama_cpp/cu124/0.3.37/venv/
   vllm_omni/auto/0.32.0/venv/
   onnx_runtime/cpu/1.32.0/venv/
-  current -> llama_cpp/cu124/0.3.37
+  <backend>/<variant>/current -> <version>   # 每个后端 × 变体各一个指针
   run/<worker>.sock          # 运行期 socket
 ```
+
+> 原图只画了一个 `current`；多后端 × 多变体并存时一个指针不够，故指针落在
+> `<backend>/<variant>/` 下（S5b 实现时按这个来，语义不变）。
 
 - `<data>/runtime/` 属**可重建**层；`infra/paths.py` 的 `REBUILDABLE_PATHS` 要补 `runtime`。
 - socket 文件 0600、目录 0700；worker pid 文件同目录，启动时清理残留。

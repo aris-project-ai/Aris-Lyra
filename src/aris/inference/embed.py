@@ -133,6 +133,7 @@ class EmbeddingService:
                 "params": {
                     "batch_size": cfg.embedding_batch_size,
                     "threads": cfg.cpu_threads,
+                    "device": cfg.device,
                 },
             },
             timeout_s=600.0,

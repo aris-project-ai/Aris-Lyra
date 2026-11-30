@@ -33,6 +33,9 @@ class InferenceConfig:
     cpu_threads: int = 0
     # 一次喂多少条给 embedding（批量吞吐）
     embedding_batch_size: int = 16
+    # 推理设备：auto（按可用 EP 挑）/ cpu / cuda / openvino / directml（仅 Windows）
+    # **只对 ONNX 类后端有意义**；llama.cpp 的设备由安装的变体决定。
+    device: str = "auto"
     # 显存预算（MB）；0 = 自动探测，不落盘
     max_vram_mb: int = 0
     # 按需加载的模型空闲多久卸载（分钟；0 = 不自动卸）

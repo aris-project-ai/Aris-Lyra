@@ -27,6 +27,10 @@ cpu_threads = 0
 # 一次喂多少条给 embedding
 embedding_batch_size = 16
 
+# 推理设备：auto（按可用 EP 挑）/ cpu / cuda / openvino / directml（仅 Windows）
+# 只对 ONNX 类后端有意义；llama.cpp 的设备由安装的变体决定。
+device = "auto"
+
 # 显存预算（MB）；0 = 自动探测，不落盘
 max_vram_mb = 0
 

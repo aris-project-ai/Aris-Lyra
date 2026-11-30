@@ -259,3 +259,58 @@ S5 文档 §7 写「同一模型单实例」，本批把「不同模型」这一
 修正后：9500 字输入 **2.3 s / 1.1 GB**（截断到 2048 token），不再爆内存。
 
 > 这一条是**实测发现的**，S5 文档原文只写「32K 上下文」，没区分训练上限与推理上限。
+
+## 15. 多后端与变体（调研结论）
+
+### 术语：后端 vs 变体
+
+- **推理后端** = 执行框架：`llama_cpp` / `onnx_runtime`（`vllm_omni` 随双工延后 v1.x）；
+- **变体** = 同一框架按硬件区分的产物，**在安装期决定**。
+
+### 调研事实（2026-12-01 实测 + PyPI 元数据）
+
+| 变体 | 包 | 内含 EP | Linux cp313 wheel |
+|---|---|---|---|
+| `onnx_runtime/cpu` | `onnxruntime` | CPU | 有 |
+| `onnx_runtime/cuda` | `onnxruntime-gpu` | CUDA + CPU | 有 |
+| `onnx_runtime/openvino` | `onnxruntime-openvino` | OpenVINO + CPU | 有（1.24.1，落后一个 minor）|
+| `onnx_runtime/directml` | `onnxruntime-directml` | DirectML + CPU | **无，只有 Windows** |
+
+| 变体 | 索引 | 说明 |
+|---|---|---|
+| `llama_cpp/cpu` | PyPI | — |
+| `llama_cpp/cu124` / `rocm72` / `vulkan` | 各自独立的 wheel 索引 | wheel 是 `py3-none`，不绑 Python |
+
+**关键发现**：`ort.get_all_providers()` 认得 **19 个 EP 名**，但**本机实际可用只有**
+`AzureExecutionProvider` 与 `CPUExecutionProvider`——**能识别不等于可用**，必须按
+`get_available_providers()` 选。这就是「变体必须在安装期定」的硬理由。
+
+### 设备选择
+
+`inference.toml` 新增 `device`（`auto` / `cpu` / `cuda` / `openvino` / `directml`）：
+
+- `auto`：按 `CUDA → OpenVINO → CPU` 取第一个**实际可用**的 EP；
+- 显式指定但变体里没有该 EP：报 `device.not_available`，提示装哪个变体；
+- **换变体不重写向量**：向量由模型权重决定，与执行设备无关（已写进 `MEMORY.md` §12.1）。
+
+### `MEMORY.md` §12.2 的修正
+
+原文列了 `auto | openvino | onnx-cpu | onnx-cuda | onnx-directml | torch | llama.cpp`，
+把「后端」和「设备」混在一起。已改为「后端 × 变体」两层，并说明：
+
+- `openvino` 是 ONNX 的**变体**（提供 EP），不是独立后端；
+- `directml` 只有 Windows wheel，Linux 装不到；
+- **不设 `torch` 后端**：v1 本地推理只有 ONNX 与 llama.cpp 两条路径，`torch` 留给将来的插件体系。
+
+### 新增查询入口
+
+`aris inference backends`：列出所有后端 × 变体的包 / 设备 / 体积 / 可装性。
+本机输出示例（无 GPU）：
+
+```text
+- llama_cpp/cpu           cpu        200 MB (默认)  可装
+- llama_cpp/cu124         cuda      1000 MB         不可装（未检测到 CUDA 设备）
+- onnx_runtime/cpu        cpu        200 MB (默认)  可装
+- onnx_runtime/openvino   openvino   400 MB         可装（无 Intel GPU 时退回 CPU）
+- onnx_runtime/directml   directml   300 MB         不可装（只有 Windows wheel）
+```

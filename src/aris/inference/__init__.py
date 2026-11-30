@@ -67,7 +67,7 @@ def _runtime_list() -> list[dict[str, Any]]:
 def _runtime_install(
     backend: str,
     *,
-    variant: str = "cpu",
+    variant: str | None = None,
     version: str | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
@@ -77,7 +77,7 @@ def _runtime_install(
     return runtime_install(backend, variant=variant, version=version, force=force)
 
 
-def _runtime_remove(backend: str, *, variant: str = "cpu") -> list[str]:
+def _runtime_remove(backend: str, *, variant: str | None = None) -> list[str]:
     """总线服务 `inference.runtime.remove`：卸载后端 × 变体的全部版本。"""
     from .service import runtime_remove
 
