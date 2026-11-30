@@ -17,6 +17,8 @@ import 本模块不注册服务、不登记迁移、不碰文件系统。
 
 from __future__ import annotations
 
+from typing import Any
+
 from .conf import InferenceConfig, get_inference_config
 
 # 本模块声明的总线服务：serve 的 services 步骤据此统一核验（AGENTS §6）
@@ -28,13 +30,125 @@ def register() -> None:
     from ..core import provide
 
     provide("inference.status", _status)
+    provide("inference.hardware", _hardware)
+    provide("inference.runtime.list", _runtime_list)
+    provide("inference.runtime.install", _runtime_install)
+    provide("inference.runtime.remove", _runtime_remove)
+    provide("inference.embed", _embed)
+    provide("inference.embed.dimension", _embed_dimension)
+    provide("inference.embed_preload", _embed_preload)
+    provide("inference.embed_status", _embed_status)
+    provide("inference.embed.identity", _embed_identity)
+    provide("inference.models.recommended", _models_recommended)
+    provide("inference.models.add", _models_add)
 
 
-def _status() -> dict[str, object]:
+def _status() -> dict[str, Any]:
     """总线服务 `inference.status`：只读事实（不下载、不安装、不加载模型）。"""
     from .service import status
 
     return status()
+
+
+def _hardware() -> dict[str, Any]:
+    """总线服务 `inference.hardware`：GPU / 磁盘 / CPU 探测（每次现探，不落盘）。"""
+    from .service import hardware
+
+    return hardware()
+
+
+def _runtime_list() -> list[dict[str, Any]]:
+    """总线服务 `inference.runtime.list`：已安装的运行时三层清单。"""
+    from .service import runtime_list
+
+    return runtime_list()
+
+
+def _runtime_install(
+    backend: str,
+    *,
+    variant: str = "cpu",
+    version: str | None = None,
+    force: bool = False,
+) -> dict[str, Any]:
+    """总线服务 `inference.runtime.install`：装一个推理后端（幂等、蓝绿切换）。"""
+    from .service import runtime_install
+
+    return runtime_install(backend, variant=variant, version=version, force=force)
+
+
+def _runtime_remove(backend: str, *, variant: str = "cpu") -> list[str]:
+    """总线服务 `inference.runtime.remove`：卸载后端 × 变体的全部版本。"""
+    from .service import runtime_remove
+
+    return runtime_remove(backend, variant=variant)
+
+
+def _embed(texts: list[str]) -> list[list[float]]:
+    """总线服务 `inference.embed`：文本 → 向量（经 worker）。"""
+    from .embed import embed
+
+    return embed(texts)
+
+
+def _embed_dimension() -> int:
+    """总线服务 `inference.embed.dimension`：不加载模型地给维度。"""
+    from .embed import dimension
+
+    return dimension()
+
+
+def _embed_preload() -> dict[str, Any]:
+    """总线服务 `inference.embed_preload`：后台预热，立即返回。"""
+    from .embed import preload
+
+    return preload()
+
+
+def _embed_status() -> dict[str, Any]:
+    """总线服务 `inference.embed_status`：预热状态（不触发加载）。"""
+    from .embed import service
+
+    return service().status()
+
+
+def _models_recommended() -> list[dict[str, Any]]:
+    """总线服务 `inference.models.recommended`：推荐清单（含元信息）。"""
+    from .catalog import recommended
+
+    return [
+        {
+            "model_id": item.model_id,
+            "display_name": item.display_name,
+            "repo": item.repo,
+            "license": item.license,
+            "kind": item.kind,
+            "verified": item.verified,
+            "notes": item.notes,
+            "dimension": item.dimension,
+            "backend": item.backend,
+            "meta": item.meta.to_dict() if item.meta is not None else None,
+        }
+        for item in recommended.RECOMMENDED
+    ]
+
+
+def _models_add(model_id: str) -> dict[str, Any]:
+    """总线服务 `inference.models.add`：下载并登记一个推荐模型（元信息自动写全）。"""
+    from .service import model_add_recommended
+
+    return model_add_recommended(model_id)
+
+
+def _embed_identity() -> dict[str, Any]:
+    """总线服务 `inference.embed.identity`：当前 embedding 模型身份（不加载模型）。
+
+    给知识库 / 记忆做「库绑定 vs 当前模型」校验用；`model` 是 artifact id，
+    `revision` 取推荐清单里的 revision（自定义模型为空）。
+    """
+    from .embed import identity
+
+    return identity()
 
 
 __all__ = [

@@ -26,7 +26,7 @@ from typing import Any
 
 from loguru import logger
 
-from ..core import provide
+from ..core import call, provide
 from .bootstrap import (
     BootstrapError,
     align_user,
@@ -45,7 +45,14 @@ from .pgenv import PgEnv, PgSource, detect, ownership_error
 
 
 def _embed_dimension() -> int:
-    """总线服务：当前 embedding provider 的向量维度（建表前要先问它）。"""
+    """总线服务：当前 embedding 的向量维度（建表前要先问它）。
+
+    S5b 起向量计算归 `inference`，这里只做门面：`inference.embed.dimension`
+    不加载模型就能给维度；inference 关闭时退回本地 provider 的静态维度。
+    """
+    dimension = call("inference.embed.dimension")
+    if dimension:
+        return int(dimension)
     return get_provider().dimension
 
 
@@ -69,8 +76,21 @@ def _health() -> dict[str, Any]:
 
 
 def _embed(texts: list[str]) -> list[list[float]]:
-    """总线服务：文本 → 向量（provider 懒加载，未装重依赖时报可读错误）。"""
-    return get_provider().embed(texts)
+    """总线服务：文本 → 向量（门面，S5b 起转调 `inference.embed`）。
+
+    为什么保留这个服务名：`knowledge` / `memory` 的调用点不必改动，
+    `store` 仍是「取向量」的唯一入口；实现搬到 `inference` 的 worker 里。
+    inference 关闭时给出可读错误（而不是 ServiceMissing），因为调用方
+    期望的是「向量不可用」，不是「装配 bug」。
+    """
+    from ..core import has_service
+
+    if not has_service("inference.embed"):
+        raise EmbeddingError(
+            "本地推理模块未启用：知识库与记忆需要它来算向量"
+            "（在 modules.toml 里把 inference 设为 true 后重启）"
+        )
+    return call("inference.embed", texts)
 
 
 def _migrate_run() -> list[str]:
@@ -277,6 +297,21 @@ def _pool_close() -> bool:
 
 
 def _embed_preload() -> dict[str, Any]:
+    """总线服务：后台预热 embedding（委托 inference；S5b 起它是真实现方）。"""
+    from ..core import has_service
+
+    if not has_service("inference.embed_preload"):
+        _embed_state.update(status="skipped", detail="inference 模块未启用")
+        return dict(_embed_state)
+    state = call("inference.embed_preload") or {}
+    _embed_state.update(
+        status=str(state.get("status", "idle")),
+        detail=str(state.get("detail", "")),
+    )
+    return dict(_embed_state)
+
+
+def _embed_preload_local() -> dict[str, Any]:
     """总线服务：后台预热 embedding（立即返回，不阻塞启动流程）。
 
     懒加载会让首个检索/工具调用等约 20s，容易顶穿调用方 timeout；本地模型
@@ -309,7 +344,14 @@ def _embed_preload() -> dict[str, Any]:
 
 
 def _embed_status() -> dict[str, Any]:
-    """总线服务：embedding 预热状态（不触发加载）。"""
+    """总线服务：embedding 预热状态（不触发加载）。
+
+    inference 启用时读它的事实（真状态机在那里），否则退回本地状态。
+    """
+    from ..core import has_service
+
+    if has_service("inference.embed_status"):
+        return dict(call("inference.embed_status") or _embed_state)
     return dict(_embed_state)
 
 

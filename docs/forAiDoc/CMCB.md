@@ -285,4 +285,4 @@ aris services list
 - 链路级：mock LLM 的 agent loop 测试（`test_loop_bus.py`）验证
   delta→tool→delta→done 事件序列 + 审计计数，跑通后已删除。
 - 端到端：`uv run aris llm test` 真实流式调用验证（走总线）。
-- 回归：`uv run aris chat` 真实对话含工具调用。
+- 回归：`uv run aris tui` 真实对话含工具调用。

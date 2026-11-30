@@ -45,8 +45,8 @@ src/aris/inference/
 | 步 | 内容 | 状态 |
 |---|---|---|
 | T1 | 模块骨架 + `register()` + 服务前缀 + `paths.runtime_dir()` + `REBUILDABLE_PATHS` | **已完成** |
-| T2 | 运行时供给：目录、安装、蓝绿、校验、GPU 探测闸门 | 待开工 |
-| T3 | 模型目录 + 下载（四层、sha256、续传、磁盘） | 待开工 |
+| T2 | 运行时供给：目录、安装、蓝绿、校验、GPU 探测闸门 | **已完成（真装验证）** |
+| T3 | 模型目录 + 下载（四层、sha256、续传、磁盘） | **已完成** |
 | T4 | worker 协议 + mock worker + schema 校验器 | **已完成** |
 | T5 | `llama_cpp` 后端（chat） | 待开工 |
 | T6 | `onnx_runtime` 后端（embedding）+ `store` 侧改走总线 | 待开工 |
@@ -108,3 +108,112 @@ src/aris/inference/
    失去意义，故主进程侧用 `client.hello`。
 2. **带 `req_id` 的请求，应答必须回同一个 `req_id`**：客户端未显式给就自动生成。
    漏了它并发 ping 会串台（实测 4 并发丢 1–2 条），这是协议约定不是实现细节。
+
+## 10. T2 已落地
+
+| 文件 | 内容 |
+|---|---|
+| `runtime/layout.py` | `<runtime>/<backend>/<variant>/<version>/venv` + `runtime.json` + `current` 符号链接（`os.replace` 原子切换） |
+| `runtime/detect.py` | `nvidia-smi` / `rocm-smi` / Vulkan 探测 + sysfs 显存；磁盘按「体积 × 2」检查 |
+| `runtime/install.py` | `uv venv --python 3.13` + `uv pip install`；蓝绿、幂等、失败留旧版本 |
+| `backends/` | `base.py`（后端协议、能力、格式）+ `install_spec.py`（v1 只有 `llama_cpp` / `onnx_runtime`） |
+| 总线服务 | `inference.hardware` / `inference.runtime.list` / `.install` / `.remove` |
+| CLI | `aris inference hardware` / `runtime list|install|remove` |
+| `tests/test_inference_runtime.py` | 新增 19 条（17 常规 + 2 真装，真装需 `ARIS_INFERENCE_INSTALL=1`） |
+
+**与 S5 §3 目录示意的一处细化**：文档只画了一个 `current`；多后端并存时一个指针不够，
+故 `current` 落在 `<backend>/<variant>/` 下（每个后端 × 变体各一个），语义不变。
+
+**GPU 探测不落盘**（S5 §3 明文要求）：换卡 / 换驱动后立刻生效，不会留过期事实。
+`inference.hardware` 每次现探，`inference.status` 不探（避免每次状态查询 fork 子进程）。
+
+## 11. 镜像源（S5b 实测补充）
+
+**问题**：本机直连 PyPI **55.5 s/请求**，`uv pip install onnxruntime` 挂十几分钟不动。
+
+| 源 | 响应 |
+|---|---|
+| `pypi.org` | 55.5 s |
+| 清华 TUNA | 0.50 s |
+| 阿里云 | 0.14 s |
+| **USTC** | **0.43 s** |
+
+**做法**：镜像不做硬编码，进 `inference.toml`（**两个独立键**）：
+
+```toml
+# 模型 CDN（ModelScope / HuggingFace 之外的镜像）
+download_mirror = ""
+
+# wheel 索引（装运行时用）
+pip_index = "https://mirrors.ustc.edu.cn/pypi/simple"
+```
+
+- 两者**分开**：模型与 wheel 是两套 CDN，合成一个键会让人以为填一次两边都生效；
+- 留空 = 官方源，不改变默认行为；
+- **glibc / 架构约束不变**：镜像只换下载地址，版本约束与校验全部照旧（`DEPENDENCIES.md`）。
+
+**设置页**：新增「本地模型」tab（第 7 个），`inference` 的 12 项全部进 `config.items`。
+镜像与索引都在这里改，不必开文件。
+
+**实测**：配 USTC 后 `aris inference runtime install onnx_runtime --variant cpu` **2 分 45 秒**装完
+（onnxruntime 1.32.0 / tokenizers 0.23.3 / numpy 2.5.5，165 MB）。
+
+## 12. 多模型并发（本批口径）
+
+S5 文档 §7 写「同一模型单实例」，本批把「不同模型」这一层补明：
+
+| 层 | 规则 |
+|---|---|
+| **同一模型**（同一 artifact） | **单实例**：多角色 / 多会话复用同一 worker，不按会话复制 |
+| **不同模型** | **各自一个 worker，可同时在场**（embedding 常驻 + chat + decision 互不挤占） |
+| **显存** | 按「所有已加载占用之和 ≤ 预算」判定；不足时**拒绝并列出可卸载项**，不自动驱逐 |
+| **空闲卸载** | 每个模型独立计时（各自的 `last_used`），互不影响 |
+
+- worker 名字必须带模型标识（`<backend>-<model>-<pid>`），否则多模型会抢同一个 socket；
+- 强制加载仍是**每次确认、不记忆**（S5 §7），与并发无关；
+- 混用模型算向量是禁止的（`MEMORY.md` §12.1「同维度不同模型也不可互换」），
+  并发只解决「同时在跑」，不解决「向量可互换」。
+
+## 13. T6 真机验证通过（本机实测）
+
+| 项 | 结果 |
+|---|---|
+| Granite R2 下载 | 397 MB，4 个文件（onnx/model.onnx + tokenizer + config） |
+| worker 加载 | **13 秒**（CPU / 24 核） |
+| 输出 | 384 维，归一化到 1.0 |
+| 同义相似度（天气 / 气候） | **0.907** |
+| 无关相似度（天气 / 机器学习） | 0.722 |
+| 中英跨语言（机器学习 / transformer architecture） | 0.796 |
+
+语义区分度成立（同义 - 无关 ≈ 0.19），向量空间可用。
+
+**验证中发现并修掉的两个真缺陷**（都会在无人值守时静默失败）：
+
+1. **worker venv 缺 `msgpack`**：协议层依赖漏进后端依赖清单，worker 在握手前就 `ModuleNotFoundError`。
+   已补进 `install_spec` 的两个后端（协议依赖不是后端自己的需要，但每个后端都得带）。
+2. **能力表校验时机错**：`ready` 在模型加载**之前**发出，此时 `capabilities` 必然是空的；
+   真正的能力在 `loaded.capabilities` 里。已改成握手只验存活、加载后再验能力。
+
+## 14. 推荐模型的元信息与自动配置
+
+**元信息写进 artifact，不写进用户配置**（`embedding.json` 挂在 artifact 目录下）：
+
+| 字段 | 来源 | 能否探测 |
+|---|---|---|
+| `dimension` | ONNX 输出形状 | ✅ 加载时；推荐清单预填作兜底 |
+| `pooling` | artifact 声明 | ❌ **推不出来**，必须声明 |
+| `query_prefix` / `document_prefix` | artifact 声明 | ❌ **推不出来**，必须声明 |
+| `normalize` | artifact 声明 | ❌ 习惯约定，必须声明 |
+| `max_length` | `config.json` 的 `max_position_embeddings` | ✅ |
+
+- **推荐模型**：清单里写全 → 下载时自动落盘，用户只选模型名（`aris inference models add <id>`）；
+- **自定义模型**：没有清单可依，pooling / 前缀 / 归一化**要求用户填**——不猜默认值，
+  猜错是静默变差（向量照样能存能查，只是没有意义）；
+- 首次添加推荐模型时自动写 `default_embedding_model`（仅当该键为空，不覆盖用户选择）。
+
+**库绑定模型身份**（`MEMORY.md` §12.1，知识库复用同一套）：
+
+- 新表 `knowledge_embedding_identity`（单行）记录 `provider + model + revision + dim`；
+- 块表补四列 `embedding_*`，便于「换模型后筛出旧模型的块」；
+- `ensure_schema()` 改为**身份校验**：同维度不同模型也报错，不静默混用；
+- 类型 `ModelIdentity` 归 `infra`（跨模块共享的纯数据），`knowledge` 不必 import `inference`。

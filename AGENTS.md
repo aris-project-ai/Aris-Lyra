@@ -65,7 +65,7 @@
 | `uv run aris serve [--only/--skip/--dry-run]` | 一条命令起全套（PG 自启、迁移、embedding 预热、WebUI） |
 | `uv run aris doctor` | 环境与依赖自检；出问题先跑它 |
 | `uv run aris info` / `config` / `modules` | 路径、配置、模块开关等事实（只读；`config show` 脱敏） |
-| `uv run aris chat` | TUI 调试对话（不自启数据库） |
+| `uv run aris tui` | TUI 调试对话（不自启数据库） |
 | `uv run aris web` | 只起 WebUI |
 | `uv run aris db init\|start\|stop\|status\|migrate\|psql` | 便携库管理；`psql` 直接进库看数据 |
 | `uv run aris knowledge add\|list\|remove\|search\|reindex` | 知识库摄入与检索 |
@@ -84,7 +84,7 @@
 Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 - **交互以语音为主**（STT → LLM → TTS），文字为辅，并接入外部平台（Matrix / Discord 等）。
-  TUI（`aris chat`）只是开发调试入口，WebUI 是运维管理后台，两者都不是最终对话界面。
+  TUI（`aris tui`）只是开发调试入口，WebUI 是运维管理后台，两者都不是最终对话界面。
 - **单进程多会话**，每个角色一个当前会话；记忆与历史按角色（`cid`）分区。
 - **多人格 = 多个人**：各自会话、各自记忆，互相是不同的人；**不做人格分裂**。
 - **跑起来**：`uv sync` → `uv run aris serve`。首次启动会播种 `<data>/config/`、自动获取便携
@@ -106,7 +106,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | `src/aris/memory/` | Aris 的个人记忆（对外名 **AMS**，代码仍叫 memory）；v1 P4 开工；详见 `docs/forAiDoc/MEMORY.md` |
 | `src/aris/character/` | 角色载体：`<data>/characters/<cid>/`（`character.toml` + 世界观 / 关系 / 成长占位）；`cid` 创建时可手填、留空自动生成（12 位十六进制），**创建后不可改**；改名 / 改人设不影响 |
 | `src/aris/behavior/` | 行为：工具注册表（含世代同步）、agent loop、内置工具、skills 系统；联网搜索是**引擎池**（`behavior/search/`：Bing 直连 / Tavily 含 keyless / Exa 经 mcp，见 `docs/forAiDoc/WEB-SEARCH.md`） |
-| `src/aris/chat/` | 文字对话 + TUI（`aris chat`，开发调试用） |
+| `src/aris/chat/` | 文字对话 + TUI（`aris tui`，开发调试用） |
 | `src/aris/cli/` | CLI 组装根 / 入口（**独立顶层包，不放 `core/`、不做可开关 CMCB 模块**）：`parser.py` + `main.py` + `commands/*`；`aris.cli:main` |
 | `src/aris/serve/` | 启动编排：唯一组装根，按序拉起各模块；单向、非守护、不含 TUI（约束见 §6「CMCB」） |
 | `src/aris/webui/` | 管理后台：鉴权 / 仪表盘 / 审计 / 提供商 / 技能 / 配置 / 日志 / 知识库 |

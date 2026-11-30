@@ -10,6 +10,14 @@ default_embedding_model = ""
 # 下载来源：modelscope（国内直连）/ huggingface
 download_source = "modelscope"
 
+# 模型下载镜像（空 = 用官方源）。与下面的 pip 索引分开：模型与 wheel 是两套 CDN。
+download_mirror = ""
+
+# pip 索引（空 = PyPI 官方）。国内直连 PyPI 常常几十秒一个请求，装一个后端能挂十几分钟；
+# 换成镜像只是换下载地址，装的包与版本约束完全一样。
+# 例：pip_index = "https://mirrors.aliyun.com/pypi/simple"
+pip_index = ""
+
 # 离线模式：禁止任何自动下载（缺运行时或模型时直接报错）
 offline = false
 

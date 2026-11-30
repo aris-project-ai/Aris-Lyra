@@ -68,6 +68,7 @@ SETTINGS_TABS: tuple[str, ...] = (
     "memory",
     "knowledge",
     "storage",
+    "inference",
     "network",
     "logs",
     "ui",

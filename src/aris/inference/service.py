@@ -1,7 +1,10 @@
 """inference 的总线门面：把模块内部状态收敛成 JSON 安全的只读事实。
 
 边界（AGENTS §6）：这里**只做门面**——真正的下载 / 安装 / 加载在
-`runtime/` / `catalog/` / `scheduler.py`，T1 阶段它们还不存在。
+`runtime/` / `catalog/` / `scheduler.py`。
+
+服务清单（`aris services list` 为准）：`inference.status` / `inference.runtime.list` /
+`inference.runtime.install` / `inference.runtime.remove` / `inference.hardware`。
 """
 
 from __future__ import annotations
@@ -10,14 +13,13 @@ import os
 from pathlib import Path
 from typing import Any
 
-from .conf import get_inference_config
+from loguru import logger
 
-# 运行时目录（`<data>/runtime/`）与模型目录（`<data>/models/`）的解析走 infra，
-# 不在这里硬编码路径（AGENTS §6「前端不承载业务逻辑 / 路径由 infra/paths 解析」）。
+from .conf import get_inference_config
 
 
 def _dir_facts(path: Path) -> dict[str, Any]:
-    """只读地描述一个目录：存在与否、条目数、占用字节数（不递归统计符号链接）。"""
+    """只读地描述一个目录：存在与否、条目数、占用字节数（不跟随符号链接）。"""
     if not path.is_dir():
         return {"path": str(path), "exists": False, "entries": 0, "bytes": 0}
     entries = 0
@@ -44,13 +46,16 @@ def _cpu_facts() -> dict[str, Any]:
 
 
 def status() -> dict[str, Any]:
-    """模块当前事实（只读）：目录、配置、CPU。
+    """模块当前事实（只读）：目录、配置、CPU、已装运行时。
 
-    **不触发**任何下载、安装、加载；GPU 探测留给 T2（探测只作闸门、不落盘）。
+    **不触发**任何下载、安装、加载；GPU 探测是独立服务（`inference.hardware`），
+    因为它会 fork 子进程，不该挂在每次状态查询上。
     """
     from ..infra import paths
+    from .runtime.layout import list_installed, runtime_root
 
     cfg = get_inference_config()
+    installed = list_installed()
     return {
         "runtime": _dir_facts(paths.runtime_dir()),
         "models": _dir_facts(paths.models_dir()),
@@ -61,7 +66,173 @@ def status() -> dict[str, Any]:
             "default_embedding_model": cfg.default_embedding_model,
             "embedding_batch_size": cfg.embedding_batch_size,
         },
+        "runtimes": installed,
+        "runtime_root": str(runtime_root()),
     }
 
 
-__all__ = ["status"]
+def hardware() -> dict[str, Any]:
+    """总线服务：硬件探测（GPU + 磁盘）。每次现探，不落盘。"""
+    from ..infra import paths
+    from .runtime.detect import detect_gpu, free_disk_mb
+
+    gpu = detect_gpu()
+    return {
+        "gpu": gpu.as_dict(),
+        "disk_free_mb": free_disk_mb(paths.runtime_dir()),
+        "cpu": _cpu_facts(),
+    }
+
+
+def runtime_list() -> list[dict[str, Any]]:
+    """总线服务：已安装的运行时三层清单。"""
+    from .runtime.layout import list_installed
+
+    return list_installed()
+
+
+def runtime_install(
+    backend: str,
+    *,
+    variant: str = "cpu",
+    version: str | None = None,
+    force: bool = False,
+) -> dict[str, Any]:
+    """总线服务：装一个推理后端（幂等；蓝绿切换）。"""
+    from .backends.install_spec import imports_for, spec_for
+    from .runtime.install import install_backend
+
+    spec = spec_for(backend)
+    result = install_backend(
+        spec, variant=variant, version=version, imports=imports_for(backend), force=force
+    )
+    return dict(result)
+
+
+def runtime_remove(backend: str, *, variant: str = "cpu") -> list[str]:
+    """总线服务：卸载某个后端 × 变体的全部版本。"""
+    from .backends.install_spec import spec_for
+    from .runtime.install import uninstall_backend
+
+    spec_for(backend)  # 未知后端在这里就报错，不静默删目录
+    return uninstall_backend(backend, variant)
+
+
+def model_add_recommended(model_id: str, *, progress: Any = None) -> dict[str, Any]:
+    """下载并登记一个**推荐**模型（元信息自动写全，用户不用填）。
+
+    这是「选中推荐模型 → 自动配好」的核心：推荐清单里已经有 dimension / pooling /
+    前缀 / max_length，下载完直接写 `embedding.json` 与 `manifest.json`，
+    用户只需要选一个模型名。
+
+    顺序不可颠倒：**先下文件、再写 manifest**——manifest 存在即代表文件齐了，
+    反过来会让半成品看起来像完整模型。
+    """
+    from .catalog import models, recommended
+    from .download import DownloadPlan, check_space, download
+    from .embedding_meta import write_meta
+
+    item = recommended.find(model_id)
+    if item is None:
+        known = ", ".join(entry.model_id for entry in recommended.RECOMMENDED)
+        raise ValueError(f"不是推荐模型：{model_id!r}（推荐清单：{known}）")
+    if item.kind != "embedding":
+        raise ValueError(f"{model_id} 不是 embedding 模型，不能作为向量模型使用")
+
+    cfg = get_inference_config()
+    entry = models.read_entry(model_id) or models.ModelEntry(
+        id=item.model_id,
+        display_name=item.display_name,
+        repo=item.repo,
+        license=item.license,
+        verified=item.verified,
+        notes=item.notes,
+        capabilities=(item.kind,),
+    )
+    target = models.path_for(item.model_id)
+    artifact_id = f"{item.format}-{item.quantization or 'default'}"
+    artifact_dir = target.artifact_dir(artifact_id)
+
+    files: list[models.ModelFile] = []
+    for filename in item.files:
+        dest = artifact_dir / filename
+        plan = DownloadPlan(
+            repo=item.repo,
+            filename=filename,
+            source=cfg.download_source,
+        )
+        fits, detail = check_space(dest, 0)
+        if not fits:
+            raise RuntimeError(detail)
+        result = download(
+            plan,
+            dest,
+            mirror=cfg.download_mirror,
+            offline=cfg.offline,
+            on_progress=progress,
+        )
+        files.append(
+            models.ModelFile(
+                path=filename,
+                sha256=str(result.get("sha256", "")),
+                size=int(result.get("bytes", 0) or dest.stat().st_size),
+            )
+        )
+
+    meta = item.embedding_meta()
+    write_meta(artifact_dir, meta)
+
+    artifact = models.Artifact(
+        id=artifact_id,
+        format=item.format,
+        quantization=item.quantization,
+        files=tuple(files),
+        min_vram_mb=item.min_vram_mb,
+        source_repo=item.repo,
+    )
+    # 同一 artifact 重下：替换而不是追加
+    entry.artifacts = [a for a in entry.artifacts if a.id != artifact_id] + [artifact]
+    entry.current_artifact = artifact_id
+    models.write_entry(entry)
+
+    if not cfg.default_embedding_model.strip():
+        _set_default_embedding(model_id)
+
+    logger.info(f"推荐模型已就位：{model_id}（{meta.effective_dimension} 维）")
+    return {
+        "model": model_id,
+        "path": str(artifact_dir),
+        "dimension": meta.effective_dimension,
+        "pooling": meta.pooling,
+        "files": [f.path for f in files],
+    }
+
+
+def _set_default_embedding(model_id: str) -> None:
+    """把 `default_embedding_model` 写进 `inference.toml`（保留其余注释与键）。"""
+    from ..infra import toml as toml_module
+
+    path = toml_module.config_path("inference.toml")
+    if path is None:
+        raise RuntimeError("找不到 inference.toml：先跑一次 `aris serve` 播种配置")
+    text = path.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    replaced = False
+    for index, line in enumerate(lines):
+        if line.strip().startswith("default_embedding_model"):
+            lines[index] = f'default_embedding_model = "{model_id}"'
+            replaced = True
+            break
+    if not replaced:
+        lines.append(f'default_embedding_model = "{model_id}"')
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+__all__ = [
+    "hardware",
+    "model_add_recommended",
+    "runtime_install",
+    "runtime_list",
+    "runtime_remove",
+    "status",
+]

@@ -56,7 +56,7 @@ def test_status_is_read_only_facts(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     monkeypatch.setenv("ARIS_DATA_DIR", str(tmp_path))
     info = status()
 
-    assert set(info) == {"runtime", "models", "cpu", "config"}
+    assert set(info) == {"runtime", "models", "cpu", "config", "runtimes", "runtime_root"}
     assert info["runtime"]["path"].endswith("runtime")
     assert info["models"]["path"].endswith("models")
     assert info["cpu"]["cores"] >= 1

@@ -28,7 +28,7 @@ OpenVINO 用于本地推理。
 
 # 使用
 
-直接运行 aris chat。
+直接运行 aris tui。
 """
 
 

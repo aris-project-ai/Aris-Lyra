@@ -27,6 +27,7 @@ CATEGORY_MAP: dict[str, str] = {
     "memory": "memory",
     "knowledge": "knowledge",
     "store": "storage",
+    "inference": "inference",
     "serve": "network",
     "webui": "network",
     "logging": "logs",
@@ -55,6 +56,7 @@ _MODULE_OF_FILE: dict[str, str] = {
     "serve": "core",
     "store": "store",
     "knowledge": "knowledge",
+    "inference": "inference",
     "mcp": "mcp",
     "webui": "webui",
 }

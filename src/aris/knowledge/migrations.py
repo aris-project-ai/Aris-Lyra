@@ -19,11 +19,21 @@ from ..store.migrate import Migration, register
 
 DOCS_TABLE = "knowledge_docs"
 CHUNKS_TABLE = "knowledge_chunks"
+IDENTITY_TABLE = "knowledge_embedding_identity"
 OWNER = "knowledge"
 
 
 def embedding_dimension() -> int:
-    """当前 embedding provider 的维度（不加载模型，仅读 provider 元数据）。"""
+    """当前 embedding 的维度（不加载模型，经总线问 inference）。
+
+    S5b 起向量计算归 `inference`：`store.embedding` 的 Bekko provider 正在退役，
+    建表维度必须问「真正算向量的那一方」，否则表宽会和实际向量长度对不上。
+    """
+    from ..core import call
+
+    dimension = call("inference.embed.dimension")
+    if dimension:
+        return int(dimension)
     from ..store.embedding import get_provider
 
     return get_provider().dimension
@@ -82,9 +92,48 @@ def _create_chunks(conn: Any) -> None:
     )
 
 
+def _add_identity_columns(conn: Any) -> None:
+    """给块表补模型身份列（`MEMORY.md` §12.1：库绑定 provider + model + revision + 维度）。
+
+    **为什么必须记身份而不能只记维度**：同维度不同模型也不可互换——向量空间由
+    模型 / 版本 / 量化 / 训练数据共同决定，混用会静默变差。只比维度会漏掉这一类。
+    """
+    conn.execute(f"ALTER TABLE {CHUNKS_TABLE} ADD COLUMN IF NOT EXISTS embedding_provider text")
+    conn.execute(f"ALTER TABLE {CHUNKS_TABLE} ADD COLUMN IF NOT EXISTS embedding_model text")
+    conn.execute(f"ALTER TABLE {CHUNKS_TABLE} ADD COLUMN IF NOT EXISTS embedding_revision text")
+    conn.execute(f"ALTER TABLE {CHUNKS_TABLE} ADD COLUMN IF NOT EXISTS embedding_dim integer")
+    # 身份三列一起查：换模型后按它筛出「旧模型的块」（重建 / 清理用）
+    conn.execute(
+        f"CREATE INDEX IF NOT EXISTS {CHUNKS_TABLE}_embedding_model_idx "
+        f"ON {CHUNKS_TABLE} (embedding_model)"
+    )
+
+
+def _create_identity_table(conn: Any) -> None:
+    """库级绑定：这个知识库当前用哪个模型算向量。
+
+    一行（`id = 1`）足够：知识库是单库单模型（`MEMORY.md` §12.1 的口径），
+    多库是记忆侧的 schema 级隔离，不在同一张表里表达。
+    """
+    conn.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {IDENTITY_TABLE} (
+            id                  smallint    PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+            embedding_provider  text        NOT NULL,
+            embedding_model     text        NOT NULL,
+            embedding_revision  text        NOT NULL DEFAULT '',
+            embedding_dim       integer     NOT NULL,
+            bound_at            timestamptz NOT NULL DEFAULT now()
+        )
+        """
+    )
+
+
 register(
     [
         Migration(OWNER, 1, "create knowledge_docs", _create_docs),
         Migration(OWNER, 2, "create knowledge_chunks", _create_chunks),
+        Migration(OWNER, 3, "add embedding identity columns", _add_identity_columns),
+        Migration(OWNER, 4, "create knowledge_embedding_identity", _create_identity_table),
     ]
 )

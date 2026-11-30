@@ -23,6 +23,10 @@ class InferenceConfig:
     default_embedding_model: str = ""
     # 下载来源：modelscope（国内直连）/ huggingface
     download_source: str = "modelscope"
+    # 模型下载镜像（空 = 用官方源）：与 pip 索引分开，模型与 wheel 是两套 CDN
+    download_mirror: str = ""
+    # pip 索引（空 = PyPI 官方）：装运行时用；国内直连 PyPI 常常几十秒一个请求
+    pip_index: str = ""
     # 离线模式：禁止任何自动下载（缺什么直接报错）
     offline: bool = False
     # CPU 推理线程数（0 = 自动：核数一半、上限 8）
