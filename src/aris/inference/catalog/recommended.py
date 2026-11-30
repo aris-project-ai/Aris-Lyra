@@ -71,6 +71,8 @@ GRANITE_311M = Recommended(
         normalize=True,
         max_length=2048,
         native_context=32768,
+        # 本机实测：无关语句两两余弦中位 0.684 / 95 分位 0.731（各向异性，不是 0）
+        similarity_floor=0.73,
     ),
 )
 
@@ -93,6 +95,8 @@ GRANITE_97M = Recommended(
         normalize=True,
         max_length=2048,
         native_context=32768,
+        # 本机实测：无关语句两两余弦中位 0.684 / 95 分位 0.731（各向异性，不是 0）
+        similarity_floor=0.73,
     ),
 )
 

@@ -52,6 +52,10 @@ class EmbeddingMeta:
     max_length: int = 512
     # 模型支持的原生上下文（只作展示与「能不能再调高」的依据，不直接用于推理）
     native_context: int = 0
+    # **相似度地板**：语义无关的文本之间的余弦相似度（各向异性导致，不等于 0）。
+    # 本机实测 Granite 97M：无关语句中位数 0.684 / 95 分位 0.731，同义 0.91~0.94。
+    # 调用方判「相关」必须用**相对阈值**（高于地板多少），用绝对阈值会把一切判成相关。
+    similarity_floor: float = 0.0
     # 加载后探测到的实际值（与声明不一致时以实际为准并记日志，S5 §4「加载后探测校正」）
     probed_dimension: int = 0
 
@@ -81,6 +85,8 @@ class EmbeddingMeta:
         }
         if self.native_context:
             data["native_context"] = self.native_context
+        if self.similarity_floor:
+            data["similarity_floor"] = round(self.similarity_floor, 4)
         # 前缀为空时不写键：让文件里只出现「真的有前缀」的模型
         if self.query_prefix:
             data["query_prefix"] = self.query_prefix
@@ -103,6 +109,7 @@ class EmbeddingMeta:
             document_prefix=str(data.get("document_prefix", "") or ""),
             max_length=int(data.get("max_length", 512) or 512),
             native_context=int(data.get("native_context", 0) or 0),
+            similarity_floor=float(data.get("similarity_floor", 0.0) or 0.0),
         )
 
 

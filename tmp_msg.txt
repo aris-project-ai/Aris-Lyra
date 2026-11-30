@@ -1,10 +1,7 @@
-feat(inference): 后端与变体两层拆分，ONNX 支持 CPU/CUDA/OpenVINO 变体
+feat(inference): 记录相似度地板，实测证明同维度不同模型不可混
 
-- BackendSpec 引入 variants：变体 = 按硬件区分的产物，在安装期决定（EP 编进 wheel，运行期换不了）
-- ONNX 四个变体 cpu/cuda/openvino/directml；实测标准包只带 CPU EP，get_all_providers 认得 19 个但可用只有 2 个
-- directml 只有 Windows wheel，Linux 闸门直接拒绝并给出替代方案
-- openvino 视为变体而非独立后端，无 Intel 设备时退回 CPU 执行（可装、无加速）
-- inference.toml 新增 device（auto 按 CUDA -> OpenVINO -> CPU 选实际可用 EP）
-- 新增 aris inference backends 查询入口，列出变体可装性与体积
-- 修正 MEMORY.md 12.2：原 auto|openvino|onnx-cpu|... 把后端与设备混为一谈；补「换变体不重写向量」
-- S5 文档术语补第四层「变体」，修正只有单个 current 的目录示意
+- 调研：embedding 维度公开但轴含义是训练产物，不存在通用嵌入空间；同维度不同模型余弦是噪声
+- 实证对照：MiniLM 平均 0.739 vs GTE 0.915，地板从 -0.071 到 0.665，二分类一致率可低至 20%
+- 本机实测 Granite 97M：无关语句余弦中位 0.684 / 95 分位 0.731，同义 0.91~0.94，随机向量 0.003
+- EmbeddingMeta 新增 similarity_floor：判相关必须用相对阈值，绝对阈值 0.7 会把一切判成相关
+- 推荐清单填实测地板值；embedding.json 同步
