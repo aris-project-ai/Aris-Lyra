@@ -152,7 +152,8 @@ def test_quality_tier_declares_effective_dimension() -> None:
     assert quality is not None
     assert quality.dimension == 384
     assert quality.embedding_meta().pooling == "cls"
-    assert quality.embedding_meta().max_length == 32768
+    assert quality.embedding_meta().max_length == 2048  # 推理上限
+    assert quality.embedding_meta().native_context == 32768  # 模型原生上下文
 
 
 # ---------------------------------------------------------------------------

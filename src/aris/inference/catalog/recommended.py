@@ -69,7 +69,8 @@ GRANITE_311M = Recommended(
         dimension=384,
         pooling=POOLING_CLS,
         normalize=True,
-        max_length=32768,
+        max_length=2048,
+        native_context=32768,
     ),
 )
 
@@ -90,7 +91,8 @@ GRANITE_97M = Recommended(
         dimension=384,
         pooling=POOLING_CLS,
         normalize=True,
-        max_length=32768,
+        max_length=2048,
+        native_context=32768,
     ),
 )
 

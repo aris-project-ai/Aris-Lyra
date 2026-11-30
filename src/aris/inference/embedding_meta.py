@@ -47,7 +47,11 @@ class EmbeddingMeta:
     normalize: bool = True
     query_prefix: str = ""
     document_prefix: str = ""
+    # **推理上限**，不是模型的原生上下文：32K 是训练上限，但 CPU 上注意力是 O(n²)，
+    # 实测 4000 token 就要 2.7 GB、8000 token 爆掉。默认按「够用且安全」取 2048。
     max_length: int = 512
+    # 模型支持的原生上下文（只作展示与「能不能再调高」的依据，不直接用于推理）
+    native_context: int = 0
     # 加载后探测到的实际值（与声明不一致时以实际为准并记日志，S5 §4「加载后探测校正」）
     probed_dimension: int = 0
 
@@ -75,6 +79,8 @@ class EmbeddingMeta:
             "normalize": self.normalize,
             "max_length": self.max_length,
         }
+        if self.native_context:
+            data["native_context"] = self.native_context
         # 前缀为空时不写键：让文件里只出现「真的有前缀」的模型
         if self.query_prefix:
             data["query_prefix"] = self.query_prefix
@@ -96,6 +102,7 @@ class EmbeddingMeta:
             query_prefix=str(data.get("query_prefix", "") or ""),
             document_prefix=str(data.get("document_prefix", "") or ""),
             max_length=int(data.get("max_length", 512) or 512),
+            native_context=int(data.get("native_context", 0) or 0),
         )
 
 

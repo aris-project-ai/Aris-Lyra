@@ -54,6 +54,7 @@ class OnnxEmbedding:
         self._max_length = 512
         self._batch_size = 16
         self._threads = 0
+        self._native_context = 0
         self._normalize = True
         self._padding_ok = True
 
@@ -102,7 +103,11 @@ class OnnxEmbedding:
         self._query_prefix = str(merged.get("query_prefix", "") or "")
         self._document_prefix = str(merged.get("document_prefix", "") or "")
         self._normalize = bool(merged.get("normalize", True))
+        # **推理上限**：不用 native_context（32K）——CPU 上注意力是 O(n²)，
+        # 实测 4000 token 要 2.7 GB、8000 token 直接爆内存。
         self._max_length = int(merged.get("max_length", 512) or 512)
+        # 模型原生上下文：只记进 capabilities 供展示，不用于截断
+        self._native_context = int(merged.get("native_context", 0) or 0)
         self._batch_size = int(merged.get("batch_size", 16) or 16)
         threads = int(merged.get("threads", 0) or 0)
         if threads <= 0:
@@ -191,6 +196,7 @@ class OnnxEmbedding:
             "dimension": self._dimension,
             "pooling": self._pooling,
             "max_length": self._max_length,
+            "native_context": self._native_context,
         }
 
     def embed(self, texts: list[str]) -> list[list[float]]:
