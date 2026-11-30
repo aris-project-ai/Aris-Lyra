@@ -304,5 +304,21 @@
   "cli.web.password_written": "已写入密码哈希：{path}",
   "cli.web.password_restart": "重启 WebUI 后生效（aris web）。",
   "cli.web.password_cleared": "已删除密码：WebUI 将退回免鉴权模式（仅绑回环）。",
-  "cli.web.password_not_set": "当前没有设置密码。"
+  "cli.web.password_not_set": "当前没有设置密码。",
+  "cli.help.inference": "本地推理（本地模型 / 后端 / 运行时）",
+  "cli.help.inference.status": "查看本地推理模块的当前事实（只读）",
+  "cli.inference.json": "以 JSON 输出（脚本化用）",
+  "cli.inference.disabled": "inference 模块已关闭（data/config/<档>/modules.toml 的 inference = true 后重启）",
+  "cli.inference.header": "本地推理：",
+  "cli.inference.module_row": "  模块：{state}",
+  "cli.inference.module_on": "已启用",
+  "cli.inference.runtime_row": "  运行时：{path}（{count} 个）",
+  "cli.inference.runtime_missing": "  运行时：未安装（首次使用本地模型时自动安装；目录 {path}）",
+  "cli.inference.models_row": "  模型：{path}（{count} 个）",
+  "cli.inference.cpu_row": "  CPU：{cores} 核 / {threads} 线程",
+  "cli.inference.source_row": "  下载来源：{source}（离线模式：{offline}）",
+  "cli.inference.offline_on": "开",
+  "cli.inference.offline_off": "关",
+  "cli.inference.default_embedding_row": "  默认 embedding 模型：{model}",
+  "cli.inference.not_set": "未设置（用内置推荐清单第一项）"
 }

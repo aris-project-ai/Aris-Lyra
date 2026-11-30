@@ -91,6 +91,13 @@ MODULES: tuple[ModuleSpec, ...] = (
         steps=("character",),
     ),
     ModuleSpec(
+        "inference",
+        "本地推理（本地模型 / 后端 / 运行时）",
+        "aris.inference",
+        services=("inference.",),
+        steps=("inference",),
+    ),
+    ModuleSpec(
         "voice",
         "语音（STT / TTS，占位）",
         "aris.voice",
@@ -112,6 +119,7 @@ class ModulesConfig:
     behavior: bool = True
     webui: bool = True
     character: bool = True
+    inference: bool = True
     voice: bool = True
 
 

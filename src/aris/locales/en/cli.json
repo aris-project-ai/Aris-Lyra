@@ -304,5 +304,21 @@
   "cli.web.password_written": "Password hash written to {path}",
   "cli.web.password_restart": "Takes effect after restarting the WebUI (aris web).",
   "cli.web.password_cleared": "Password removed: the WebUI falls back to auth-free mode (loopback only).",
-  "cli.web.password_not_set": "No password is currently set."
+  "cli.web.password_not_set": "No password is currently set.",
+  "cli.help.inference": "Local inference (models / backends / runtimes)",
+  "cli.help.inference.status": "Show current local inference facts (read-only)",
+  "cli.inference.json": "Print JSON (for scripting)",
+  "cli.inference.disabled": "inference module is disabled (set inference = true in data/config/<profile>/modules.toml)",
+  "cli.inference.header": "Local inference:",
+  "cli.inference.module_row": "  module: {state}",
+  "cli.inference.module_on": "enabled",
+  "cli.inference.runtime_row": "  runtime: {path} ({count} entries)",
+  "cli.inference.runtime_missing": "  runtime: not installed (installed on first use; dir {path})",
+  "cli.inference.models_row": "  models: {path} ({count} entries)",
+  "cli.inference.cpu_row": "  CPU: {cores} cores / {threads} threads",
+  "cli.inference.source_row": "  download source: {source} (offline: {offline})",
+  "cli.inference.offline_on": "on",
+  "cli.inference.offline_off": "off",
+  "cli.inference.default_embedding_row": "  default embedding model: {model}",
+  "cli.inference.not_set": "unset (first entry of built-in catalog)"
 }

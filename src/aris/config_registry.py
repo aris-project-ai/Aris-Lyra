@@ -22,6 +22,7 @@ def load_all() -> list[ConfigItem]:
     from .behavior.conf import HttpRequestConfig, LoopConfig, SearchConfig
     from .chat.conf import ChatConfig
     from .core.conf import AuditConfig, NotifyConfig
+    from .inference.conf import InferenceConfig
     from .infra import settings as settings_module
     from .infra.logging import LoggingConfig
     from .knowledge.conf import KnowledgeConfig
@@ -44,6 +45,7 @@ def load_all() -> list[ConfigItem]:
     config_file("serve.toml", scope="global", exclude=("skip",))(ServeConfig)
     config_file("webui.toml", scope="global")(WebUIConfig)
     config_file("mcp.toml", scope="global", exclude=("servers",))(McpConfig)
+    config_file("inference.toml", scope="global")(InferenceConfig)
 
     return list(iter_items())
 

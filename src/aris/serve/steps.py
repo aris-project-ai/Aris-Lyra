@@ -267,6 +267,28 @@ def _probe_mcp() -> str:
     return line
 
 
+def _probe_inference() -> str:
+    """探针：本地推理模块的目录与运行时状态（只读，不下载、不安装、不加载）。
+
+    模块没装时 `call` 按三态降级返回 None（预期降级，不报错）。
+    """
+    info: dict[str, Any] = call("inference.status") or {}
+    if not info:
+        return "未装配（模块 inference 已关闭）"
+    runtime = info.get("runtime") or {}
+    models = info.get("models") or {}
+    cpu = info.get("cpu") or {}
+    runtime_text = (
+        f"运行时 {runtime.get('entries', 0)} 个"
+        if runtime.get("exists")
+        else "运行时未安装（首次使用本地模型时安装）"
+    )
+    models_text = f"模型 {models.get('entries', 0)} 个" if models.get("exists") else "模型目录空"
+    cores = cpu.get("cores", 0)
+    threads = cpu.get("threads", 0)
+    return f"{runtime_text}；{models_text}；CPU {cores} 核 / {threads} 线程"
+
+
 def _probe_webui() -> str:
     """探针：监听端口是否可用（被占用即抛错，交由档位处理）。"""
     info: dict[str, Any] = call("webui.probe") or {}
@@ -317,6 +339,7 @@ def build_steps(config: ServeConfig) -> list[ServeStep]:
             needs=("store.db",),
         ),
         ServeStep("mcp", "mcp", _probe_mcp),
+        ServeStep("inference", "inference", _probe_inference),
         ServeStep(
             "webui",
             "webui",

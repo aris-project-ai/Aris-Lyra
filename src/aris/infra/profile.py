@@ -51,6 +51,7 @@ GLOBAL_FILES: tuple[str, ...] = (
     "providers.toml",
     "mcp.toml",
     "backup.toml",
+    "inference.toml",
 )
 
 

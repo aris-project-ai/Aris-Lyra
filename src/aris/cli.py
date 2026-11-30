@@ -797,6 +797,60 @@ def _cmd_store(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_inference(args: argparse.Namespace) -> int:
+    """inference 命令：status —— 本地推理模块的只读事实（T1 最小面）。
+
+    只读：不下载运行时、不下载模型、不加载任何东西。安装 / 下载 / 加载由
+    `aris inference runtime install` / `models add` 在 T2 / T3 落地。
+    """
+    import json
+
+    from aris.infra.modules import module_enabled
+
+    if args.inference_command != "status":
+        print(t("common.unknown_subcommand", command="inference", value=args.inference_command))
+        return 2
+    if not module_enabled("inference"):
+        print(t("cli.inference.disabled"))
+        return 1
+
+    from aris.inference.service import status
+
+    info = status()
+    if getattr(args, "json", False):
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+        return 0
+
+    runtime = info["runtime"]
+    models = info["models"]
+    cpu = info["cpu"]
+    cfg = info["config"]
+    print(t("cli.inference.header"))
+    print(t("cli.inference.module_row", state=t("cli.inference.module_on")))
+    if runtime["exists"]:
+        print(t("cli.inference.runtime_row", path=runtime["path"], count=runtime["entries"]))
+    else:
+        print(t("cli.inference.runtime_missing", path=runtime["path"]))
+    print(t("cli.inference.models_row", path=models["path"], count=models["entries"]))
+    print(t("cli.inference.cpu_row", cores=cpu["cores"], threads=cpu["threads"]))
+    print(
+        t(
+            "cli.inference.source_row",
+            source=cfg["download_source"],
+            offline=t(
+                "cli.inference.offline_on" if cfg["offline"] else "cli.inference.offline_off"
+            ),
+        )
+    )
+    print(
+        t(
+            "cli.inference.default_embedding_row",
+            model=cfg["default_embedding_model"] or t("cli.inference.not_set"),
+        )
+    )
+    return 0
+
+
 def _cmd_tools(args: argparse.Namespace) -> int:
     """tools 命令：list —— agent 工具面清单（registry 全量 + 状态 + 来源）。"""
     import json
@@ -1534,6 +1588,13 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
     p_backup_verify.set_defaults(func=_cmd_backup)
     p_backup.set_defaults(func=_cmd_backup, backup_command="list")
 
+    p_inference = sub.add_parser("inference", help=t("cli.help.inference"))
+    p_inference_sub = p_inference.add_subparsers(dest="inference_command")
+    p_inference_status = p_inference_sub.add_parser("status", help=t("cli.help.inference.status"))
+    p_inference_status.add_argument("--json", action="store_true", help=t("cli.inference.json"))
+    p_inference_status.set_defaults(func=_cmd_inference)
+    p_inference.set_defaults(func=_cmd_inference, inference_command="status")
+
     p_services = sub.add_parser("services", help=t("cli.help.services"))
     p_services_sub = p_services.add_subparsers(dest="services_command")
     p_services_list = p_services_sub.add_parser("list", help=t("cli.help.services.list"))
@@ -1547,6 +1608,7 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
         "tools": p_tools,
         "services": p_services,
         "backup": p_backup,
+        "inference": p_inference,
     }
     return parser, parsers
 
@@ -1575,6 +1637,7 @@ def main(argv: list[str] | None = None) -> int:
         "tools",
         "services",
         "backup",
+        "inference",
     )
     console_level = "INFO" if (args.verbose or args.command in ops_commands) else None
     # chat 命令默认不向控制台输出日志——全屏 TUI 由 prompt_toolkit 接管终端，
@@ -1600,7 +1663,7 @@ def main(argv: list[str] | None = None) -> int:
 
     _state = resolve_modules(load_modules())
     for _name, _import_path in _state.import_paths():
-        if _name in {"store", "knowledge", "backup"}:
+        if _name in {"store", "knowledge", "backup", "inference"}:
             _module = importlib.import_module(_import_path)
             _register = getattr(_module, "register", None)
             if callable(_register):
@@ -1614,6 +1677,7 @@ def main(argv: list[str] | None = None) -> int:
         "tools": "tools_command",
         "services": "services_command",
         "backup": "backup_command",
+        "inference": "inference_command",
     }
     for name, attr in sub_attr.items():
         if args.command == name and getattr(args, attr, None) is None:

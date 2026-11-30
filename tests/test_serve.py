@@ -159,6 +159,7 @@ def test_builtin_steps_shape() -> None:
         "store.embed",
         "knowledge",
         "mcp",
+        "inference",
         "webui",
     ]
     levels = {s.name: s.level for s in steps}
