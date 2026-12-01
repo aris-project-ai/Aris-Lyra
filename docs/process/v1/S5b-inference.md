@@ -1,6 +1,6 @@
 # S5b 本地推理（`inference` 模块 · worker · Granite R2）
 
-> 状态：进行中（T1 / T4 已落地）
+> 状态：已完成（T1–T6 / T8 / T9 / T10；T7 双工延后 v1.x）
 > 上游契约：`docs/process/v1/S5-local-inference.md`（细节全在那里）
 > 代码入口：`src/aris/inference/`、`<data>/runtime/`、`<data>/models/`
 > 事实查看：`aris inference status`、`aris modules list`、`aris services list`
