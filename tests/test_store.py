@@ -12,7 +12,6 @@ import pytest
 
 from aris.core import bus
 from aris.store import EmbeddingError, PgSource, detect, get_provider
-from aris.store.embedding.local import BEKKO_A25M_DIM, LocalBekkoProvider
 
 
 @pytest.fixture(autouse=True)
@@ -82,22 +81,27 @@ def test_dsn_and_tool_env(tmp_path, monkeypatch):
     assert tool_env["PGPORT"] == str(env.port)
 
 
-def test_unknown_embedding_provider():
-    """未知 provider 给出可读错误（不触发重依赖导入）。"""
-    with pytest.raises(EmbeddingError):
-        get_provider("cloudflare")
+def test_embedding_provider_entry_is_retired():
+    """本地 provider 入口已退役：一律给可操作错误，指回 inference。"""
+    with pytest.raises(EmbeddingError) as excinfo:
+        get_provider()
+    assert "inference" in str(excinfo.value)
 
 
-def test_local_provider_metadata_without_deps(tmp_path):
-    """本地 provider 的元数据不需要加载模型即可读到。"""
+def test_local_provider_is_retired(tmp_path):
+    """本地 provider 已退役（S5b）：调用即给可操作错误，而不是 ImportError。
+
+    保留这个用例是为了防止有人「顺手恢复」它——向量计算归 inference 的 worker，
+    主进程 3.15 装不了 onnxruntime / openvino。
+    """
+    from aris.store.embedding.local import LocalBekkoProvider
+
     provider = LocalBekkoProvider(data_dir=tmp_path)
-
-    assert provider.dimension == BEKKO_A25M_DIM
-    assert provider.name == "local:bekko-embedding-v1-a25m"
-    assert provider.embed([]) == []  # 空输入不加载模型
-
-    truncated = LocalBekkoProvider(data_dir=tmp_path, truncate_dim=256)
-    assert truncated.dimension == 256
+    assert provider.dimension == 0
+    assert provider.name == "local:retired"
+    with pytest.raises(EmbeddingError) as excinfo:
+        provider.embed(["x"])  # 空输入也会先报错：不留「静默可用」的假象
+    assert "已退役" in str(excinfo.value)
 
 
 def test_is_running_requires_real_probe(tmp_path, monkeypatch):

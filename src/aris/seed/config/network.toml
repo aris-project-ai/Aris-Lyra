@@ -1,0 +1,7 @@
+# 网络环境相关的全局配置（<data>/config/network.toml 根，不随配置档）
+
+# GitHub 下载加速地址：填了就把所有 GitHub **下载**链接拼成「加速地址/原始链接」。
+# 留空 = 直连（默认）。只影响下载类地址（releases/download、archive、raw），
+# api.github.com / 网页 / 登录页不受影响。
+# 例：github_proxy = "https://v6.gh-proxy.com"
+github_proxy = ""

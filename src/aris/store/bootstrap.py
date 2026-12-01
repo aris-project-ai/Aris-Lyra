@@ -95,6 +95,14 @@ def ensure_micromamba(env: PgEnv) -> Path:
         return dest
 
     url = resolve_url(MICROMAMBA, platform, get_store_config().mirror)
+    # micromamba 挂在 GitHub Releases 上：国内常连不上，按全局配置改写（默认直连）
+    from ..infra.mirrors import ProxyError, current_download_url
+
+    try:
+        url = current_download_url(url)
+    except ProxyError as exc:
+        # 镜像配错不该让「装数据库」这件事莫名失败，退回直连并记警告
+        logger.warning(f"GitHub 加速源配置有误，改用直连：{exc}")
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + ".tmp")
     logger.info(f"下载 micromamba {MICROMAMBA.version}（{platform}）...")

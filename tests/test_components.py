@@ -180,25 +180,14 @@ def test_model_identity_only_in_components() -> None:
     assert hits == []
 
 
-def test_pinned_snapshot_is_not_replaced_by_other_revision(tmp_path: Path) -> None:
-    """缓存里只有别的 commit 时不拿它顶替——否则锁 revision 就失效了。"""
-    from aris.store.embedding.local import LocalBekkoProvider
+def test_local_embedding_provider_is_retired() -> None:
+    """本地 provider 已退役（S5b）：模型身份归 inference 的 catalog，不在 store 里。
 
-    provider = LocalBekkoProvider(data_dir=tmp_path)
-    repo_dir = tmp_path / "models" / f"models--{comp.BEKKO_A25M.repo.replace('/', '--')}"
-    other = repo_dir / "snapshots" / "deadbeef"
-    other.mkdir(parents=True)
-    (other / "modules.json").write_text("{}", encoding="utf-8")
-    assert provider._cached_snapshot() is None
-
-    pinned = repo_dir / "snapshots" / comp.BEKKO_A25M.revision
-    pinned.mkdir()
-    (pinned / "modules.json").write_text("{}", encoding="utf-8")
-    assert provider._cached_snapshot() == pinned
-
-
-def test_embedding_dimension_comes_from_components() -> None:
+    原先是「清单锁 revision / 维度来自清单」两条用例——那套逻辑随
+    `LocalBekkoProvider` 一起删掉了，能力搬到 `inference/catalog/recommended.py`
+    （由 `tests/test_inference_catalog.py` 覆盖）。
+    """
     from aris.store.embedding import local
 
-    assert comp.BEKKO_A25M.repo == local.DEFAULT_MODEL
-    assert comp.BEKKO_A25M.dimension == local.BEKKO_A25M_DIM
+    assert not hasattr(local, "DEFAULT_MODEL")
+    assert not hasattr(local, "BEKKO_A25M_DIM")

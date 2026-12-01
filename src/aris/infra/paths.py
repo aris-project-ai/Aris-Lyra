@@ -113,6 +113,11 @@ def models_dir() -> Path:
     return data_root() / "models"
 
 
+def runtime_dir() -> Path:
+    """推理运行时目录（`<data>/runtime/`）：每个后端一个隔离 venv（S5）。"""
+    return data_root() / "runtime"
+
+
 def notes_dir() -> Path:
     return data_root() / "notes"
 
@@ -177,7 +182,7 @@ CARRIED_PATHS: tuple[str, ...] = (
 )
 
 # 可重建的项（不必带；换机后自动获取 / 重算）
-REBUILDABLE_PATHS: tuple[str, ...] = ("pg", "bin", "models", "logs", "state")
+REBUILDABLE_PATHS: tuple[str, ...] = ("pg", "bin", "models", "runtime", "logs", "state")
 
 
 def ensure_dirs(data_dir: Path | str) -> list[str]:

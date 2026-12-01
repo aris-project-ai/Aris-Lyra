@@ -487,41 +487,19 @@
 54. **发版流程改革已定（2026-11-27，见 #55 落地）；版本号规则待重返**：
     交付流程 = **提交版本发布 PR → 合并 → 提交 `main`→`develop` 合并回 PR → 合并 → 同步回 fork 仓库 → `git pull upstream`（或 `git pull`）→ push**；
     **人工润色 CHANGELOG** 固定一步；**不加** prepare workflow / release-gate / build-before-tag / dry-run workflow / nightly /
-    第三方工具 / 签名分离 / 双语 / 日历版本。Ruff 为基础设施级不抄，AstrBot 量级即可。**版本号规则（纯数字 X.Y.Z(.W) / 三渠道 tag / 号码全线唯一 / 代号 / `X.Y.Z.W`）另议。**
-55. **[x] 改 `docs/dev-flow.md`（2026-11-27 已改）**：发版改革落地：`docs/dev-flow.md` §6 完整交付流程 +
-    §6.4 远端/同步回 fork / fetch-depth:0 / 人工润色 + `AGENTS` §8/§9 + `release.sh` 输出已同步；
-    **不加** prepare workflow / release-gate / build-before-tag / dry-run workflow / nightly / 第三方工具 / 签名分离 / 双语。
-56. **[x] 让开发者设计 UI（2026-11-28 已拿 WebChat 草图）**：WebChat 草图已给（`docs/process/assets/webui-2026-11-28/chat-desktop.png`
-    + `chat-queue-detail.png`，另有同名 HTML 在 `tmp/webui-reference/`），#50 据此定案；**其余不画了：参考 `docs/process/assets` + `MEMORY.md` §15，不过度设计**。
-57. **[x] WebChat 抄 DeepSeek Harness（2026-11-28 已定）**：**只抄界面 / 交互 / 信息架构，不抄代码 / 组件 / 架构**
-    （Harness 是 React SPA + pnpm workspace；Aris Jinja SSR + Alpine + 单页，**不引入 SPA，架构不改**）。
-    `ui-chat` / `ui-conversation` / `ui-dockkit` 只作交互参考；**不做大面板**。
-58. **[x] CLI 拆分的「独立模块 vs 留在 core」（2026-11-27 已定）**：**`aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块**。
-    同类：OpenCode `packages/cli`≠`packages/core`、AstrBot `astrbot/cli`≠`astrbot/core`。CLI 是**组装根/入口**，不是被装配的领域模块。
 
 
-## 2026-11-28 新记
+## 2026-12-01 新记
 
-59. **[x] `docs/process/v1.0.0-plan.md`（原 `v1.0.0-prep.md`，**英文文件名** `v1.0.0-plan` = `v1` 施工总纲 / v1 construction master）**：
-    更新全仓 `v1.0.0-prep` 引用；**`AGENTS` §1/§10** 同步。
-60. **版本怎么更新 + 开发形态（`#54` 重返，先定发版流程）**：**「跨越」横跨多个小版本，不能每个版本都让开发者指挥发布**；
-    要确立 **版本怎么更新（纯数字 + 三渠道 + 号码全线唯一 + `X.Y.Z.W` + 代号 + `bump-version.sh`…）** +
-    **开发形态（AI 谁发版 / 自动还是人工 / 每个小版本谁指挥 / fork→PR vs 直推 upstream / alpha 节奏 / `release-check`…）**。
-61. **v1.0.0 开发期间特批：AI 直接向 `upstream` 推送**（**本轮 `docs` + `chore` 已允许**，推广到 v1 施工期间；
-    `AGENTS` §8「AI 不 push」+「push 由开发者」+「发版由开发者」**为 v1.0.0 期间特批调整**；fork→PR 是否保留 / 哪些仍要开发者确认 / hard rule 安全边界不破）。
-    与 #60 一起定。**先把 `MEMORY.md` 本轮允许的改完。**
-62. **AstrBot 记忆系统时机**：AstrBot roadmap `https://astrbot.featurebase.app/roadmap` **Next up「Embedded Memory System / 内建长期记忆系统」**（682，Soulter）；
-    **我们时间点刚好，再晚一点 AstrBot 记忆系统就要开做了**；参考 `tmp/AstrBot`（当前尚无记忆系统，但 Next up）。
-63. **用 `<data>`，不要写 `data/`**：数据目录可更换（`ARIS_DATA_DIR` / `paths.data_root` / 换机拷贝）；**`AGENTS` §4 已「写路径一律 `<data>`」+「`data_dir` 不写进 TOML」**；
-    要把我输出里误用 `<data>/` 的改成 `<data>`；**`tmp/` 是项目根参考目录，不在 `<data>`**。
-64. **两周记 `kind=fortnightly_journal` + `memory_write_fortnightly_journal` + 收集主进程一事务提交**（vs 工具直接写，推荐前者）+ **fail** + **`memory_write_events` 不变** + **两周记**；`MEMORY.md` 本轮允许改。
+65. **[ ] 模型输入封禁词列表（v1.x，2026-12-01 定）**：**可开关、可配置**，发给模型前对
 
-
-## 2026-11-28 防遗忘 + 拆分并入整顿
-
-- **开工前必读、不记忆、不拍板**（`AGENTS` §1/§10）：每次动模块前重读 `PROGRESS`→`todolist`→§10→`v1.0.0-plan`→`Sx`→`forAiDoc`；
-  **`Sx` 已开写必读**；**不确认不当成已定，找不到文档或歧义停下来问**；§10 补 `Sx` 路由 + **本地模型 `inference`/embedding→`S5-local-inference.md`** + `CLI` + `MEMORY`。
-  **不加 test**（test 是测功能用的）。
-- **本地模型体系不要忘**：`docs/process/v1/S5-local-inference.md` + §4.29；`inference` 不是只为 embedding（chat + embedding + decision + 本地模型管理 + worker + `inference.backends`）；
-  **当前 Bekko，将要被 Granite R2 取代，不锁死单一模型；不定死 384；`store/embedding` Bekko provider 退役→`inference/backends`**；**`S1` 不钉 Bekko、`S5` 切 Granite + 重命名 + `SERVE`**。
-- **`v1.0.0-plan.md` 拆分补完并进「全面消除歧义 + 开工前文档重整」**（不单独做；先把防遗忘补上；商议完再补）。
+- **本地模型页（S8，不在 S5）**：S5 只交数据接口 `inference.page.overview`（已完成），
+  **页面由开发者设计**（`docs/process/assets/local-models-2026-11-18.png` +
+  `tmp/webui-reference/local-models.html` 草图）。S8「设置页完整」时按图落地，含：
+  - 主页面：标题 + 刷新 / 新建，卡片网格（名称 / 类型徽章 / 当前文件与后端 / 状态行 / 两个圆形按钮）；
+  - 卡片外三样：运行时折叠一行、下载进度条与队列入口、硬件一行（可点开明细）；
+  - 管理弹窗：来源三选一（推荐 / 网络下载 / 文件导入）、类型、量化版本列表、运行参数、
+    加载方式、高级选项（折叠 + 风险确认）、限制说明、动作按钮；
+  - 必须覆盖 9 种状态：首次四空、加载中、下载中、校验中、显存不足、运行时损坏、下载失败、离线、无 GPU。
+  - **自定义模型界面**（本次新增）：网络下载 / 本地文件导入两条路径都要有，字段对齐
+    `aris inference models add` 的 CLI 参数（kind / dimension / pooling / 前缀 / max_length）。

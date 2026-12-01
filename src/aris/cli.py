@@ -520,6 +520,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
 
 def _cmd_chat(args: argparse.Namespace) -> int:
+    # 历史命令名 `chat` 仍指向这里（隐藏别名，见 _build_parser）
     """文字对话：有消息参数走单次问答，无参数进入交互循环。
 
     v1.0 M1：引擎 / 工具注册表 / agent loop 不再在这里自建，走组装根
@@ -795,6 +796,442 @@ def _cmd_store(args: argparse.Namespace) -> int:
         preview = ", ".join(f"{v:+.4f}" for v in vec[:5])
         print(t("cli.store.embed.row", dim=len(vec), preview=preview, text=text[:40]))
     return 0
+
+
+def _cmd_inference(args: argparse.Namespace) -> int:
+    """inference 命令：status / hardware / runtime list|install|remove。
+
+    `status` 与 `hardware` 只读；`runtime install` 会真的装 venv（需联网）。
+    """
+    import json
+
+    action = args.inference_command
+    if action == "status":
+        return _inference_status(args, json_module=json)
+    if action == "hardware":
+        return _inference_hardware(args, json_module=json)
+    if action == "backends":
+        return _inference_backends(args, json_module=json)
+    if action == "runtime":
+        return _inference_runtime(args)
+    if action == "models":
+        return _inference_models(args)
+    if action == "load":
+        return _inference_load(args)
+    if action == "unload":
+        return _inference_unload(args)
+    if action == "ps":
+        return _inference_ps(args, json_module=json)
+    print(t("common.unknown_subcommand", command="inference", value=action))
+    return 2
+
+
+def _inference_status(args: argparse.Namespace, *, json_module) -> int:
+    """`aris inference status`：模块事实（只读）。"""
+    from aris.infra.modules import module_enabled
+
+    if not module_enabled("inference"):
+        print(t("cli.inference.disabled"))
+        return 1
+
+    from aris.inference.service import status
+
+    info = status()
+    if getattr(args, "json", False):
+        print(json_module.dumps(info, ensure_ascii=False, indent=2))
+        return 0
+
+    runtime = info["runtime"]
+    models = info["models"]
+    cpu = info["cpu"]
+    cfg = info["config"]
+    print(t("cli.inference.header"))
+    print(t("cli.inference.module_row", state=t("cli.inference.module_on")))
+    if runtime["exists"]:
+        print(t("cli.inference.runtime_row", path=runtime["path"], count=runtime["entries"]))
+    else:
+        print(t("cli.inference.runtime_missing", path=runtime["path"]))
+    print(t("cli.inference.models_row", path=models["path"], count=models["entries"]))
+    print(t("cli.inference.cpu_row", cores=cpu["cores"], threads=cpu["threads"]))
+    offline = t("cli.inference.offline_on" if cfg["offline"] else "cli.inference.offline_off")
+    print(t("cli.inference.source_row", source=cfg["download_source"], offline=offline))
+    default = cfg["default_embedding_model"] or t("cli.inference.not_set")
+    print(t("cli.inference.default_embedding_row", model=default))
+    runtimes = info.get("runtimes") or []
+    if runtimes:
+        print(t("cli.inference.runtime_list_header", count=len(runtimes)))
+        for item in runtimes:
+            mark = t("cli.inference.runtime_current") if item["current"] else ""
+            print(
+                t(
+                    "cli.inference.runtime_list_row",
+                    backend=item["backend"],
+                    variant=item["variant"],
+                    version=item["version"],
+                    mark=mark,
+                )
+            )
+    return 0
+
+
+def _inference_hardware(args: argparse.Namespace, *, json_module) -> int:
+    """`aris inference hardware`：GPU / 磁盘 / CPU 探测（只读，不落盘）。"""
+    from aris.inference.service import hardware
+
+    info = hardware()
+    if getattr(args, "json", False):
+        print(json_module.dumps(info, ensure_ascii=False, indent=2))
+        return 0
+    gpu = info["gpu"]
+    if gpu["available"]:
+        print(t("cli.inference.gpu_row", kind=gpu["kind"], name=gpu["name"]))
+        if gpu["total_mb"]:
+            print(t("cli.inference.gpu_vram", total=gpu["total_mb"], free=gpu["free_mb"]))
+    else:
+        print(t("cli.inference.gpu_none", detail=gpu["detail"]))
+    print(
+        t(
+            "cli.inference.disk_row",
+            free=info["disk_free_mb"],
+            path=info.get("runtime_root", ""),
+        )
+    )
+    cpu = info["cpu"]
+    print(t("cli.inference.cpu_row", cores=cpu["cores"], threads=cpu["threads"]))
+    return 0
+
+
+def _inference_error(exc: BaseException) -> str:
+    """把 inference 的异常翻成一句人话；没有错误码就原样给技术细节。"""
+    from aris.i18n import error_text
+
+    code = str(getattr(exc, "code", "") or "")
+    message = str(exc)
+    if not code:
+        return message
+    # 有码时：人话 + 技术细节（细节对排查不可少，放同一行）
+    human = error_text(code, message)
+    return human if human == message else f"{human}（{message}）"
+
+
+def _inference_load(args: argparse.Namespace) -> int:
+    """`aris inference load <model>`：加载到内存（预算不足报 device.oom 并列出可卸载项）。"""
+    from aris.inference.scheduler import BudgetExceeded, ModelAlreadyLoaded
+    from aris.inference.service import model_load
+
+    try:
+        info = model_load(
+            args.model_id,
+            artifact_id=args.artifact,
+            mode="explicit" if args.keep else "on_demand",
+            forced=args.force,
+        )
+    except ModelAlreadyLoaded as exc:
+        print(t("cli.inference.already_loaded", model=exc.model.model_id if exc.model else ""))
+        return 0
+    except BudgetExceeded as exc:
+        print(t("cli.inference.budget_exceeded", detail=exc))
+        for item in exc.unloadable:
+            print(t("cli.inference.unloadable_row", model=item["model"], mb=item["vram_mb"]))
+        print(t("cli.inference.force_hint"))
+        return 1
+    except RuntimeError as exc:
+        print(t("cli.inference.error", error=_inference_error(exc)))
+        return 1
+    print(t("cli.inference.loaded", model=info["model"], state=info["state"]))
+    return 0
+
+
+def _inference_unload(args: argparse.Namespace) -> int:
+    """`aris inference unload <model>`：从内存卸载。"""
+    from aris.inference.service import model_unload
+
+    if not model_unload(args.model_id):
+        print(t("cli.inference.not_loaded", model=args.model_id))
+        return 1
+    print(t("cli.inference.unloaded", model=args.model_id))
+    return 0
+
+
+def _inference_ps(args: argparse.Namespace, *, json_module) -> int:
+    """`aris inference ps`：在内存的模型与预算。"""
+    from aris.inference.service import scheduler_snapshot
+
+    info = scheduler_snapshot()
+    if getattr(args, "json", False):
+        print(json_module.dumps(info, ensure_ascii=False, indent=2))
+        return 0
+    budget = info["budget_mb"] or t("cli.inference.budget_unset")
+    print(t("cli.inference.ps_header", used=info["used_mb"], budget=budget))
+    if not info["models"]:
+        print(t("cli.inference.ps_empty"))
+        return 0
+    for model in info["models"]:
+        mark = t("cli.inference.ps_forced") if model["forced"] else ""
+        print(
+            t(
+                "cli.inference.ps_row",
+                model=model["model"],
+                state=model["state"],
+                mode=model["mode"],
+                mb=model["vram_mb"],
+                idle=model["idle_s"],
+                mark=mark,
+            )
+        )
+    return 0
+
+
+def _inference_backends(args: argparse.Namespace, *, json_module) -> int:
+    """`aris inference backends`：列出后端 × 变体与各自的包 / 设备要求。
+
+    这是「我该装哪个变体」的唯一查询入口（CLI ≥ WebUI）：
+    ONNX 与 llama.cpp 的变体名不同，页面和外设都靠这份清单对齐。
+    """
+    from aris.inference.backends import BACKENDS
+    from aris.inference.runtime.detect import detect_gpu, variant_available
+
+    gpu = detect_gpu()
+    rows: list[dict[str, object]] = []
+    for name, spec in sorted(BACKENDS.items()):
+        for variant, v_spec in spec.variants.items():
+            ok, why = variant_available(variant, gpu)
+            rows.append(
+                {
+                    "backend": name,
+                    "variant": variant,
+                    "default": variant == spec.default_variant,
+                    "formats": list(spec.formats),
+                    "capabilities": list(spec.capabilities),
+                    "device": v_spec.device,
+                    "packages": list(v_spec.packages),
+                    "index_url": v_spec.index_url,
+                    "estimated_mb": v_spec.estimated_mb,
+                    "installable": ok,
+                    "detail": why,
+                }
+            )
+    if getattr(args, "json", False):
+        print(json_module.dumps(rows, ensure_ascii=False, indent=2))
+        return 0
+    print(t("cli.inference.backends_header", gpu=gpu.name or gpu.detail))
+    for row in rows:
+        mark = t("cli.inference.backends_default") if row["default"] else ""
+        state = (
+            t("cli.inference.backends_ok")
+            if row["installable"]
+            else t("cli.inference.backends_blocked")
+        )
+        print(
+            t(
+                "cli.inference.backends_row",
+                backend=row["backend"],
+                variant=row["variant"],
+                device=row["device"],
+                size=row["estimated_mb"],
+                mark=mark,
+                state=state,
+            )
+        )
+        if not row["installable"]:
+            print(t("cli.inference.backends_reason", detail=row["detail"]))
+    return 0
+
+
+def _inference_runtime(args: argparse.Namespace) -> int:
+    """`aris inference runtime list|install|remove`：运行时供给。"""
+    from aris.inference.service import runtime_install, runtime_list, runtime_remove
+
+    action = getattr(args, "runtime_command", None) or "list"
+    if action == "list":
+        items = runtime_list()
+        if not items:
+            print(t("cli.inference.runtime_empty"))
+            return 0
+        print(t("cli.inference.runtime_list_header", count=len(items)))
+        for item in items:
+            mark = t("cli.inference.runtime_current") if item["current"] else ""
+            broken = t("cli.inference.runtime_broken") if item["broken"] else ""
+            print(
+                t(
+                    "cli.inference.runtime_list_row",
+                    backend=item["backend"],
+                    variant=item["variant"],
+                    version=item["version"],
+                    mark=mark + broken,
+                )
+            )
+        return 0
+
+    if action == "install":
+        try:
+            result = runtime_install(
+                args.backend, variant=args.variant, version=args.version, force=args.force
+            )
+        except (ValueError, RuntimeError) as exc:
+            print(t("cli.inference.error", error=_inference_error(exc)))
+            return 1
+        if result.get("created"):
+            print(
+                t("cli.inference.runtime_installed", path=result["path"], detail=result["detail"])
+            )
+        else:
+            print(t("cli.inference.runtime_reused", path=result["path"], detail=result["detail"]))
+        if result.get("previous"):
+            print(t("cli.inference.runtime_previous", path=result["previous"]))
+        return 0
+
+    if action == "remove":
+        try:
+            removed = runtime_remove(args.backend, variant=args.variant)
+        except (ValueError, RuntimeError) as exc:
+            print(t("cli.inference.error", error=_inference_error(exc)))
+            return 1
+        if not removed:
+            print(t("cli.inference.runtime_nothing_removed"))
+            return 0
+        for path in removed:
+            print(t("cli.inference.runtime_removed", path=path))
+        return 0
+
+    print(t("common.unknown_subcommand", command="inference runtime", value=action))
+    return 2
+
+
+def _inference_models(args: argparse.Namespace) -> int:
+    """`aris inference models list|recommended|remove`：本地模型目录。"""
+    import json
+
+    from aris.inference.catalog import models, recommended
+
+    action = getattr(args, "models_command", None) or "list"
+
+    if action == "recommended":
+        items = list(recommended.RECOMMENDED)
+        if not items:
+            print(t("cli.inference.models_no_recommended"))
+            return 0
+        print(t("cli.inference.models_recommended_header", count=len(items)))
+        for item in items:
+            print(
+                t(
+                    "cli.inference.models_recommended_row",
+                    name=item.display_name,
+                    model_id=item.model_id,
+                    license=item.license,
+                    dimension=item.dimension,
+                )
+            )
+            print(t("cli.inference.models_recommended_note", notes=item.notes))
+        return 0
+
+    if action == "list":
+        entries = models.list_entries()
+        if getattr(args, "json", False):
+            print(json.dumps([e.as_dict() for e in entries], ensure_ascii=False, indent=2))
+            return 0
+        if not entries:
+            print(t("cli.inference.models_empty", root=models.models_root()))
+            return 0
+        print(t("cli.inference.models_header", root=models.models_root(), count=len(entries)))
+        from aris.inference.runtime.layout import current_version
+
+        for entry in entries:
+            artifact = entry.artifact()
+            detail = (
+                t(
+                    "cli.inference.models_artifact",
+                    fmt=artifact.format,
+                    quant=artifact.quantization or "-",
+                    size=f"{artifact.total_bytes / 1024 / 1024:.1f} MB",
+                )
+                if artifact is not None
+                else t("cli.inference.models_no_artifact")
+            )
+            # 四层（S5 §4）：模型 → 量化版本 → 推理后端 → 运行时变体
+            layers = []
+            for backend in entry.backends_of(artifact) if artifact else ():
+                variant = current_version(backend, "cpu")
+                layers.append(f"{backend}/{variant or '-'}")
+            if layers:
+                detail += "  ·  " + ", ".join(layers)
+            mark = (
+                t("cli.inference.models_verified")
+                if entry.verified
+                else t("cli.inference.models_unverified")
+            )
+            print(
+                t(
+                    "cli.inference.models_list_row",
+                    name=entry.display_name or entry.id,
+                    kind=entry.kind,
+                    mark=mark,
+                    detail=detail,
+                )
+            )
+        return 0
+
+    if action == "add":
+        from aris.inference.service import model_add_custom, model_add_recommended
+
+        if not models.valid_model_id(args.model_id):
+            print(t("cli.inference.models_bad_id", model=args.model_id))
+            return 2
+        try:
+            if args.repo or args.file:
+                # 自定义模型：元信息必须由调用方给全（embedding 的维度推不出来）
+                meta: dict[str, object] = {}
+                if args.dimension:
+                    meta["dimension"] = args.dimension
+                if args.pooling:
+                    meta["pooling"] = args.pooling
+                if args.max_length:
+                    meta["max_length"] = args.max_length
+                if args.query_prefix:
+                    meta["query_prefix"] = args.query_prefix
+                if args.document_prefix:
+                    meta["document_prefix"] = args.document_prefix
+                result = model_add_custom(
+                    args.model_id,
+                    kind=args.kind,
+                    display_name=args.name or "",
+                    source=args.repo or "",
+                    filename=args.remote_file or "",
+                    local_path=args.file or "",
+                    quantization=args.quantization or "",
+                    sha256=args.sha256 or "",
+                    meta=meta,
+                )
+            else:
+                result = model_add_recommended(args.model_id)
+        except (ValueError, RuntimeError) as exc:
+            print(t("cli.inference.error", error=_inference_error(exc)))
+            return 1
+        print(
+            t(
+                "cli.inference.models_added",
+                model=result["model"],
+                dimension=result["dimension"],
+                pooling=result["pooling"],
+                path=result["path"],
+            )
+        )
+        return 0
+
+    if action == "remove":
+        try:
+            removed = models.remove_entry(args.model_id, force=args.force)
+        except models.CatalogError as exc:
+            print(t("cli.inference.error", error=_inference_error(exc)))
+            return 1
+        if not removed:
+            print(t("cli.inference.models_not_found", model=args.model_id))
+            return 1
+        print(t("cli.inference.models_removed", model=args.model_id))
+        return 0
+
+    print(t("common.unknown_subcommand", command="inference models", value=action))
+    return 2
 
 
 def _cmd_tools(args: argparse.Namespace) -> int:
@@ -1430,13 +1867,23 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
     p_retired = p_llm_test.add_parser("retired", help=t("cli.help.llm.retired"))
     p_retired.set_defaults(func=_cmd_llm_missing)
 
-    p_chat = sub.add_parser("chat", help=t("cli.help.chat"))
-    p_chat.add_argument("message", nargs="?", help=t("cli.help.chat.message"))
+    # `tui`：全屏终端对话（开发调试入口）。历史命令名 `chat` 保留为隐藏别名，
+    # 以免脚本与肌肉记忆一夜之间全断；`--help` 里只露 `tui`。
+    p_chat = sub.add_parser("tui", help=t("cli.help.tui"))
+    p_chat.add_argument("message", nargs="?", help=t("cli.help.tui.message"))
     p_chat.add_argument("--model", default=None, help=t("cli.help.llm.model"))
-    p_chat.add_argument("--system", default=None, help=t("cli.help.chat.system"))
-    p_chat.add_argument("--thinking", action="store_true", help=t("cli.help.chat.thinking"))
-    p_chat.add_argument("--no-tools", action="store_true", help=t("cli.help.chat.no_tools"))
+    p_chat.add_argument("--system", default=None, help=t("cli.help.tui.system"))
+    p_chat.add_argument("--thinking", action="store_true", help=t("cli.help.tui.thinking"))
+    p_chat.add_argument("--no-tools", action="store_true", help=t("cli.help.tui.no_tools"))
     p_chat.set_defaults(func=_cmd_chat)
+
+    p_chat_alias = sub.add_parser("chat", help=argparse.SUPPRESS)
+    p_chat_alias.add_argument("message", nargs="?", help=argparse.SUPPRESS)
+    p_chat_alias.add_argument("--model", default=None, help=argparse.SUPPRESS)
+    p_chat_alias.add_argument("--system", default=None, help=argparse.SUPPRESS)
+    p_chat_alias.add_argument("--thinking", action="store_true", help=argparse.SUPPRESS)
+    p_chat_alias.add_argument("--no-tools", action="store_true", help=argparse.SUPPRESS)
+    p_chat_alias.set_defaults(func=_cmd_chat)
 
     p_web = sub.add_parser("web", help=t("cli.help.web"))
     p_web.add_argument("--host", default=None, help=t("cli.help.web.host"))
@@ -1534,6 +1981,114 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
     p_backup_verify.set_defaults(func=_cmd_backup)
     p_backup.set_defaults(func=_cmd_backup, backup_command="list")
 
+    p_inference = sub.add_parser("inference", help=t("cli.help.inference"))
+    p_inference_sub = p_inference.add_subparsers(dest="inference_command")
+    p_inference_status = p_inference_sub.add_parser("status", help=t("cli.help.inference.status"))
+    p_inference_status.add_argument("--json", action="store_true", help=t("cli.inference.json"))
+    p_inference_status.set_defaults(func=_cmd_inference)
+    p_inference_hw = p_inference_sub.add_parser("hardware", help=t("cli.help.inference.hardware"))
+    p_inference_hw.add_argument("--json", action="store_true", help=t("cli.inference.json"))
+    p_inference_hw.set_defaults(func=_cmd_inference)
+
+    p_inference_backends = p_inference_sub.add_parser(
+        "backends", help=t("cli.help.inference.backends")
+    )
+    p_inference_backends.add_argument("--json", action="store_true", help=t("cli.inference.json"))
+    p_inference_backends.set_defaults(func=_cmd_inference)
+
+    p_inference_runtime = p_inference_sub.add_parser(
+        "runtime", help=t("cli.help.inference.runtime")
+    )
+    p_inference_runtime_sub = p_inference_runtime.add_subparsers(dest="runtime_command")
+    p_rt_list = p_inference_runtime_sub.add_parser(
+        "list", help=t("cli.help.inference.runtime_list")
+    )
+    p_rt_list.set_defaults(func=_cmd_inference)
+    p_rt_install = p_inference_runtime_sub.add_parser(
+        "install", help=t("cli.help.inference.runtime_install")
+    )
+    p_rt_install.add_argument("backend", help=t("cli.help.inference.backend"))
+    # 变体名随后端而变（ONNX 用 cpu/cuda/openvino/directml，llama.cpp 用 cpu/cu124/rocm72/vulkan），
+    # 所以不在 argparse 里写死 choices，交给后端自己校验并列出可选值。
+    p_rt_install.add_argument("--variant", default=None, help=t("cli.help.inference.variant"))
+    p_rt_install.add_argument(
+        "--version", default=None, help=t("cli.help.inference.runtime_version")
+    )
+    p_rt_install.add_argument(
+        "--force", action="store_true", help=t("cli.help.inference.runtime_force")
+    )
+    p_rt_install.set_defaults(func=_cmd_inference)
+    p_rt_remove = p_inference_runtime_sub.add_parser(
+        "remove", help=t("cli.help.inference.runtime_remove")
+    )
+    p_rt_remove.add_argument("backend", help=t("cli.help.inference.backend"))
+    p_rt_remove.add_argument("--variant", default=None, help=t("cli.help.inference.variant"))
+    p_rt_remove.set_defaults(func=_cmd_inference)
+    p_inference_runtime.set_defaults(func=_cmd_inference, runtime_command="list")
+
+    p_inf_load = p_inference_sub.add_parser("load", help=t("cli.help.inference.load"))
+    p_inf_load.add_argument("model_id", help=t("cli.help.inference.model_id"))
+    p_inf_load.add_argument("--artifact", default=None, help=t("cli.help.inference.artifact"))
+    p_inf_load.add_argument("--keep", action="store_true", help=t("cli.help.inference.keep"))
+    p_inf_load.add_argument("--force", action="store_true", help=t("cli.help.inference.force"))
+    p_inf_load.set_defaults(func=_cmd_inference)
+    p_inf_unload = p_inference_sub.add_parser("unload", help=t("cli.help.inference.unload"))
+    p_inf_unload.add_argument("model_id", help=t("cli.help.inference.model_id"))
+    p_inf_unload.set_defaults(func=_cmd_inference)
+    p_inf_ps = p_inference_sub.add_parser("ps", help=t("cli.help.inference.ps"))
+    p_inf_ps.add_argument("--json", action="store_true", help=t("cli.inference.json"))
+    p_inf_ps.set_defaults(func=_cmd_inference)
+
+    p_inference_models = p_inference_sub.add_parser("models", help=t("cli.help.inference.models"))
+    p_models_sub = p_inference_models.add_subparsers(dest="models_command")
+    p_models_list = p_models_sub.add_parser("list", help=t("cli.help.inference.models_list"))
+    p_models_list.add_argument("--json", action="store_true", help=t("cli.inference.json"))
+    p_models_list.set_defaults(func=_cmd_inference)
+    p_models_rec = p_models_sub.add_parser(
+        "recommended", help=t("cli.help.inference.models_recommended")
+    )
+    p_models_rec.set_defaults(func=_cmd_inference)
+    p_models_add = p_models_sub.add_parser("add", help=t("cli.help.inference.models_add"))
+    p_models_add.add_argument("model_id", help=t("cli.help.inference.model_id"))
+    p_models_add.add_argument(
+        "--kind",
+        default="chat",
+        choices=["chat", "embedding", "decision"],
+        help=t("cli.help.inference.kind"),
+    )
+    p_models_add.add_argument("--name", default=None, help=t("cli.help.inference.name"))
+    p_models_add.add_argument("--repo", default=None, help=t("cli.help.inference.repo"))
+    p_models_add.add_argument(
+        "--remote-file", default=None, help=t("cli.help.inference.remote_file")
+    )
+    p_models_add.add_argument("--file", default=None, help=t("cli.help.inference.local_file"))
+    p_models_add.add_argument(
+        "--quantization", default=None, help=t("cli.help.inference.quantization")
+    )
+    p_models_add.add_argument("--sha256", default=None, help=t("cli.help.inference.sha256"))
+    p_models_add.add_argument(
+        "--dimension", type=int, default=None, help=t("cli.help.inference.dimension")
+    )
+    p_models_add.add_argument("--pooling", default=None, help=t("cli.help.inference.pooling"))
+    p_models_add.add_argument(
+        "--max-length", type=int, default=None, help=t("cli.help.inference.max_length")
+    )
+    p_models_add.add_argument(
+        "--query-prefix", default=None, help=t("cli.help.inference.query_prefix")
+    )
+    p_models_add.add_argument(
+        "--document-prefix", default=None, help=t("cli.help.inference.document_prefix")
+    )
+    p_models_add.set_defaults(func=_cmd_inference)
+    p_models_rm = p_models_sub.add_parser("remove", help=t("cli.help.inference.models_remove"))
+    p_models_rm.add_argument("model_id", help=t("cli.help.inference.model_id"))
+    p_models_rm.add_argument(
+        "--force", action="store_true", help=t("cli.help.inference.models_rm_force")
+    )
+    p_models_rm.set_defaults(func=_cmd_inference)
+    p_inference_models.set_defaults(func=_cmd_inference, models_command="list")
+    p_inference.set_defaults(func=_cmd_inference, inference_command="status")
+
     p_services = sub.add_parser("services", help=t("cli.help.services"))
     p_services_sub = p_services.add_subparsers(dest="services_command")
     p_services_list = p_services_sub.add_parser("list", help=t("cli.help.services.list"))
@@ -1547,6 +2102,7 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
         "tools": p_tools,
         "services": p_services,
         "backup": p_backup,
+        "inference": p_inference,
     }
     return parser, parsers
 
@@ -1575,12 +2131,13 @@ def main(argv: list[str] | None = None) -> int:
         "tools",
         "services",
         "backup",
+        "inference",
     )
     console_level = "INFO" if (args.verbose or args.command in ops_commands) else None
     # chat 命令默认不向控制台输出日志——全屏 TUI 由 prompt_toolkit 接管终端，
     # loguru 直接写 stderr 会破坏渲染（spinner 残留、界面错位）；日志仍写文件。
     # --verbose 可强制开启，用于联调排查。
-    console = not (args.command == "chat" and not args.verbose)
+    console = not (args.command in ("tui", "chat") and not args.verbose)
     setup_logging(
         settings.log_level,
         settings.data_dir,
@@ -1600,7 +2157,7 @@ def main(argv: list[str] | None = None) -> int:
 
     _state = resolve_modules(load_modules())
     for _name, _import_path in _state.import_paths():
-        if _name in {"store", "knowledge", "backup"}:
+        if _name in {"store", "knowledge", "backup", "inference"}:
             _module = importlib.import_module(_import_path)
             _register = getattr(_module, "register", None)
             if callable(_register):
@@ -1614,6 +2171,7 @@ def main(argv: list[str] | None = None) -> int:
         "tools": "tools_command",
         "services": "services_command",
         "backup": "backup_command",
+        "inference": "inference_command",
     }
     for name, attr in sub_attr.items():
         if args.command == name and getattr(args, attr, None) is None:

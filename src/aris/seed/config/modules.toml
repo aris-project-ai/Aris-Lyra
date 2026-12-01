@@ -9,4 +9,5 @@ mcp = true
 behavior = true
 webui = true
 character = true
+inference = true
 voice = true

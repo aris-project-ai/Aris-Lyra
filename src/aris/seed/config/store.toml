@@ -1,16 +1,11 @@
 # store 模块可调参数（优先级：代码内默认值 < 本文件）
+#
+# embedding 相关参数已迁到 inference.toml（S5b）：向量计算归 inference 的 worker，
+# store 只保留表结构与向量读写。
 
-# embedding 提供方："local" = 本地 Bekko a25m（384 维，需 uv sync --group embedding）
-embedding_provider = "local"
-
-# 本地模型：HF 仓库 id，或 data/models/ 下的目录名（本地目录优先）
-local_model = "hotchpotch/bekko-embedding-v1-a25m"
-
-# 本地推理一次喂多少条（批量吞吐实测约 324 docs/s @25 条/批）
-batch_size = 16
-
-# Matryoshka 截断维度（取消注释可降到 256 维，省存储与检索开销）
-# truncate_dim = 256
+# 连接池大小（borrow 超时固定 5 秒，见 store/pool.py）
+pool_min = 1
+pool_max = 8
 
 # 外部组件镜像：只换下载地址，校验值永远以代码（infra/components.py）为准。
 # 键 "<id>" = 镜像目录，按当前平台自动拼官方文件名；"<id>.<platform>" = 完整 URL 精确覆盖。

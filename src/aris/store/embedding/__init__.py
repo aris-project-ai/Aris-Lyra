@@ -1,51 +1,33 @@
-"""embedding 抽象：提供方注册与取用。
+"""embedding 协议（`store` 侧只剩类型与错误，实现归 `inference`）。
 
-- 协议：`base.EmbeddingProvider`（文本 → 向量，维度由 provider 决定）
-- 本地实现：`local.LocalBekkoProvider`（Bekko a25m，懒加载 + 重依赖可选安装）
-- 对外总线服务：``store.embed``（入参文本列表，返回向量列表）
+- 协议：`base.EmbeddingProvider`（文本 → 向量，维度由提供方决定）；
+- 错误：`base.EmbeddingError`（`store.embed` 门面在 inference 不可用时抛它）；
+- **本地实现已退役**：向量计算归 `inference` 的 worker（`plan` §4.29 / S5b）。
 
-按 C1 定案（docs/forAiDoc/KNOWLEDGE-BASE.md 5.2），知识库只用**本地 384 维**；
-云端 BGE-M3 属 `memory/` 冷侧，将来需要时在本模块加 provider 即可，
-调用方（业务模块）不用改。
+调用方一律经总线：`call("store.embed", texts)`（门面）或 `call("inference.embed", texts)`。
+`store` 不再自己加载模型——主进程 3.15 装不了 onnxruntime / openvino。
 """
 
 from __future__ import annotations
 
-from ..conf import get_store_config
 from .base import EmbeddingError, EmbeddingProvider
 
-# provider 单例：本地模型常驻内存，避免重复加载（加载一次约 20s / 1.5 GiB）
-_providers: dict[str, EmbeddingProvider] = {}
+
+def get_provider() -> EmbeddingProvider:
+    """历史入口：本地 provider 已退役，直接给出可操作的错误。
+
+    保留这个函数是为了让旧调用点拿到**可读错误**而不是 `ImportError`。
+    """
+    raise EmbeddingError(
+        "本地 embedding provider 已退役（S5b）：向量计算归 inference 模块，"
+        '请用 call("inference.embed", texts)；模型用 `aris inference models add` 安装。',
+    )
 
 
-def create_provider(name: str | None = None) -> EmbeddingProvider:
-    """按名字新建提供方实例（当前仅支持 ``local``）。"""
-    cfg = get_store_config()
-    key = (name or cfg.embedding_provider).lower()
-    if key == "local":
-        from .local import provider_from_config
-
-        return provider_from_config()
-    raise EmbeddingError(f"未知的 embedding provider: {key}（当前支持 local）")
+def embed(texts: list[str]) -> list[list[float]]:
+    """历史入口：同 `get_provider()`，调用即报错。"""
+    get_provider()
+    return []  # pragma: no cover
 
 
-def get_provider(name: str | None = None) -> EmbeddingProvider:
-    """取提供方单例（同名复用）。"""
-    key = (name or get_store_config().embedding_provider).lower()
-    if key not in _providers:
-        _providers[key] = create_provider(key)
-    return _providers[key]
-
-
-def embed(texts: list[str], provider: str | None = None) -> list[list[float]]:
-    """编码文本（总线服务 ``store.embed`` 的实现）。"""
-    return get_provider(provider).embed(texts)
-
-
-__all__ = [
-    "EmbeddingError",
-    "EmbeddingProvider",
-    "create_provider",
-    "embed",
-    "get_provider",
-]
+__all__ = ["EmbeddingError", "EmbeddingProvider", "embed", "get_provider"]

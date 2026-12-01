@@ -16,7 +16,7 @@ serve 是**组装根 + 启动编排**，相当于一次 `init`：把各模块按
   （`store.health` / `knowledge.status` / `platforms.status` / `llm.providers.load` …）。
 - **非守护**：不做 daemonize / systemd / 后台化。前台运行，终端就是日志窗口；
   将来若真需要守护，由外部工具（systemd user unit / tmux）包裹，不写进代码。
-- **不含 TUI 对话**：`aris chat` 独立（调试手段，且会和常驻服务抢终端）。
+- **不含 TUI 对话**：`aris tui` 独立（调试手段，且会和常驻服务抢终端）。
 - **不做服务发现**：那是 CMCB 的事（`provide` / `call` / `has_service`）。
 
 ## 2. 「服务」分三类：不是所有模块都需要 start
@@ -178,7 +178,7 @@ aris serve v1.0.0  data=…/data  pid=12345
   `chat.submit` 用它判断，不用会跑子进程的 `store.db_status`。
 - `chat.submit` 的 `reason` 增加 `store_unavailable` / `llm_unavailable`（入口拒绝，不排队）。
 - 平台入站仍收，按 §4.4 的 报错文案 提示（每房间 5 分钟冷却，故障第一条立即发）。
-- `aris chat`（TUI / `--once`）DB 不可用 → 内存模式继续 + warning；平台入站则拒绝并提示。
+- `aris tui`（TUI / `--once`）DB 不可用 → 内存模式继续 + warning；平台入站则拒绝并提示。
 
 ### 退出码
 
@@ -244,7 +244,7 @@ serve 只管「启不启」。
   的知识搬到 serve 里重新写一遍。
 - `aris web` → 先 `serve.assemble()`，再跑 `webui` 那一步（端口探测也在其中）；它和 `aris serve`
   一样必须持有 `instance.lock`（WebUI 也能改配置、摄入知识库，不是只读进程）。
-- `aris chat` → **调试入口，不自启服务**：不触发 PG 自启、不触发 embedding 预热，只 import 自己需要的模块
+- `aris tui` → **调试入口，不自启服务**：不触发 PG 自启、不触发 embedding 预热，只 import 自己需要的模块
   （保持轻量组装）。它同样尝试 `instance.lock`：拿到 → 正常写 PG / JSONL；拿不到（serve / web / 另一个
   TUI 在跑）或 DB 不可用 → **内存模式**继续并记 warning。理由：TUI 是随手敲的调试入口，不该为它等 20s
   或改动系统状态。

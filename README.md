@@ -39,7 +39,7 @@ uv run aris serve --skip webui,store.embed
 
 ``` bash
 uv run aris doctor  # 自检
-uv run aris chat    # 并不实用的TUI对话，不会自动拉起数据库和嵌入模型
+uv run aris tui    # 并不实用的TUI对话，不会自动拉起数据库和嵌入模型
 ```
 
 ## 其他命令
@@ -48,7 +48,7 @@ aris info                     # 版本 / 路径 / 模块开关等环境事实
 aris config path|list|show|validate|env   # 配置事实（只读，密钥脱敏）
 aris modules list|status|enable|disable    # 模块开关（下一次启动生效）
 aris llm list|check|test|fetch|missing    # 提供方与模型 / 缺失记录
-uv run aris chat [消息]              # 单次对话
+uv run aris tui [消息]              # 单次对话
 aris db init|start|stop|status|psql      # 手动操作数据库
 aris knowledge add|list|remove|search|reindex  # 手动操作知识库
 aris web                      # 仅启动 WebUI

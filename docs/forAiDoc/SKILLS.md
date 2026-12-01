@@ -116,7 +116,7 @@ skills/<name>/
 - 单元：`SkillManager` 扫描/菜单/激活/幂等/不存在处理（已跑通，含外部 skill）。
 - agent loop 模拟：mock LLM 返回一轮 `activate_skill` 工具调用 + 一轮最终回答，
   验证「激活 → 手册回填 TOOL 消息 → 第二轮基于手册回答」闭环（已跑通）。
-- 真实链路：`uv run aris chat` 说「帮我记个备忘：明早9点开产品周会」，
+- 真实链路：`uv run aris tui` 说「帮我记个备忘：明早9点开产品周会」，
   模型应自主调 `activate_skill("note")` → `note_save`；再问「我之前的备忘是什么」
   应调 `note_read`/`note_list` 并正确回答；数据落盘 `<data>/notes/`。
 - 未激活不污染：新会话中（未激活任何 skill）`registry` 工具表应只含

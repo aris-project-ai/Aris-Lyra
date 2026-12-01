@@ -146,6 +146,25 @@ class _Params(dict[str, Any]):
         return "{" + key + "}"
 
 
+def error_text(code: str, detail: str = "") -> str:
+    """把错误码翻成一句人话；**缺 key 时回退到原始 detail**。
+
+    为什么要回退：错误码是稳定契约，文案是展示层。翻译缺失时宁可显示技术原文，
+    也不显示 `inference.err.xxx` 这种只有开发者看得懂的 key。
+    """
+    # 错误文案统一放 `cli.json`（CLI 与页面共用一份）；这里直读该目录，
+    # 不走 `_lookup` 的「首段=namespace」规则——`inference.err.*` 的 namespace
+    # 会是 `inference`，而资源文件名是 `cli`，两者对不上。
+    key = f"inference.err.{code}"
+    locale = current_locale()
+    text = _load_catalog(locale, "cli").get(key)
+    if text is None and locale != DEFAULT_LOCALE:
+        text = _load_catalog(DEFAULT_LOCALE, "cli").get(key)
+    if text is None:
+        return detail or code
+    return text
+
+
 def t(key: str, **params: Any) -> str:
     """取当前语言的文案；缺失回退 zh-CN，再缺返回 key 本身。"""
     text = _lookup(key)
@@ -170,6 +189,7 @@ __all__ = [
     "SUPPORTED_LOCALES",
     "current_locale",
     "detect_locale",
+    "error_text",
     "set_locale",
     "supported_locales",
     "t",

@@ -292,7 +292,7 @@ class MockLLMServer:
 
 
 def main() -> None:
-    """独立运行 mock 提供方，供 `aris llm test` / `aris chat` / `llm fetch` 真机验证。
+    """独立运行 mock 提供方，供 `aris llm test` / `aris tui` / `llm fetch` 真机验证。
 
     默认启动一个正常流式回复的提供方（pid=mock，模型 mock-model，端口 8765），
     可用参数覆盖为错误序列 / 首字延迟 / 慢流等场景。Ctrl+C 停止。

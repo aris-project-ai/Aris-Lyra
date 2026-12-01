@@ -1,4 +1,4 @@
-"""文字对话会话（aris chat）。
+"""文字对话会话（aris tui）。
 
 维护多轮对话历史（内存），流式调用 LLM，并把每轮问答作为日志落盘到
 `<data_dir>/logs/YYYY-MM-DD/chat.log`，便于日后回溯与记忆系统接入。
