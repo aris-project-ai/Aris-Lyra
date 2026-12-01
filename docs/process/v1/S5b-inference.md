@@ -51,7 +51,7 @@ src/aris/inference/
 | T5 | `llama_cpp` 后端（chat） | **已完成（真机验证）** |
 | T6 | `onnx_runtime` 后端（embedding）+ `store` 侧改走总线 | **已完成（真机验证）** |
 | T8 | 调度（状态机、队列、预算、强制加载、空闲卸载） | 待开工 |
-| T9 | 页面数据接口（只给数据模型） | 待开工 |
+| T9 | 页面数据接口（只给数据模型） | **已完成** |
 | T10 | `decision` 能力 + 绑定入口 spike | 待开工 |
 
 执行顺序按 T1 → T4 → T2 / T3 → T5 / T6 → T8 → T9 → T10（先定协议再写后端）；T1 / T4 已完成。
@@ -397,3 +397,28 @@ worker 的读循环是**单线程**。如果 `chat.start` 在循环里同步生�
 `chat.end(cancelled)` 由生成线程在下一个 token 边界发出；如果调用方在这里等回复，
 取消反而变成阻塞（首次实测就卡了 300 s）。故提供 fire-and-forget 的
 `WorkerClient.cancel(req_id)`。
+
+## 18. T9 页面数据接口
+
+只给**数据模型**，页面布局由开发者设计（S5 §11）。`inference.page.overview` 一次给全量，
+避免前端拼五次请求。
+
+```json
+{
+  "models": [卡片],        // 清单 × 下载状态 × 内存状态
+  "runtimes": [三层],      // backend / variant / version + current + broken
+  "runtime_root": "…",
+  "recommended": [推荐],   // 目前只有 embedding
+  "hardware": {"gpu": {...}, "disk_free_mb": N},
+  "scheduler": {"budget_mb", "used_mb", "queue_max", "idle_unload_min", "models": [...]}
+}
+```
+
+每张卡片：`id / name / kind / capabilities / license / verified / notes / state /
+artifacts[] / current_artifact / backend / vram_mb / forced / idle_s`。
+
+**状态取值**（S5 §11「状态行要能区分」6 种）：`not_downloaded` / `downloaded` / `ready` /
+`busy` / `loading` / `unloading` / `failed`。
+
+**容错**：调度器没起来时页面照样出数据（`scheduler.models` 为空），不让一个组件的问题
+变成整页 500（与 `AGENTS` §4.1 那条教训一致）。

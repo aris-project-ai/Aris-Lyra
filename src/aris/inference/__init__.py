@@ -44,6 +44,7 @@ def register() -> None:
     provide("inference.model.load", _model_load)
     provide("inference.model.unload", _model_unload)
     provide("inference.scheduler", _scheduler_snapshot)
+    provide("inference.page.overview", _page_overview)
 
 
 def _status() -> dict[str, Any]:
@@ -168,6 +169,16 @@ def _scheduler_snapshot() -> dict[str, Any]:
     from .service import scheduler_snapshot
 
     return scheduler_snapshot()
+
+
+def _page_overview() -> dict[str, Any]:
+    """总线服务 `inference.page.overview`：页面一次性要的全部数据（只读）。
+
+    只给数据模型——**页面布局由开发者设计**（S5 §11 / T9）。
+    """
+    from .page import overview
+
+    return overview()
 
 
 def _embed_identity() -> dict[str, Any]:

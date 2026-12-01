@@ -1,15 +1,7 @@
-feat(inference): 模型调度（状态机 / 预算 / 队列 / 空闲卸载）
+feat(inference): 页面数据接口（overview 一次给全量）
 
-- scheduler：状态机 available→installing→installed→loading→ready⇄busy→unloading→installed，失败进 failed
-- 显存预算：已加载+本次≤预算才允许；不足拒绝并列出可卸载项与占用，默认不自动驱逐
-- 强制加载只对当次生效、不记忆，成功标 forced 供审计，失败保持原状态
-- 串行 + 有界队列：排队超上限立刻 busy.queue_full，不无限堆积
-- 空闲卸载：显式加载不自动卸，按需模型按 idle_unload_min 卸；使用中不卸
-- 崩溃计数：超过 max_attempts 停止自动重启并卸载
-- 总线服务 inference.model.load / inference.model.unload / inference.scheduler
-- CLI：aris inference load|unload|ps（budget 不足时打印可卸载项与 --force 提示）
-- 新增 tests/test_scheduler.py（21 条）
-
-同时把 GitHub 加速简化成单个 github_proxy 地址（此前做成镜像表偏重）：
-- 配置只有 network.toml 的 github_proxy，留空=直连，填了就是「加速地址/原始链接」
-- 去掉镜像名/template/子命令，只保留「只改下载类链接」这条安全边界
+- 新增 page.py：模型卡片 × 运行时 × 硬件 × 推荐 × 调度，只给数据模型不做页面
+- 状态取值 7 种：not_downloaded/downloaded/ready/busy/loading/unloading/failed
+- 卡片与 artifact 字段是页面契约，测试锁定字段名
+- 调度器异常时页面照常返回（不让组件问题变成整页 500）
+- 总线服务 inference.page.overview；新增 tests/test_inference_page.py（7 条）
