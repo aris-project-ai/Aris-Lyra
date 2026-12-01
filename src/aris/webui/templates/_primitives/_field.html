@@ -1,6 +1,6 @@
 {# 字段行：标签 + 说明 + 控件（由调用方通过 caller 写入） #}
-<label class="setting-field">
-    <span class="setting-label">{{ label }}{% if required %}<span class="text-error">*</span>{% endif %}</span>
-    {% if desc %}<span class="setting-desc">{{ desc }}</span>{% endif %}
-    <span class="setting-control">{{ caller() if caller is defined else '' }}</span>
+<label class="flex flex-col gap-1">
+    <span class="field-label">{{ label }}{% if required %}<span class="text-danger">*</span>{% endif %}</span>
+    {% if desc %}<span class="field-desc">{{ desc }}</span>{% endif %}
+    <span class="shrink-0">{{ caller() if caller is defined else '' }}</span>
 </label>

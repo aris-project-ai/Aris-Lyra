@@ -1,53 +1,47 @@
 {% extends "base.html" %}
-{% block title %}技能管理 - {{ app_name }}{% endblock %}
+{% block title %}{{ t('nav.skills') }} - {{ app_name }}{% endblock %}
 {% block content %}
-<div class="flex justify-between items-center mb-6">
-    <h2 class="text-2xl font-semibold">技能管理</h2>
-    <button onclick="showCreateModal()" class="px-4 py-2 bg-primary text-primary-content rounded-md hover:bg-primary/90 text-sm">
-        + 创建技能
-    </button>
+<div class="mb-6 flex items-center justify-between gap-3">
+    <h1 class="page-title">{{ t('nav.skills') }}</h1>
+    <button onclick="showCreateModal()" class="btn btn-primary btn-sm">＋ 创建技能</button>
 </div>
 
 {% if error %}
-<div class="bg-error/10 text-error text-sm p-3 rounded mb-4">{{ error }}</div>
+<div class="alert-error mb-4">{{ error }}</div>
 {% endif %}
 
 {% if skills %}
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
     {% for skill in skills %}
-    <a href="/skills/{{ skill.name }}" class="block rounded-box border border-base-300 bg-base-100 p-4 hover:shadow-md transition-shadow no-underline text-base-content">
-        <h3 class="font-medium mb-1">{{ skill.name }}</h3>
-        <p class="text-sm text-base-content/60">{{ skill.description or '（无描述）' }}</p>
+    <a href="/skills/{{ skill.name }}" class="card block p-4 card-lift">
+        <h2 class="section-title mb-1">{{ skill.name }}</h2>
+        <p class="text-sm text-muted">{{ skill.description or '（无描述）' }}</p>
     </a>
     {% endfor %}
 </div>
 {% else %}
-<div class="rounded-box border border-base-300 bg-base-100 p-8 text-center">
-    <p class="text-base-content/40">暂无技能</p>
-    <p class="text-sm text-base-content/40 mt-2">点击上方「+ 创建技能」添加新技能</p>
+<div class="card px-6 py-12 text-center">
+    <p class="text-faint">暂无技能</p>
+    <p class="mt-2 text-sm text-faint">点击右上角「创建技能」添加新技能</p>
 </div>
 {% endif %}
 
 <!-- 创建技能弹窗 -->
-<div id="create-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:50;">
-    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:white; border-radius:8px; padding:24px; width:384px; box-shadow:0 25px 50px -12px rgba(0,0,0,0.25);">
-        <h3 style="font-size:18px; font-weight:500; margin-bottom:16px;">创建新技能</h3>
-        <form method="post" action="/skills/create">
-            <div style="margin-bottom:12px;">
-                <label style="display:block; font-size:14px; color:#666; margin-bottom:4px;">名称（英文，如 web-search）</label>
-                <input type="text" name="name" required pattern="[a-z0-9-]+"
-                       style="width:100%; padding:6px 12px; border:1px solid #d1d5db; border-radius:4px; font-size:14px;">
-            </div>
-            <div style="margin-bottom:16px;">
-                <label style="display:block; font-size:14px; color:#666; margin-bottom:4px;">描述</label>
-                <input type="text" name="description"
-                       style="width:100%; padding:6px 12px; border:1px solid #d1d5db; border-radius:4px; font-size:14px;">
-            </div>
-            <div style="display:flex; gap:8px; justify-content:flex-end;">
-                <button type="button" onclick="hideCreateModal()"
-                        style="padding:6px 12px; font-size:14px; background:#e5e7eb; border-radius:4px; border:none; cursor:pointer;">取消</button>
-                <button type="submit"
-                        style="padding:6px 12px; font-size:14px; background:#2563eb; color:white; border-radius:4px; border:none; cursor:pointer;">创建</button>
+<div id="create-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-[rgba(6,10,16,0.52)] backdrop-blur-sm">
+    <div class="card w-full max-w-sm p-6">
+        <h2 class="text-lg font-medium">创建新技能</h2>
+        <form method="post" action="/skills/create" class="mt-4 space-y-3">
+            <label class="flex flex-col gap-1">
+                <span class="field-desc">名称（英文，如 web-search）</span>
+                <input class="input" type="text" name="name" required pattern="[a-z0-9-]+">
+            </label>
+            <label class="flex flex-col gap-1">
+                <span class="field-desc">描述</span>
+                <input class="input" type="text" name="description">
+            </label>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="hideCreateModal()" class="btn btn-sm btn-ghost">取消</button>
+                <button type="submit" class="btn btn-sm btn-primary">创建</button>
             </div>
         </form>
     </div>
@@ -55,10 +49,14 @@
 
 <script>
 function showCreateModal() {
-    document.getElementById('create-modal').style.display = 'block';
+    const m = document.getElementById('create-modal');
+    m.classList.remove('hidden');
+    m.classList.add('flex');
 }
 function hideCreateModal() {
-    document.getElementById('create-modal').style.display = 'none';
+    const m = document.getElementById('create-modal');
+    m.classList.add('hidden');
+    m.classList.remove('flex');
 }
 </script>
 {% endblock %}

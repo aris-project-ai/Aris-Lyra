@@ -1,13 +1,21 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="aris-light" data-accent="blue">
+<html lang="zh-CN" {% for key, value in ui_attrs.items() %}{{ key }}="{{ value }}" {% endfor %}>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light dark">
     <title>{% block title %}{{ app_name }}{% endblock %}</title>
+    <script>
+        (() => {
+            const root = document.documentElement;
+            const theme = root.dataset.theme || 'system';
+            root.classList.toggle('dark', theme === 'dark'
+                || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches));
+        })();
+    </script>
     <link rel="stylesheet" href="/static/app.css">
 </head>
-<body class="bg-base-200 text-base-content antialiased">
+<body class="min-h-screen">
 {% block content %}{% endblock %}
 </body>
 </html>

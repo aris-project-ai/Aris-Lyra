@@ -60,6 +60,7 @@ def create_app() -> FastAPI:
         history,
         logs,
         providers,
+        skeletons,
         skills,
         ui,
     )
@@ -81,6 +82,7 @@ def create_app() -> FastAPI:
     app.include_router(config.router)
     app.include_router(logs.router)
     app.include_router(history.router)
+    app.include_router(skeletons.router)
 
     # 登录/登出（不走鉴权中间件）
     from .routes import auth as auth_route

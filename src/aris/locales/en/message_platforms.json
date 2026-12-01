@@ -1,0 +1,7 @@
+{
+  "message_platforms.title": "Message platforms",
+  "message_platforms.refresh": "Refresh",
+  "message_platforms.new": "New",
+  "message_platforms.empty": "No message platforms connected",
+  "message_platforms.empty_hint": "Once S9 wires the adapters, connections such as Matrix and Discord will be listed here with enable switches."
+}

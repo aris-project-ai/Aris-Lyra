@@ -1,0 +1,13 @@
+{
+  "memory.title": "记忆",
+  "memory.tab.person": "人物",
+  "memory.tab.statistics": "统计",
+  "memory.tab.more": "更多",
+  "memory.events": "事件",
+  "memory.sort": "排序",
+  "memory.manage": "管理",
+  "memory.new": "新建",
+  "memory.empty": "还没有记忆事件",
+  "memory.empty_hint": "S10 接上 AMS 后，事件抽取与两周记会出现在这里。",
+  "memory.no_characters": "还没有角色"
+}

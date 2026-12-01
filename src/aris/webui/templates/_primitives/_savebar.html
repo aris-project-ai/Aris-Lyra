@@ -1,5 +1,6 @@
 {# 保存条：只有存在未保存改动时才出现（§3.3） #}
-<div class="setting-savebar" x-data="{ dirty: false }" x-show="dirty" x-cloak>
+<div class="sticky bottom-2 z-20 mt-4 flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 shadow-pop"
+     x-data="{ dirty: false }" x-show="dirty" x-cloak>
     <span class="text-sm">{{ t('common.save') }}</span>
     <button class="btn btn-sm btn-primary" @click="dirty = false">{{ t('common.save') }}</button>
     <button class="btn btn-sm btn-ghost" @click="dirty = false">{{ t('common.cancel') }}</button>

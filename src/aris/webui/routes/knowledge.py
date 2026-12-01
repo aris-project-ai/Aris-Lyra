@@ -27,9 +27,23 @@ def _safe_status() -> dict:
         status = call("knowledge.status") or {}
     except Exception as exc:  # noqa: BLE001 —— 管理后台宽容降级
         logger.warning(f"知识库状态查询失败：{exc}")
-        return {"enabled": False, "error": _friendly_db_error(str(exc)), "docs": 0, "chunks": 0}
+        return {
+            "enabled": False,
+            "error": _friendly_db_error(str(exc)),
+            "docs": 0,
+            "chunks": 0,
+            "max_file_bytes": 0,
+            "max_files_per_upload": 0,
+            "upload_dir": "",
+        }
     if status.get("error"):
         status["error"] = _friendly_db_error(str(status["error"]))
+    # 模板要用的键一律补齐：降级分支也不该让页面渲染失败
+    status.setdefault("docs", 0)
+    status.setdefault("chunks", 0)
+    status.setdefault("max_file_bytes", 0)
+    status.setdefault("max_files_per_upload", 0)
+    status.setdefault("upload_dir", "")
     return status
 
 

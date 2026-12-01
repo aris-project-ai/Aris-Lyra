@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ t('message_platforms.title') }} - {{ app_name }}{% endblock %}
+{% block content %}
+{# 骨架页（S5.5）：布局与开关到位，数据接口在 S9 接。 #}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <h1 class="page-title">{{ t('message_platforms.title') }}</h1>
+    <div class="flex gap-2">
+        <button class="btn btn-sm btn-outline" disabled>{{ t('message_platforms.refresh') }}</button>
+        <button class="btn btn-sm btn-primary" disabled>{{ t('message_platforms.new') }}</button>
+    </div>
+</div>
+
+{% if platforms %}
+<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+    {% for platform in platforms %}
+    <div class="card flex items-center justify-between gap-3 px-4 py-3">
+        <div class="flex min-w-0 items-center gap-2">
+            <span class="rail-icon" aria-hidden="true">{{ platform.icon }}</span>
+            <span class="truncate text-sm font-medium">{{ platform.name }}</span>
+        </div>
+        <label class="flex items-center gap-2">
+            <span class="switch">
+                <input type="checkbox" {% if platform.enabled %}checked{% endif %} disabled
+                       aria-label="{{ platform.name }}">
+                <span class="switch-track"></span>
+                <span class="switch-thumb"></span>
+            </span>
+        </label>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card px-6 py-10">
+    {% with message=t('message_platforms.empty'), hint=t('message_platforms.empty_hint') %}
+        {% include "_state_empty.html" %}
+    {% endwith %}
+</div>
+{% endif %}
+{% endblock %}

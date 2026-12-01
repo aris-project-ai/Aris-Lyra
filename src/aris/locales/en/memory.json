@@ -1,0 +1,13 @@
+{
+  "memory.title": "Memory",
+  "memory.tab.person": "Person",
+  "memory.tab.statistics": "Statistics",
+  "memory.tab.more": "More",
+  "memory.events": "Events",
+  "memory.sort": "Sort",
+  "memory.manage": "Manage",
+  "memory.new": "New",
+  "memory.empty": "No memory events yet",
+  "memory.empty_hint": "Once S10 wires AMS, event extraction and fortnightly journals show up here.",
+  "memory.no_characters": "No characters yet"
+}

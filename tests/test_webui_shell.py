@@ -54,11 +54,17 @@ def test_built_assets_are_committed() -> None:
         assert path.stat().st_size > 10_000, f"{name} 太小，可能构建失败"
 
 
-def test_app_css_has_our_themes_and_components() -> None:
+def test_app_css_has_our_tokens_and_components() -> None:
+    """产物必须带设计 token 与结构类（UnoCSS 版，S5.5）。"""
     css = (STATIC / "app.css").read_text(encoding="utf-8")
-    assert "tailwindcss" in css  # 头部构建来源
-    assert "aris-light" in css and "aris-dark" in css
-    assert ".rail-item" in css and ".setting-card" in css
+    assert "UnoCSS" in css or "Source:" in css  # 头部构建来源
+    # 深浅色与 6 组强调色都落在 CSS 变量上
+    assert "html.dark" in css
+    for accent in ("blue", "cyan", "green", "purple", "orange", "pink", "custom"):
+        assert f"data-accent='{accent}'" in css, accent
+    # 结构类（styles.css）与语义类（shortcuts）都要在
+    assert ".rail-item" not in css  # 已改名为 .nav-item
+    assert ".nav-item" in css and ".rail-theme-panel" in css
 
 
 def test_no_dynamic_class_names_in_templates() -> None:
@@ -87,7 +93,7 @@ def test_pages_share_the_shell(client) -> None:
     for path in ("/", "/chat", "/about", "/config", "/audit", "/history", "/skills", "/logs"):
         body = client.get(path).text
         assert "app.css" in body, path
-        assert "shell-rail" in body, path
+        assert 'class="rail"' in body, path
         assert "Dashboard" in body, path
 
 
@@ -100,7 +106,19 @@ def test_chat_view_swaps_sidebar(client) -> None:
 def test_shell_has_segmented_switch(client) -> None:
     body = client.get("/").text
     assert 'href="/chat"' in body
-    assert "rail-segmented" in body
+    assert "rail-seg" in body
+
+
+def test_sidebar_has_dashboard_entry(client) -> None:
+    """S5.5：侧栏补上「仪表盘」入口（顶部切换之外的第二条路）。"""
+    body = client.get("/history").text
+    assert 'href="/"' in body
+
+
+def test_sidebar_has_no_dead_model_link(client) -> None:
+    """S5.5：/models 没有路由，死链已删。"""
+    body = client.get("/providers").text
+    assert 'href="/models"' not in body
 
 
 # ---------- 主题 ----------
@@ -110,7 +128,7 @@ def test_default_theme_is_system_blue(tmp_path: Path) -> None:
     pref = ui_theme.load_ui_preference(tmp_path)
     assert pref.theme == "system"
     assert pref.accent == "blue"
-    assert pref.html_attrs() == {"data-accent": "blue"}
+    assert pref.html_attrs() == {"data-accent": "blue", "data-theme": "system"}
 
 
 def test_save_and_reload_preference(tmp_path: Path) -> None:
@@ -118,7 +136,7 @@ def test_save_and_reload_preference(tmp_path: Path) -> None:
     pref = ui_theme.load_ui_preference(tmp_path)
     assert pref.theme == "dark"
     assert pref.accent == "purple"
-    assert pref.html_attrs()["data-theme"] == "aris-dark"
+    assert pref.html_attrs()["data-theme"] == "dark"
     assert json.loads((tmp_path / "state" / "ui.json").read_text())["theme"] == "dark"
 
 
@@ -146,7 +164,7 @@ def test_theme_route_writes_and_redirects(client) -> None:
     assert r.status_code == 303
     assert r.headers["location"] == "/config"
     body = client.get("/config").text
-    assert 'data-theme="aris-dark"' in body
+    assert 'data-theme="dark"' in body
     assert 'data-accent="green"' in body
 
 
@@ -163,3 +181,86 @@ def test_login_page_uses_new_pipeline(client) -> None:
     body = client.get("/login").text
     assert "app.css" in body
     assert "uno.js" not in body
+
+
+# ---------- UnoCSS 配置守卫（S5.5） ----------
+
+UNO_CONFIG = Path(__file__).resolve().parents[1] / "webui" / "uno.config.js"
+
+# 这些是 UnoCSS 的变体前缀：以它们开头的 shortcut 名在顶层会被拆成「变体 + 剩余类名」，
+# 结果什么都不生成（实测 hover-lift / link-muted / focus-ring 全部静默失效）。
+VARIANT_PREFIXES = (
+    "hover-",
+    "focus-",
+    "focus-within-",
+    "focus-visible-",
+    "active-",
+    "visited-",
+    "target-",
+    "disabled-",
+    "checked-",
+    "enabled-",
+    "dark-",
+    "link-",
+    "print-",
+    "portrait-",
+    "rtl-",
+    "ltr-",
+    "svg-",
+    "all-",
+    "nth-",
+    "children-",
+)
+
+
+def _shortcut_names() -> list[str]:
+    """从 uno.config.js 抠出 shortcut 名（配置是纯数据，正则够用，不必跑 Node）。"""
+    import re
+
+    text = UNO_CONFIG.read_text(encoding="utf-8")
+    start = text.index("  shortcuts: [")
+    end = text.index("\n  rules: [", start)
+    block = text[start:end]
+    return re.findall(r"\[\s*'([a-zA-Z][\w-]*)'", block)
+
+
+def test_shortcut_names_are_not_hijacked_by_variants() -> None:
+    """shortcut 名不能以变体前缀开头，否则顶层引用时静默失效（S5.5 踩过）。"""
+    offenders = [name for name in _shortcut_names() if name.startswith(VARIANT_PREFIXES)]
+    assert not offenders, f"shortcut 名被变体前缀吞掉：{offenders}"
+
+
+def test_shortcut_list_is_not_empty() -> None:
+    """守卫本身要能读到名字，别正则改坏了还静默通过。"""
+    assert len(_shortcut_names()) > 30
+
+
+def _css_escape(name: str) -> str:
+    """按 UnoCSS 的规则转义类名里的特殊字符（冒号、方括号等要加反斜杠）。"""
+    return "".join("\\" + ch if not (ch.isalnum() or ch in "-_") else ch for ch in name)
+
+
+def test_every_template_class_exists_in_built_css() -> None:
+    """模板里的类名必须真的生成了 CSS（UnoCSS 是静态扫描，写错名字是静默失效）。"""
+    import re
+
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    missing: dict[str, set[str]] = {}
+    for path in TEMPLATES.rglob("*.html"):
+        text = path.read_text(encoding="utf-8")
+        used: set[str] = set()
+        for match in re.finditer('class="([^"]*)"', text):
+            # `{{ \'a\' if cond else \'b\' }}` 里的字面量是条件值，先剔掉整段再收分支
+            body = re.sub(r"\{\{.*?\}\}", " ", match.group(1))
+            for frag in re.findall(r"'([^']*)'", body):
+                used.update(frag.split())
+            used.update(re.sub(r"\{%.*?%\}", " ", body).split())
+        # Alpine 绑定与内联表达式会混进 class 列表，只留像类名的
+        unknown = {
+            cls
+            for cls in used
+            if not cls.startswith(("@", "x-", ":", "{")) and "." + _css_escape(cls) not in css
+        }
+        if unknown:
+            missing[path.name] = unknown
+    assert not missing, missing

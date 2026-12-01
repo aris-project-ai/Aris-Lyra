@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}对话历史 - {{ app_name }}{% endblock %}
+{% block title %}{{ t('nav.history') }} - {{ app_name }}{% endblock %}
 {% block content %}
-<h2 class="text-2xl font-semibold mb-6">对话历史</h2>
+<h1 class="page-title mb-6">{{ t('nav.history') }}</h1>
 
-<div class="rounded-box border border-base-300 bg-base-100 p-8 text-center">
-    <div class="text-4xl mb-4">💬</div>
-    <h3 class="text-lg font-medium text-base-content/80 mb-2">后续实现</h3>
-    <p class="text-sm text-base-content/60">
+<div class="card flex flex-col items-center gap-2 px-6 py-12 text-center">
+    <div class="text-4xl">💬</div>
+    <h2 class="section-title">后续实现</h2>
+    <p class="max-w-md text-sm text-muted">
         对话历史功能将在大会话机制落地后补充。<br>
         展示形式：按日期选择 → 小会话时间线 → 大会话分组。
     </p>

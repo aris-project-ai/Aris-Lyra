@@ -1,48 +1,42 @@
 {% extends "base.html" %}
-{% block title %}日志查看 - {{ app_name }}{% endblock %}
+{% block title %}{{ t('nav.logs') }} - {{ app_name }}{% endblock %}
 {% block content %}
-<div class="flex justify-between items-center mb-6">
-    <h2 class="text-2xl font-semibold">日志查看</h2>
+<div class="mb-6 flex items-center justify-between gap-3">
+    <h1 class="page-title">{{ t('nav.logs') }}</h1>
     <div class="flex items-center gap-2">
-        <span id="log-sse-status" class="text-xs text-base-content/40">未连接</span>
-        <button id="log-sse-toggle" onclick="toggleLogSSE()"
-                class="px-3 py-1 text-sm bg-base-300 rounded hover:bg-base-300">
-            ▶ 实时
-        </button>
+        <span id="log-sse-status" class="text-xs text-faint">未连接</span>
+        <button id="log-sse-toggle" onclick="toggleLogSSE()" class="btn btn-sm btn-outline">▶ 实时</button>
     </div>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+<div class="grid grid-cols-1 gap-6 lg:grid-cols-4">
     <!-- 左侧：日期 + 文件列表 -->
-    <div class="col-span-1 lg:col-span-1">
-        <div class="rounded-box border border-base-300 bg-base-100">
-            <div class="p-3 border-b border-base-300">
-                <input type="date" class="w-full px-2 py-1 border border-base-300 rounded text-sm">
+    <div class="lg:col-span-1">
+        <div class="card overflow-hidden">
+            <div class="border-b border-line p-3">
+                <input type="date" class="input input-sm">
             </div>
             {% for file in log_files %}
             <a href="/logs?file={{ file.name }}"
-               class="block px-3 py-2 border-b border-base-200 hover:bg-base-200 text-sm font-mono
-                      {% if current_file == file.name %}bg-blue-50{% endif %}">
+               class="{{ 'block border-b border-line px-3 py-2 font-mono text-xs bg-accent-soft text-accent' if current_file == file.name else 'block border-b border-line px-3 py-2 font-mono text-xs text-muted hover:bg-surface-2' }}">
                 {{ file.name }}
             </a>
             {% endfor %}
         </div>
     </div>
     <!-- 右侧：日志内容 -->
-    <div class="col-span-1 lg:col-span-3">
-        <div id="log-container" class="bg-neutral rounded-lg shadow p-4 h-[600px] overflow-y-auto font-mono text-sm">
-            <pre id="log-content" class="text-base-content/30 whitespace-pre-wrap">{{ log_content }}</pre>
+    <div class="lg:col-span-3">
+        <div id="log-container" class="log-console h-[600px]">
+            <pre id="log-content" class="m-0 whitespace-pre-wrap text-muted">{{ log_content }}</pre>
         </div>
         {% if total_pages > 1 %}
-        <div class="flex justify-center gap-2 mt-4">
+        <div class="mt-4 flex items-center justify-center gap-2">
             {% if page > 1 %}
-            <a href="/logs?file={{ current_file }}&date={{ date }}&page={{ page - 1 }}"
-               class="px-3 py-1 bg-base-100 border border-base-300 rounded text-sm hover:bg-base-200 no-underline text-base-content/80">下一页（更早）</a>
+            <a href="/logs?file={{ current_file }}&date={{ date }}&page={{ page - 1 }}" class="btn btn-xs btn-outline">下一页（更早）</a>
             {% endif %}
-            <span class="px-3 py-1 text-sm text-base-content/60">{{ page }} / {{ total_pages }}（共 {{ total_lines }} 行）</span>
+            <span class="px-3 py-1 text-sm text-muted">{{ page }} / {{ total_pages }}（共 {{ total_lines }} 行）</span>
             {% if page < total_pages %}
-            <a href="/logs?file={{ current_file }}&date={{ date }}&page={{ page + 1 }}"
-               class="px-3 py-1 bg-base-100 border border-base-300 rounded text-sm hover:bg-base-200 no-underline text-base-content/80">上一页（更新）</a>
+            <a href="/logs?file={{ current_file }}&date={{ date }}&page={{ page + 1 }}" class="btn btn-xs btn-outline">上一页（更新）</a>
             {% endif %}
         </div>
         {% endif %}
@@ -73,7 +67,7 @@ function connectLogSSE() {
     };
     logEventSource.onerror = function() {
         status.textContent = '连接断开';
-        status.className = 'text-xs text-error';
+        status.className = 'text-xs text-danger';
     };
 }
 
@@ -86,21 +80,19 @@ function disconnectLogSSE() {
     }
     btn.textContent = '▶ 实时';
     status.textContent = '未连接';
-    status.className = 'text-xs text-base-content/40';
+    status.className = 'text-xs text-faint';
 }
 
 function addLogLine(data) {
     const pre = document.getElementById('log-content');
     const container = document.getElementById('log-container');
-    const levelColors = {
-        'ERROR': 'text-red-400',
-        'WARNING': 'text-yellow-400',
-        'INFO': 'text-base-content/40',
-        'DEBUG': 'text-base-content/60',
-    };
-    const color = levelColors[data.level] || 'text-base-content/30';
+    const levelClass = {
+        'ERROR': 'log-level-error',
+        'WARNING': 'log-level-warning',
+        'DEBUG': 'log-level-debug',
+    }[data.level] || '';
     const line = document.createElement('span');
-    line.className = color;
+    line.className = levelClass;
     line.textContent = `${data.ts} | ${data.level.padEnd(8)} | ${data.module} - ${data.message}\n`;
     pre.appendChild(line);
     container.scrollTop = container.scrollHeight;

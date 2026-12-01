@@ -1,39 +1,28 @@
 {% extends "base.html" %}
 {% block title %}编辑 {{ skill.name }} - {{ app_name }}{% endblock %}
 {% block content %}
-<div class="flex justify-between items-center mb-6">
-    <div>
-        <a href="/skills/{{ skill.name }}" class="text-sm text-primary hover:underline">← 返回详情</a>
-        <h2 class="text-2xl font-semibold mt-1">编辑 {{ skill.name }}</h2>
-    </div>
+<div class="mb-6">
+    <a href="/skills/{{ skill.name }}" class="muted-link text-sm">← 返回详情</a>
+    <h1 class="page-title mt-1">编辑 {{ skill.name }}</h1>
 </div>
 
 <form method="post" action="/skills/{{ skill.name }}/edit">
-    <div class="grid grid-cols-2 gap-4">
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <!-- 左侧：编辑器 -->
         <div>
-            <label class="block text-sm font-medium text-base-content/80 mb-2">SKILL.md 内容</label>
-            <textarea name="content" id="editor"
-                      class="w-full h-[500px] px-3 py-2 border border-base-300 rounded-md font-mono text-sm
-                             focus:outline-none focus:ring-2 focus:ring-blue-500"
+            <label class="field-label mb-2 block">SKILL.md 内容</label>
+            <textarea name="content" id="editor" class="textarea h-[500px] font-mono"
                       oninput="updatePreview()">{{ skill.content }}</textarea>
         </div>
         <!-- 右侧：预览 -->
         <div>
-            <label class="block text-sm font-medium text-base-content/80 mb-2">预览</label>
-            <div id="preview" class="h-[500px] overflow-y-auto border border-base-300 rounded-md p-4 bg-base-100">
-            </div>
+            <label class="field-label mb-2 block">预览</label>
+            <div id="preview" class="prose h-[500px] overflow-y-auto rounded-lg border border-line bg-surface p-4"></div>
         </div>
     </div>
     <div class="mt-4 flex gap-2">
-        <button type="submit"
-                class="px-4 py-2 bg-primary text-primary-content rounded-md hover:bg-primary/90 text-sm">
-            保存
-        </button>
-        <a href="/skills/{{ skill.name }}"
-           class="px-4 py-2 bg-base-300 rounded-md hover:bg-base-300 text-sm">
-            取消
-        </a>
+        <button type="submit" class="btn btn-primary">保存</button>
+        <a href="/skills/{{ skill.name }}" class="btn btn-ghost">取消</a>
     </div>
 </form>
 
@@ -48,7 +37,6 @@
         const content = document.getElementById('editor').value;
         document.getElementById('preview').innerHTML = renderSafe(content);
     }
-    // 初始化预览
     updatePreview();
 </script>
 {% endblock %}

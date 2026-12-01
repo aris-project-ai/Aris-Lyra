@@ -6,12 +6,15 @@
   "nav.knowledge": "Knowledge",
   "nav.connections": "Connections",
   "nav.providers": "Providers",
-  "nav.models": "Models",
+  "nav.local_models": "Local models",
+  "nav.message_platforms": "Message platforms",
   "nav.tools": "Tools",
   "nav.skills": "Skills",
   "nav.mcp": "MCP",
   "nav.settings": "Settings",
   "nav.about": "About",
   "nav.backup": "Backup",
-  "nav.password": "Password"
+  "nav.password": "Password",
+  "nav.logs": "Logs",
+  "nav.audit": "Audit"
 }

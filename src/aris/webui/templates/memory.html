@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}{{ t('memory.title') }} - {{ app_name }}{% endblock %}
+{% block content %}
+{# 骨架页（S5.5）：布局与空态到位，数据接口在 S10 接。 #}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <h1 class="page-title">{{ t('memory.title') }}</h1>
+</div>
+
+<div class="grid grid-cols-1 gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
+    {# 左：角色选择（每人一份记忆，切换角色 = 切换分区） #}
+    <nav class="card h-fit overflow-hidden" aria-label="{{ t('shell.characters') }}">
+        {% for character in characters %}
+        <button class="{{ 'block w-full border-b border-line px-4 py-3 text-left text-sm bg-accent-soft text-accent' if loop.first else 'block w-full border-b border-line px-4 py-3 text-left text-sm text-muted hover:bg-surface-2' }}">
+            {{ character }}
+        </button>
+        {% endfor %}
+        <div class="px-4 py-3">
+            {% with message=t('memory.no_characters') %}
+                {% include "_state_empty.html" %}
+            {% endwith %}
+        </div>
+    </nav>
+
+    {# 右：记忆分类（横向标签）+ 内容区 #}
+    <section class="min-w-0">
+        <div class="tabbar mb-4" role="tablist">
+            {% for tab_key in ['memory.tab.person', 'memory.tab.statistics', 'memory.tab.more'] %}
+                <a class="{{ 'tab tab-active' if loop.first else 'tab' }}" role="tab">{{ t(tab_key) }}</a>
+            {% endfor %}
+        </div>
+
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="section-title">{{ t('memory.events') }}</h2>
+            <div class="flex gap-2">
+                <button class="btn btn-sm btn-outline" disabled>{{ t('memory.sort') }}</button>
+                <button class="btn btn-sm btn-outline" disabled>{{ t('memory.manage') }}</button>
+                <button class="btn btn-sm btn-primary" disabled>{{ t('memory.new') }}</button>
+            </div>
+        </div>
+
+        {% if events %}
+        <div class="space-y-2">
+            {% for event in events %}
+            <article class="card flex items-center justify-between gap-3 px-4 py-3">
+                <div class="min-w-0">
+                    <div class="truncate text-sm font-medium">{{ event.summary }}</div>
+                    <div class="text-xs text-muted">{{ event.happened_at }}</div>
+                </div>
+                <div class="flex shrink-0 gap-2 text-xs text-muted">
+                    <button disabled>{{ t('common.view') }}</button>
+                    <button disabled>{{ t('common.edit') }}</button>
+                    <button disabled>{{ t('common.delete') }}</button>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="card px-6 py-10">
+            {% with message=t('memory.empty'), hint=t('memory.empty_hint') %}
+                {% include "_state_empty.html" %}
+            {% endwith %}
+        </div>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

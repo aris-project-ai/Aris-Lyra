@@ -6,7 +6,7 @@
 
 ## 当前版本
 
-`0.6.0`（tag `alpha-v0.6.0`，alpha 开发通道）。上一个正式版是 `0.4.5.1`。
+`0.6.0.1`（tag `alpha-v0.6.0.1`，alpha 开发通道）。上一个正式版是 `0.4.5.1`。
 **「跨越」开发周期从 `alpha-v0.4.6` 起算**（v1.0.0 本身即「跨越」；中版本代号从 v1.1 起、各版本周期开始时再定，见 `AGENTS.md` §9）。
 **`Sx` ↔ 版本号**：S1 `alpha-v0.5.0` … S13 `alpha-v0.9.0`，S14 `v1.0.0`（见 `v1.0.0-plan.md` §9.2）。
 
@@ -25,7 +25,7 @@ S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0
   真机验证：Granite R2 embedding（384 维 / 15 ms / 139 条每秒）、Qwen2.5-0.5B chat（首 token 0.86 s、取消 20 ms）；
   文档 `docs/process/v1/S5b-inference.md`。
 - 已合并回 `develop`、bump `0.6.0`、打 tag `alpha-v0.6.0`，`origin` 与 `upstream` 均已推送。
-- **S5.5（WebUI 换 UnoCSS）待商议**：开发者定为独立批次，在 S6 前做，避免 S11 后返工。
+**`S5.5` 已完成并发布 `alpha-v0.6.0.1`**（2026-12-02）：样式层从 Tailwind v4 + daisyUI 5 一次性换成 UnoCSS，不留兼容层；工具链换成 `@unocss/cli`（不引 Vite），27 个模板全部改写，新增 `local-models` / `memory` / `message-platforms` 三个骨架页，删掉 `/models` 死链；`app.css` 从 85.5 KB 降到 37.2 KB（gzip 7.4 KB）；文档 `docs/process/v1/S5.5-webui-unocss.md`。
 填缝车道：单实例文件锁、知识库摄入改造、CLI 拆分。
 **在手 / 待商议**：见 `todolist.md`；**文档整顿 `open1/open2` done + `v1plan split` + `§5.4/§7` + no-increment + link/check**；`MEMORY`/`S5`/`S9`/`S10`/`WebUI` 等功能 `Sx`、`S14` 另定；不在 `PROGRESS` 复制 `todolist`.
 

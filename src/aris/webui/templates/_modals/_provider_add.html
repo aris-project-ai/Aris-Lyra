@@ -1,0 +1,28 @@
+{# 添加提供方弹窗（providers 页专用） #}
+<div id="add-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-[rgba(6,10,16,0.52)] backdrop-blur-sm">
+    <div class="card w-full max-w-md p-6">
+        <h2 class="text-lg font-medium">添加新提供方</h2>
+        <form method="post" action="/providers/add" class="mt-4 space-y-3">
+            <label class="flex flex-col gap-1">
+                <span class="field-desc">ID（英文，如 openai）</span>
+                <input class="input" type="text" name="id" required pattern="[a-z0-9-]+">
+            </label>
+            <label class="flex flex-col gap-1">
+                <span class="field-desc">名称</span>
+                <input class="input" type="text" name="name">
+            </label>
+            <label class="flex flex-col gap-1">
+                <span class="field-desc">Base URL</span>
+                <input class="input" type="text" name="base_url" required placeholder="https://api.openai.com/v1">
+            </label>
+            <label class="flex flex-col gap-1">
+                <span class="field-desc">API Key 环境变量</span>
+                <input class="input" type="text" name="api_key_env" placeholder="OPENAI_API_KEY">
+            </label>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="hideAddModal()" class="btn btn-sm btn-ghost">取消</button>
+                <button type="submit" class="btn btn-sm btn-primary">添加</button>
+            </div>
+        </form>
+    </div>
+</div>

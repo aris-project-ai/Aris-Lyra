@@ -16,12 +16,11 @@
 
 ## 2. 技术栈
 
-- **当前 v3 实现**：FastAPI + uvicorn；Jinja2 SSR；**htmx**；**UnoCSS runtime（本地）**；marked.js + **DOMPurify**；SSE；单 worker；**CPU 不写 `async def`**。
-- **v1.0 目标（§4.1）**：**Jinja SSR + Tailwind v4 + daisyUI 5 + Alpine，不引入 SPA，架构不改**；
-  **Node 工具链只在仓库根 `webui/`**，Python/wheel 不带 `package.json`/node_modules；**产物 `src/aris/webui/static/` 提交入库**；
-  **`scripts/build-web.sh`** 一条命令；CI 重跑校验产物一致；**不拼动态类名 + safelist + CSS 不 minify + generated**；**GUI 复用同一产物只做壳**。
-- **深浅色**：两套 token + `prefers-color-scheme`；**v1 不做界面深浅切换入口、不做换肤主题**；**主题色预设 6 + 自定义**；默认蓝 `#2563eb/#3b82f6`；**`<data>/state/ui.json`**；同步原生窗口底色；**不能像 AstrBot Vue3+Vuetify+Sneat**。
-- **抄 DeepSeek Harness = 只抄界面/交互/信息架构，不抄代码/组件/架构**（DSH 是 React SPA；`ui-chat`/`ui-conversation`/`ui-dockkit` 只作参考；**不做大面板**）。
+- **当前实现**：FastAPI + uvicorn；Jinja2 SSR；**Alpine.js**（vendor 进 `static/alpine.js`）；**UnoCSS**（`presetWind3`，产物 `static/app.css`）；marked.js + **DOMPurify**；SSE；单 worker；**CPU 密集路由不写 `async def`**。
+- **样式管线**：Node 工具链只在仓库根 `webui/`，Python/wheel 不带 `package.json`/node_modules；`scripts/build-web.sh` 一条命令（`@unocss/cli` 扫模板 → `static/app.css`，同时 vendor alpine）；**产物提交入库**，`uv sync` 完不装 Node 也能跑；**不做 Tailwind 兼容层**。
+- **UI 约定**：颜色 token 全部落在 CSS 变量（`html.dark` 与 `html[data-accent]` 只换变量），模板里**不写 `dark:` 前缀**；组件语义由 `uno.config.js` 的 shortcuts 承载；需要子选择器/JS 状态的结构写在 `webui/src/styles.css`；**不拼动态类名**，Jinja 条件类名每个分支写完整字面量。
+- **深浅色与主题色**：两套 token + `prefers-color-scheme`；**主题色预设 6 + 自定义**，默认蓝 `#2563eb/#3b82f6`；偏好存 **`<data>/state/ui.json`**（前端偏好，不进配置档）；服务端渲染 `data-theme` / `data-accent`，首绘前由内联脚本补 `html.dark` 防闪白。
+- **抄 DeepSeek Harness = 只抄界面/交互/信息架构，不抄代码/组件/架构**（DSH 是 React SPA；只作参考；**不做大面板**）。
 
 ## 3. 布局
 
@@ -101,8 +100,9 @@
 - **「CLI 拆分」vs「不为复用改 CLI→共享底层」分开**：拆包 + **共享底层函数**（`load_providers`/`fetch.*`/`audit.*`/`core.call`），**不为 WebUI 改 CLI**。
 - **`<data>`**，不写 `data/`；运行时数据不进 git；`assets/`（项目根图标/横幅）不是 `<data>`；`tmp/` 项目根参考不进 `<data>`。
 
-## 8. 当前实现 vs v1.0 目标 / Sx（S2/S8/S11）
+## 8. 当前实现 vs 待做
 
-- **已实现（旧 v3）**：FastAPI + Jinja + htmx + UnoCSS + marked/DOMPurify + SSE + 鉴权 + providers + skills + config + logs + audit + knowledge + history + `core.call` 部分 + `webui.toml` + `<data>` + `.env` 现状…；**见代码/CLI，不抄表**。
-- **目标 v1.0 / 待做**：Tailwind+daisyUI；Dashboard|Chat；角色侧栏；主题；`ui.json`；`_state_*.html`；三态；**WebChat 全部**；**报错文案四态**；**`secrets.toml`**；**S2 WebUI 重整 / S8 设置页 / S11 WebChat 渲染**。
-- **Sx 不是现在建**；`Sx` 已开写必读、未开看 §4+§5；**开工或文档重整时再写**；**CLI 拆分在 S1**；`S1` 后填缝；**不为 WebUI 改 CLI**。
+- **已实现**：Jinja SSR 外壳（三段式 / 折叠轨 / 手机抽屉）；`Dashboard | Chat` 分段；侧栏导航分组；主题与强调色（`ui.json`）；`_state_*.html` 三态；providers / skills / config / logs / audit / knowledge / history / backup / password / about 页面；SSE（日志、审计）；密码鉴权；`core.call` 全部走总线；**`S5.5` 已把样式层换成 UnoCSS**。
+- **骨架页（S5.5 建，未接数据）**：`/local-models`（S8 接 `inference.page.overview`）、`/memory`（S10 接 AMS）、`/message-platforms`（S9 接平台适配）。三页只渲染空列表 + 空态，**不编造假数据**。
+- **待做**：WebChat 全部（S11）；报错文案四态（S9）；设置页完整（S8）；`secrets.toml` 迁移收口（已成）；角色侧栏数据（S11）。
+- **不建 `/models` 页**：提供商页已含「允许模型列表 / 联网模型列表」，同一份事实不设两处；**`S5.5` 已删该死链**。

@@ -1,28 +1,24 @@
 {% extends "base.html" %}
-{% block title %}{{ skill.name }} - 技能管理 - {{ app_name }}{% endblock %}
+{% block title %}{{ skill.name }} - {{ t('nav.skills') }} - {{ app_name }}{% endblock %}
 {% block content %}
-<div class="flex justify-between items-center mb-6">
+<div class="mb-6 flex items-start justify-between gap-3">
     <div>
-        <a href="/skills" class="text-sm text-primary hover:underline">← 返回技能列表</a>
-        <h2 class="text-2xl font-semibold mt-1">{{ skill.name }}</h2>
+        <a href="/skills" class="muted-link text-sm">← 返回技能列表</a>
+        <h1 class="page-title mt-1">{{ skill.name }}</h1>
     </div>
     <div class="flex gap-2">
-        <a href="/skills/{{ skill.name }}/edit"
-           class="px-3 py-1 text-sm bg-base-300 rounded hover:bg-base-300">编辑</a>
-        <button onclick="deleteSkill({{ skill.name | tojson }})"
-                class="px-3 py-1 text-sm bg-error/15 text-error rounded hover:bg-red-200">删除</button>
+        <a href="/skills/{{ skill.name }}/edit" class="btn btn-sm btn-outline">编辑</a>
+        <button onclick="deleteSkill({{ skill.name | tojson }})" class="btn btn-sm btn-danger">删除</button>
     </div>
 </div>
 
 {% if skill.has_tools %}
-<div class="bg-warning/10 text-warning text-sm p-3 rounded mb-4">
-    ⚠️ 该技能包含 tools.py（自定义工具）
-</div>
+<div class="alert-warning mb-4">⚠️ 该技能包含 tools.py（自定义工具）</div>
 {% endif %}
 
 <!-- Markdown 渲染区域 -->
-<div class="rounded-box border border-base-300 bg-base-100 p-6">
-    <div id="skill-content" class="prose max-w-none"></div>
+<div class="card p-6">
+    <div id="skill-content" class="prose"></div>
     <textarea id="skill-raw" class="hidden">{{ skill.content }}</textarea>
 </div>
 

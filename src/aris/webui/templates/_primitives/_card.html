@@ -1,9 +1,9 @@
 {# 设置页卡片：名称 + 一句简述 + 右侧控件槽 #}
-<div class="setting-card">
+<div class="flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-4 py-3">
     <div class="min-w-0">
-        <div class="setting-label">{{ label }}</div>
-        {% if desc %}<div class="setting-desc">{{ desc }}</div>{% endif %}
-        {% if raw_key %}<code class="setting-raw">{{ raw_key }}</code>{% endif %}
+        <div class="field-label">{{ label }}</div>
+        {% if desc %}<div class="field-desc">{{ desc }}</div>{% endif %}
+        {% if raw_key %}<code class="mt-1 block text-[11px] text-faint">{{ raw_key }}</code>{% endif %}
     </div>
-    <div class="setting-control">{{ caller() if caller is defined else '' }}</div>
+    <div class="shrink-0">{{ caller() if caller is defined else '' }}</div>
 </div>

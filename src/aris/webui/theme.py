@@ -39,12 +39,12 @@ class UiPreference:
     accent_custom: str = ""
 
     def html_attrs(self) -> dict[str, str]:
-        """生成 `<html>` 上的 data-* 属性（深色主题由样式层按系统偏好切）。"""
-        attrs: dict[str, str] = {"data-accent": self.accent}
-        if self.theme in ("light", "dark"):
-            # 显式选择时用具体主题；system 交给 daisyUI 的 prefersdark
-            attrs["data-theme"] = f"aris-{self.theme}"
-        return attrs
+        """生成 `<html>` 上的 data-* 属性。
+
+        主题用 `data-theme`（system / light / dark）表达；深色本身由 `html.dark` 类承载，
+        由 `base.html` 的首屏脚本在首次绘制前补上，避免闪白（S5.5 起不再用 daisyUI 主题名）。
+        """
+        return {"data-accent": self.accent, "data-theme": self.theme}
 
     def accent_style(self) -> str:
         """自定义色的内联变量（空串 = 不注入）。"""

@@ -1,6 +1,6 @@
 {# 区域级空态（§4.27⑧）：一句话 + 下一步，不是错误 #}
 <div class="flex min-h-24 flex-col items-start gap-2 py-6 text-sm">
-    <p class="font-medium">{{ message or t('state.empty') }}</p>
-    {% if hint %}<p class="opacity-70">{{ hint }}</p>{% endif %}
+    <p class="font-medium text-text">{{ message or t('state.empty') }}</p>
+    {% if hint %}<p class="text-muted">{{ hint }}</p>{% endif %}
     {% if action_href %}<a class="btn btn-sm btn-ghost" href="{{ action_href }}">{{ action_label }}</a>{% endif %}
 </div>

@@ -1,29 +1,26 @@
 {% extends "base.html" %}
-{% block title %}提供商管理 - {{ app_name }}{% endblock %}
+{% block title %}{{ t('nav.providers') }} - {{ app_name }}{% endblock %}
 {% block content %}
-<div class="flex justify-between items-center mb-6">
-    <h2 class="text-2xl font-semibold">提供商管理</h2>
-    <button onclick="showAddModal()" class="px-4 py-2 bg-primary text-primary-content rounded-md hover:bg-primary/90 text-sm">
-        + 添加提供方
-    </button>
+<div class="mb-6 flex items-center justify-between gap-3">
+    <h1 class="page-title">{{ t('nav.providers') }}</h1>
+    <button onclick="showAddModal()" class="btn btn-primary btn-sm">＋ 添加提供方</button>
 </div>
 
 {% if error %}
-<div class="bg-error/10 text-error text-sm p-3 rounded mb-4">{{ error }}</div>
+<div class="alert-error mb-4">{{ error }}</div>
 {% endif %}
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
     <!-- 左侧：提供方列表 -->
     <div class="lg:col-span-1">
-        <div class="rounded-box border border-base-300 bg-base-100">
+        <div class="card overflow-hidden">
             {% for p in providers %}
             <a href="/providers?selected={{ p.id }}&tab={{ tab }}"
-               class="block p-4 border-b border-base-200 no-underline hover:bg-base-200
-                      {% if selected == p.id %}bg-primary/10{% endif %}">
+               class="{{ 'block border-b border-line p-4 bg-accent-soft' if selected == p.id else 'block border-b border-line p-4 hover:bg-surface-2' }}">
                 <div class="font-medium">{{ p.name }}</div>
-                <div class="text-xs text-base-content/60">
+                <div class="text-xs text-muted">
                     {{ p.model_count }} 个模型 ·
-                    {% if p.key_ok %}✅ 密钥就位{% else %}❌ 缺密钥{% endif %}
+                    {% if p.key_ok %}<span class="text-success">密钥就位</span>{% else %}<span class="text-danger">缺密钥</span>{% endif %}
                 </div>
             </a>
             {% endfor %}
@@ -34,56 +31,43 @@
     <div class="lg:col-span-2">
         {% set provider = providers | selectattr("id", "equalto", selected) | first %}
         {% if provider %}
-        <div class="rounded-box border border-base-300 bg-base-100">
+        <div class="card overflow-hidden">
             <!-- 提供方信息 -->
-            <div class="p-4 border-b border-base-300">
-                <div class="flex justify-between items-start">
-                    <div>
-                        <h3 class="font-medium text-lg">{{ provider.name }}</h3>
-                        <div class="text-sm text-base-content/60 mt-1 font-mono">{{ provider.base_url }}</div>
-                        <div class="text-sm text-base-content/60">
+            <div class="border-b border-line p-4">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h2 class="text-lg font-medium">{{ provider.name }}</h2>
+                        <div class="mt-1 truncate font-mono text-sm text-muted">{{ provider.base_url }}</div>
+                        <div class="text-sm text-muted">
                             密钥：{{ provider.key_env }}
-                            {% if provider.key_ok %}✅{% else %}❌{% endif %}
+                            {% if provider.key_ok %}<span class="text-success">就位</span>{% else %}<span class="text-danger">缺失</span>{% endif %}
                         </div>
                     </div>
-                    <button onclick="deleteProvider('{{ provider.id }}', '{{ provider.name }}')"
-                            class="px-3 py-1 text-sm bg-error/15 text-error rounded hover:bg-red-200">
-                        删除
-                    </button>
+                    <button onclick="deleteProvider('{{ provider.id }}', '{{ provider.name }}')" class="btn btn-sm btn-danger">删除</button>
                 </div>
             </div>
 
             <!-- Tab 切换 -->
-            <div class="flex border-b border-base-300">
+            <div class="tabbar border-b border-line px-2 py-1">
                 <a href="/providers?selected={{ provider.id }}&tab=models"
-                   class="px-4 py-2 text-sm {% if tab == 'models' %}border-b-2 border-primary text-primary{% else %}text-base-content/60{% endif %}">
-                    模型列表
-                </a>
+                   class="{{ 'tab tab-active' if tab == 'models' else 'tab' }}">模型列表</a>
                 <a href="/providers?selected={{ provider.id }}&tab=missing"
-                   class="px-4 py-2 text-sm {% if tab == 'missing' %}border-b-2 border-primary text-primary{% else %}text-base-content/60{% endif %}">
-                    缺失记录
-                </a>
+                   class="{{ 'tab tab-active' if tab == 'missing' else 'tab' }}">缺失记录</a>
             </div>
 
             {% if tab == 'models' %}
             <!-- 模型列表 -->
             <div class="p-4">
-                <div class="flex justify-between items-center mb-3">
-                    <h4 class="font-medium">模型列表（{{ provider.models | length }}）</h4>
+                <div class="mb-3 flex items-center justify-between gap-2">
+                    <h3 class="section-title">模型列表（{{ provider.models | length }}）</h3>
                     <div class="flex gap-2">
-                        <a href="/providers/{{ provider.id }}/fetch"
-                           class="px-3 py-1 text-sm bg-primary/10 text-primary rounded hover:bg-primary/20 no-underline">
-                            🔄 同步模型
-                        </a>
-                        <button onclick="showAddModelModal()"
-                                class="px-3 py-1 text-sm bg-success/15 text-success rounded hover:bg-green-200">
-                            + 添加模型
-                        </button>
+                        <a href="/providers/{{ provider.id }}/fetch" class="btn btn-xs btn-outline">同步模型</a>
+                        <button onclick="showAddModelModal()" class="btn btn-xs btn-primary">＋ 添加模型</button>
                     </div>
                 </div>
                 {% if provider.models %}
-                <table class="w-full text-sm">
-                    <thead class="bg-base-200">
+                <table class="text-sm">
+                    <thead class="table-head">
                         <tr>
                             <th class="px-3 py-2 text-left">ID</th>
                             <th class="px-3 py-2 text-left">名称</th>
@@ -95,35 +79,34 @@
                     </thead>
                     <tbody>
                         {% for m in provider.models %}
-                        <tr class="border-t border-base-200 hover:bg-base-200">
+                        <tr class="row-hover border-t border-line">
                             <td class="px-3 py-2 font-mono text-xs">{{ m.id }}</td>
                             <td class="px-3 py-2">{{ m.name }}</td>
                             <td class="px-3 py-2">{{ m.context }}</td>
                             <td class="px-3 py-2 text-xs">{{ m.capabilities }}</td>
                             <td class="px-3 py-2 text-xs">{{ m.thinking_default }}</td>
                             <td class="px-3 py-2">
-                                <button onclick="deleteModel('{{ provider.id }}', '{{ m.id }}')"
-                                        class="text-error hover:text-error text-xs">删除</button>
+                                <button onclick="deleteModel('{{ provider.id }}', '{{ m.id }}')" class="text-xs text-danger hover:underline">删除</button>
                             </td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
                 {% else %}
-                <p class="text-base-content/40 text-sm">暂无模型</p>
+                <p class="text-sm text-faint">暂无模型</p>
                 {% endif %}
             </div>
             {% else %}
             <!-- 缺失记录（只读） -->
             <div class="p-4">
-                <h4 class="font-medium mb-3">缺失记录（只读）</h4>
-                <p class="text-sm text-base-content/60 mb-3">
+                <h3 class="section-title mb-3">缺失记录（只读）</h3>
+                <p class="mb-3 text-sm text-muted">
                     同步 /models 后从端点消失、并从配置移除的模型；无宽限期、不自动恢复。
                     模型回到端点后重新同步即可加回。
                 </p>
                 {% if missing %}
-                <table class="w-full text-sm">
-                    <thead class="bg-base-200">
+                <table class="text-sm">
+                    <thead class="table-head">
                         <tr>
                             <th class="px-3 py-2 text-left">模型</th>
                             <th class="px-3 py-2 text-left">提供方</th>
@@ -132,7 +115,7 @@
                     </thead>
                     <tbody>
                         {% for r in missing %}
-                        <tr class="border-t border-base-200">
+                        <tr class="row-hover border-t border-line">
                             <td class="px-3 py-2 font-mono text-xs">{{ r.model }}</td>
                             <td class="px-3 py-2">{{ r.provider }}</td>
                             <td class="px-3 py-2 text-xs">{{ r.last_seen }}</td>
@@ -141,98 +124,47 @@
                     </tbody>
                 </table>
                 {% else %}
-                <p class="text-base-content/40 text-sm">暂无缺失记录</p>
+                <p class="text-sm text-faint">暂无缺失记录</p>
                 {% endif %}
             </div>
             {% endif %}
         </div>
         {% else %}
-        <div class="rounded-box border border-base-300 bg-base-100 p-4">
-            <p class="text-base-content/40">选择左侧提供方查看详情</p>
+        <div class="card p-4">
+            <p class="text-faint">选择左侧提供方查看详情</p>
         </div>
         {% endif %}
     </div>
 </div>
 
 <!-- 添加提供方弹窗 -->
-<div id="add-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:50;">
-    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:white; border-radius:8px; padding:24px; width:420px;">
-        <h3 style="font-size:18px; font-weight:500; margin-bottom:16px;">添加新提供方</h3>
-        <form method="post" action="/providers/add">
-            <div style="margin-bottom:12px;">
-                <label style="display:block; font-size:14px; color:#666; margin-bottom:4px;">ID（英文，如 openai）</label>
-                <input type="text" name="id" required pattern="[a-z0-9-]+"
-                       style="width:100%; padding:6px 12px; border:1px solid #d1d5db; border-radius:4px;">
-            </div>
-            <div style="margin-bottom:12px;">
-                <label style="display:block; font-size:14px; color:#666; margin-bottom:4px;">名称</label>
-                <input type="text" name="name"
-                       style="width:100%; padding:6px 12px; border:1px solid #d1d5db; border-radius:4px;">
-            </div>
-            <div style="margin-bottom:12px;">
-                <label style="display:block; font-size:14px; color:#666; margin-bottom:4px;">Base URL</label>
-                <input type="text" name="base_url" required placeholder="https://api.openai.com/v1"
-                       style="width:100%; padding:6px 12px; border:1px solid #d1d5db; border-radius:4px;">
-            </div>
-            <div style="margin-bottom:16px;">
-                <label style="display:block; font-size:14px; color:#666; margin-bottom:4px;">API Key 环境变量</label>
-                <input type="text" name="api_key_env" placeholder="OPENAI_API_KEY"
-                       style="width:100%; padding:6px 12px; border:1px solid #d1d5db; border-radius:4px;">
-            </div>
-            <div style="display:flex; gap:8px; justify-content:flex-end;">
-                <button type="button" onclick="hideAddModal()"
-                        style="padding:6px 12px; font-size:14px; background:#e5e7eb; border-radius:4px; border:none; cursor:pointer;">取消</button>
-                <button type="submit"
-                        style="padding:6px 12px; font-size:14px; background:#2563eb; color:white; border-radius:4px; border:none; cursor:pointer;">添加</button>
-            </div>
-        </form>
-    </div>
-</div>
+{% include "_modals/_provider_add.html" %}
 
 <!-- 添加模型弹窗 -->
 {% if provider %}
-<div id="add-model-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:50;">
-    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:white; border-radius:8px; padding:24px; width:420px;">
-        <h3 style="font-size:18px; font-weight:500; margin-bottom:16px;">添加模型到 {{ provider.name }}</h3>
-        <form method="post" action="/providers/{{ provider.id }}/add-model">
-            <div style="margin-bottom:12px;">
-                <label style="display:block; font-size:14px; color:#666; margin-bottom:4px;">模型 ID</label>
-                <input type="text" name="model_id" required
-                       style="width:100%; padding:6px 12px; border:1px solid #d1d5db; border-radius:4px;">
-            </div>
-            <div style="margin-bottom:12px;">
-                <label style="display:block; font-size:14px; color:#666; margin-bottom:4px;">模型名称</label>
-                <input type="text" name="model_name"
-                       style="width:100%; padding:6px 12px; border:1px solid #d1d5db; border-radius:4px;">
-            </div>
-            <div style="margin-bottom:16px;">
-                <label style="display:block; font-size:14px; color:#666; margin-bottom:4px;">上下文长度</label>
-                <input type="number" name="context_length" value="0"
-                       style="width:100%; padding:6px 12px; border:1px solid #d1d5db; border-radius:4px;">
-            </div>
-            <div style="display:flex; gap:8px; justify-content:flex-end;">
-                <button type="button" onclick="hideAddModelModal()"
-                        style="padding:6px 12px; font-size:14px; background:#e5e7eb; border-radius:4px; border:none; cursor:pointer;">取消</button>
-                <button type="submit"
-                        style="padding:6px 12px; font-size:14px; background:#2563eb; color:white; border-radius:4px; border:none; cursor:pointer;">添加</button>
-            </div>
-        </form>
-    </div>
-</div>
+{% include "_modals/_provider_add_model.html" %}
 {% endif %}
 
 <script>
 function showAddModal() {
-    document.getElementById('add-modal').style.display = 'block';
+    const m = document.getElementById('add-modal');
+    m.classList.remove('hidden');
+    m.classList.add('flex');
 }
 function hideAddModal() {
-    document.getElementById('add-modal').style.display = 'none';
+    const m = document.getElementById('add-modal');
+    m.classList.add('hidden');
+    m.classList.remove('flex');
 }
 function showAddModelModal() {
-    document.getElementById('add-model-modal').style.display = 'block';
+    const m = document.getElementById('add-model-modal');
+    m.classList.remove('hidden');
+    m.classList.add('flex');
 }
 function hideAddModelModal() {
-    document.getElementById('add-model-modal').style.display = 'none';
+    const m = document.getElementById('add-model-modal');
+    m.classList.add('hidden');
+    m.classList.remove('flex');
 }
 function deleteProvider(id, name) {
     if (confirm('确定要删除提供方 "' + name + '" 吗？')) {

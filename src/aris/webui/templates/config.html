@@ -2,18 +2,18 @@
 {% block title %}{{ t('nav.settings') }} - {{ app_name }}{% endblock %}
 {% block content %}
 <div class="mx-auto max-w-4xl">
-    <h1 class="mb-4 text-2xl font-semibold">{{ t('settings.title') }}</h1>
+    <h1 class="page-title mb-4">{{ t('settings.title') }}</h1>
 
     {# 工具条：配置档 / 分类 / 搜索（S8 接逻辑，S2 只落骨架） #}
     <div class="mb-4 flex flex-wrap gap-2">
-        <button class="btn btn-sm" disabled>{{ t('settings.profiles') }}</button>
+        <button class="btn btn-sm btn-outline" disabled>{{ t('settings.profiles') }}</button>
         <input class="input input-sm flex-1" placeholder="{{ t('settings.search') }}" disabled>
     </div>
 
     {# 分类 tab 条：横向可滑动 #}
-    <div class="tabs tabs-box mb-4 overflow-x-auto" role="tablist">
+    <div class="tabbar mb-4" role="tablist">
         {% for tab in tabs %}
-            <a class="tab {{ 'tab-active' if loop.first }}" role="tab">{{ t('config.tab.' + tab) }}</a>
+            <a class="{{ 'tab tab-active' if loop.first else 'tab' }}" role="tab">{{ t('config.tab.' + tab) }}</a>
         {% endfor %}
     </div>
 

@@ -1,6 +1,6 @@
 {# 区域级错误态（§4.27⑧）：可重试；文案由服务端集中映射，前端只显示 #}
 <div class="flex min-h-24 flex-col items-start gap-2 py-6 text-sm" role="alert">
-    <p class="font-medium text-error">{{ message or t('state.error') }}</p>
-    {% if detail %}<p class="opacity-70">{{ detail }}</p>{% endif %}
-    {% if retry_url %}<a class="btn btn-sm" href="{{ retry_url }}">{{ t('state.retry') }}</a>{% endif %}
+    <p class="font-medium text-danger">{{ message or t('state.error') }}</p>
+    {% if detail %}<p class="text-muted">{{ detail }}</p>{% endif %}
+    {% if retry_url %}<a class="btn btn-sm btn-outline" href="{{ retry_url }}">{{ t('state.retry') }}</a>{% endif %}
 </div>

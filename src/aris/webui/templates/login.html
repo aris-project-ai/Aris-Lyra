@@ -1,16 +1,14 @@
 {% extends "login_base.html" %}
 {% block title %}{{ t('login.title') }} - {{ app_name }}{% endblock %}
 {% block content %}
-<main class="flex min-h-screen items-center justify-center bg-base-200 px-4">
-    <form method="post" action="/login" class="card w-full max-w-sm bg-base-100 shadow-xl">
-        <div class="card-body gap-4">
-            <h1 class="card-title text-lg">{{ app_name }}</h1>
-            <p class="text-sm opacity-70">{{ t('login.prompt') }}</p>
-            <input class="input w-full" type="password" name="password" autofocus
-                   placeholder="{{ t('login.password') }}" aria-label="{{ t('login.password') }}">
-            {% if error %}<p class="text-sm text-error">{{ error }}</p>{% endif %}
-            <button class="btn btn-primary w-full" type="submit">{{ t('login.submit') }}</button>
-        </div>
+<main class="flex min-h-screen items-center justify-center px-4">
+    <form method="post" action="/login" class="card w-full max-w-sm p-6">
+        <h1 class="text-lg font-semibold tracking-tight">{{ app_name }}</h1>
+        <p class="mt-1 text-sm text-muted">{{ t('login.prompt') }}</p>
+        <input class="input mt-4" type="password" name="password" autofocus
+               placeholder="{{ t('login.password') }}" aria-label="{{ t('login.password') }}">
+        {% if error %}<p class="mt-2 text-sm text-danger">{{ error }}</p>{% endif %}
+        <button class="btn btn-primary btn-block mt-4" type="submit">{{ t('login.submit') }}</button>
     </form>
 </main>
 {% endblock %}

@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ t('nav.dashboard') }} - {{ app_name }}{% endblock %}
 {% block content %}
-<h1 class="mb-6 text-2xl font-semibold">{{ t('dashboard.welcome') }}</h1>
+<h1 class="page-title">{{ t('dashboard.welcome') }}</h1>
 
-<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+<div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
     {% for title_key, value in [
         ('dashboard.platforms', stats.platforms),
         ('dashboard.messages', stats.chat_count),
@@ -12,25 +12,29 @@
         ('dashboard.uptime', stats.uptime),
         ('dashboard.status', stats.status),
     ] %}
-        <div class="rounded-box border border-base-300 bg-base-100 p-5">
-            <div class="text-sm text-base-content/60">{{ t(title_key) }}</div>
-            <div class="mt-2 text-2xl font-semibold">{{ value }}</div>
+        <div class="card p-5 card-lift">
+            <div class="stat-label">{{ t(title_key) }}</div>
+            <div class="stat-value">{{ value }}</div>
         </div>
     {% endfor %}
 </div>
 
-<h2 class="mb-3 mt-8 text-lg font-medium">{{ t('dashboard.characters') }}</h2>
+<h2 class="section-title mb-3 mt-8">{{ t('dashboard.characters') }}</h2>
 <div class="space-y-2">
     {% if stats.characters %}
         {% for character in stats.characters %}
-            <div class="flex flex-wrap items-center gap-3 rounded-box border border-base-300 bg-base-100 px-4 py-3">
+            <div class="card flex flex-wrap items-center gap-3 px-4 py-3">
                 <span class="min-w-24 font-medium">{{ character.name }}</span>
-                <span class="badge badge-ghost">{{ character.model or t('dashboard.model_unset') }}</span>
-                <span class="badge badge-ghost">{{ t('dashboard.thinking') }}: {{ character.thinking }}</span>
+                <span class="badge badge-neutral">{{ character.model or t('dashboard.model_unset') }}</span>
+                <span class="badge badge-neutral">{{ t('dashboard.thinking') }}: {{ character.thinking }}</span>
                 {# 设计图里的 switch 是「开关」，不是跳转按钮；这里表示该角色当前会话是否启用 #}
                 <label class="ml-auto flex cursor-not-allowed items-center gap-2" title="{{ t('dashboard.switch_hint') }}">
-                    <span class="text-xs opacity-60">{{ t('dashboard.switch') }}</span>
-                    <input type="checkbox" class="toggle toggle-sm" checked disabled>
+                    <span class="text-xs text-muted">{{ t('dashboard.switch') }}</span>
+                    <span class="switch">
+                        <input type="checkbox" checked disabled aria-label="{{ t('dashboard.switch') }}">
+                        <span class="switch-track"></span>
+                        <span class="switch-thumb"></span>
+                    </span>
                 </label>
             </div>
         {% endfor %}
