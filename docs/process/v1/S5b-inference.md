@@ -52,7 +52,7 @@ src/aris/inference/
 | T6 | `onnx_runtime` 后端（embedding）+ `store` 侧改走总线 | **已完成（真机验证）** |
 | T8 | 调度（状态机、队列、预算、强制加载、空闲卸载） | 待开工 |
 | T9 | 页面数据接口（只给数据模型） | **已完成** |
-| T10 | `decision` 能力 + 绑定入口 spike | 待开工 |
+| T10 | `decision` 能力 + 绑定入口 spike | **已完成** |
 
 执行顺序按 T1 → T4 → T2 / T3 → T5 / T6 → T8 → T9 → T10（先定协议再写后端）；T1 / T4 已完成。
 
@@ -422,3 +422,40 @@ artifacts[] / current_artifact / backend / vram_mb / forced / idle_s`。
 
 **容错**：调度器没起来时页面照样出数据（`scheduler.models` 为空），不让一个组件的问题
 变成整页 500（与 `AGENTS` §4.1 那条教训一致）。
+
+## 19. T10 决策能力（托管链路，**不预置模型**）
+
+范围按 `S5` §9 与 `plan` §4.12：**只做能力与托管链路**，门控与 `decision.toml` 仍归 S11。
+
+### 绑定入口 spike 结论（2026-12-02 实测）
+
+| 候选 | 结论 |
+|---|---|
+| `llama-cpp-python` 0.3.38 | **没有** decision 入口：包内 grep 无 `systemone` / `decision`，`dir(Llama)` 也无对应方法 → 不能当绑定层 |
+| **`xllamacpp` 0.2.7** | **有** `server.handle_systemone(request)`；README 的 Decision Models 一节给出完整用法，要求 decision GGUF + 含 llama.cpp b11361 以上的构建 → **选它** |
+
+PyPI 事实：`xllamacpp` 0.2.7 有 `cp313-manylinux_2_17_x86_64` wheel（主进程 3.15 不用，worker 3.13 用），
+`requires-python` 覆盖 3.13；`onnxruntime` 那套不受影响。
+
+### 落地内容
+
+| 文件 | 内容 |
+|---|---|
+| `backends/xllamacpp/worker_side.py` | `CommonParams` + `Server` + `handle_systemone`；三类问题归一化；结果转 `{value, probabilities, confidence, score}` |
+| `backends/install_spec.py` | 新后端 `xllamacpp`（`formats=gguf`、`capabilities=decision`、worker 3.13） |
+| `catalog/models.py` | `backends_for(format, capabilities)`：**决策 + gguf → xllamacpp**，其余按格式；`ModelEntry.backends_of()` |
+| `worker/main.py` | `decision.decide → decision.result`；异常转 `decision.error` |
+| `scheduler._load_model` | 后端由「能力 + 格式」选，不按名字猜 |
+| `page.py` | 卡片 `backends` 走 `backends_of`，决策模型显示 `xllamacpp` |
+
+### 刻意没做的（§4.12 明确）
+
+- **不预置推荐模型**：没在中文群聊门控样例上实测过，不凭榜单写推荐；页面标「未验证」。
+- **不写 `decision.toml`**：`mode` / `model` / 阈值 / 攒批都在 S11。
+- 普通 chat GGUF 不能声明 `decision` 能力——`backends_for` 只在能力里含 `decision` 时才换后端，
+  而能不能真跑由 llama.cpp 在加载时拒绝，不是我们猜。
+
+### 顺带修正
+
+`worker` 的 `_dispatch` 对**未预期异常**的默认错误码从 `model.error` 改为 `worker.error`：
+普通 `RuntimeError` 属于 worker 内部故障，不是模型问题；与 chat 线程里的处理保持一致。

@@ -83,6 +83,20 @@ BACKENDS: dict[str, BackendSpec] = {
             ),
         },
     ),
+    # 决策模型：**只能走 xllamacpp**——llama-cpp-python 0.3.38 没有 systemone 入口（T10 实测）
+    "xllamacpp": BackendSpec(
+        backend="xllamacpp",
+        formats=("gguf",),
+        capabilities=("decision",),
+        variants={
+            "cpu": VariantSpec(
+                packages=("xllamacpp>=0.2,<0.3", *PROTOCOL_PACKAGES),
+                imports=("xllamacpp", "msgpack"),
+                device="cpu",
+                estimated_mb=400,
+            ),
+        },
+    ),
     "llama_cpp": BackendSpec(
         backend="llama_cpp",
         formats=("gguf", "safetensors"),

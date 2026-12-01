@@ -9,12 +9,14 @@
 from __future__ import annotations
 
 from .models import (
+    DECISION_BACKEND,
     FORMAT_BACKENDS,
     Artifact,
     CatalogError,
     ModelEntry,
     ModelFile,
     ModelPath,
+    backends_for,
     list_entries,
     models_root,
     path_for,
@@ -26,6 +28,7 @@ from .models import (
 from .recommended import RECOMMENDED, Recommended, default_embedding, recommended_for
 
 __all__ = [
+    "DECISION_BACKEND",
     "FORMAT_BACKENDS",
     "RECOMMENDED",
     "Artifact",
@@ -34,6 +37,7 @@ __all__ = [
     "ModelFile",
     "ModelPath",
     "Recommended",
+    "backends_for",
     "default_embedding",
     "list_entries",
     "models_root",

@@ -48,6 +48,8 @@ schema = _load("aris_schema", _HERE / "schema.py")
 BACKEND_IMPLS: dict[str, tuple[str, str]] = {
     "onnx_runtime": ("aris_backend_onnx", "onnx_runtime/worker_side.py"),
     "llama_cpp": ("aris_backend_llama", "llama_cpp/worker_side.py"),
+    # 决策模型：xllamacpp 才提供 handle_systemone（llama-cpp-python 没有）
+    "xllamacpp": ("aris_backend_xllama", "xllamacpp/worker_side.py"),
 }
 
 
@@ -142,7 +144,7 @@ class WorkerServer:
                     kind,
                     message,
                     str(exc),
-                    getattr(exc, "code", "model.error"),
+                    getattr(exc, "code", "worker.error"),
                     retryable=bool(getattr(exc, "retryable", False)),
                 )
             ]
@@ -301,8 +303,24 @@ class WorkerServer:
             send(message)
 
     def _decision(self, message: dict[str, Any]) -> list[dict[str, Any]]:
-        """决策：T10 落地。"""
-        raise RuntimeError("决策能力在 T10 落地")
+        """决策：`state + questions → answers`（概率 / 分数，不生成文本）。
+
+        决策**串行**（S5 §7）：同一时刻只判一次，不排队——调用方已有节流 / 攒批，
+        超时直接失败并由调用方降级。
+        """
+        impl = self._ensure_impl()
+        answers = impl.decide(
+            message.get("state"),
+            list(message.get("questions") or []),
+        )
+        return [
+            {
+                "type": "decision.result",
+                "req_id": str(message.get("req_id", "")),
+                "answers": answers,
+                "usage": {"questions": len(answers)},
+            }
+        ]
 
 
 def serve(server: WorkerServer) -> int:

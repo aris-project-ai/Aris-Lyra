@@ -181,7 +181,8 @@ def test_backend_specs_are_declared() -> None:
     """v1 只支持两个后端；未知后端要报可读错误。"""
     from aris.inference.backends import known_backends, spec_for
 
-    assert set(known_backends()) == {"llama_cpp", "onnx_runtime"}
+    # 决策模型只能走 xllamacpp（llama-cpp-python 无 systemone 入口，T10 实测）
+    assert set(known_backends()) == {"llama_cpp", "onnx_runtime", "xllamacpp"}
     spec = spec_for("onnx_runtime")
     assert spec.default_variant == "cpu"
     assert spec.variant("cpu").packages

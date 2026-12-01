@@ -34,6 +34,16 @@ FORMAT_BACKENDS: dict[str, tuple[str, ...]] = {
     "onnx": ("onnx_runtime",),
 }
 
+# 决策模型的后端：**只有 xllamacpp**（llama-cpp-python 无 systemone 入口，T10 实测）
+DECISION_BACKEND = "xllamacpp"
+
+
+def backends_for(fmt: str, capabilities: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """按格式 + 能力决定后端：决策模型走 xllamacpp，其余按格式。"""
+    if "decision" in capabilities and fmt == "gguf":
+        return (DECISION_BACKEND,)
+    return FORMAT_BACKENDS.get(fmt, ())
+
 
 class CatalogError(RuntimeError):
     """模型目录操作失败：`code` 落在 `model.*` 命名空间。"""
@@ -150,6 +160,10 @@ class ModelEntry:
         if "full_duplex" in self.capabilities:
             return "full_duplex"
         return "chat"
+
+    def backends_of(self, artifact: Artifact) -> tuple[str, ...]:
+        """该模型用这个 artifact 时能跑的后端（决策模型与 chat 走不同后端）。"""
+        return backends_for(artifact.format, self.capabilities)
 
     def artifact(self, artifact_id: str | None = None) -> Artifact | None:
         """按 id 取 artifact；缺省取 current_artifact，都没有则取第一个。

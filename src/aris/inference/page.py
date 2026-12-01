@@ -42,7 +42,7 @@ def _artifact_view(entry: Any, artifact: Any) -> dict[str, Any]:
         "bytes": artifact.total_bytes,
         "downloaded": downloaded,
         "current": artifact.id == (entry.current_artifact or artifact.id),
-        "backends": list(artifact.backends),
+        "backends": list(entry.backends_of(artifact)),
         "min_vram_mb": artifact.min_vram_mb,
     }
 

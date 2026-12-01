@@ -420,7 +420,9 @@ def _load_model(model_id: str, artifact_id: str) -> tuple[Any, Any, dict[str, An
     if not artifact_dir.is_dir():
         raise ModelNotLoaded(f"模型文件未下载：{artifact_dir}")
 
-    backend = artifact.backends[0] if artifact.backends else "llama_cpp"
+    # 决策模型走 xllamacpp，chat 走 llama_cpp——由「能力 + 格式」决定，不按名字猜
+    candidates = entry.backends_of(artifact)
+    backend = candidates[0] if candidates else "llama_cpp"
     version = current_version(backend, "cpu") or "default"
     runtime = path_for(backend, "cpu", version)
 
