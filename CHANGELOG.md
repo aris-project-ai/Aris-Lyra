@@ -9,6 +9,16 @@
 
 ### 新增
 
+### 改进
+
+### 修复
+
+### 升级注意
+
+## [0.6.0] - 2026-12-02
+
+### 新增
+
 - **本地模型**：`aris inference` 命令族——`status` / `hardware` / `backends` / `runtime install|list|remove` /
   `models add|list|recommended|remove` / `load|unload|ps`。模型、推理后端与运行时全部由 Aris 管理，
   不占用任何端口。
