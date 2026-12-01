@@ -13,7 +13,7 @@ Granite R2 是**推荐默认**，不是写死在代码里的唯一模型：`infe
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..embedding_meta import POOLING_CLS, EmbeddingMeta
 
@@ -38,6 +38,9 @@ class Recommended:
     backend: str = "onnx_runtime"
     # 推理元信息：**只对 embedding 类有意义**；写全了下载后直接落 embedding.json
     meta: EmbeddingMeta | None = None
+    # 上游 sha256（文件名 → 校验值）：来自下载源 API，**校验值不能来自镜像**。
+    # 空表 = 该模型不做校验（只在拿不到上游值时出现，正常推荐项都应填满）。
+    sha256: dict[str, str] = field(default_factory=dict)
 
     @property
     def dimension(self) -> int:
@@ -73,7 +76,15 @@ GRANITE_311M = Recommended(
         native_context=32768,
         # 本机实测：无关语句两两余弦中位 0.684 / 95 分位 0.731（各向异性，不是 0）
         similarity_floor=0.73,
+        # 质量档：768 原生 → Matryoshka 截到 384，与 97M 同宽
+        truncate_dim=384,
     ),
+    sha256={
+        "onnx/model.onnx": "75f9f258bf5013f5fe8a4dad61dd0fd16ac0cbaa7a106e3d3f41c2d04a42d541",
+        "tokenizer.json": "0087c868b33bad550a78a08d19798cfd7f713cde4f020803b8f51f405503e15f",
+        "tokenizer_config.json": "7947bdf0378520e69ca412b8c4dacd1cffa8aef099f851fdd5c65aa27c6b36a0",
+        "config.json": "e1e3fc842a8e0537e25d6e4c93879698b92ae96722e8c162bef334b57978a3b0",
+    },
 )
 
 # 推荐默认：97M / 384 维 / 32K / Apache-2.0，官方带 ONNX 产物
@@ -98,6 +109,13 @@ GRANITE_97M = Recommended(
         # 本机实测：无关语句两两余弦中位 0.684 / 95 分位 0.731（各向异性，不是 0）
         similarity_floor=0.73,
     ),
+    # 上游 sha256（2026-12-02 取自 ModelScope 文件 API）
+    sha256={
+        "onnx/model.onnx": "68e592b160673d30250824c1116bc6ab33f70efb22b97c9e1d7ce1e69c1c9d70",
+        "tokenizer.json": "4f2842d568e2724370aec203652a42ac783c7937f8347a1a2cc7506d71f1582f",
+        "tokenizer_config.json": "6ed69389e30a8ecabfce2f9ebcdf0c908b34056f24d994340f2f216521c057d5",
+        "config.json": "de948b0bdc6f356afad7a84b276d8dd7e7fe10fb9add1bb5e610621c28e41ebc",
+    },
 )
 
 # 只做 embedding 推荐：chat / 双工 / 决策都不预置（S5 §4「模型不锁死」/ §4.12）

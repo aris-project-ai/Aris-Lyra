@@ -95,6 +95,9 @@ class Artifact:
     # 下载源（HF / ModelScope 的仓库与文件名），空 = 本地导入
     source_repo: str = ""
     source_revision: str = ""
+    # **高级选项**（S5 §12）：用户手写的加载参数，默认空；写入后必须记日志。
+    # 不做「我知道风险，放行」这类通用权限开关——只允许具体参数，不允许任意代码。
+    advanced_params: dict[str, Any] = field(default_factory=dict)
 
     @property
     def backends(self) -> tuple[str, ...]:
@@ -116,6 +119,7 @@ class Artifact:
             "min_vram_mb": self.min_vram_mb,
             "source_repo": self.source_repo,
             "source_revision": self.source_revision,
+            "advanced_params": dict(self.advanced_params),
             "backends": list(self.backends),
             "total_bytes": self.total_bytes,
         }
@@ -131,6 +135,7 @@ class Artifact:
             min_vram_mb=int(data.get("min_vram_mb", 0) or 0),
             source_repo=str(data.get("source_repo", "")),
             source_revision=str(data.get("source_revision", "")),
+            advanced_params=dict(data.get("advanced_params") or {}),
         )
 
 
@@ -190,6 +195,8 @@ class ModelEntry:
             "notes": self.notes,
             "capabilities": list(self.capabilities),
             "kind": self.kind,
+            # 四层（S5 §4）：model 层给出候选 backend，artifact 层给出 runtime 变体
+            "backends": sorted({b for a in self.artifacts for b in self.backends_of(a)}),
             "current_artifact": self.current_artifact,
             "artifacts": [item.as_dict() for item in self.artifacts],
         }
@@ -284,13 +291,57 @@ def list_entries(*, root: Path | None = None) -> list[ModelEntry]:
     return found
 
 
-def remove_entry(model_id: str, *, root: Path | None = None) -> bool:
-    """删除一个模型（含文件）；返回是否真的删了。"""
+def references_to(model_id: str) -> list[str]:
+    """列出配置里指向该模型的引用（删模型前的安全检查）。
+
+    只读配置、不猜业务语义：这里是 `inference` 能看到的全部引用点。角色 / fallback
+    等属于别的模块，S11 之后由它们自己往这里加。
+    """
+    references: list[str] = []
+    try:
+        from ..conf import get_inference_config
+
+        cfg = get_inference_config()
+        if cfg.default_embedding_model.strip() == model_id:
+            references.append("inference.toml 的 default_embedding_model")
+    except Exception:  # noqa: BLE001 —— 配置读不到不该让删除失败
+        pass
+    try:
+        import tomllib
+
+        from ...infra.toml import config_path
+
+        path = config_path("decision.toml")
+        if path is not None and path.is_file():
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+            model = str(data.get("model", "") or "")
+            if model.startswith("local/") and model.split("/", 1)[1] == model_id:
+                references.append("decision.toml 的 model")
+    except Exception:  # noqa: BLE001
+        pass
+    return references
+
+
+def remove_entry(model_id: str, *, root: Path | None = None, force: bool = False) -> bool:
+    """删除一个模型（含文件）；返回是否真的删了。
+
+    **被引用时拒绝删除并列出引用位置**（`plan` §4.29）：删掉在用的模型会静默弄坏别处。
+    目前能查到的引用是配置里的 `default_embedding_model` 与 `decision.model`；
+    角色绑定 / fallback 链等由各自模块在 S11 之后接入 `references_to()`。
+    """
     import shutil
 
     target = path_for(model_id, root=root)
     if not target.dir.is_dir():
         return False
+    if not force:
+        references = references_to(model_id)
+        if references:
+            raise CatalogError(
+                f"模型 {model_id} 仍被引用，拒绝删除：{'; '.join(references)}"
+                "（确认要删就先改配置，或加 --force）",
+                code="model.in_use",
+            )
     shutil.rmtree(target.dir, ignore_errors=True)
     logger.info(f"已删除本地模型 {model_id}（{target.dir}）")
     return True

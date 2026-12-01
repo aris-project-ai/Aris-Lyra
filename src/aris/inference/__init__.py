@@ -45,6 +45,7 @@ def register() -> None:
     provide("inference.model.unload", _model_unload)
     provide("inference.scheduler", _scheduler_snapshot)
     provide("inference.page.overview", _page_overview)
+    provide("inference.models.add_custom", _models_add_custom)
 
 
 def _status() -> dict[str, Any]:
@@ -142,6 +143,13 @@ def _models_add(model_id: str) -> dict[str, Any]:
     from .service import model_add_recommended
 
     return model_add_recommended(model_id)
+
+
+def _models_add_custom(model_id: str, **options: Any) -> dict[str, Any]:
+    """总线服务 `inference.models.add_custom`：添加自定义模型（下载或本地导入）。"""
+    from .service import model_add_custom
+
+    return model_add_custom(model_id, **options)
 
 
 def _model_load(

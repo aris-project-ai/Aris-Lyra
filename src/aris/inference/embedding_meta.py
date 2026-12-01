@@ -56,6 +56,9 @@ class EmbeddingMeta:
     # 本机实测 Granite 97M：无关语句中位数 0.684 / 95 分位 0.731，同义 0.91~0.94。
     # 调用方判「相关」必须用**相对阈值**（高于地板多少），用绝对阈值会把一切判成相关。
     similarity_floor: float = 0.0
+    # Matryoshka 截断维度（0 = 不截断）：模型原生维度 → 这个维度，截断在归一化之前。
+    # 质量档 311M 用它在 768 原生上取 384，与 97M 同宽（省存储、可直接对比）。
+    truncate_dim: int = 0
     # 加载后探测到的实际值（与声明不一致时以实际为准并记日志，S5 §4「加载后探测校正」）
     probed_dimension: int = 0
 
@@ -87,6 +90,8 @@ class EmbeddingMeta:
             data["native_context"] = self.native_context
         if self.similarity_floor:
             data["similarity_floor"] = round(self.similarity_floor, 4)
+        if self.truncate_dim:
+            data["truncate_dim"] = self.truncate_dim
         # 前缀为空时不写键：让文件里只出现「真的有前缀」的模型
         if self.query_prefix:
             data["query_prefix"] = self.query_prefix
@@ -110,6 +115,7 @@ class EmbeddingMeta:
             max_length=int(data.get("max_length", 512) or 512),
             native_context=int(data.get("native_context", 0) or 0),
             similarity_floor=float(data.get("similarity_floor", 0.0) or 0.0),
+            truncate_dim=int(data.get("truncate_dim", 0) or 0),
         )
 
 

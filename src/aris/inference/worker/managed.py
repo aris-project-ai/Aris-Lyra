@@ -13,6 +13,7 @@ import contextlib
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -23,6 +24,9 @@ from loguru import logger
 
 from ..runtime.layout import RuntimePath, worker_run_dir
 
+# 看门狗节奏（S5 §5）：5 s 一次 ping，连续 3 次无 pong 判僵死
+PING_INTERVAL_S = 5.0
+
 # 退避序列（S5 §12）：2 / 8 / 30 秒，超过次数就停手（反复崩溃通常是模型文件问题）
 BACKOFF_S: tuple[float, ...] = (2.0, 8.0, 30.0)
 
@@ -31,6 +35,9 @@ STARTUP_TIMEOUT_S = 60.0
 
 # 停止时的宽限（秒）：先 SIGTERM，超时再 SIGKILL
 STOP_TIMEOUT_S = 10.0
+
+# CPU 推理降优先级的幅度（nice +5，S5 §12）
+WORKER_NICE = 5
 
 
 class WorkerLaunchError(RuntimeError):
@@ -54,7 +61,10 @@ class ManagedWorker:
     name: str = ""
     process: subprocess.Popen[bytes] | None = None
     restarts: int = 0
+    # 第一次重启的时刻：用来实现 `restart_window_s`（窗口外的计数不算数）
+    _first_restart_at: float = 0.0
     logs: list[str] = field(default_factory=list)
+    _watchdog_stop: threading.Event = field(default_factory=threading.Event, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def __post_init__(self) -> None:
@@ -118,19 +128,30 @@ class ManagedWorker:
 
             env = self._env()
             logger.info(f"启动 worker：{self.backend}（{self.runtime.dir}）")
-            self.process = subprocess.Popen(
-                self.command(),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                env=env,
-                start_new_session=True,  # 独立进程组：Ctrl-C 只打主进程
-            )
+            # S5 §12：worker 与主进程同用户、不提权；umask 077 让日志与临时文件默认他人不可读
+            previous_umask = os.umask(0o077)
+            try:
+                self.process = subprocess.Popen(
+                    self.command(),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    env=env,
+                    start_new_session=True,  # 独立进程组：Ctrl-C 只打主进程
+                    # CPU 推理降优先级（S5 §12）：别把整机打满导致主进程与 WebUI 卡顿
+                    preexec_fn=_lower_priority if sys.platform == "linux" else None,
+                )
+            finally:
+                os.umask(previous_umask)
             self._write_pid()
             self._wait_for_socket()
             return self.socket_path
 
     def _env(self) -> dict[str, str]:
-        """worker 环境：**不传任何 API key**（S5 §12「权限边界」）。"""
+        """worker 环境：**不传任何 API key**（S5 §12「权限边界」）。
+
+        `trust_remote_code` 相关变量也**不传**：S5 §12 硬规则——该开关只能由内置适配器
+        携带，社区 / 自定义模型默认不开；worker 侧没有任何路径能把它打开。
+        """
         from ...infra import paths
 
         data = paths.data_root()
@@ -234,8 +255,62 @@ class ManagedWorker:
         """进程还活着吗。"""
         return self.process is not None and self.process.poll() is None
 
-    def restart(self) -> Path:
-        """重启（带退避）；调用方负责在次数用尽后标记 failed。"""
+    def watchdog(
+        self,
+        client: Any,
+        *,
+        on_dead: Any = None,
+        window_s: float = 0.0,
+    ) -> None:
+        """起一个看门狗线程（S5 §5「版本协商与看门狗」）。
+
+        `5s` 一次判断、连续 3 次无 pong 判僵死；僵死后按退避重启，
+        超出次数就回调 `on_dead`（调用方据此标 `failed`），**不再自动重启**。
+        没有周期调用 = 看门狗等于不存在，所以这里由 worker 自己带线程。
+        """
+
+        def _loop() -> None:
+            while self.alive() and not self._watchdog_stop.is_set():
+                if self._watchdog_stop.wait(PING_INTERVAL_S):
+                    return
+                if not self.alive():
+                    break
+                try:
+                    ok = client.check_alive()
+                except Exception as exc:  # noqa: BLE001 —— 看门狗自己不能崩
+                    logger.debug(f"看门狗检查失败：{exc}")
+                    ok = False
+                if ok:
+                    continue
+                logger.warning(f"worker {self.name} 判僵死，尝试重启")
+                try:
+                    self.restart(window_s=window_s)
+                except Exception as exc:  # noqa: BLE001
+                    logger.error(f"worker 重启失败：{exc}")
+                    if on_dead is not None:
+                        on_dead(self)
+                    return
+
+        threading.Thread(target=_loop, name=f"watchdog-{self.name}", daemon=True).start()
+
+    def stop_watchdog(self) -> None:
+        """停看门狗（收尾时调用，避免它去重启一个正要停的 worker）。"""
+        self._watchdog_stop.set()
+
+    def restart(self, *, window_s: float = 0.0) -> Path:
+        """重启（带退避）；调用方负责在次数用尽后标记 failed。
+
+        `window_s`：重启计数的统计窗口（S5 §12 的 `restart_window_s`）。
+        窗口外的旧计数不算数——一次偶发崩溃不该在半小时后还压着配额。
+        """
+        now = time.monotonic()
+        if window_s > 0 and self._first_restart_at and now - self._first_restart_at > window_s:
+            logger.debug("重启统计窗口已过，计数归零")
+            self.restarts = 0
+            self._first_restart_at = 0.0
+        if not self.restarts:
+            self._first_restart_at = now
+
         index = min(self.restarts, len(BACKOFF_S) - 1)
         delay = BACKOFF_S[index]
         self.restarts += 1
@@ -256,6 +331,16 @@ class ManagedWorker:
             "restarts": self.restarts,
             "model": str(self.model_dir) if self.model_dir else "",
         }
+
+
+def _lower_priority() -> None:  # pragma: no cover —— 在子进程里执行
+    """子进程 preexec：把 nice 降到 +5（S5 §12「CPU 推理给 worker 加 nice」）。
+
+    在 `preexec_fn` 里做而不是启动后调 `os.nice`：中间那段已经全速跑过了。
+    """
+    # 降不了优先级也要能跑（容器里可能不允许调 nice）
+    with contextlib.suppress(OSError):
+        os.nice(WORKER_NICE)
 
 
 def cleanup_orphans() -> list[str]:

@@ -79,6 +79,22 @@ def build_url(plan: DownloadPlan, *, mirror: str = "") -> str:
     )
 
 
+def verify_file(path: Path, expected: str) -> tuple[bool, str]:
+    """校验一个已存在文件；返回 `(是否通过, 说明)`。
+
+    单独抽出来是为了让「下载完校验」与「直接校验本地文件」共用同一套逻辑
+    （导入模型时也要用）。
+    """
+    if not path.is_file():
+        return False, f"文件不存在：{path}"
+    if not expected:
+        return True, "没有校验值，跳过"
+    actual = _sha256_file(path)
+    if actual == expected:
+        return True, actual
+    return False, f"校验没通过（期望 {expected[:12]}…，实际 {actual[:12]}…）"
+
+
 def _sha256_file(path: Path) -> str:
     """算文件 sha256（分块，不整包进内存）。"""
     digest = hashlib.sha256()
@@ -114,6 +130,12 @@ def download(
     if dest.is_file() and plan.sha256 and _sha256_file(dest) == plan.sha256:
         return {"path": str(dest), "sha256": plan.sha256, "downloaded": 0, "reused": True}
 
+    # 文件已存在但校验不通过：**先按完整文件重下**，不要在坏文件上续传
+    # （续传只能补后半段，已经损坏的前半段永远修不好）
+    if dest.is_file() and plan.sha256:
+        logger.warning(f"已有文件校验不通过，整份重下：{dest}")
+        dest.unlink(missing_ok=True)
+
     existing = dest.stat().st_size if dest.is_file() else 0
     if plan.size and existing > plan.size:
         logger.warning(f"已有文件比预期大（{existing} > {plan.size}），从头下载")
@@ -148,12 +170,11 @@ def download(
         raise DownloadError(f"下载失败：{exc}", code="model.download_failed") from exc
 
     if plan.sha256:
-        actual = _sha256_file(dest)
-        if actual != plan.sha256:
+        okay, detail = verify_file(dest, plan.sha256)
+        if not okay:
             # 保留文件 + 标记不完整：删掉用户已下的几百 MB 是更坏的行为
             raise DownloadError(
-                f"校验没通过（期望 {plan.sha256[:12]}…，实际 {actual[:12]}…）；"
-                "文件保留，重新下载会续传",
+                f"{detail}；文件保留，重新下载会整份重下",
                 code="model.checksum",
             )
     size = dest.stat().st_size
@@ -221,4 +242,5 @@ __all__ = [
     "default_mirror",
     "download",
     "local_file_info",
+    "verify_file",
 ]

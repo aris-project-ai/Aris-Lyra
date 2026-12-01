@@ -1,0 +1,27 @@
+feat(inference): 按 S5 DoD 逐条补齐收尾缺口
+
+日志（DoD 13）：
+- infra/logging 写入前脱敏 sk- / Bearer / api_key=，超长截断标 …[+N]
+- [chat] 频道可整体关闭（logging.toml log_chat_content），运维日志不受影响
+
+安全与边界：
+- 删除模型前检查引用（default_embedding_model / decision.model），--force 放行
+- runtime install 与模型下载在联网前拒绝离线模式
+- worker 启动 umask 077；Linux 下 preexec_fn 调 os.nice(+5) 降 CPU 优先级
+- trust_remote_code 相关变量一律不传给 worker；高级加载参数写入必记日志
+
+契约与正确性：
+- 同模型二次 load 改为拒绝（busy.model_loading），换 artifact 才卸载再加载
+- 状态机 loading/failed/unloading 真正置位，snapshot 增加 pending
+- 看门狗线程接线（5s x3 判僵死），restart_window_s 生效
+- 推荐清单写入上游 sha256（ModelScope API 取得）；坏文件整份重下而非续传
+- Matryoshka truncate_dim 落地（311M 768→384，归一化之前截断）
+- 自定义模型添加（--repo / --file），元信息由调用方给全不猜默认值
+- store/embedding 的 Bekko provider 退役，store.conf 移除已迁走的 embedding 参数
+
+可观测与工程：
+- aris inference models list 显示四层（model/artifact/backend/runtime）
+- scripts/bench.py（不设阈值、写 JSON 历史）
+- CI integration 档改为装 ONNX 运行时 + 下 Granite R2 + 真模型冒烟
+- 41 个错误码全部有中英文案，i18n.error_text 缺 key 回退技术原文
+- 新增 tests/test_inference_contract.py（21 条）

@@ -17,6 +17,7 @@ from aris.inference.scheduler import (
     STATE_BUSY,
     STATE_READY,
     BudgetExceeded,
+    ModelAlreadyLoaded,
     ModelBusy,
     ModelNotLoaded,
     Scheduler,
@@ -63,12 +64,16 @@ def make_loader(need_mb: int = 100):
 # ---------------------------------------------------------------------
 
 
-def test_same_model_is_single_instance() -> None:
+def test_same_model_second_load_is_rejected() -> None:
+    """S5 §7「同一模型单实例」：第二次 load **被拒**，不是静默复用。
+
+    区分开来，页面 / CLI 才不会把「本来就在跑」说成「刚加载成功」。
+    """
     loader, calls, _made = make_loader()
     scheduler = Scheduler(loader)
-    first = scheduler.load("m1")
-    second = scheduler.load("m1")
-    assert first is second
+    scheduler.load("m1")
+    with pytest.raises(ModelAlreadyLoaded):
+        scheduler.load("m1")
     assert len(calls) == 1
 
 

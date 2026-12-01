@@ -346,6 +346,16 @@ def install_backend(
     if not fits:
         raise ProvisionError(disk_detail, code="runtime.disk_full")
 
+    # 离线模式：缺什么直接报错，不静默联网（S5 §3「离线」）
+    from ..conf import get_inference_config
+
+    cfg = get_inference_config()
+    if cfg.offline:
+        raise ProvisionError(
+            "离线模式：不会自动下载运行时。请先关闭 offline 或手动安装后再试",
+            code="runtime.offline",
+        )
+
     logger.info(f"安装运行时 {spec.backend}/{resolved_variant} → {target.dir}")
     packages = install_packages(target, variant_spec)
     healthy, detail = verify(target, variant_spec.imports)

@@ -901,9 +901,22 @@ def _inference_hardware(args: argparse.Namespace, *, json_module) -> int:
     return 0
 
 
+def _inference_error(exc: BaseException) -> str:
+    """把 inference 的异常翻成一句人话；没有错误码就原样给技术细节。"""
+    from aris.i18n import error_text
+
+    code = str(getattr(exc, "code", "") or "")
+    message = str(exc)
+    if not code:
+        return message
+    # 有码时：人话 + 技术细节（细节对排查不可少，放同一行）
+    human = error_text(code, message)
+    return human if human == message else f"{human}（{message}）"
+
+
 def _inference_load(args: argparse.Namespace) -> int:
     """`aris inference load <model>`：加载到内存（预算不足报 device.oom 并列出可卸载项）。"""
-    from aris.inference.scheduler import BudgetExceeded
+    from aris.inference.scheduler import BudgetExceeded, ModelAlreadyLoaded
     from aris.inference.service import model_load
 
     try:
@@ -913,6 +926,9 @@ def _inference_load(args: argparse.Namespace) -> int:
             mode="explicit" if args.keep else "on_demand",
             forced=args.force,
         )
+    except ModelAlreadyLoaded as exc:
+        print(t("cli.inference.already_loaded", model=exc.model.model_id if exc.model else ""))
+        return 0
     except BudgetExceeded as exc:
         print(t("cli.inference.budget_exceeded", detail=exc))
         for item in exc.unloadable:
@@ -920,7 +936,7 @@ def _inference_load(args: argparse.Namespace) -> int:
         print(t("cli.inference.force_hint"))
         return 1
     except RuntimeError as exc:
-        print(t("cli.inference.error", error=exc))
+        print(t("cli.inference.error", error=_inference_error(exc)))
         return 1
     print(t("cli.inference.loaded", model=info["model"], state=info["state"]))
     return 0
@@ -1053,7 +1069,7 @@ def _inference_runtime(args: argparse.Namespace) -> int:
                 args.backend, variant=args.variant, version=args.version, force=args.force
             )
         except (ValueError, RuntimeError) as exc:
-            print(t("cli.inference.error", error=exc))
+            print(t("cli.inference.error", error=_inference_error(exc)))
             return 1
         if result.get("created"):
             print(
@@ -1069,7 +1085,7 @@ def _inference_runtime(args: argparse.Namespace) -> int:
         try:
             removed = runtime_remove(args.backend, variant=args.variant)
         except (ValueError, RuntimeError) as exc:
-            print(t("cli.inference.error", error=exc))
+            print(t("cli.inference.error", error=_inference_error(exc)))
             return 1
         if not removed:
             print(t("cli.inference.runtime_nothing_removed"))
@@ -1118,6 +1134,8 @@ def _inference_models(args: argparse.Namespace) -> int:
             print(t("cli.inference.models_empty", root=models.models_root()))
             return 0
         print(t("cli.inference.models_header", root=models.models_root(), count=len(entries)))
+        from aris.inference.runtime.layout import current_version
+
         for entry in entries:
             artifact = entry.artifact()
             detail = (
@@ -1130,6 +1148,13 @@ def _inference_models(args: argparse.Namespace) -> int:
                 if artifact is not None
                 else t("cli.inference.models_no_artifact")
             )
+            # 四层（S5 §4）：模型 → 量化版本 → 推理后端 → 运行时变体
+            layers = []
+            for backend in entry.backends_of(artifact) if artifact else ():
+                variant = current_version(backend, "cpu")
+                layers.append(f"{backend}/{variant or '-'}")
+            if layers:
+                detail += "  ·  " + ", ".join(layers)
             mark = (
                 t("cli.inference.models_verified")
                 if entry.verified
@@ -1147,15 +1172,40 @@ def _inference_models(args: argparse.Namespace) -> int:
         return 0
 
     if action == "add":
-        from aris.inference.service import model_add_recommended
+        from aris.inference.service import model_add_custom, model_add_recommended
 
         if not models.valid_model_id(args.model_id):
             print(t("cli.inference.models_bad_id", model=args.model_id))
             return 2
         try:
-            result = model_add_recommended(args.model_id)
+            if args.repo or args.file:
+                # 自定义模型：元信息必须由调用方给全（embedding 的维度推不出来）
+                meta: dict[str, object] = {}
+                if args.dimension:
+                    meta["dimension"] = args.dimension
+                if args.pooling:
+                    meta["pooling"] = args.pooling
+                if args.max_length:
+                    meta["max_length"] = args.max_length
+                if args.query_prefix:
+                    meta["query_prefix"] = args.query_prefix
+                if args.document_prefix:
+                    meta["document_prefix"] = args.document_prefix
+                result = model_add_custom(
+                    args.model_id,
+                    kind=args.kind,
+                    display_name=args.name or "",
+                    source=args.repo or "",
+                    filename=args.remote_file or "",
+                    local_path=args.file or "",
+                    quantization=args.quantization or "",
+                    sha256=args.sha256 or "",
+                    meta=meta,
+                )
+            else:
+                result = model_add_recommended(args.model_id)
         except (ValueError, RuntimeError) as exc:
-            print(t("cli.inference.error", error=exc))
+            print(t("cli.inference.error", error=_inference_error(exc)))
             return 1
         print(
             t(
@@ -1169,7 +1219,12 @@ def _inference_models(args: argparse.Namespace) -> int:
         return 0
 
     if action == "remove":
-        if not models.remove_entry(args.model_id):
+        try:
+            removed = models.remove_entry(args.model_id, force=args.force)
+        except models.CatalogError as exc:
+            print(t("cli.inference.error", error=_inference_error(exc)))
+            return 1
+        if not removed:
             print(t("cli.inference.models_not_found", model=args.model_id))
             return 1
         print(t("cli.inference.models_removed", model=args.model_id))
@@ -1995,9 +2050,41 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
     p_models_rec.set_defaults(func=_cmd_inference)
     p_models_add = p_models_sub.add_parser("add", help=t("cli.help.inference.models_add"))
     p_models_add.add_argument("model_id", help=t("cli.help.inference.model_id"))
+    p_models_add.add_argument(
+        "--kind",
+        default="chat",
+        choices=["chat", "embedding", "decision"],
+        help=t("cli.help.inference.kind"),
+    )
+    p_models_add.add_argument("--name", default=None, help=t("cli.help.inference.name"))
+    p_models_add.add_argument("--repo", default=None, help=t("cli.help.inference.repo"))
+    p_models_add.add_argument(
+        "--remote-file", default=None, help=t("cli.help.inference.remote_file")
+    )
+    p_models_add.add_argument("--file", default=None, help=t("cli.help.inference.local_file"))
+    p_models_add.add_argument(
+        "--quantization", default=None, help=t("cli.help.inference.quantization")
+    )
+    p_models_add.add_argument("--sha256", default=None, help=t("cli.help.inference.sha256"))
+    p_models_add.add_argument(
+        "--dimension", type=int, default=None, help=t("cli.help.inference.dimension")
+    )
+    p_models_add.add_argument("--pooling", default=None, help=t("cli.help.inference.pooling"))
+    p_models_add.add_argument(
+        "--max-length", type=int, default=None, help=t("cli.help.inference.max_length")
+    )
+    p_models_add.add_argument(
+        "--query-prefix", default=None, help=t("cli.help.inference.query_prefix")
+    )
+    p_models_add.add_argument(
+        "--document-prefix", default=None, help=t("cli.help.inference.document_prefix")
+    )
     p_models_add.set_defaults(func=_cmd_inference)
     p_models_rm = p_models_sub.add_parser("remove", help=t("cli.help.inference.models_remove"))
     p_models_rm.add_argument("model_id", help=t("cli.help.inference.model_id"))
+    p_models_rm.add_argument(
+        "--force", action="store_true", help=t("cli.help.inference.models_rm_force")
+    )
     p_models_rm.set_defaults(func=_cmd_inference)
     p_inference_models.set_defaults(func=_cmd_inference, models_command="list")
     p_inference.set_defaults(func=_cmd_inference, inference_command="status")

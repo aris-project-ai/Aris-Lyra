@@ -19,6 +19,7 @@ S5 §7 定好的东西一件不少：
 
 from __future__ import annotations
 
+import contextlib
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -51,6 +52,17 @@ class ModelBusy(RuntimeError):
 
     code = "busy.queue_full"
     retryable = True
+
+
+class ModelAlreadyLoaded(RuntimeError):
+    """同模型第二次加载（S5 §7「同一模型单实例」：被拒，不静默复用）。"""
+
+    code = "busy.model_loading"
+    retryable = False
+
+    def __init__(self, message: str, *, model: Any = None) -> None:
+        self.model = model
+        super().__init__(message)
 
 
 class ModelNotLoaded(RuntimeError):
@@ -139,6 +151,8 @@ class Scheduler:
         self._queue_max = queue_max
         self._allocatable_mb = allocatable_mb or (lambda: 0)
         self._models: dict[str, LoadedModel] = {}
+        # 过渡态（loading / failed）：模型还没进内存时页面也要能看到进度
+        self._pending: dict[str, str] = {}
         self._lock = threading.RLock()
 
     # ------------------------------------------------------------------
@@ -201,7 +215,20 @@ class Scheduler:
             existing = self._models.get(model_id)
             if existing is not None:
                 existing.touch()
-                return existing
+                if existing.artifact_id == (artifact_id or existing.artifact_id):
+                    # S5 §7「同模型单实例」：第二次 load **被拒**，不静默复用。
+                    # 调用方据此能区分「本来就在跑」与「刚给你加载」，页面 / CLI 才不会
+                    # 把已经加载的说成「新加载成功」。
+                    raise ModelAlreadyLoaded(
+                        f"模型 {model_id} 已在内存（{existing.artifact_id}）",
+                        model=existing,
+                    )
+                # 换 artifact = 卸载再加载（S5 §7「切换 artifact 等于卸载再加载」）
+                logger.info(
+                    f"模型 {model_id} 切换 artifact：{existing.artifact_id} → {artifact_id}"
+                )
+        if artifact_id and self._models.get(model_id) is not None:
+            self.unload(model_id)
 
         okay, detail, unloadable = self.check_budget(need_mb)
         if not okay:
@@ -210,7 +237,13 @@ class Scheduler:
             logger.warning(f"强制加载 {model_id}（本次有效）：{detail}")
 
         logger.info(f"加载模型 {model_id}（{mode}{'，强制' if forced else ''}）")
-        client, worker, capabilities, vram_mb = self._loader(model_id, artifact_id)
+        # 过渡态要能被页面看到（S5 §7 状态机）：加载期间应显示「启动中」
+        self._set_state(model_id, STATE_LOADING)
+        try:
+            client, worker, capabilities, vram_mb = self._loader(model_id, artifact_id)
+        except Exception:
+            self._set_state(model_id, STATE_FAILED)
+            raise
         model = LoadedModel(
             model_id=model_id,
             artifact_id=artifact_id,
@@ -226,10 +259,23 @@ class Scheduler:
             raced = self._models.get(model_id)
             if raced is not None:
                 _shutdown(client, worker)
+                self._pending.pop(model_id, None)
                 return raced
             self._models[model_id] = model
+            self._pending.pop(model_id, None)
         logger.success(f"模型已就绪：{model_id}")
         return model
+
+    def _set_state(self, model_id: str, state: str) -> None:
+        """记录一个过渡态；模型还没进 `_models` 时写进 `_pending`。"""
+        with self._lock:
+            model = self._models.get(model_id)
+            if model is not None:
+                model.state = state
+            elif state == STATE_FAILED:
+                self._pending[model_id] = state
+            else:
+                self._pending[model_id] = state
 
     def unload(self, model_id: str) -> bool:
         """卸载模型（幂等）；返回是否真的卸了一个。"""
@@ -237,6 +283,7 @@ class Scheduler:
             model = self._models.pop(model_id, None)
             if model is not None:
                 model.state = STATE_UNLOADING
+            self._pending.pop(model_id, None)
         if model is None:
             return False
         _shutdown(model.client, model.worker)
@@ -348,12 +395,17 @@ class Scheduler:
         """给页面数据接口的整体视图：预算 / 已用 / 模型表。"""
         with self._lock:
             models = [model.status() for model in self._models.values()]
+            pending = [
+                {"model": model_id, "state": state} for model_id, state in self._pending.items()
+            ]
         return {
             "budget_mb": self.budget_mb(),
             "used_mb": self.used_vram_mb(),
             "queue_max": self._queue_max,
             "idle_unload_min": self._idle_unload_min,
             "models": models,
+            # 正在加载 / 失败的模型（还没进 models，但页面要显示）
+            "pending": pending,
         }
 
 
@@ -365,6 +417,8 @@ def _shutdown(client: Any, worker: Any) -> None:
         except Exception as exc:  # noqa: BLE001 —— 收尾不应抛
             logger.debug(f"关 worker 连接失败：{exc}")
     if worker is not None:
+        with contextlib.suppress(Exception):
+            worker.stop_watchdog()
         try:
             worker.stop()
         except Exception as exc:  # noqa: BLE001
@@ -426,6 +480,11 @@ def _load_model(model_id: str, artifact_id: str) -> tuple[Any, Any, dict[str, An
     version = current_version(backend, "cpu") or "default"
     runtime = path_for(backend, "cpu", version)
 
+    # 高级选项（S5 §12）：用户手写的加载参数**必须记日志**：出问题时这是唯一的线索
+    advanced = dict(artifact.advanced_params) if artifact.advanced_params else {}
+    if advanced:
+        logger.warning(f"模型 {model_id} 使用手写加载参数（高级选项）：{sorted(advanced)}")
+
     worker = ManagedWorker(
         backend=backend,
         runtime=runtime,
@@ -436,13 +495,17 @@ def _load_model(model_id: str, artifact_id: str) -> tuple[Any, Any, dict[str, An
     client = WorkerClient(socket_path)
     client.connect()
     replies = client.request(
-        {"type": "load", "model": str(artifact_dir)},
+        {"type": "load", "model": str(artifact_dir), "params": advanced},
         timeout_s=600.0,
         reply_type="loaded",
     )
     loaded = replies[0] if replies else {}
     capabilities = dict(loaded.get("capabilities") or {})
     capabilities["backend"] = backend
+
+    # 看门狗（S5 §5）：加载完成后接管「进程僵死 → 重启」这件事；
+    # 没有周期调用等于看门狗不存在，所以在装配处就起线程。
+    worker.watchdog(client)
     # 显存估算：模型自己声明的下限优先（S5 §4「推荐最低显存」），否则按文件体积估
     vram_mb = int(artifact.min_vram_mb or 0)
     if not vram_mb:
@@ -475,6 +538,7 @@ __all__ = [
     "BudgetExceeded",
     "LoadedModel",
     "Loader",
+    "ModelAlreadyLoaded",
     "ModelBusy",
     "ModelNotLoaded",
     "Scheduler",

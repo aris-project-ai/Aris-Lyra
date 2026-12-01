@@ -163,6 +163,8 @@ def model_add_recommended(model_id: str, *, progress: Any = None) -> dict[str, A
             repo=item.repo,
             filename=filename,
             source=cfg.download_source,
+            # 校验值来自上游 API（清单里写死的那份），**不来自镜像**
+            sha256=item.sha256.get(filename, ""),
         )
         fits, detail = check_space(dest, 0)
         if not fits:
@@ -284,9 +286,112 @@ def scheduler_snapshot() -> dict[str, Any]:
     return scheduler().snapshot()
 
 
+def model_add_custom(
+    model_id: str,
+    *,
+    kind: str = "chat",
+    display_name: str = "",
+    repo: str = "",
+    source: str = "",
+    filename: str = "",
+    local_path: str = "",
+    quantization: str = "",
+    sha256: str = "",
+    meta: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """添加**自定义**模型：从网络下载或从本地文件导入。
+
+    与「推荐模型」的差别（S5 §4「模型不锁死」）：
+
+    - 没有清单可依 → **推理元信息必须由调用方给全**（embedding 类的 pooling / 前缀等），
+      拿不到的由 worker 加载后探测校正，**不猜默认值**；
+    - 校验值可不给（本地文件通常没有上游校验），但给了就必须对得上。
+    """
+    from .catalog import models
+    from .download import DownloadError, DownloadPlan, check_space, copy_into, download, verify_file
+    from .embedding_meta import EmbeddingMeta, write_meta
+
+    if not models.valid_model_id(model_id):
+        raise ValueError(f"model id 非法：{model_id!r}（小写字母 / 数字 / . / - / _，1..64 位）")
+    if kind not in ("chat", "embedding", "decision"):
+        raise ValueError(f"未知模型类型 {kind!r}（chat / embedding / decision）")
+    if bool(source) == bool(local_path):
+        raise ValueError("source（网络下载）与 local_path（本地导入）必须二选一")
+
+    cfg = get_inference_config()
+    target = models.path_for(model_id)
+    artifact_id = f"{(filename or local_path).rsplit('.', 1)[-1]}-{quantization or 'default'}"
+    artifact_dir = target.artifact_dir(artifact_id)
+
+    try:
+        if source:
+            plan = DownloadPlan(
+                repo=source,
+                filename=filename,
+                source=cfg.download_source,
+                sha256=sha256,
+            )
+            dest = artifact_dir / filename
+            fits, detail = check_space(dest, 0)
+            if not fits:
+                raise RuntimeError(detail)
+            result = download(plan, dest, mirror=cfg.download_mirror, offline=cfg.offline)
+            size = int(result.get("bytes", 0) or dest.stat().st_size)
+            actual_sha = str(result.get("sha256", ""))
+        else:
+            source_path = Path(local_path)
+            dest = artifact_dir / source_path.name
+            result = copy_into(source_path, dest)
+            size = int(result["size"])
+            actual_sha = sha256 or str(result["sha256"])
+    except (DownloadError, RuntimeError) as exc:
+        raise ValueError(str(exc)) from exc
+
+    if sha256 and actual_sha and sha256 != actual_sha:
+        okay, _detail = verify_file(dest, sha256)
+        if not okay:
+            raise ValueError("文件校验没通过：可能是本地文件损坏，或上游已更新")
+
+    # embedding 类：元信息必须给全（拿不到的字段由加载后探测校正）
+    if kind == "embedding":
+        if not meta or not int(meta.get("dimension", 0) or 0):
+            raise ValueError("embedding 模型必须提供 dimension（ONNX 输出维度）")
+        try:
+            write_meta(artifact_dir, EmbeddingMeta.from_dict(meta))
+        except Exception as exc:
+            raise ValueError(f"embedding 元信息非法：{exc}") from exc
+
+    entry = models.read_entry(model_id) or models.ModelEntry(
+        id=model_id,
+        display_name=display_name or model_id,
+        repo=source or repo,
+        capabilities=(kind,),
+    )
+    artifact = models.Artifact(
+        id=artifact_id,
+        format=(filename or local_path).rsplit(".", 1)[-1],
+        quantization=quantization,
+        files=(models.ModelFile(path=dest.name, sha256=actual_sha, size=size),),
+        source_repo=source or repo,
+    )
+    entry.artifacts = [a for a in entry.artifacts if a.id != artifact_id] + [artifact]
+    entry.current_artifact = artifact_id
+    models.write_entry(entry)
+    logger.info(f"自定义模型已添加：{model_id}（{kind}，{artifact_id}）")
+    return {
+        "model": model_id,
+        "kind": kind,
+        "artifact": artifact_id,
+        "path": str(artifact_dir),
+        "bytes": size,
+        "sha256": actual_sha,
+    }
+
+
 __all__ = [
     "estimate_vram_mb",
     "hardware",
+    "model_add_custom",
     "model_add_recommended",
     "model_load",
     "model_unload",

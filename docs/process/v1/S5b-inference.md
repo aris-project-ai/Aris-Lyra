@@ -459,3 +459,37 @@ PyPI 事实：`xllamacpp` 0.2.7 有 `cp313-manylinux_2_17_x86_64` wheel（主进
 
 `worker` 的 `_dispatch` 对**未预期异常**的默认错误码从 `model.error` 改为 `worker.error`：
 普通 `RuntimeError` 属于 worker 内部故障，不是模型问题；与 chat 线程里的处理保持一致。
+
+## 20. 收尾补齐（DoD 逐条复核后）
+
+按 `S5-local-inference.md` 逐条复核发现 6 处硬缺口 + 5 处出入，已全部补齐：
+
+| 缺口 | 出处 | 落地 |
+|---|---|---|
+| 日志脱敏 / `[chat]` 频道 | §12、DoD 13 | `infra/logging.py`：`sk-` / `Bearer` / `api_key=` → `[REDACTED]`，超长截断标 `…[+N]`，`[chat]` 行可整体关闭 |
+| 删除引用检查 | §3、§4.29 | `catalog.references_to()`；被 `default_embedding_model` / `decision.model` 引用时拒绝删除，`--force` 放行 |
+| 离线模式 | §3 | `runtime install` 与模型下载都在**联网前**拒绝，给可操作提示 |
+| sha256 校验 | §4 | 推荐清单写入 4 个文件的上游校验值（取自 ModelScope 文件 API，2026-12-02）；坏文件**整份重下**而不是在坏文件上续传 |
+| 同模型二次 load | §7 | 改为**拒绝**（`busy.model_loading`），不再静默复用；换 artifact 才走「卸载再加载」 |
+| `trust_remote_code` | §12 | worker 环境**不传**任何相关变量；高级选项只允许具体加载参数、写入必须记日志 |
+| `umask 077` / CPU `nice` | §12 | worker 启动窗口 `umask(0o077)`；Linux 下 `preexec_fn` 调 `os.nice(+5)` |
+| 状态机 / 看门狗 / 窗口 | §5、§7、§12 | `loading` / `failed` / `unloading` 真的置位（`snapshot.pending` 可见）；看门狗线程 5 s × 3 次判僵死；`restart_window_s` 生效（窗口外计数归零） |
+| 四层显示 | §4 | `aris inference models list` 带出 `backend/runtime` 变体；`ModelEntry.backends_of()` 决策模型走 `xllamacpp` |
+| 质量档截断 | §8 | Matryoshka `truncate_dim` 进 `EmbeddingMeta`，worker 在归一化**之前**截断；311M 声明 768 → 384 |
+| 基准脚本 | §13 | `scripts/bench.py`（不设阈值、不进 CI、写 JSON 历史） |
+| CI integration | §13 | 装 ONNX 运行时 + 下 Granite R2 + 真模型冒烟（384 维 / 归一化） |
+| 文案走 `t()` | §16 | 41 个 `code` 全部有中英文案；`i18n.error_text()` 缺 key 时回退技术原文 |
+
+### 用户**没做**的部分（有意为之）
+
+- **本地模型页 = S8**：S5 §11 的页面结构是给画图用的，页面由开发者设计；S5 只交数据接口
+  `inference.page.overview`。已记进 `todolist.md`（含自定义模型界面）。
+- **`decision.toml` 与门控 = S11**：§4.12 明确。
+
+### 收尾时发现的额外事项
+
+- **`store/embedding` 的 Bekko provider 已退役**（§3「配套」要求）：`local.py` 沦为占位，
+  调用即报错并指回 `inference`；`store.conf` 删掉 `embedding_provider` / `local_model` /
+  `truncate_dim`（这些参数迁到 `inference.toml`）。
+- **自定义模型添加**：`aris inference models add --repo/--file`，元信息（维度 / pooling / 前缀 /
+  `max_length`）由调用方给全；拿不到的字段由 worker 加载后探测校正，**不猜默认值**。

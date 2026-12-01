@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +67,7 @@ class OnnxEmbedding:
         self._native_context = 0
         self._ep = "auto"
         self._active_ep = ""
+        self._truncate_dim = 0
         self._normalize = True
         self._padding_ok = True
 
@@ -142,6 +144,9 @@ class OnnxEmbedding:
         self._query_prefix = str(merged.get("query_prefix", "") or "")
         self._document_prefix = str(merged.get("document_prefix", "") or "")
         self._normalize = bool(merged.get("normalize", True))
+        # Matryoshka 截断（S5 §8「质量档」）：311M 原生 768，截到 384 省存储与检索开销。
+        # **截断在归一化之前**做：先截再归一才对得上「维度 384 的向量」这个定义。
+        self._truncate_dim = int(merged.get("truncate_dim", 0) or 0)
         # **推理上限**：不用 native_context（32K）——CPU 上注意力是 O(n²)，
         # 实测 4000 token 要 2.7 GB、8000 token 直接爆内存。
         self._max_length = int(merged.get("max_length", 512) or 512)
@@ -199,7 +204,7 @@ class OnnxEmbedding:
         return tokenizer
 
     def _probe_dimension(self) -> int:
-        """从 ONNX 输出形状读维度（**不写死 384**）。"""
+        """从 ONNX 输出形状读维度（**不写死 384**）；声明了截断就用截断后的维度。"""
         try:
             outputs = self._session.get_outputs()
         except Exception as exc:
@@ -207,7 +212,12 @@ class OnnxEmbedding:
         for output in outputs:
             shape = list(getattr(output, "shape", []) or [])
             if len(shape) >= 2 and isinstance(shape[-1], int) and shape[-1] > 0:
-                return int(shape[-1])
+                native = int(shape[-1])
+                if self._truncate_dim and self._truncate_dim < native:
+                    logger_note = f"Matryoshka 截断 {native} → {self._truncate_dim}"
+                    print(f"[worker] {logger_note}", file=sys.stderr)
+                    return self._truncate_dim
+                return native
         raise EmbeddingError("无法从 ONNX 输出形状推断维度", code="model.invalid_artifact")
 
     def unload(self) -> None:
@@ -284,6 +294,9 @@ class OnnxEmbedding:
                 ) from retry_exc
         hidden = np.asarray(outputs[0])
         pooled = self._pool(hidden, attention)
+        if self._truncate_dim and pooled.shape[1] > self._truncate_dim:
+            # Matryoshka：前 N 维保留原语义，截断后仍可用（再归一化即可）
+            pooled = pooled[:, : self._truncate_dim]
         if self._normalize:
             norms = np.linalg.norm(pooled, axis=1, keepdims=True)
             norms[norms == 0] = 1.0
