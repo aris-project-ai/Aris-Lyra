@@ -6,7 +6,7 @@
 
 ## 当前版本
 
-`0.4.7`（tag `alpha-v0.4.7`，alpha 开发通道）。上一个正式版是 `0.4.5.1`。
+`0.6.0`（tag `alpha-v0.6.0`，alpha 开发通道）。上一个正式版是 `0.4.5.1`。
 **「跨越」开发周期从 `alpha-v0.4.6` 起算**（v1.0.0 本身即「跨越」；中版本代号从 v1.1 起、各版本周期开始时再定，见 `AGENTS.md` §9）。
 **`Sx` ↔ 版本号**：S1 `alpha-v0.5.0` … S13 `alpha-v0.9.0`，S14 `v1.0.0`（见 `v1.0.0-plan.md` §9.2）。
 
@@ -18,13 +18,14 @@ S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0
 **`S2` 已完成**（合并 `e62d1ff`）：Tailwind v4 + daisyUI 5 + Alpine 管线、三段式外壳、主题切换、三态原语、`/chat` 空壳、`/about`；文档 `docs/process/v1/S2-webui-shell.md`。
 **`S3` 已完成**（`alpha-v0.5.2`）：`src/aris/backup/`、`aris backup` CLI、`/backup` 页面；文档 `docs/process/v1/S3-backup.md`。
 **`S4` 已完成**（`alpha-v0.5.3`）：`src/aris/infra/profile.py`、`active` 解析、随档/全局路径分流、`aris config profile`；文档 `docs/process/v1/S4-config-profile.md`。
-**`S5` 已完成**（`feat/s5b-inference`，2026-12-02）：
+**`S5` 已完成并发布 `alpha-v0.6.0`**（2026-12-02）：
 
 - **S5a**：连接池 + `StoreUnavailable` + `store.ready` + 外部 PG `pg_dump` + 便携 PG 搬家检测；文档 `S5a-store-pool.md`。
 - **S5b**：`src/aris/inference/` 全套（T1–T6 + T8 / T9 / T10，T7 双工延后 v1.x）；
   真机验证：Granite R2 embedding（384 维 / 15 ms / 139 条每秒）、Qwen2.5-0.5B chat（首 token 0.86 s、取消 20 ms）；
   文档 `docs/process/v1/S5b-inference.md`。
-- **该批次没做版本 bump**：代码在 `feat/s5b-inference` 分支，等开发者开推送权限后合并 / 打 `alpha-v0.6.0`。
+- 已合并回 `develop`、bump `0.6.0`、打 tag `alpha-v0.6.0`，`origin` 与 `upstream` 均已推送。
+- **S5.5（WebUI 换 UnoCSS）待商议**：开发者定为独立批次，在 S6 前做，避免 S11 后返工。
 填缝车道：单实例文件锁、知识库摄入改造、CLI 拆分。
 **在手 / 待商议**：见 `todolist.md`；**文档整顿 `open1/open2` done + `v1plan split` + `§5.4/§7` + no-increment + link/check**；`MEMORY`/`S5`/`S9`/`S10`/`WebUI` 等功能 `Sx`、`S14` 另定；不在 `PROGRESS` 复制 `todolist`.
 
