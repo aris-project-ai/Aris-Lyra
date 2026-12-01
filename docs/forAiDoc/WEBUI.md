@@ -103,6 +103,6 @@
 ## 8. 当前实现 vs 待做
 
 - **已实现**：Jinja SSR 外壳（三段式 / 折叠轨 / 手机抽屉）；`Dashboard | Chat` 分段；侧栏导航分组；主题与强调色（`ui.json`）；`_state_*.html` 三态；providers / skills / config / logs / audit / knowledge / history / backup / password / about 页面；SSE（日志、审计）；密码鉴权；`core.call` 全部走总线；**`S5.5` 已把样式层换成 UnoCSS**。
-- **骨架页（S5.5 建，未接数据）**：`/local-models`（S8 接 `inference.page.overview`）、`/memory`（S10 接 AMS）、`/message-platforms`（S9 接平台适配）。三页只渲染空列表 + 空态，**不编造假数据**。
+- **骨架页（S5.5 建，未接数据）**：`/local-models`（S8 接 `inference.page.overview`）、`/memory`（S10 接 AMS）、`/message-platforms`（S9 接平台适配）、`/mcp`（接 `mcp.tools` 总线服务）。四页只渲染空列表 + 空态，**不编造假数据**。
 - **待做**：WebChat 全部（S11）；报错文案四态（S9）；设置页完整（S8）；`secrets.toml` 迁移收口（已成）；角色侧栏数据（S11）。
 - **不建 `/models` 页**：提供商页已含「允许模型列表 / 联网模型列表」，同一份事实不设两处；**`S5.5` 已删该死链**。

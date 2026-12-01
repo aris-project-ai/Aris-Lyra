@@ -264,3 +264,18 @@ def test_every_template_class_exists_in_built_css() -> None:
         if unknown:
             missing[path.name] = unknown
     assert not missing, missing
+
+
+def test_all_nav_links_resolve(client) -> None:
+    """侧栏里的每个链接都必须能打开（S5.5：/models 与 /mcp 曾是 404 死链）。"""
+    import re
+
+    body = client.get("/providers").text
+    hrefs = {
+        href
+        for href in re.findall('href="(/[^"?#]*)"', body)
+        if not href.startswith(("/static", "/logout"))
+    }
+    assert hrefs, "没抓到导航链接，选择器可能失效"
+    for href in sorted(hrefs):
+        assert client.get(href).status_code == 200, href

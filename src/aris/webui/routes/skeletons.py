@@ -1,10 +1,11 @@
-"""WebUI 骨架页路由：本地模型 / 记忆 / 消息平台（S5.5）。
+"""WebUI 骨架页路由：本地模型 / 记忆 / 消息平台 / MCP（S5.5）。
 
-三页只提供布局与空态，**数据接口在对应批次接**：
+四页只提供布局与空态，**数据接口在对应批次接**：
 
-- `local_models` → S8（本地模型管理）
+- `local_models` → S8（本地模型管理，接 `inference.page.overview`）
 - `memory` → S10（记忆 / AMS）
 - `message_platforms` → S9（消息平台接入）
+- `mcp` → 接 `mcp.tools`（MCP 客户端已实现，只差页面）
 
 现在一律渲染空列表，页面靠 `_state_empty.html` 给出「还没有 / 怎么开始」；
 不编造数据、不占位假值（否则以后分不清哪些是真的）。
@@ -50,4 +51,15 @@ def message_platforms(request: Request) -> HTMLResponse:
         "message_platforms.html",
         {"platforms": []},
         active_page="message-platforms",
+    )
+
+
+@router.get("/mcp", response_class=HTMLResponse)
+def mcp(request: Request) -> HTMLResponse:
+    """MCP 管理页（骨架）：server 列表为空，等接 `mcp.tools` 总线服务。"""
+    return render(
+        request,
+        "mcp.html",
+        {"servers": []},
+        active_page="mcp",
     )
