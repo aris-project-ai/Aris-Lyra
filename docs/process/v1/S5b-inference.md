@@ -48,8 +48,8 @@ src/aris/inference/
 | T2 | 运行时供给：目录、安装、蓝绿、校验、GPU 探测闸门 | **已完成（真装验证）** |
 | T3 | 模型目录 + 下载（四层、sha256、续传、磁盘） | **已完成** |
 | T4 | worker 协议 + mock worker + schema 校验器 | **已完成** |
-| T5 | `llama_cpp` 后端（chat） | 待开工 |
-| T6 | `onnx_runtime` 后端（embedding）+ `store` 侧改走总线 | 待开工 |
+| T5 | `llama_cpp` 后端（chat） | **已完成（真机验证）** |
+| T6 | `onnx_runtime` 后端（embedding）+ `store` 侧改走总线 | **已完成（真机验证）** |
 | T8 | 调度（状态机、队列、预算、强制加载、空闲卸载） | 待开工 |
 | T9 | 页面数据接口（只给数据模型） | 待开工 |
 | T10 | `decision` 能力 + 绑定入口 spike | 待开工 |
@@ -363,3 +363,37 @@ S5 文档 §7 写「同一模型单实例」，本批把「不同模型」这一
 `MEMORY.md` §5.3 写「字符串 + 向量阈值 0.85」做实体消歧。按本机实测，Granite 的地板是 0.73，
 0.85 只比地板高 0.12——**可能偏松也可能偏紧，取决于文本分布**，需要实测确认。
 这条我先不改 `MEMORY.md`，等你定：是在记忆批次实测校准，还是现在就定一个相对阈值口径。
+
+## 17. T5 真机验证通过（本机实测）
+
+> 环境：24 核 CPU / 无 GPU / llama-cpp-python 0.3.38（官方 wheel，经镜像取回）
+> 模型：`Qwen2.5-0.5B-Instruct` Q4_K_M GGUF（469 MB，仅作验证用）
+
+| 项 | 实测 |
+|---|---|
+| 加载（冷，含读盘） | 11.5 s |
+| 加载（热，页缓存命中） | **3.7 s** |
+| 首 token 延迟 | **0.86 s** |
+| 60 token 生成总耗时 | 1.44 s |
+| 流式分片 | 23 段 `chat.delta` |
+| **取消生效延迟** | **~20 ms**（0.71 s 发起 → 0.73 s 结束） |
+| 中文输出 | 正确 |
+
+**能力探测**（加载后校正，不按文件名猜）：
+
+```json
+{"chat": true, "tools": true, "stream": true, "n_ctx": 2048,
+ "chat_format": "chat_template.default"}
+```
+
+`tools: true` 来自 **GGUF 内嵌的 chat template** 里确实有工具分支，不是猜的。
+
+### 实现上必须注意的一点：chat 必须在线程里跑
+
+worker 的读循环是**单线程**。如果 `chat.start` 在循环里同步生成，`chat.cancel` 永远读不到——
+取消功能等于不存在。所以生成在后台线程，主循环继续读消息。
+
+**连带发现**：`chat.cancel` **不能等回复**。worker 收到取消后不会立刻回包，真正的
+`chat.end(cancelled)` 由生成线程在下一个 token 边界发出；如果调用方在这里等回复，
+取消反而变成阻塞（首次实测就卡了 300 s）。故提供 fire-and-forget 的
+`WorkerClient.cancel(req_id)`。

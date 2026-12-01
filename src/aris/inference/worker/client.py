@@ -282,6 +282,19 @@ class WorkerClient:
             with self._pending_lock:
                 self._pending.pop(req_id, None)
 
+    def cancel(self, req_id: str) -> None:
+        """请求取消一次生成：**发出去就返回，不等回复**。
+
+        为什么不等：worker 收到取消后不会立刻回包——真正的 `chat.end(cancelled)`
+        由生成线程在下一个 token 边界发出。如果这里等回复，调用方会先卡在自己
+        的取消请求上，取消反而变成了阻塞（实测踩到过）。
+        """
+        if not self.connected:
+            return
+        message = {"type": "chat.cancel", "req_id": req_id}
+        schema.validate_typed(message)
+        self._send(message)
+
     def ping(self, *, timeout_s: float = PING_INTERVAL_S) -> bool:
         """发一次 ping 并等 pong；超时返回 False（看门狗据此累计）。"""
         try:

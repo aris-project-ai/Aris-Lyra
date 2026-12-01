@@ -18,6 +18,7 @@ import argparse
 import importlib.util
 import socket
 import sys
+import threading
 import traceback
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,11 @@ class WorkerServer:
         self.socket_path = socket_path
         self.model_dir = model_dir
         self._impl: Any = None
+        # 后台生成线程往这里发消息；`serve()` 装配真正的写函数
+        self._send: Any = None
+        self._send_lock = threading.Lock()
+        # req_id → 取消标记（生成线程检查它）
+        self._cancels: dict[str, threading.Event] = {}
 
     def capabilities(self) -> dict[str, Any]:
         """当前后端的实际能力（加载后以探测结果为准，S5 §4「加载后探测校正」）。"""
@@ -124,6 +130,8 @@ class WorkerServer:
                 return self._embed(message)
             if kind == "chat.start":
                 return self._chat(message)
+            if kind == "chat.cancel":
+                return self._cancel(message)
             if kind == "decision.decide":
                 return self._decision(message)
         except ValueError as exc:
@@ -216,8 +224,81 @@ class WorkerServer:
         ]
 
     def _chat(self, message: dict[str, Any]) -> list[dict[str, Any]]:
-        """chat：逐段吐 delta，最后一条 end（T5 落地）。"""
-        raise RuntimeError("llama_cpp 后端在 T5 落地")
+        """chat：**在后台线程里生成**，本方法立即返回。
+
+        为什么必须另起线程：worker 的读循环是单线程，生成期间如果不返回，
+        `chat.cancel` 就永远读不到——取消功能等于不存在（S5 §5「取消」）。
+        """
+        impl = self._ensure_impl()
+        req_id = str(message.get("req_id", ""))
+        cancel = threading.Event()
+        self._cancels[req_id] = cancel
+        messages = list(message.get("messages") or [])
+        params = dict(message.get("params") or {})
+
+        def _run() -> None:
+            seq = 0
+            try:
+                for event in impl.chat(messages, params, cancel=cancel):
+                    kind = event.get("kind")
+                    if kind == "finish":
+                        self._emit(
+                            {
+                                "type": "chat.end",
+                                "req_id": req_id,
+                                "finish_reason": event.get("text", "stop"),
+                            }
+                        )
+                        return
+                    self._emit(
+                        {
+                            "type": "chat.delta",
+                            "req_id": req_id,
+                            "seq": seq,
+                            "kind": str(kind),
+                            "text": str(event.get("text", "")),
+                        }
+                    )
+                    seq += 1
+            except RuntimeError as exc:
+                self._emit(
+                    {
+                        "type": "chat.error",
+                        "req_id": req_id,
+                        "code": getattr(exc, "code", "worker.error"),
+                        "retryable": bool(getattr(exc, "retryable", False)),
+                        "message": str(exc),
+                    }
+                )
+            finally:
+                self._cancels.pop(req_id, None)
+
+        threading.Thread(target=_run, name=f"chat-{req_id[:8]}", daemon=True).start()
+        return []
+
+    def _cancel(self, message: dict[str, Any]) -> list[dict[str, Any]]:
+        """`chat.cancel`：置位取消标记；真正的 `chat.end(cancelled)` 由生成线程发。"""
+        req_id = str(message.get("req_id", ""))
+        event = self._cancels.get(req_id)
+        if event is None:
+            # 已经结束或不存在的请求：回一条 end，让调用方不必自己判超时
+            return [
+                {
+                    "type": "chat.end",
+                    "req_id": req_id,
+                    "finish_reason": "cancelled",
+                }
+            ]
+        event.set()
+        return []
+
+    def _emit(self, message: dict[str, Any]) -> None:
+        """从后台线程发一条消息（持锁，避免与主循环交错写坏一帧）。"""
+        send = self._send
+        if send is None:
+            return
+        with self._send_lock:
+            send(message)
 
     def _decision(self, message: dict[str, Any]) -> list[dict[str, Any]]:
         """决策：T10 落地。"""
@@ -237,7 +318,13 @@ def serve(server: WorkerServer) -> int:
     try:
         conn, _ = listener.accept()
         with conn, conn.makefile("rb") as reader:
-            conn.sendall(proto.encode_control(server.hello()))
+
+            def _send(message: dict[str, Any]) -> None:
+                """统一的出站口：后台生成线程也走它，天然与主循环互斥。"""
+                conn.sendall(proto.encode_control(message))
+
+            server._send = _send  # 装配后台线程的写入口
+            _send(server.hello())
             while True:
                 try:
                     frame_type, payload = proto.read_frame(reader)
@@ -250,10 +337,10 @@ def serve(server: WorkerServer) -> int:
                     continue
                 message = proto.decode_control(payload)
                 if message.get("type") == "client.hello":
-                    conn.sendall(proto.encode_control(server.ready()))
+                    _send(server.ready())
                     continue
                 for reply in server.handle(message):
-                    conn.sendall(proto.encode_control(reply))
+                    _send(reply)
                 if message.get("type") == "shutdown":
                     return 0
     finally:

@@ -1,12 +1,11 @@
-feat(infra): GitHub 下载加速源（全局、可自加、默认直连）
+feat(inference): llama.cpp chat 后端与真机验证（流式 + 取消）
 
-- 新增 infra/mirrors.py：URL 前缀模板改写，只认 releases/download、raw、archive 三类下载地址
-- api.github.com / 网页 / 登录页一律不改写（按域名宽匹配会把请求送进第三方）
-- network.toml 全局配置：[github] mirror + [github.mirrors]，用户可自加任意加速源
-- 未选镜像 = 直连，不改任何既有行为；配了不存在的源则报错，不静默降级
-- micromamba 下载接入改写（它挂在 GitHub Releases 上）
-- llama.cpp 的 wheel 实际托管在 GitHub Releases，改为先按镜像取回本地再交给 uv，
-  并用官方索引里的 #sha256 校验（校验值来自官方，不来自镜像）
-- llama_cpp 的 cpu 变体也走官方索引：PyPI 只有 sdist，源码装要 CMake（本机是坏的）
-- 新增 aris network list|add|use|test，实测直连 41.7s / 镜像 3.2s
-- WebUI：修「登录密码」侧栏高亮落在「设置」上；about 标题移到左上
+- 新增 backends/llama_cpp/worker_side.py：GGUF 加载、能力探测、流式生成、取消
+- 工具能力按 GGUF 内嵌 chat template 探测，不按文件名猜
+- worker 的 chat 改为后台线程生成：单线程读循环里同步生成会让 chat.cancel 永远读不到
+- WorkerClient 新增 fire-and-forget cancel()：等回复会让取消变成阻塞（首次实测卡 300s）
+- 新增 tests/test_worker_chat.py（4 条）：流式分片、取消、未知 req 幂等、后端异常转 chat.error
+
+实测（Qwen2.5-0.5B Q4_K_M，24 核 CPU）：
+- 热加载 3.7s，首 token 0.86s，60 token 1.44s / 23 段
+- 取消 0.71s 发起、0.73s 结束，延迟约 20ms
