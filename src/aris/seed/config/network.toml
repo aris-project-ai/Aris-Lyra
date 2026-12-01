@@ -1,0 +1,13 @@
+# 网络环境相关的全局配置（<data>/config/network.toml 根，不随配置档）
+# 换机器 / 换网络环境才变，与角色配置无关。
+
+[github]
+# 当前使用的 GitHub 下载加速源；`direct` = 直连（默认，不改写任何 URL）。
+# 只改写**下载类**地址（releases/download、raw、archive），
+# 不动 api.github.com / 网页 / 登录页——按域名宽匹配会把不该代理的请求送进第三方。
+mirror = "direct"
+
+# 加速源列表：名字可自定，值是**模板**，{url} 会被替换成原始 GitHub 地址。
+# 例：ghproxy = "https://v6.gh-proxy.com/{url}"
+[github.mirrors]
+

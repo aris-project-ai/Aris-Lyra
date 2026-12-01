@@ -208,9 +208,14 @@ def test_llama_cpp_variants_use_distinct_indexes() -> None:
     from aris.inference.backends import spec_for
 
     spec = spec_for("llama_cpp")
-    assert spec.variant("cpu").index_url == ""
+    # **cpu 也要官方索引**：PyPI 上只有 sdist，从源码装需要 CMake 工具链（本机是坏的）
+    assert spec.variant("cpu").index_url.endswith("/whl/cpu")
     assert "cu124" in spec.variant("cu124").index_url
     assert spec.variant("cu124").index_url != spec.variant("rocm72").index_url
+    # wheel 实际托管在 GitHub Releases：必须带 github_wheel 才会走镜像预取
+    for variant in spec.variants.values():
+        assert variant.github_wheel
+    assert "cpu" not in spec.variant("cuda" if "cuda" in spec.variants else "cu124").index_url
 
 
 @pytest.mark.skipif(

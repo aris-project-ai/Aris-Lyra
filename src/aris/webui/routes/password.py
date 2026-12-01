@@ -17,7 +17,7 @@ router = APIRouter()
 @router.get("/settings/password", response_class=HTMLResponse)
 async def password_page(request: Request) -> HTMLResponse:
     """修改密码页。"""
-    return render(request, "password.html", {}, active_page="settings")
+    return render(request, "password.html", {}, active_page="password")
 
 
 @router.post("/settings/password", response_model=None)

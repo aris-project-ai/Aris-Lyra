@@ -60,6 +60,10 @@ class VariantSpec:
     imports: tuple[str, ...]
     # 额外 wheel 索引（llama.cpp 的 GPU 变体要；ONNX 的变体是不同包名，不需要）
     index_url: str = ""
+    # 该索引里的 wheel **实际托管在 GitHub Releases**：需要我们先按镜像下载再本地安装，
+    # 否则 uv 会照着索引里的绝对 github 地址直连（与 --index-url 无关）。
+    # 元素 = (包名, 版本约束)，与 `packages` 里同名条目对应。
+    github_wheel: tuple[tuple[str, str], ...] = ()
     # 该变体预期可用的硬件类别（探测闸门用）：cpu / cuda / rocm / openvino / directml
     device: str = "cpu"
     # 体积估算（MB）：装前磁盘检查

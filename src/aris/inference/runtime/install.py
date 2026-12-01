@@ -114,25 +114,175 @@ def _pip_index() -> str:
     )
 
 
+def _fetch_github_wheel(
+    index_url: str, package: str, constraint: str, *, dest_dir: Path
+) -> Path | None:
+    """从官方索引页挑一个 wheel，**经镜像下载到本地**再装。
+
+    为什么不能直接让 uv 装：索引页里的链接是绝对 `github.com/.../releases/download/`
+    地址，uv 会照着直连下载，与 `--index-url` 指向哪无关。没有网络加速时这一步必失败，
+    所以改成「我们自己按配置（含镜像）下载 wheel，再把本地文件交给 uv」。
+
+    挑法：只接受 `py3-none` 的预编译包（sdist 要 CMake，本机 CMake 是坏的），平台标签
+    必须匹配当前机器，版本必须满足约束。
+    """
+    import re
+    import urllib.request
+
+    from ...infra.mirrors import current_download_url
+
+    page = index_url.rstrip("/")
+    if not page.endswith(package):
+        page = f"{page}/{package}/"
+    try:
+        with urllib.request.urlopen(page, timeout=60) as resp:
+            html = resp.read().decode("utf-8", "replace")
+    except OSError as exc:
+        logger.warning(f"读取 wheel 索引失败（{page}）：{exc}")
+        return None
+
+    platform_tag = _current_platform_tag()
+    underscored = package.replace("-", "_")
+    # 索引里的 href 形如 `...whl#sha256=<64 hex>`：**校验值来自官方索引页**，
+    # 不来自镜像——镜像只搬字节，信任链仍是官方的（与 components.py 的口径一致）。
+    pattern = re.compile(
+        rf'href="([^"]*{re.escape(underscored)}-(\d+\.\d+\.\d+)-py3-none-'
+        rf'{platform_tag}\.whl)(?:#sha256=([0-9a-f]{{64}}))?"'
+    )
+    candidates: list[tuple[tuple[int, ...], str, str, str]] = []
+    for href, version, digest in pattern.findall(html):
+        if not _satisfies(version, constraint):
+            continue
+        key = tuple(int(part) for part in version.split("."))
+        candidates.append((key, version, href, digest))
+    if not candidates:
+        logger.warning(f"索引里没有匹配的 wheel（{package} {constraint} / {platform_tag}）")
+        return None
+
+    _, version, href, expected_sha = max(candidates)
+    url = href
+    if url.startswith("/") or not url.startswith("http"):
+        url = f"{page.rstrip('/')}/{url.lstrip('./')}"
+    url = current_download_url(url)
+
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / Path(url.split("?")[0]).name
+    if dest.is_file() and dest.stat().st_size > 0:
+        return dest
+    logger.info(f"下载 wheel {package} {version} → {dest}")
+    tmp = dest.with_suffix(".part")
+    try:
+        with urllib.request.urlopen(url, timeout=300) as resp, tmp.open("wb") as fh:
+            while True:
+                chunk = resp.read(1 << 20)
+                if not chunk:
+                    break
+                fh.write(chunk)
+    except OSError as exc:
+        tmp.unlink(missing_ok=True)
+        logger.warning(f"下载 wheel 失败（{url}）：{exc}")
+        return None
+    if expected_sha:
+        digest = _sha256_of(tmp)
+        if digest != expected_sha:
+            tmp.unlink(missing_ok=True)
+            logger.error(
+                "wheel 校验失败（镜像未字节一致？）："
+                f"期望 {expected_sha[:12]}…，实际 {digest[:12]}…"
+            )
+            return None
+    tmp.replace(dest)
+    return dest
+
+
+def _sha256_of(path: Path) -> str:
+    """算文件 sha256（分块，不整包进内存）。"""
+    import hashlib
+
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _current_platform_tag() -> str:
+    """当前机器的 wheel 平台标签（只支持 Linux 两个架构，见 infra/components.py）。"""
+    from ...infra.components import platform_key
+
+    return {
+        "linux-64": "manylinux2014_x86_64.manylinux_2_17_x86_64",
+        "linux-aarch64": "manylinux2014_aarch64.manylinux_2_17_aarch64",
+    }[platform_key()]
+
+
+def _satisfies(version: str, constraint: str) -> bool:
+    """粗略版本约束判定（只支持 `>=X,<Y` 这种本项目自己写的形式）。"""
+    import re
+
+    def _key(text: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in re.findall(r"\d+", text)[:3]) or (0,)
+
+    got = _key(version)
+    for clause in constraint.split(","):
+        clause = clause.strip()
+        if not clause:
+            continue
+        for op in (">=", "<=", "==", ">", "<"):
+            if clause.startswith(op):
+                want = _key(clause[len(op) :])
+                if op == ">=" and not got >= want:
+                    return False
+                if op == "<=" and not got <= want:
+                    return False
+                if op == "==" and got != want:
+                    return False
+                if op == ">" and not got > want:
+                    return False
+                if op == "<" and not got < want:
+                    return False
+                break
+    return True
+
+
 def install_packages(target: RuntimePath, variant: VariantSpec) -> list[str]:
     """往 venv 里装变体声明的包，返回装了什么。
 
-    索引优先级：变体自带的 `index_url`（llama.cpp 的 GPU wheel）> 用户配的镜像 > PyPI。
-    变体索引是**必需**的（包只能在那个索引里找），所以它排在第一个 `--index-url`。
+    GitHub 托管的 wheel（`variant.github_wheel`）**先按镜像取回本地**再交给 uv：
+    索引页里的链接是绝对 github 地址，uv 会照它直连，与 `--index-url` 指向无关——
+    没有加速时这一步必失败（实测：直连超时，`v6.gh-proxy.com` 1.8 s 通）。
+
+    索引优先级：变体自带的 `index_url` > 用户配的镜像 > PyPI。
     """
     create_venv(target)
+    remaining = list(variant.packages)
+    local_wheels: list[Path] = []
+    for name, constraint in variant.github_wheel:
+        wheel = _fetch_github_wheel(
+            variant.index_url,
+            name,
+            constraint,
+            dest_dir=target.root / ".wheels",
+        )
+        if wheel is None:
+            # 拿不到就退回「让 uv 自己想办法」：不因为加速不可用把整条路堵死
+            logger.warning(f"{name} 的预编译 wheel 未取到，交给 uv 自行解析")
+            continue
+        local_wheels.append(wheel)
+        remaining = [pkg for pkg in remaining if not pkg.startswith(name)]
+
     cmd = [_uv(), "pip", "install", "--python", str(target.python)]
-    if variant.index_url:
+    if variant.index_url and not local_wheels:
         cmd.extend(["--index-url", variant.index_url])
         mirror = _pip_index()
         if mirror:
-            # 镜像作为**补充**索引：GPU wheel 只在官方索引里有，镜像给其余依赖加速
             cmd.extend(["--extra-index-url", mirror])
     else:
         mirror = _pip_index()
         if mirror:
             cmd.extend(["--index-url", mirror])
-    cmd.extend(variant.packages)
+    cmd.extend(str(wheel) for wheel in local_wheels)
+    cmd.extend(remaining)
     _run(cmd, env=_uv_env())
     return list(variant.packages)
 

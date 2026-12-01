@@ -1,7 +1,12 @@
-feat(inference): 记录相似度地板，实测证明同维度不同模型不可混
+feat(infra): GitHub 下载加速源（全局、可自加、默认直连）
 
-- 调研：embedding 维度公开但轴含义是训练产物，不存在通用嵌入空间；同维度不同模型余弦是噪声
-- 实证对照：MiniLM 平均 0.739 vs GTE 0.915，地板从 -0.071 到 0.665，二分类一致率可低至 20%
-- 本机实测 Granite 97M：无关语句余弦中位 0.684 / 95 分位 0.731，同义 0.91~0.94，随机向量 0.003
-- EmbeddingMeta 新增 similarity_floor：判相关必须用相对阈值，绝对阈值 0.7 会把一切判成相关
-- 推荐清单填实测地板值；embedding.json 同步
+- 新增 infra/mirrors.py：URL 前缀模板改写，只认 releases/download、raw、archive 三类下载地址
+- api.github.com / 网页 / 登录页一律不改写（按域名宽匹配会把请求送进第三方）
+- network.toml 全局配置：[github] mirror + [github.mirrors]，用户可自加任意加速源
+- 未选镜像 = 直连，不改任何既有行为；配了不存在的源则报错，不静默降级
+- micromamba 下载接入改写（它挂在 GitHub Releases 上）
+- llama.cpp 的 wheel 实际托管在 GitHub Releases，改为先按镜像取回本地再交给 uv，
+  并用官方索引里的 #sha256 校验（校验值来自官方，不来自镜像）
+- llama_cpp 的 cpu 变体也走官方索引：PyPI 只有 sdist，源码装要 CMake（本机是坏的）
+- 新增 aris network list|add|use|test，实测直连 41.7s / 镜像 3.2s
+- WebUI：修「登录密码」侧栏高亮落在「设置」上；about 标题移到左上

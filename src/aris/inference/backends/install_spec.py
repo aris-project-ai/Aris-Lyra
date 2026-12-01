@@ -28,8 +28,12 @@ from __future__ import annotations
 
 from .base import BackendSpec, VariantSpec
 
-# llama-cpp-python 的 GPU wheel 索引（cpu 变体走 PyPI 默认索引）
+# llama-cpp-python 的**全部**变体都必须走官方 wheel 索引（含 cpu）：
+# PyPI 上只有 sdist（实测 2026-12-01：`total files: 1`），从源码装要完整 CMake 工具链，
+# 本机 CMake 是坏的（`Could not find CMAKE_ROOT !!! /bedrock/cross/pin/share/cmake`）——
+# 这不是我们能替用户修的东西。官方索引里有 `py3-none-manylinux2014_x86_64` 预编译包。
 LLAMA_CPP_INDEX = {
+    "cpu": "https://abetlen.github.io/llama-cpp-python/whl/cpu",
     "cu124": "https://abetlen.github.io/llama-cpp-python/whl/cu124",
     "rocm72": "https://abetlen.github.io/llama-cpp-python/whl/rocm6.2",
     "vulkan": "https://abetlen.github.io/llama-cpp-python/whl/vulkan",
@@ -40,6 +44,9 @@ LLAMA_CPP_INDEX = {
 PROTOCOL_PACKAGES: tuple[str, ...] = ("msgpack>=1.1,<2",)
 
 _LLAMA_BASE = ("llama-cpp-python>=0.3,<0.4",)
+# llama-cpp-python 的预编译 wheel 托管在 GitHub Releases：必须我们自己按镜像取回，
+# 不能指望 uv 顺着索引直连（索引里的 href 是绝对 github 地址）。
+_LLAMA_GH: tuple[tuple[str, str], ...] = (("llama-cpp-python", ">=0.3,<0.4"),)
 _ONNX_BASE = ("numpy>=1.26,<3", "tokenizers>=0.21,<1", *PROTOCOL_PACKAGES)
 
 # 后端清单：**第一个变体是默认变体**
@@ -84,6 +91,8 @@ BACKENDS: dict[str, BackendSpec] = {
             "cpu": VariantSpec(
                 packages=(*_LLAMA_BASE, *PROTOCOL_PACKAGES),
                 imports=("llama_cpp", "msgpack"),
+                index_url=LLAMA_CPP_INDEX["cpu"],
+                github_wheel=_LLAMA_GH,
                 device="cpu",
                 estimated_mb=200,
             ),
@@ -91,6 +100,7 @@ BACKENDS: dict[str, BackendSpec] = {
                 packages=(*_LLAMA_BASE, *PROTOCOL_PACKAGES),
                 imports=("llama_cpp", "msgpack"),
                 index_url=LLAMA_CPP_INDEX["cu124"],
+                github_wheel=_LLAMA_GH,
                 device="cuda",
                 estimated_mb=1000,
             ),
@@ -98,6 +108,7 @@ BACKENDS: dict[str, BackendSpec] = {
                 packages=(*_LLAMA_BASE, *PROTOCOL_PACKAGES),
                 imports=("llama_cpp", "msgpack"),
                 index_url=LLAMA_CPP_INDEX["rocm72"],
+                github_wheel=_LLAMA_GH,
                 device="rocm",
                 estimated_mb=1200,
             ),
@@ -105,6 +116,7 @@ BACKENDS: dict[str, BackendSpec] = {
                 packages=(*_LLAMA_BASE, *PROTOCOL_PACKAGES),
                 imports=("llama_cpp", "msgpack"),
                 index_url=LLAMA_CPP_INDEX["vulkan"],
+                github_wheel=_LLAMA_GH,
                 device="vulkan",
                 estimated_mb=300,
             ),

@@ -2,8 +2,9 @@
 {% block title %}{{ t('nav.about') }} - {{ app_name }}{% endblock %}
 {% block content %}
 <section class="mx-auto max-w-3xl space-y-4">
+    {# 标题在左上：与其它页面一致（横幅只是装饰，不该把标题挤下去） #}
+    <h1 class="text-left text-2xl font-semibold">{{ t('about.title') }}</h1>
     <img src="/static/banner.png" alt="{{ app_name }}" class="mx-auto w-full max-w-md rounded-box">
-    <h1 class="text-2xl font-semibold">{{ t('about.title') }}</h1>
     <div class="setting-card">
         <div>
             <div class="setting-label">{{ t('about.version') }}</div>
