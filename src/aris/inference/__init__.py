@@ -41,6 +41,9 @@ def register() -> None:
     provide("inference.embed.identity", _embed_identity)
     provide("inference.models.recommended", _models_recommended)
     provide("inference.models.add", _models_add)
+    provide("inference.model.load", _model_load)
+    provide("inference.model.unload", _model_unload)
+    provide("inference.scheduler", _scheduler_snapshot)
 
 
 def _status() -> dict[str, Any]:
@@ -138,6 +141,33 @@ def _models_add(model_id: str) -> dict[str, Any]:
     from .service import model_add_recommended
 
     return model_add_recommended(model_id)
+
+
+def _model_load(
+    model_id: str,
+    *,
+    artifact_id: str | None = None,
+    mode: str = "on_demand",
+    forced: bool = False,
+) -> dict[str, Any]:
+    """总线服务 `inference.model.load`：加载本地模型（幂等，预算不足报 device.oom）。"""
+    from .service import model_load
+
+    return model_load(model_id, artifact_id=artifact_id, mode=mode, forced=forced)
+
+
+def _model_unload(model_id: str) -> bool:
+    """总线服务 `inference.model.unload`：卸载本地模型。"""
+    from .service import model_unload
+
+    return model_unload(model_id)
+
+
+def _scheduler_snapshot() -> dict[str, Any]:
+    """总线服务 `inference.scheduler`：预算 / 已用 / 在内存的模型表。"""
+    from .service import scheduler_snapshot
+
+    return scheduler_snapshot()
 
 
 def _embed_identity() -> dict[str, Any]:

@@ -1,7 +1,6 @@
-"""S5b：GitHub 下载加速（URL 前缀镜像）。
+"""GitHub 下载加速（一个地址，直接拼前缀）。
 
-守的是**安全边界**：只改写下载类地址，绝不动 API / 网页 / 登录页。
-按域名宽匹配会把不该代理的请求送进第三方，这是与「鉴权不能前缀宽匹配」同类的坑。
+守的是**边界**：只改写下载类链接，绝不动 API / 网页 / 登录页。
 """
 
 from __future__ import annotations
@@ -11,17 +10,17 @@ import pytest
 from aris.infra import mirrors
 
 
-def test_direct_leaves_url_untouched() -> None:
+def test_empty_proxy_leaves_url_untouched() -> None:
     url = "https://github.com/a/b/releases/download/v1/x.whl"
-    assert mirrors.rewrite_url(url, mirror=mirrors.DIRECT, mirrors={}) == url
-    # 空选择也当直连
-    assert mirrors.rewrite_url(url, mirror="", mirrors={}) == url
+    assert mirrors.rewrite_url(url, "") == url
+    assert mirrors.rewrite_url(url, "   ") == url
 
 
-def test_prefix_template_applied_to_downloads() -> None:
+def test_proxy_prefixes_download_url() -> None:
     url = "https://github.com/a/b/releases/download/v1/x.whl"
-    got = mirrors.rewrite_url(url, mirror="p", mirrors={"p": "https://m.example/{url}"})
-    assert got == f"https://m.example/{url}"
+    assert mirrors.rewrite_url(url, "https://v6.gh-proxy.com") == f"https://v6.gh-proxy.com/{url}"
+    # 尾斜杠不重复拼
+    assert mirrors.rewrite_url(url, "https://v6.gh-proxy.com/") == f"https://v6.gh-proxy.com/{url}"
 
 
 @pytest.mark.parametrize(
@@ -34,6 +33,7 @@ def test_prefix_template_applied_to_downloads() -> None:
 )
 def test_download_urls_recognised(url: str) -> None:
     assert mirrors.is_download_url(url) is True
+    assert mirrors.rewrite_url(url, "https://p.example").startswith("https://p.example/")
 
 
 @pytest.mark.parametrize(
@@ -48,57 +48,36 @@ def test_download_urls_recognised(url: str) -> None:
     ],
 )
 def test_non_download_urls_never_rewritten(url: str) -> None:
-    """API / 网页 / 登录页一律不改写——按域名宽匹配会泄露请求内容给第三方。"""
+    """API / 网页 / 登录页一律不改写——把请求交给第三方代理是安全问题。"""
     assert mirrors.is_download_url(url) is False
-    assert mirrors.rewrite_url(url, mirror="p", mirrors={"p": "https://m.example/{url}"}) == url
+    assert mirrors.rewrite_url(url, "https://p.example") == url
 
 
-def test_unknown_mirror_raises_instead_of_silently_direct() -> None:
-    """配了不存在的源却静默直连，是最难查的失败：用户以为开了加速。"""
+def test_proxy_must_be_http() -> None:
     url = "https://github.com/a/b/releases/download/v1/x.whl"
-    with pytest.raises(mirrors.MirrorError):
-        mirrors.rewrite_url(url, mirror="nope", mirrors={"p": "https://m.example/{url}"})
+    with pytest.raises(mirrors.ProxyError):
+        mirrors.rewrite_url(url, "ftp://p.example")
 
 
-def test_template_must_contain_placeholder() -> None:
-    with pytest.raises(mirrors.MirrorError):
-        mirrors.validate_template("p", "https://m.example/")
-
-
-def test_template_must_be_http() -> None:
-    with pytest.raises(mirrors.MirrorError):
-        mirrors.validate_template("p", "ftp://m.example/{url}")
-    with pytest.raises(mirrors.MirrorError):
-        mirrors.validate_template("p", "")
-
-
-def test_describe_lists_direct_first() -> None:
-    cfg = mirrors.GitHubMirrorConfig(mirror="p", mirrors={"p": "https://m.example/{url}"})
-    rows = mirrors.describe(cfg)
-    assert rows[0]["name"] == mirrors.DIRECT
-    assert rows[1]["name"] == "p"
-    assert rows[1]["selected"] is True
-
-
-def test_bad_entries_skipped_when_loading(monkeypatch: pytest.MonkeyPatch) -> None:
-    """单条模板非法 → 只跳过这一条（可选项，不能让整份配置失效）。"""
-
-    def fake_load(instance, _filename):
-        instance.github = {
-            "mirror": "good",
-            "mirrors": {
-                "good": "https://m.example/{url}",
-                "no_placeholder": "https://bad.example/",
-                "not_str": 123,
-            },
-        }
-        return instance
-
-    monkeypatch.setattr("aris.infra.toml.load_config", fake_load)
-    mirrors.get_github_config.cache_clear()
+def test_get_proxy_reads_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "aris.infra.toml.load_config",
+        lambda instance, _name: type(instance)(github_proxy="https://p.example"),
+    )
+    mirrors.get_proxy.cache_clear()
     try:
-        cfg = mirrors.get_github_config()
+        assert mirrors.get_proxy() == "https://p.example"
     finally:
-        mirrors.get_github_config.cache_clear()
-    assert set(cfg.mirrors) == {"good"}
-    assert cfg.mirror == "good"
+        mirrors.get_proxy.cache_clear()
+
+
+def test_invalid_proxy_degrades_to_direct(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "aris.infra.toml.load_config",
+        lambda instance, _name: type(instance)(github_proxy="not-a-url"),
+    )
+    mirrors.get_proxy.cache_clear()
+    try:
+        assert mirrors.get_proxy() == ""
+    finally:
+        mirrors.get_proxy.cache_clear()

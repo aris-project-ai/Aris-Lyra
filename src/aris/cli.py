@@ -798,127 +798,6 @@ def _cmd_store(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_network(args: argparse.Namespace) -> int:
-    """network 命令：mirror list|use|test —— GitHub 下载加速源。
-
-    **只改写下载类地址**（releases/download、raw、archive）；`direct` = 直连。
-    改了配置要重启进程才生效（配置是进程级单例，与其他模块一致）。
-    """
-    import time
-    import urllib.request
-
-    from aris.infra.mirrors import (
-        DIRECT,
-        MirrorError,
-        describe,
-        get_github_config,
-        is_download_url,
-        rewrite_url,
-        validate_template,
-    )
-
-    action = args.network_command
-    cfg = get_github_config()
-
-    if action == "list":
-        print(t("cli.network.header"))
-        for row in describe(cfg):
-            mark = t("cli.network.current") if row["selected"] else ""
-            detail = row["template"] or t("cli.network.direct_desc")
-            print(t("cli.network.row", name=row["name"], detail=detail, mark=mark))
-        return 0
-
-    if action == "add":
-        try:
-            template = validate_template(args.name, args.template)
-        except MirrorError as exc:
-            print(t("cli.network.error", error=exc))
-            return 1
-        _write_network_mirror(args.name, template, select=args.use)
-        print(t("cli.network.added", name=args.name))
-        return 0
-
-    if action == "use":
-        if args.name != DIRECT and args.name not in cfg.mirrors:
-            known = ", ".join([DIRECT, *sorted(cfg.mirrors)])
-            print(t("cli.network.unknown", name=args.name, known=known))
-            return 1
-        _write_network_mirror_selection(args.name)
-        print(t("cli.network.selected", name=args.name))
-        return 0
-
-    if action == "test":
-        url = args.url or (
-            "https://github.com/abetlen/llama-cpp-python/releases/download/"
-            "v0.3.38/llama_cpp_python-0.3.38-py3-none-manylinux2014_x86_64"
-            ".manylinux_2_17_x86_64.whl"
-        )
-        if not is_download_url(url):
-            print(t("cli.network.not_download"))
-            return 2
-        for row in describe(cfg):
-            name = row["name"]
-            try:
-                target = rewrite_url(url, mirror=name, mirrors=cfg.mirrors)
-            except MirrorError as exc:
-                print(t("cli.network.test_fail", name=name, detail=str(exc)))
-                continue
-            started = time.monotonic()
-            try:
-                request = urllib.request.Request(target, method="HEAD")
-                with urllib.request.urlopen(request, timeout=20) as resp:
-                    code = resp.status
-            except OSError as exc:
-                print(t("cli.network.test_fail", name=name, detail=str(exc)))
-                continue
-            elapsed = time.monotonic() - started
-            print(t("cli.network.test_ok", name=name, code=code, seconds=f"{elapsed:.2f}"))
-        return 0
-
-    print(t("common.unknown_subcommand", command="network", value=action))
-    return 2
-
-
-def _write_network_mirror(name: str, template: str, *, select: bool) -> None:
-    """把一条镜像写进 `network.toml`（保留注释与其余键）。"""
-    from aris.infra import toml as toml_module
-
-    path = toml_module.config_path("network.toml")
-    if path is None:
-        raise RuntimeError("找不到 network.toml：先跑一次 `aris serve` 播种配置")
-    lines = path.read_text(encoding="utf-8").splitlines()
-    entry = f'{name} = "{template}"'
-    if any(line.strip().startswith(f"{name} =") for line in lines):
-        lines = [entry if line.strip().startswith(f"{name} =") else line for line in lines]
-    else:
-        lines.append(entry)
-    if select:
-        lines = [
-            (f'mirror = "{name}"' if line.strip().startswith("mirror =") else line)
-            for line in lines
-        ]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def _write_network_mirror_selection(name: str) -> None:
-    """只改 `[github] mirror` 这一行。"""
-    from aris.infra import toml as toml_module
-
-    path = toml_module.config_path("network.toml")
-    if path is None:
-        raise RuntimeError("找不到 network.toml：先跑一次 `aris serve` 播种配置")
-    lines = path.read_text(encoding="utf-8").splitlines()
-    replaced = False
-    for index, line in enumerate(lines):
-        if line.strip().startswith("mirror =") and not replaced:
-            lines[index] = f'mirror = "{name}"'
-            replaced = True
-            break
-    if not replaced:
-        lines.append(f'mirror = "{name}"')
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
 def _cmd_inference(args: argparse.Namespace) -> int:
     """inference 命令：status / hardware / runtime list|install|remove。
 
@@ -937,6 +816,12 @@ def _cmd_inference(args: argparse.Namespace) -> int:
         return _inference_runtime(args)
     if action == "models":
         return _inference_models(args)
+    if action == "load":
+        return _inference_load(args)
+    if action == "unload":
+        return _inference_unload(args)
+    if action == "ps":
+        return _inference_ps(args, json_module=json)
     print(t("common.unknown_subcommand", command="inference", value=action))
     return 2
 
@@ -1013,6 +898,71 @@ def _inference_hardware(args: argparse.Namespace, *, json_module) -> int:
     )
     cpu = info["cpu"]
     print(t("cli.inference.cpu_row", cores=cpu["cores"], threads=cpu["threads"]))
+    return 0
+
+
+def _inference_load(args: argparse.Namespace) -> int:
+    """`aris inference load <model>`：加载到内存（预算不足报 device.oom 并列出可卸载项）。"""
+    from aris.inference.scheduler import BudgetExceeded
+    from aris.inference.service import model_load
+
+    try:
+        info = model_load(
+            args.model_id,
+            artifact_id=args.artifact,
+            mode="explicit" if args.keep else "on_demand",
+            forced=args.force,
+        )
+    except BudgetExceeded as exc:
+        print(t("cli.inference.budget_exceeded", detail=exc))
+        for item in exc.unloadable:
+            print(t("cli.inference.unloadable_row", model=item["model"], mb=item["vram_mb"]))
+        print(t("cli.inference.force_hint"))
+        return 1
+    except RuntimeError as exc:
+        print(t("cli.inference.error", error=exc))
+        return 1
+    print(t("cli.inference.loaded", model=info["model"], state=info["state"]))
+    return 0
+
+
+def _inference_unload(args: argparse.Namespace) -> int:
+    """`aris inference unload <model>`：从内存卸载。"""
+    from aris.inference.service import model_unload
+
+    if not model_unload(args.model_id):
+        print(t("cli.inference.not_loaded", model=args.model_id))
+        return 1
+    print(t("cli.inference.unloaded", model=args.model_id))
+    return 0
+
+
+def _inference_ps(args: argparse.Namespace, *, json_module) -> int:
+    """`aris inference ps`：在内存的模型与预算。"""
+    from aris.inference.service import scheduler_snapshot
+
+    info = scheduler_snapshot()
+    if getattr(args, "json", False):
+        print(json_module.dumps(info, ensure_ascii=False, indent=2))
+        return 0
+    budget = info["budget_mb"] or t("cli.inference.budget_unset")
+    print(t("cli.inference.ps_header", used=info["used_mb"], budget=budget))
+    if not info["models"]:
+        print(t("cli.inference.ps_empty"))
+        return 0
+    for model in info["models"]:
+        mark = t("cli.inference.ps_forced") if model["forced"] else ""
+        print(
+            t(
+                "cli.inference.ps_row",
+                model=model["model"],
+                state=model["state"],
+                mode=model["mode"],
+                mb=model["vram_mb"],
+                idle=model["idle_s"],
+                mark=mark,
+            )
+        )
     return 0
 
 
@@ -2021,6 +1971,19 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
     p_rt_remove.set_defaults(func=_cmd_inference)
     p_inference_runtime.set_defaults(func=_cmd_inference, runtime_command="list")
 
+    p_inf_load = p_inference_sub.add_parser("load", help=t("cli.help.inference.load"))
+    p_inf_load.add_argument("model_id", help=t("cli.help.inference.model_id"))
+    p_inf_load.add_argument("--artifact", default=None, help=t("cli.help.inference.artifact"))
+    p_inf_load.add_argument("--keep", action="store_true", help=t("cli.help.inference.keep"))
+    p_inf_load.add_argument("--force", action="store_true", help=t("cli.help.inference.force"))
+    p_inf_load.set_defaults(func=_cmd_inference)
+    p_inf_unload = p_inference_sub.add_parser("unload", help=t("cli.help.inference.unload"))
+    p_inf_unload.add_argument("model_id", help=t("cli.help.inference.model_id"))
+    p_inf_unload.set_defaults(func=_cmd_inference)
+    p_inf_ps = p_inference_sub.add_parser("ps", help=t("cli.help.inference.ps"))
+    p_inf_ps.add_argument("--json", action="store_true", help=t("cli.inference.json"))
+    p_inf_ps.set_defaults(func=_cmd_inference)
+
     p_inference_models = p_inference_sub.add_parser("models", help=t("cli.help.inference.models"))
     p_models_sub = p_inference_models.add_subparsers(dest="models_command")
     p_models_list = p_models_sub.add_parser("list", help=t("cli.help.inference.models_list"))
@@ -2039,23 +2002,6 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
     p_inference_models.set_defaults(func=_cmd_inference, models_command="list")
     p_inference.set_defaults(func=_cmd_inference, inference_command="status")
 
-    p_network = sub.add_parser("network", help=t("cli.help.network"))
-    p_network_sub = p_network.add_subparsers(dest="network_command")
-    p_net_list = p_network_sub.add_parser("list", help=t("cli.help.network.list"))
-    p_net_list.set_defaults(func=_cmd_network)
-    p_net_add = p_network_sub.add_parser("add", help=t("cli.help.network.add"))
-    p_net_add.add_argument("name", help=t("cli.help.network.name"))
-    p_net_add.add_argument("template", help=t("cli.help.network.template"))
-    p_net_add.add_argument("--use", action="store_true", help=t("cli.help.network.use_now"))
-    p_net_add.set_defaults(func=_cmd_network)
-    p_net_use = p_network_sub.add_parser("use", help=t("cli.help.network.use"))
-    p_net_use.add_argument("name", help=t("cli.help.network.name"))
-    p_net_use.set_defaults(func=_cmd_network)
-    p_net_test = p_network_sub.add_parser("test", help=t("cli.help.network.test"))
-    p_net_test.add_argument("--url", default=None, help=t("cli.help.network.test_url"))
-    p_net_test.set_defaults(func=_cmd_network)
-    p_network.set_defaults(func=_cmd_network, network_command="list")
-
     p_services = sub.add_parser("services", help=t("cli.help.services"))
     p_services_sub = p_services.add_subparsers(dest="services_command")
     p_services_list = p_services_sub.add_parser("list", help=t("cli.help.services.list"))
@@ -2070,7 +2016,6 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
         "services": p_services,
         "backup": p_backup,
         "inference": p_inference,
-        "network": p_network,
     }
     return parser, parsers
 
@@ -2100,7 +2045,6 @@ def main(argv: list[str] | None = None) -> int:
         "services",
         "backup",
         "inference",
-        "network",
     )
     console_level = "INFO" if (args.verbose or args.command in ops_commands) else None
     # chat 命令默认不向控制台输出日志——全屏 TUI 由 prompt_toolkit 接管终端，
@@ -2141,7 +2085,6 @@ def main(argv: list[str] | None = None) -> int:
         "services": "services_command",
         "backup": "backup_command",
         "inference": "inference_command",
-        "network": "network_command",
     }
     for name, attr in sub_attr.items():
         if args.command == name and getattr(args, attr, None) is None:

@@ -25,7 +25,7 @@ def load_all() -> list[ConfigItem]:
     from .inference.conf import InferenceConfig
     from .infra import settings as settings_module
     from .infra.logging import LoggingConfig
-    from .infra.mirrors import NetworkConfig
+    from .infra.mirrors import _NetworkFile
     from .knowledge.conf import KnowledgeConfig
     from .mcp.conf import McpConfig
     from .serve.conf import ServeConfig
@@ -47,8 +47,7 @@ def load_all() -> list[ConfigItem]:
     config_file("webui.toml", scope="global")(WebUIConfig)
     config_file("mcp.toml", scope="global", exclude=("servers",))(McpConfig)
     config_file("inference.toml", scope="global")(InferenceConfig)
-    # [github] 是表（镜像列表），不在通用设置页逐项渲染；镜像选择器 S8 单独做
-    config_file("network.toml", scope="global", exclude=("github",))(NetworkConfig)
+    config_file("network.toml", scope="global")(_NetworkFile)
 
     return list(iter_items())
 

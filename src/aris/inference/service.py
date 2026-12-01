@@ -231,11 +231,68 @@ def _set_default_embedding(model_id: str) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def estimate_vram_mb(model_id: str, artifact_id: str | None = None) -> int:
+    """加载前估算显存占用：artifact 声明优先，否则按文件体积 × 1.2。
+
+    **必须在加载前算**：预算不足要拒绝，不能等加载完才发现（S5 §7）。
+    """
+    from .catalog import models
+
+    entry = models.read_entry(model_id)
+    if entry is None:
+        return 0
+    artifact = entry.artifact(artifact_id or None)
+    if artifact is None:
+        return 0
+    if artifact.min_vram_mb:
+        return int(artifact.min_vram_mb)
+    return int(artifact.total_bytes / (1024 * 1024) * 1.2)
+
+
+def model_load(
+    model_id: str,
+    *,
+    artifact_id: str | None = None,
+    mode: str = "on_demand",
+    forced: bool = False,
+) -> dict[str, Any]:
+    """总线服务：加载一个本地模型到内存（幂等）。"""
+    from .scheduler import scheduler
+
+    need_mb = estimate_vram_mb(model_id, artifact_id)
+    model = scheduler().load(
+        model_id,
+        artifact_id or "",
+        mode=mode,
+        need_mb=need_mb,
+        forced=forced,
+    )
+    return model.status()
+
+
+def model_unload(model_id: str) -> bool:
+    """总线服务：卸载一个本地模型。"""
+    from .scheduler import scheduler
+
+    return scheduler().unload(model_id)
+
+
+def scheduler_snapshot() -> dict[str, Any]:
+    """总线服务：调度视图（预算 / 已用 / 模型表）。"""
+    from .scheduler import scheduler
+
+    return scheduler().snapshot()
+
+
 __all__ = [
+    "estimate_vram_mb",
     "hardware",
     "model_add_recommended",
+    "model_load",
+    "model_unload",
     "runtime_install",
     "runtime_list",
     "runtime_remove",
+    "scheduler_snapshot",
     "status",
 ]
