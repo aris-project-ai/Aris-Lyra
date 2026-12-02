@@ -31,7 +31,8 @@ S6 只做地基，不做 WebChat 完整渲染、记忆抽取、Matrix 平台适�
 - 内容块 schema（§8.2 定稿）：`blocks` = 有序资源块数组（Image / Audio / File / Unknown 兜底），**不含 text 块**（文本真值在 `content` 列）；保留 `type` 扩展位；v1 不做视频内容块、不做实时视频。
 - 图片原样落库：内容块 + `<data>/` 文件；发送给模型只是投影，不改历史。
 - 图片发送投影：按当前模型 `图形理解` 能力决定原生发图 / 转述 / 占位；转述默认关，失败退回占位并记日志，不阻断对话。
-- 图片预处理：发送前生成预览，原始文件不动；最长边 1280、不放大；编码后严格小于 512 KiB；自动修正方向；透明通道 PNG；GIF/动图均匀抽 9 帧拼 3×3；重编码剥离无用元数据。
+- 图片预处理：发送前生成预览，原始文件不动；最长边 1280、不放大；编码后严格小于 512 KiB；自动修正方向；透明通道 PNG；GIF/动图均匀抽 9 帧拼 3×3；重编码剥离无用元数据；**预览按需生成、按内容 hash 缓存**（与转述缓存同思路，不逐轮重算）。
+- **图片发送模式（2026-12-03 定）**：`multimodal.toml [image] send_original`（默认 `false`）——`false` = 发送预处理后的预览；`true` = **原图直发**（跳过缩放 / 重编码 / 抽帧 / 剥元数据 / EXIF 转向，原字节直发，质量优先；代价是更大的请求体与视觉 token）。转述输入跟随同一模式。多图原图可能超提供方请求体上限，提供方报错走正常错误路径，**不做自动回落**（实测后再议请求级预算）。
 - 会话/消息表：`chat_sessions` + `chat_messages`；`status active|closed`；每 `cid` 唯一 active；`seq` 单调递增；compact 行带 `covers_upto_seq`。
 - 思考链两列：`reasoning_content` / `reasoning_blocks`；存储与读取允许；检索/摘要输入禁止。
 - 入站契约：`chat.submit(inbound) -> SubmitResult(accepted, reason, batch_id)`，同步只入队、不调模型。
@@ -60,7 +61,8 @@ S6 只做地基，不做 WebChat 完整渲染、记忆抽取、Matrix 平台适�
 - 图片始终原样落库（内容块 + `<data>/` 文件）；发送给模型只是投影，不改历史。
 - 模型支持图形理解则原生发图；不支持则按 `image_caption.enabled` 转述或降级 `[图片]` 占位；界面提示“当前模型看不到图”属于 UI 表达，本批只保留数据/投影能力。
 - `multimodal.toml` 随档：`image_caption.enabled` 默认关；`provider/model/prompt` 可配；转述结果按图片内容 hash 缓存；转述失败退回占位 + 记日志，不阻断对话。
-- 预处理默认值：最长边 1280、不放大；编码后严格小于 512 KiB；自动修正方向；透明 PNG；GIF/动图均匀抽 9 帧拼 3×3；重编码剥无用元数据。
+- 预处理默认值：最长边 1280、不放大；编码后严格小于 512 KiB；自动修正方向；透明 PNG；GIF/动图均匀抽 9 帧拼 3×3；重编码剥无用元数据；预览按需生成 + hash 缓存。
+- 图片发送模式：`[image] send_original`（默认 false）——false = 发预览；true = 原图直发（全跳预处理）；转述输入跟随同一模式；无自动回落。
 - 音频 v1 走内容块/能力适配，不做独立 STT/TTS；视频不做。
 
 ### 4.2 会话与消息存储
@@ -96,7 +98,7 @@ S6 只做地基，不做 WebChat 完整渲染、记忆抽取、Matrix 平台适�
 |---|---|---|---|
 | T0 | 拆分并维护 S6 施工文档 | `docs/process/v1/S6-message-content-model.md` | 范围/非目标/验收/风险与本计划一致；实现前先更新文档 |
 | T1 | 内容块模型与规范化 | `src/aris/chat/content.py`（新）、`src/aris/core/llm/message.py`（按需扩展）、相关测试 | 文本占位与图片/音频/文件/未知块可构造、序列化、校验、roundtrip；未知 type = UnknownBlock 原样保留 + 投影占位（§8.2 已定） |
-| T2 | 图片预处理与发送投影 | `src/aris/chat/content.py` 或独立模块、`src/aris/seed/config/multimodal.toml`（新）、`src/aris/chat/conf.py` 或 multimodal conf | 预处理产物符合尺寸/体积/格式规则；投影不改历史；转述默认关、缓存命中、失败降级占位 |
+| T2 | 图片预处理与发送投影 | `src/aris/chat/content.py` 或独立模块、`src/aris/seed/config/multimodal.toml`（新）、`src/aris/chat/conf.py` 或 multimodal conf | 预处理产物符合尺寸/体积/格式规则；`send_original` 两态覆盖（原图直发 / 预览）与转述输入跟随；投影不改历史；转述默认关、缓存命中、失败降级占位 |
 | T3 | chat 迁移与 schema | `src/aris/chat/migrations.py`（新）、`src/aris/chat/__init__.py`、必要时 `src/aris/chat/register.py` | `chat_sessions/chat_messages` 迁移可应用；部分唯一索引生效；迁移幂等 |
 | T4 | 会话状态机 | `src/aris/chat/session.py`、`src/aris/chat/history.py`（新，按需） | 每 cid 单 active；轮换/`/#new-s` 事务切换；执行时解析 active；`session_stale`；active 丢失自动恢复 |
 | T5 | 控制项队列、入站契约与攒批器 | `src/aris/chat/submit.py`（新）、`src/aris/chat/queue.py`（新）、`src/aris/chat/commands.py`、`src/aris/seed/config/chat.toml` | `chat.submit` 同步入队；攒批状态机（空闲空缓冲即时发车 / 执行中缓冲排队 / 轮末先清已封批）；控制项冲刷待生成批次；命令不进历史；顺序与发送顺序一致 |
