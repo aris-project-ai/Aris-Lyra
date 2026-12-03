@@ -81,6 +81,7 @@ def assemble() -> None:
     set_assembled(assembled)
 
     # 核心基础设施始终装配（LLM 配置 / 总线审计是全局能力，不在模块开关内）
+    import aris.chat
     import aris.core.llm  # noqa: F401  —— llm.stream / llm.race / llm.deltas
     from aris.core.llm import fetch as _fetch  # noqa: F401  —— llm.fetch.* / llm.missing.*
     from aris.core.llm import manage as _manage  # noqa: F401  —— llm.providers.*

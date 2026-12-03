@@ -9,6 +9,7 @@
 经总线 `character.system_prompt(cid)` 拿（不再直引 character 模块常量）。
 """
 
+from . import migrations  # noqa: F401  —— 登记建表迁移（chat 非可关模块，import 即登记）
 from .commands import COMMAND_HELP, command_help, parse_command
 from .session import ChatSession
 from .tui import ChatTUI

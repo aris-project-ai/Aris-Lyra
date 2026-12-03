@@ -47,6 +47,7 @@ ALLOWED_TARGETS = {"core", "infra", "csrc"}
 
 # 允许的跨模块迁移登记：(src_module, target_module, target_module_path)
 MIGRATION_ALLOWLIST = {
+    ("chat", "store", "store.migrate"),  # S6：chat 建表迁移（chat 非可关模块，import 即登记）
     ("knowledge", "store", "store.migrate"),
     ("knowledge", "store", "store.embedding"),
     ("memory", "store", "store.migrate"),
