@@ -11,12 +11,15 @@ M1 上收后会话**不自建**引擎 / 工具注册表 / 技能管理器 / agen
 from __future__ import annotations
 
 import datetime
+import json
 import os
 import select
 import sys
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+
+from loguru import logger
 
 from ..behavior import BehaviorRuntime, LoopEventType
 from ..behavior.runtime import get_runtime
@@ -31,6 +34,7 @@ from .commands import (
     parse_command,
 )
 from .conf import get_chat_config
+from .migrations import SESSIONS_TABLE
 
 # 兜底人设：仅当 character 模块未注册（服务缺失）时使用，正常路径不会走到
 _FALLBACK_SYSTEM_PROMPT = (
@@ -57,6 +61,131 @@ def _default_system_prompt(cid: str | None) -> str:
 
 
 _chat_config = get_chat_config()
+
+
+# ---------- 会话状态机（§4.4：chat_sessions 行操作；store 不可用时降级内存） ----------
+
+
+@dataclass(frozen=True)
+class ActiveSession:
+    """一行 active 会话（chat_sessions 的物化读取）。"""
+
+    session_id: str
+    cid: str
+    started_at: datetime.datetime
+    last_active: datetime.datetime
+
+
+def _insert_active(conn: object, cid: str, *, source: str) -> ActiveSession:
+    """插入一行 active 会话（不提交；事务边界归调用方）。"""
+    sources = json.dumps([{"platform": source}])
+    row = conn.execute(
+        "INSERT INTO " + SESSIONS_TABLE + " (cid, sources) VALUES (%s, %s::jsonb) "
+        "RETURNING session_id::text, started_at, last_active",
+        (cid, sources),
+    ).fetchone()
+    return ActiveSession(session_id=row[0], cid=cid, started_at=row[1], last_active=row[2])
+
+
+def ensure_active_session(cid: str | None, *, source: str = "tui") -> ActiveSession | None:
+    """取当前 active 会话；无则补建（首建 info；回档 / 损坏导致的缺失记 error）。"""
+    if cid is None:
+        return None
+    with call("store.connect") as conn:
+        row = conn.execute(
+            "SELECT session_id::text, started_at, last_active FROM "
+            + SESSIONS_TABLE
+            + " WHERE cid = %s AND status = 'active'",
+            (cid,),
+        ).fetchone()
+        if row is not None:
+            return ActiveSession(session_id=row[0], cid=cid, started_at=row[1], last_active=row[2])
+        existed = conn.execute(
+            "SELECT 1 FROM " + SESSIONS_TABLE + " WHERE cid = %s LIMIT 1", (cid,)
+        ).fetchone()
+        if existed is not None:
+            logger.error(f"cid={cid} 存在历史会话但没有 active 行（回档或损坏），自动新建 active")
+        else:
+            logger.info(f"cid={cid} 首个会话，创建 active 行")
+        session = _insert_active(conn, cid, source=source)
+        conn.commit()
+        return session
+
+
+def rotate_session(cid: str | None, *, source: str = "tui") -> ActiveSession | None:
+    """轮换：一个事务内旧 active 置 closed + 插入新 active（空闲轮换与 /#new-s 共用）。"""
+    if cid is None:
+        return None
+    with call("store.connect") as conn, conn.transaction():
+        conn.execute(
+            "UPDATE " + SESSIONS_TABLE + " SET status = 'closed', last_active = now()"
+            " WHERE cid = %s AND status = 'active'",
+            (cid,),
+        )
+        return _insert_active(conn, cid, source=source)
+
+
+def active_session_id(cid: str | None) -> str | None:
+    """读当前 active 会话 id（session_stale 校验用）；PG 不可用返回 None。"""
+    if cid is None or not has_service("store.connect"):
+        return None
+    try:
+        with call("store.connect") as conn:
+            row = conn.execute(
+                "SELECT session_id::text FROM "
+                + SESSIONS_TABLE
+                + " WHERE cid = %s AND status = 'active'",
+                (cid,),
+            ).fetchone()
+            return row[0] if row else None
+    except Exception as exc:  # noqa: BLE001 —— 会话行不可用时按「无 active」处理
+        logger.warning(f"读 active 会话失败（cid={cid}）：{type(exc).__name__}: {exc}")
+        return None
+
+
+# ---------- 时间感知（§4.4：只进请求副本，不写历史） ----------
+
+
+_WEEKDAYS = "一二三四五六日"
+
+
+def format_time_line(now: datetime.datetime, *, show_timezone: bool = False) -> str:
+    """契约格式：[当前时间 2026-12-04 01:30 周四]，show_timezone 时附 UTC 偏移。"""
+    line = f"[当前时间 {now:%Y-%m-%d %H:%M} 周{_WEEKDAYS[now.weekday()]}"
+    if show_timezone:
+        offset = now.strftime("%z")
+        line += f" UTC{offset[:3]}:{offset[3:]}"
+    return line + "]"
+
+
+class TimeAwareness:
+    """「知道当前时间」的保鲜状态（三来源：get_current_time 返回 / time_gap 行 / 本注入）。"""
+
+    def __init__(self, *, enabled: bool, refresh_minutes: int, show_timezone: bool) -> None:
+        self.enabled = enabled
+        self.refresh = datetime.timedelta(minutes=refresh_minutes)
+        self.show_timezone = show_timezone
+        self.last_known: datetime.datetime | None = None
+
+    def mark_known(self, now: datetime.datetime) -> None:
+        """任一来源「知道了时间」都刷新保鲜期。"""
+        self.last_known = now
+
+    def due(self, now: datetime.datetime) -> bool:
+        """开启且超过刷新间隔（新会话 / 重启后 last_known 为 None → 首轮补一次）。"""
+        if not self.enabled:
+            return False
+        return self.last_known is None or now - self.last_known >= self.refresh
+
+    def reset(self) -> None:
+        """新会话 / 重启后视为不知道时间。"""
+        self.last_known = None
+
+
+def estimate_tokens(text: str) -> int:
+    """粗估 token：CJK 约 1 字 / token，ASCII 约 4 字符 / token（不承诺对齐计费口径）。"""
+    cjk = sum(1 for ch in text if ord(ch) > 0x2E7F)
+    return cjk + (len(text) - cjk) // 4 + 1
 
 
 @dataclass
@@ -158,6 +287,25 @@ class ChatSession:
         self.history: list[Message] = [
             Message(role=MessageRole.SYSTEM, content=self._system_prompt)
         ]
+        # 与 history 平行的时间戳（None = 无时间语义，如 system 行）；time_gap 判定用
+        self._history_stamps: list[datetime.datetime | None] = [None]
+        # 会话状态机（§4.4）：chat_sessions 行；store 不可用 → 内存模式（TUI 照常对话）
+        self._session_pg_ok = has_service("store.connect")
+        self._session: ActiveSession | None = None
+        if self._session_pg_ok:
+            try:
+                self._session = ensure_active_session(cid)
+            except Exception as exc:  # noqa: BLE001 —— 会话行不可用退内存模式，不阻断对话
+                self._session_pg_ok = False
+                logger.warning(
+                    f"会话行不可用，本轮内存模式对话（cid={cid}）：{type(exc).__name__}: {exc}"
+                )
+        # 时间感知（§4.4）：超过保鲜期才在请求副本里补时间
+        self._awareness = TimeAwareness(
+            enabled=_chat_config.time_awareness_enabled,
+            refresh_minutes=_chat_config.time_awareness_refresh_minutes,
+            show_timezone=_chat_config.time_awareness_show_timezone,
+        )
         # 降级恢复状态：降级后记住实际生效的模型，下一轮竞速回主模型
         self._degraded_model: str | None = None
         log_dir = data_dir / "logs" / datetime.date.today().isoformat()
@@ -165,9 +313,34 @@ class ChatSession:
         self._log_dir = log_dir
 
     def new_session(self) -> str:
-        """开启新会话（新 `session_id`，清空内存上下文，保留系统提示词），返回反馈文本。"""
-        self.history = [Message(role=MessageRole.SYSTEM, content=self._system_prompt)]
+        """开启新会话（/#new-s）：一个事务内旧 active 置 closed + 新 active；清空内存上下文。"""
+        self._start_new_session()
         return t("cli.chat.new_session")
+
+    def _start_new_session(self) -> None:
+        """轮换会话行（PG 可用时）并重置内存上下文 / 时间戳 / 时间感知。"""
+        if self._session_pg_ok:
+            try:
+                self._session = rotate_session(self.cid)
+            except Exception as exc:  # noqa: BLE001 —— 轮换失败退内存模式，不阻断对话
+                self._session_pg_ok = False
+                logger.warning(f"会话轮换失败，内存模式继续：{type(exc).__name__}: {exc}")
+        self.history = [Message(role=MessageRole.SYSTEM, content=self._system_prompt)]
+        self._history_stamps = [None]
+        self._awareness.reset()
+
+    def _maybe_rotate_idle(self) -> None:
+        """空闲轮换：会话行 last_active 超过 session_idle_hours → 换新会话（§4.4）。"""
+        if not self._session_pg_ok or self._session is None:
+            return
+        idle_limit = datetime.timedelta(hours=_chat_config.session_idle_hours)
+        if datetime.datetime.now() - self._session.last_active < idle_limit:
+            return
+        logger.info(
+            f"会话空闲超过 {_chat_config.session_idle_hours} 小时，轮换新会话"
+            f"（旧 {self._session.session_id}）"
+        )
+        self._start_new_session()
 
     def set_model(self, model_id: str) -> str:
         """切换模型；id 不在可用列表时返回错误文本，不切换。"""
@@ -194,6 +367,10 @@ class ChatSession:
             return CommandResult(text=command_help())
         if parsed.name in {"new-s", "#new-s"}:
             return CommandResult(text=self.new_session())
+        if parsed.name == "new":
+            # §8.4：S6 仅识别 + 明确未就绪提示；主动 compact 随记忆批次（S10）接通
+            logger.warning("指令 /#new 未就绪（主动 compact 待 S10），已忽略且不产生副作用")
+            return CommandResult(text=t("cli.chat.new_not_ready"))
         if parsed.name == "clear":
             return CommandResult(text="", clear=True)
         if parsed.name == "model":
@@ -225,11 +402,13 @@ class ChatSession:
         若 should_stop 回调返回 True，则中断并回滚未完成的 user 消息。
         """
         self.history.append(Message(role=MessageRole.USER, content=text))
+        self._history_stamps.append(datetime.datetime.now())
+        self._maybe_rotate_idle()
         interrupted = False
         reply = ""
         for event in call(
             "loop.run",
-            list(self.history),
+            self._build_request(),
             model_id=self.model_id,
             tools_enabled=self.tools_enabled,
             thinking=self.thinking,
@@ -260,8 +439,10 @@ class ChatSession:
         if interrupted:
             if self.history and self.history[-1].role == MessageRole.USER:
                 self.history.pop()  # 撤掉未完成轮次的用户消息
+                self._history_stamps.pop()
             return
         self.history.append(Message(role=MessageRole.ASSISTANT, content=reply))
+        self._history_stamps.append(datetime.datetime.now())
         self._append_log(text, reply)
 
     def _append_log(self, user_text: str, reply: str) -> None:
@@ -270,6 +451,38 @@ class ChatSession:
         with _chat_log_path(self._log_dir).open("a", encoding="utf-8") as f:
             f.write(f"[{ts}] 用户: {user_text}\n")
             f.write(f"[{ts}] Aris: {reply}\n")
+
+    def _build_request(self) -> list[Message]:
+        """组装本轮请求副本：time_gap 行与时间感知注入只改副本，不写历史。"""
+        now = datetime.datetime.now()
+        request: list[Message] = []
+        prev_stamp: datetime.datetime | None = None
+        gap_minutes = _chat_config.time_gap_minutes
+        show_tz = self._awareness.show_timezone
+        for msg, stamp in zip(self.history, self._history_stamps, strict=True):
+            content = msg.content
+            if (
+                stamp is not None
+                and gap_minutes > 0
+                and prev_stamp is not None
+                and stamp - prev_stamp >= datetime.timedelta(minutes=gap_minutes)
+            ):
+                # 相邻消息间隔超限：该消息前插一行时间（取消息自身的时刻）
+                content = format_time_line(stamp, show_timezone=show_tz) + chr(10) + (content or "")
+                self._awareness.mark_known(stamp)
+            if stamp is not None:
+                prev_stamp = stamp
+            request.append(replace(msg, content=content))
+        if self._awareness.due(now):
+            for index in range(len(request) - 1, -1, -1):
+                if request[index].role == MessageRole.USER:
+                    msg = request[index]
+                    line = format_time_line(now, show_timezone=show_tz)
+                    line += chr(10) + (msg.content or "")
+                    request[index] = replace(msg, content=line)
+                    break
+            self._awareness.mark_known(now)
+        return request
 
     def repl(self) -> int:
         """进入交互式对话循环。

@@ -1,4 +1,4 @@
-# chat 模块配置（agent loop / 会话 / 对话日志）
+# chat 模块配置（agent loop / 会话 / 对话日志 / 入站攒批）
 # 缺省即用代码内默认值；本文件为完整可调项清单
 
 # --- LLM 采样参数（None=不传，由提供方决定）---
@@ -16,10 +16,27 @@ log_rotation_bytes = 10485760
 # 非 TUI 环境下工具结果预览截断长度（字符）
 tool_result_preview_len = 60
 
+# --- 会话轮换（§4.4）---
+# session_idle_hours = 24              # 空闲上限（小时），超过即轮换新会话；上限 120
+# buffer_scope = "per_chat"            # per_chat=每来源一份缓冲 / session=整会话一份
+# batch_window = 1.5                   # 静默封批窗口（秒）；空闲且缓冲空的消息立即发车，不受此窗口影响
+# batch_max_messages = 8               # 攒满即封（0=关闭该项）
+# batch_max_tokens = 4000              # 攒满即封（token 估算；与上一项至少开一个）
+
+# --- 入口背压（§4.4）---
+# queue_max_messages = 200             # 待处理缓冲上限（条）；超出丢最旧，不拒新消息
+# queue_overflow_preview_len = 160     # 被丢消息保留的预览长度（字符）
+# queue_overflow_max_entries = 50      # 溢出块里最多保留的预览条数
+
 # --- 时间感知（§4.4，S6 落地）---
+# time_gap_minutes = 10                # 相邻消息间隔超限（分钟）在消息前插时间行；0=关闭
 # time_awareness_enabled = false
 # time_awareness_refresh_minutes = 30
 # time_awareness_show_timezone = false
+
+# --- JSONL 留档（§4.4 三层存储；先 JSONL 后 PG）---
+# history_jsonl_enabled = true
+# history_jsonl_max_bytes = 33554432   # 单 part 上限（32 MiB），超过切 part-002...
 
 # --- 工具循环（§3.9，S7 落地；以下为契约默认值，代码落地前不生效）---
 # eager: wait=默认输出完再执行 / native=原生信号提前执行(默认) / auto=兼容自解析 / manual=强兼全自解析

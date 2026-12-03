@@ -15,6 +15,7 @@ from ..i18n import t
 COMMANDS: tuple[tuple[str, str], ...] = (
     ("/#help", "cli.chat.cmd.help"),
     ("/#clear", "cli.chat.cmd.clear"),
+    ("/#new", "cli.chat.cmd.new"),
     ("/#new-s", "cli.chat.cmd.new_s"),
     ("/#model", "cli.chat.cmd.model"),
     ("/#quit", "cli.chat.cmd.quit"),
