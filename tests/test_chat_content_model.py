@@ -191,9 +191,11 @@ def test_invalid_path_raises(bad_path: str) -> None:
 
 
 @pytest.fixture()
-def state_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """预览 / 转述缓存重定向到临时目录，避免污染真实 <data>/state。"""
-    monkeypatch.setattr(paths, "state_dir", lambda: tmp_path)
+def data_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """把 <data>/ 重定向到临时目录（块路径解析与预览 / 转述缓存都落在里面）。"""
+    monkeypatch.setattr(paths, "data_root", lambda: tmp_path)
+    media = tmp_path / "chat" / "media"
+    media.mkdir(parents=True, exist_ok=True)
     return tmp_path
 
 
@@ -202,9 +204,11 @@ def _make_jpeg(path: Path, size: tuple[int, int] = (2000, 1500)) -> Path:
     return path
 
 
-def _image_block(path: Path, mime: str = "image/jpeg") -> ImageBlock:
+def _image_block(
+    path: Path, relative: str = "chat/media/src.jpg", mime: str = "image/jpeg"
+) -> ImageBlock:
     return ImageBlock(
-        path="chat/media/x.jpg",
+        path=relative,
         mime=mime,
         width=2000,
         height=1500,
@@ -213,8 +217,8 @@ def _image_block(path: Path, mime: str = "image/jpeg") -> ImageBlock:
     )
 
 
-def test_preview_scales_down_and_caches(state_dir: Path) -> None:
-    src = _make_jpeg(state_dir / "src.jpg")
+def test_preview_scales_down_and_caches(data_env: Path) -> None:
+    src = _make_jpeg(data_env / "src.jpg")
     preview = prepare_preview(src)
     with Image.open(preview) as out:
         assert max(out.size) == 1280
@@ -223,15 +227,15 @@ def test_preview_scales_down_and_caches(state_dir: Path) -> None:
     assert preview.stat().st_mtime_ns == first  # 第二次命中缓存，未重写
 
 
-def test_preview_no_upscale(state_dir: Path) -> None:
-    src = _make_jpeg(state_dir / "small.jpg", (500, 400))
+def test_preview_no_upscale(data_env: Path) -> None:
+    src = _make_jpeg(data_env / "small.jpg", (500, 400))
     preview = prepare_preview(src)
     with Image.open(preview) as out:
         assert out.size == (500, 400)
 
 
-def test_preview_exif_transposed(state_dir: Path) -> None:
-    src = state_dir / "rotated.jpg"
+def test_preview_exif_transposed(data_env: Path) -> None:
+    src = data_env / "rotated.jpg"
     img = Image.new("RGB", (200, 100), "green")
     exif = Image.Exif()
     exif[274] = 6  # orientation：显示时顺时针转 90°
@@ -241,15 +245,15 @@ def test_preview_exif_transposed(state_dir: Path) -> None:
         assert out.size == (100, 200)
 
 
-def test_preview_transparent_becomes_png(state_dir: Path) -> None:
-    src = state_dir / "alpha.png"
+def test_preview_transparent_becomes_png(data_env: Path) -> None:
+    src = data_env / "alpha.png"
     Image.new("RGBA", (300, 200), (255, 0, 0, 128)).save(src, format="PNG")
     preview = prepare_preview(src)
     assert preview.suffix == ".png"
 
 
-def test_preview_animated_gif_grid(state_dir: Path) -> None:
-    src = state_dir / "anim.gif"
+def test_preview_animated_gif_grid(data_env: Path) -> None:
+    src = data_env / "anim.gif"
     frames = [Image.new("RGB", (100, 80), color) for color in ("red", "blue")]
     frames[0].save(src, format="GIF", save_all=True, append_images=frames[1:], duration=100, loop=0)
     preview = prepare_preview(src)
@@ -257,9 +261,9 @@ def test_preview_animated_gif_grid(state_dir: Path) -> None:
         assert out.size == (300, 240)  # 3×3 网格，帧尺寸 100×80
 
 
-def test_resolve_original_vs_preview(state_dir: Path) -> None:
-    src = _make_jpeg(state_dir / "src.jpg")
-    block = _image_block(src)
+def test_resolve_original_vs_preview(data_env: Path) -> None:
+    src = _make_jpeg(data_env / "chat" / "media" / "src.jpg")
+    block = _image_block(src, "chat/media/src.jpg")
     original = resolve_image_source(src, block.mime, send_original=True)
     assert original.data == src.read_bytes()
     assert original.mime == "image/jpeg"
@@ -268,31 +272,31 @@ def test_resolve_original_vs_preview(state_dir: Path) -> None:
     assert preview.mime == "image/jpeg"
 
 
-def test_project_assistant_image_placeholder(state_dir: Path) -> None:
-    src = _make_jpeg(state_dir / "src.jpg")
-    block = _image_block(src)
+def test_project_assistant_image_placeholder(data_env: Path) -> None:
+    src = _make_jpeg(data_env / "chat" / "media" / "src.jpg")
+    block = _image_block(src, "chat/media/src.jpg")
     items = project_message_blocks("assistant", [block], vision_capable=True)
     assert items == [ProjectedPlaceholder(text=IMAGE_PLACEHOLDER, reason="assistant_role")]
 
 
-def test_project_vision_native_original(state_dir: Path) -> None:
-    src = _make_jpeg(state_dir / "src.jpg")
-    block = _image_block(src)
+def test_project_vision_native_original(data_env: Path) -> None:
+    src = _make_jpeg(data_env / "chat" / "media" / "src.jpg")
+    block = _image_block(src, "chat/media/src.jpg")
     items = project_message_blocks("user", [block], vision_capable=True, send_original=True)
     assert isinstance(items[0], NativeImage)
     assert items[0].data == src.read_bytes()
 
 
-def test_project_no_vision_placeholder(state_dir: Path) -> None:
-    src = _make_jpeg(state_dir / "src.jpg")
-    block = _image_block(src)
+def test_project_no_vision_placeholder(data_env: Path) -> None:
+    src = _make_jpeg(data_env / "chat" / "media" / "src.jpg")
+    block = _image_block(src, "chat/media/src.jpg")
     items = project_message_blocks("user", [block], vision_capable=False, caption_enabled=False)
     assert items == [ProjectedPlaceholder(text=IMAGE_PLACEHOLDER, reason="no_vision")]
 
 
-def test_project_caption_cache(state_dir: Path) -> None:
-    src = _make_jpeg(state_dir / "src.jpg")
-    block = _image_block(src)
+def test_project_caption_cache(data_env: Path) -> None:
+    src = _make_jpeg(data_env / "chat" / "media" / "src.jpg")
+    block = _image_block(src, "chat/media/src.jpg")
     calls: list[int] = []
 
     def describe(data: bytes, mime: str) -> str:
@@ -321,9 +325,9 @@ def test_project_caption_cache(state_dir: Path) -> None:
     assert len(calls) == 1  # 第二次命中缓存，未再调用转述
 
 
-def test_project_caption_failure_placeholder(state_dir: Path) -> None:
-    src = _make_jpeg(state_dir / "src.jpg")
-    block = _image_block(src)
+def test_project_caption_failure_placeholder(data_env: Path) -> None:
+    src = _make_jpeg(data_env / "chat" / "media" / "src.jpg")
+    block = _image_block(src, "chat/media/src.jpg")
 
     def broken(data: bytes, mime: str) -> str:
         raise RuntimeError("视觉模型不可用")
@@ -339,7 +343,7 @@ def test_project_caption_failure_placeholder(state_dir: Path) -> None:
     assert items == [ProjectedPlaceholder(text=IMAGE_PLACEHOLDER, reason="caption_failed")]
 
 
-def test_project_audio_file_unknown_placeholders(state_dir: Path) -> None:
+def test_project_audio_file_unknown_placeholders() -> None:
     from aris.core.llm.content import AudioBlock, UnknownBlock
 
     items = project_message_blocks(

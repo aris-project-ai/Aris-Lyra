@@ -165,6 +165,11 @@ def prepare_preview(src: Path) -> Path:
     return target
 
 
+def _absolute_media_path(relative: str) -> Path:
+    """块路径相对 `<data>/`（如 `chat/media/.../x.webp`），读取前换算成绝对路径。"""
+    return paths.data_root() / relative
+
+
 def resolve_image_source(path: Path, mime: str, *, send_original: bool) -> NativeImage:
     """按发送模式取图：原图直发或预处理预览；原文件缺失抛 OSError 由调用方降级。"""
     if send_original:
@@ -185,7 +190,9 @@ def _project_caption(
     if cache.is_file():
         return ProjectedCaption(text=cache.read_text(encoding="utf-8"))
     try:
-        source = resolve_image_source(Path(block.path), block.mime, send_original=send_original)
+        source = resolve_image_source(
+            _absolute_media_path(block.path), block.mime, send_original=send_original
+        )
         text = describe(source.data, source.mime).strip()
         if not text:
             raise ValueError("转述结果为空")
@@ -215,7 +222,9 @@ def _project_one(
                 return ProjectedPlaceholder(text=IMAGE_PLACEHOLDER, reason="no_vision")
             return _project_caption(block, send_original=send_original, describe=describe)
         try:
-            source = resolve_image_source(Path(block.path), block.mime, send_original=send_original)
+            source = resolve_image_source(
+                _absolute_media_path(block.path), block.mime, send_original=send_original
+            )
         except OSError as exc:
             logger.warning(f"图片源文件读取失败（{block.path}）：{exc}；降级占位")
             return ProjectedPlaceholder(text=IMAGE_PLACEHOLDER, reason="source_missing")
