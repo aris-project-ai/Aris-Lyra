@@ -1,0 +1,15 @@
+# 多模态发送配置（随档）：图片发送模式与图片转述。
+# 契约：docs/process/v1/S6-message-content-model.md §4.1 / §8.2
+
+[image]
+# false = 发送预处理后的预览（默认：最长边 1280、编码 <512 KiB、EXIF 转正、透明 PNG、动图抽 9 帧拼 3×3）
+# true  = 原图直发（跳过全部预处理，质量优先；代价是更大的请求体与视觉 token）
+send_original = false
+
+[image_caption]
+# 图片转述：当前模型无视觉能力时，把图转成文字描述发给它（按图片内容 hash 缓存，默认关）
+# provider / model 指定视觉模型（可与主模型同一连接）；prompt 留空 = 内置中文描述提示词
+enabled = false
+provider = ""
+model = ""
+prompt = ""

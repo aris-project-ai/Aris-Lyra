@@ -1,7 +1,20 @@
-"""S6 内容块模型测试：构造、序列化、校验、roundtrip 与未知类型兜底。"""
+"""S6 内容块模型测试：构造、序列化、校验、roundtrip 与未知类型兜底；T2 预处理与投影。"""
+
+from pathlib import Path
 
 import pytest
+from PIL import Image
 
+from aris.chat.content import (
+    IMAGE_PLACEHOLDER,
+    NativeImage,
+    ProjectedCaption,
+    ProjectedPlaceholder,
+    file_sha256,
+    prepare_preview,
+    project_message_blocks,
+    resolve_image_source,
+)
 from aris.core.llm.content import (
     AudioBlock,
     ContentBlockError,
@@ -13,6 +26,7 @@ from aris.core.llm.content import (
     blocks_to_json,
 )
 from aris.core.llm.message import Message
+from aris.infra import paths
 
 
 def image_dict() -> dict:
@@ -171,3 +185,178 @@ def test_invalid_path_raises(bad_path: str) -> None:
     data["path"] = bad_path
     with pytest.raises(ContentBlockError):
         block_from_dict(data)
+
+
+# ---------- T2：预处理与发送投影 ----------
+
+
+@pytest.fixture()
+def state_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """预览 / 转述缓存重定向到临时目录，避免污染真实 <data>/state。"""
+    monkeypatch.setattr(paths, "state_dir", lambda: tmp_path)
+    return tmp_path
+
+
+def _make_jpeg(path: Path, size: tuple[int, int] = (2000, 1500)) -> Path:
+    Image.new("RGB", size, "orange").save(path, format="JPEG")
+    return path
+
+
+def _image_block(path: Path, mime: str = "image/jpeg") -> ImageBlock:
+    return ImageBlock(
+        path="chat/media/x.jpg",
+        mime=mime,
+        width=2000,
+        height=1500,
+        size=path.stat().st_size,
+        sha256=file_sha256(path),
+    )
+
+
+def test_preview_scales_down_and_caches(state_dir: Path) -> None:
+    src = _make_jpeg(state_dir / "src.jpg")
+    preview = prepare_preview(src)
+    with Image.open(preview) as out:
+        assert max(out.size) == 1280
+    first = preview.stat().st_mtime_ns
+    assert prepare_preview(src) == preview
+    assert preview.stat().st_mtime_ns == first  # 第二次命中缓存，未重写
+
+
+def test_preview_no_upscale(state_dir: Path) -> None:
+    src = _make_jpeg(state_dir / "small.jpg", (500, 400))
+    preview = prepare_preview(src)
+    with Image.open(preview) as out:
+        assert out.size == (500, 400)
+
+
+def test_preview_exif_transposed(state_dir: Path) -> None:
+    src = state_dir / "rotated.jpg"
+    img = Image.new("RGB", (200, 100), "green")
+    exif = Image.Exif()
+    exif[274] = 6  # orientation：显示时顺时针转 90°
+    img.save(src, format="JPEG", exif=exif)
+    preview = prepare_preview(src)
+    with Image.open(preview) as out:
+        assert out.size == (100, 200)
+
+
+def test_preview_transparent_becomes_png(state_dir: Path) -> None:
+    src = state_dir / "alpha.png"
+    Image.new("RGBA", (300, 200), (255, 0, 0, 128)).save(src, format="PNG")
+    preview = prepare_preview(src)
+    assert preview.suffix == ".png"
+
+
+def test_preview_animated_gif_grid(state_dir: Path) -> None:
+    src = state_dir / "anim.gif"
+    frames = [Image.new("RGB", (100, 80), color) for color in ("red", "blue")]
+    frames[0].save(src, format="GIF", save_all=True, append_images=frames[1:], duration=100, loop=0)
+    preview = prepare_preview(src)
+    with Image.open(preview) as out:
+        assert out.size == (300, 240)  # 3×3 网格，帧尺寸 100×80
+
+
+def test_resolve_original_vs_preview(state_dir: Path) -> None:
+    src = _make_jpeg(state_dir / "src.jpg")
+    block = _image_block(src)
+    original = resolve_image_source(src, block.mime, send_original=True)
+    assert original.data == src.read_bytes()
+    assert original.mime == "image/jpeg"
+    preview = resolve_image_source(src, block.mime, send_original=False)
+    assert preview.data != src.read_bytes()  # 重编码过
+    assert preview.mime == "image/jpeg"
+
+
+def test_project_assistant_image_placeholder(state_dir: Path) -> None:
+    src = _make_jpeg(state_dir / "src.jpg")
+    block = _image_block(src)
+    items = project_message_blocks("assistant", [block], vision_capable=True)
+    assert items == [ProjectedPlaceholder(text=IMAGE_PLACEHOLDER, reason="assistant_role")]
+
+
+def test_project_vision_native_original(state_dir: Path) -> None:
+    src = _make_jpeg(state_dir / "src.jpg")
+    block = _image_block(src)
+    items = project_message_blocks("user", [block], vision_capable=True, send_original=True)
+    assert isinstance(items[0], NativeImage)
+    assert items[0].data == src.read_bytes()
+
+
+def test_project_no_vision_placeholder(state_dir: Path) -> None:
+    src = _make_jpeg(state_dir / "src.jpg")
+    block = _image_block(src)
+    items = project_message_blocks("user", [block], vision_capable=False, caption_enabled=False)
+    assert items == [ProjectedPlaceholder(text=IMAGE_PLACEHOLDER, reason="no_vision")]
+
+
+def test_project_caption_cache(state_dir: Path) -> None:
+    src = _make_jpeg(state_dir / "src.jpg")
+    block = _image_block(src)
+    calls: list[int] = []
+
+    def describe(data: bytes, mime: str) -> str:
+        calls.append(1)
+        return "一只橘猫趴在键盘上"
+
+    first = project_message_blocks(
+        "user",
+        [block],
+        vision_capable=False,
+        caption_enabled=True,
+        send_original=False,
+        describe=describe,
+    )
+    assert isinstance(first[0], ProjectedCaption)
+    assert first[0].text == "一只橘猫趴在键盘上"
+    second = project_message_blocks(
+        "user",
+        [block],
+        vision_capable=False,
+        caption_enabled=True,
+        send_original=False,
+        describe=describe,
+    )
+    assert isinstance(second[0], ProjectedCaption)
+    assert len(calls) == 1  # 第二次命中缓存，未再调用转述
+
+
+def test_project_caption_failure_placeholder(state_dir: Path) -> None:
+    src = _make_jpeg(state_dir / "src.jpg")
+    block = _image_block(src)
+
+    def broken(data: bytes, mime: str) -> str:
+        raise RuntimeError("视觉模型不可用")
+
+    items = project_message_blocks(
+        "user",
+        [block],
+        vision_capable=False,
+        caption_enabled=True,
+        send_original=False,
+        describe=broken,
+    )
+    assert items == [ProjectedPlaceholder(text=IMAGE_PLACEHOLDER, reason="caption_failed")]
+
+
+def test_project_audio_file_unknown_placeholders(state_dir: Path) -> None:
+    from aris.core.llm.content import AudioBlock, UnknownBlock
+
+    items = project_message_blocks(
+        "user",
+        [
+            AudioBlock(path="chat/media/a.opus", mime="audio/ogg", duration_ms=10),
+            FileBlock(path="chat/media/f.pdf", mime="application/pdf", name="报告.pdf"),
+            UnknownBlock(type="sticker", raw={"type": "sticker"}),
+        ],
+        vision_capable=True,
+    )
+    assert [item.text for item in items] == [
+        "[音频]",
+        "[文件]",
+        "[不支持的内容:sticker]",
+    ]
+
+
+def test_project_blocks_none_returns_empty() -> None:
+    assert project_message_blocks("user", None, vision_capable=True) == []

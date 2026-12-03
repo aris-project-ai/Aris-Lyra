@@ -34,6 +34,7 @@ PROFILE_FILES: tuple[str, ...] = (
     "settings.toml",
     "modules.toml",
     "chat.toml",
+    "multimodal.toml",
     "search.toml",
     "logging.toml",
     "audit.toml",
