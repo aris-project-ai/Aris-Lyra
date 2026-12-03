@@ -15,6 +15,17 @@ from .config import (
     TransportKind,
     load_providers,
 )
+from .content import (
+    AudioBlock,
+    ContentBlock,
+    ContentBlockError,
+    FileBlock,
+    ImageBlock,
+    UnknownBlock,
+    block_from_dict,
+    blocks_from_json,
+    blocks_to_json,
+)
 from .engine import LLMEngine
 from .message import (
     ApiFormat,
@@ -29,8 +40,13 @@ from .message import (
 
 __all__ = [
     "ApiFormat",
+    "AudioBlock",
     "ChatRequest",
+    "ContentBlock",
+    "ContentBlockError",
+    "FileBlock",
     "FinishReason",
+    "ImageBlock",
     "LLMEngine",
     "LLMModel",
     "LLMProvider",
@@ -41,6 +57,10 @@ __all__ = [
     "ToolCall",
     "ToolDefinition",
     "TransportKind",
+    "UnknownBlock",
+    "block_from_dict",
+    "blocks_from_json",
+    "blocks_to_json",
     "load_providers",
     "plain_chat",
 ]

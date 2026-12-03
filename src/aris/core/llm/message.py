@@ -14,6 +14,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+from .content import ContentBlock
+
 
 class MessageRole(StrEnum):
     """统一消息角色（OpenAI chat 兼容）。"""
@@ -70,6 +72,8 @@ class Message:
     - role=TOOL 的结果消息带 tool_call_id 回填
     - reasoning_content 是思考链（DeepSeek：请求带 tools 时必须完整回传，
       否则返回 400，见 `docs/process/v1/S7-llm-connection.md`）
+    - blocks 是资源块数组（S6 正典 schema，见 `core.llm.content`）；None = 纯文本消息，
+      文本真值仍在 content
     """
 
     role: str
@@ -77,6 +81,7 @@ class Message:
     reasoning_content: str | None = None
     tool_calls: list[ToolCall] | None = None
     tool_call_id: str | None = None
+    blocks: list[ContentBlock] | None = None
 
 
 @dataclass

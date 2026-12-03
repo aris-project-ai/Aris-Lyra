@@ -1,6 +1,6 @@
 # S6 消息内容模型
 
-> 状态：规划（schema 已定稿 2026-12-03；开工确认与剩余口径见 §8）
+> 状态：施工中（2026-12-03 开工；全部拍板项见 §8，无遗留待定）
 > 契约：`docs/process/v1.0.0-plan.md` §4.3.1（思考链）、§3.9（工具结果边界，S7 落地，本批只留存储位）、§4.3（内容块/图片投影/全模态范围）、§4.4（入站契约/队列背压/会话状态机/控制项/时间感知/存储分层）、§4.24（`/#new-s` 与会话轮换）、§5.1（S6 批次）
 > 代码入口：`src/aris/chat/`、`src/aris/core/llm/message.py`、`src/aris/store/migrate.py`（复用迁移机制）、`src/aris/seed/config/chat.toml`
 > 事实查看：`aris services list`、`aris config show chat`、`aris db status`、`bash scripts/check.sh`
@@ -97,8 +97,8 @@ S6 只做地基，不做 WebChat 完整渲染、记忆抽取、Matrix 平台适�
 | ID | 任务 | 主要落点 | 验收 |
 |---|---|---|---|
 | T0 | 拆分并维护 S6 施工文档 | `docs/process/v1/S6-message-content-model.md` | 范围/非目标/验收/风险与本计划一致；实现前先更新文档 |
-| T1 | 内容块模型与规范化 | `src/aris/chat/content.py`（新）、`src/aris/core/llm/message.py`（按需扩展）、相关测试 | 文本占位与图片/音频/文件/未知块可构造、序列化、校验、roundtrip；未知 type = UnknownBlock 原样保留 + 投影占位（§8.2 已定） |
-| T2 | 图片预处理与发送投影 | `src/aris/chat/content.py` 或独立模块、`src/aris/seed/config/multimodal.toml`（新）、`src/aris/chat/conf.py` 或 multimodal conf | 预处理产物符合尺寸/体积/格式规则；`send_original` 两态覆盖（原图直发 / 预览）与转述输入跟随；投影不改历史；转述默认关、缓存命中、失败降级占位 |
+| T1 | 内容块模型与规范化 | `src/aris/core/llm/content.py`（新，正典类型 + 序列化；core 不得 import 业务模块，chat 引用它）、`src/aris/core/llm/message.py`（加 `blocks` 字段）、相关测试 | 文本占位与图片/音频/文件/未知块可构造、序列化、校验、roundtrip；未知 type = UnknownBlock 原样保留 + 投影占位（§8.2 已定） |
+| T2 | 图片预处理与发送投影 | `src/aris/chat/content.py`（新：预处理 / 投影 / 转述调用）、`src/aris/seed/config/multimodal.toml`（新）、`src/aris/chat/conf.py` | 预处理产物符合尺寸/体积/格式规则；`send_original` 两态覆盖（原图直发 / 预览）与转述输入跟随；投影不改历史；转述默认关、缓存命中、失败降级占位 |
 | T3 | chat 迁移与 schema | `src/aris/chat/migrations.py`（新）、`src/aris/chat/__init__.py`、必要时 `src/aris/chat/register.py` | `chat_sessions/chat_messages` 迁移可应用；部分唯一索引生效；迁移幂等 |
 | T4 | 会话状态机 | `src/aris/chat/session.py`、`src/aris/chat/history.py`（新，按需） | 每 cid 单 active；轮换/`/#new-s` 事务切换；执行时解析 active；`session_stale`；active 丢失自动恢复 |
 | T5 | 控制项队列、入站契约与攒批器 | `src/aris/chat/submit.py`（新）、`src/aris/chat/queue.py`（新）、`src/aris/chat/commands.py`、`src/aris/seed/config/chat.toml` | `chat.submit` 同步入队；攒批状态机（空闲空缓冲即时发车 / 执行中缓冲排队 / 轮末先清已封批）；控制项冲刷待生成批次；命令不进历史；顺序与发送顺序一致 |
@@ -118,14 +118,15 @@ src/aris/chat/
   conf.py                            # S6 配置项：queue_max_messages/time_awareness_* 等
   session.py                         # 会话状态机、执行时绑定 active、请求组装
   commands.py                        # 控制项/只读命令分流
-  content.py                         # 新增：内容块 schema、校验、序列化
+  content.py                         # 新增：预处理 / 发送投影 / JSONB 序列化（块类型在 core/llm/content.py）
   history.py                         # 新增：JSONL/PG 写入、读取、重建边界
   migrations.py                      # 新增：chat_sessions/chat_messages
   queue.py                           # 新增：串行队列、控制项冲刷、背压
   submit.py                          # 新增：chat.submit 入站契约
 
 src/aris/core/llm/
-  message.py                         # 评估扩展：content block / reasoning_blocks 承载（按确认方案）
+  content.py                         # 新增：内容块正典类型 + 序列化（纯类型无 I/O；core 不 import 业务模块）
+  message.py                         # 扩展：Message.blocks；reasoning 承载不变
 
 src/aris/seed/config/
   chat.toml                          # 补 S6 键默认值
