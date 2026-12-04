@@ -26,6 +26,13 @@ S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0
   文档 `docs/process/v1/S5b-inference.md`。
 - 已合并回 `develop`、bump `0.6.0`、打 tag `alpha-v0.6.0`，`origin` 与 `upstream` 均已推送。
 **`S5.5` 已完成并发布 `alpha-v0.6.0.1`**（2026-12-02）：样式层从 Tailwind v4 + daisyUI 5 一次性换成 UnoCSS，不留兼容层；工具链换成 `@unocss/cli`（不引 Vite），27 个模板全部改写，新增 `local-models` / `memory` / `message-platforms` 三个骨架页，删掉 `/models` 死链；`app.css` 从 85.5 KB 降到 37.2 KB（gzip 7.4 KB）；文档 `docs/process/v1/S5.5-webui-unocss.md`。
+**`S6` 已完成（2026-12-04）**：消息内容模型 —— 内容块正典 schema（`content` 唯一文本真值 + `blocks` 资源索引 + 思考链两列）、
+`chat_sessions`/`chat_messages` 两表（部分唯一索引强制每 cid 唯一 active）、会话状态机（轮换 / 自愈 / session_stale / store 降级内存）、
+入站管线（攒批三路径：空闲空缓冲即时发车 / 执行中缓冲排队 / 轮末先清已封批；控制项冲刷；`chat.submit` 契约 reason 全覆盖）、
+入口背压（丢最旧 + 预览 + 溢出系统块，审计只记条数）、时间感知注入（只进请求副本）、
+三层存储（JSONL 留档 32 MiB 切分 / PG 双写 §4.27⑩ 失败语义 / reindex 完整版：正向重放 + 反向补写 + 损坏检测 + instance.lock 守卫）、
+图片预处理与发送投影（send_original 两态 / 转述缓存 / assistant 图块不进请求）。
+发布 `alpha-v0.6.1`（待推送）。文档 `docs/process/v1/S6-message-content-model.md`。
 填缝车道：单实例文件锁、知识库摄入改造、CLI 拆分。
 **在手 / 待商议**：见 `todolist.md`；**文档整顿 `open1/open2` done + `v1plan split` + `§5.4/§7` + no-increment + link/check**；`MEMORY`/`S5`/`S9`/`S10`/`WebUI` 等功能 `Sx`、`S14` 另定；不在 `PROGRESS` 复制 `todolist`.
 

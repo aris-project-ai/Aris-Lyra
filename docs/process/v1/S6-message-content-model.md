@@ -1,6 +1,6 @@
 # S6 消息内容模型
 
-> 状态：施工中（2026-12-03 开工；全部拍板项见 §8，无遗留待定）
+> 状态：已完成（2026-12-04，T1–T9 全部落地；拍板项与执行口径见 §8）
 > 契约：`docs/process/v1.0.0-plan.md` §4.3.1（思考链）、§3.9（工具结果边界，S7 落地，本批只留存储位）、§4.3（内容块/图片投影/全模态范围）、§4.4（入站契约/队列背压/会话状态机/控制项/时间感知/存储分层）、§4.24（`/#new-s` 与会话轮换）、§5.1（S6 批次）
 > 代码入口：`src/aris/chat/`、`src/aris/core/llm/message.py`、`src/aris/store/migrate.py`（复用迁移机制）、`src/aris/seed/config/chat.toml`
 > 事实查看：`aris services list`、`aris config show chat`、`aris db status`、`bash scripts/check.sh`
@@ -133,11 +133,11 @@ src/aris/seed/config/
   multimodal.toml                    # 新增：图片转述/预处理配置
 
 tests/
-  test_chat_content_model.py         # 新增
-  test_chat_session_state.py         # 新增
-  test_chat_queue.py                 # 新增
-  test_chat_time_awareness.py        # 新增
-  test_chat_migrations.py            # 新增（PG 依赖按现有 skip 策略）
+  test_chat_content_model.py         # 新增（T1 + T2）
+  test_chat_queue.py                 # 新增（T5 + T6；含 chat.submit 契约）
+  test_chat_migrations.py            # 新增（T3；真 PG）
+  test_chat_history.py               # 新增（T8；真 PG）
+  test_chat_time_awareness.py        # 并入 test_chat_content_model.py（时间感知用例）
 ```
 
 ## 7. 风险与守门
