@@ -1,0 +1,473 @@
+"""chat 三层存储：JSONL 留档 + PG 物化 + reindex（§4.4、§4.27⑩）。
+
+- 每轮结束写一次：**先 JSONL（失败只 warning）后 PG（同事务重试一次，仍失败抛
+  PersistError → 调用方本轮作废 + 系统提示「本轮未保存」）**；落库同步，
+  commit 成功才返回；流式增量不落盘；不做轮首写 user；
+- JSONL 事件 envelope：{"ts", "session_id", "cid", "seq", "type", "payload"}，
+  一行一个事件（turn_start / user / tool_call / tool_result / assistant / turn_end /
+  compact），该轮事件一起追加；文件 `<data>/chat/sessions/<session_id>/part-NNN.jsonl`，
+  按 32 MiB 切分；seq 为消息级序号（工具事件挂在其所属 user 消息的 seq 上）；
+- PG 是可重建物化结果：`reindex_forward` 从 JSONL 重建 PG（逐行损坏检测，坏行跳过）；
+  `reindex_reverse` 在 JSONL 落后时以 PG 为准反向补写（工具参数 / 结果不可恢复，
+  只补紧凑字段）；reindex 全程持 `<data>/state/instance.lock`（flock，非阻塞）。
+"""
+
+from __future__ import annotations
+
+import datetime
+import fcntl
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from loguru import logger
+
+from ..infra import paths
+from .migrations import MESSAGES_TABLE, SESSIONS_TABLE
+
+JSONL_MAX_BYTES_DEFAULT = 33554432  # 32 MiB（chat.toml 可配，超出切 part）
+EVENT_TYPES = ("turn_start", "user", "tool_call", "tool_result", "assistant", "compact", "turn_end")
+
+
+class PersistError(RuntimeError):
+    """PG 落库失败（重试后仍失败）→ 调用方本轮作废（§4.27⑩）。"""
+
+
+class ReindexLocked(RuntimeError):
+    """reindex 拿不到 instance.lock（应用在跑）时拒绝执行。"""
+
+
+@dataclass
+class TurnRecord:
+    """一轮的落库载荷（ChatSession 轮次结束时组装）。"""
+
+    cid: str
+    session_id: str
+    user_text: str
+    reply: str
+    occurred_at: datetime.datetime
+    user_seq: int
+    assistant_seq: int
+    tools: list[dict] = field(default_factory=list)  # [{"name", "result"}]（JSONL 记全）
+    reasoning_content: str | None = None
+    reasoning_blocks: dict | list | None = None
+    source_platform: str = "tui"
+
+
+# ---------- JSONL 留档 ----------
+
+
+def sessions_root() -> Path:
+    """JSONL 留档根：<data>/chat/sessions/（首次使用创建，不强塞 REQUIRED_DIRS）。"""
+    return paths.data_root() / "chat" / "sessions"
+
+
+def _jsonl_max_bytes() -> int:
+    """单 part 上限（chat.toml 的 history_jsonl_max_bytes）。"""
+    from .conf import get_chat_config
+
+    return get_chat_config().history_jsonl_max_bytes
+
+
+def jsonl_enabled() -> bool:
+    """JSONL 留档开关（chat.toml）。"""
+    from .conf import get_chat_config
+
+    return get_chat_config().history_jsonl_enabled
+
+
+def _current_part(session_dir: Path) -> Path:
+    """当前写入的 part 文件：超过 32 MiB 切下一个（part-001、part-002 ...）。"""
+    limit = _jsonl_max_bytes()
+    index = 1
+    while True:
+        candidate = session_dir / ("part-" + str(index).zfill(3) + ".jsonl")
+        if not candidate.exists() or candidate.stat().st_size < limit:
+            return candidate
+        index += 1
+
+
+def append_events(
+    session_id: str,
+    cid: str,
+    events: list[tuple[str, int, dict]],
+    *,
+    now: datetime.datetime | None = None,
+) -> Path | None:
+    """一轮的事件一起追加到 JSONL；返回写入的文件（关闭 / 失败返回 None 并记 warning）。"""
+    if not jsonl_enabled() or not events:
+        return None
+    ts = (now or datetime.datetime.now()).isoformat()
+    payload_lines: list[str] = []
+    for etype, seq, payload in events:
+        envelope = {
+            "ts": ts,
+            "session_id": session_id,
+            "cid": cid,
+            "seq": seq,
+            "type": etype,
+            "payload": payload,
+        }
+        payload_lines.append(json.dumps(envelope, ensure_ascii=False))
+    try:
+        session_dir = sessions_root() / session_id
+        session_dir.mkdir(parents=True, exist_ok=True)
+        target = _current_part(session_dir)
+        with target.open("a", encoding="utf-8") as handle:
+            handle.write("\n".join(payload_lines) + "\n")
+        return target
+    except OSError as exc:
+        logger.warning(f"JSONL 留档写入失败（session={session_id}）：{exc}；继续写 PG")
+        return None
+
+
+# ---------- PG 双写（§4.27⑩：失败同事务重试一次，仍失败本轮作废） ----------
+
+
+def _write_pg_rows(record: TurnRecord, conn: object) -> None:
+    """单事务：插 user / assistant 两行 + 更新会话行计数与 last_active。"""
+    source = json.dumps({"platform": record.source_platform})
+    conn.execute(
+        "INSERT INTO " + MESSAGES_TABLE + " (cid, session_id, seq, kind, speaker, sender_label,"
+        " source, content, blocks, occurred_at)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s::jsonb, %s)",
+        (
+            record.cid,
+            record.session_id,
+            record.user_seq,
+            "user",
+            "user",
+            "",
+            source,
+            record.user_text,
+            "[]",
+            record.occurred_at,
+        ),
+    )
+    tools = json.dumps([{"name": t["name"], "ok": True} for t in record.tools])
+    reasoning_blocks = (
+        json.dumps(record.reasoning_blocks, ensure_ascii=False)
+        if record.reasoning_blocks is not None
+        else None
+    )
+    conn.execute(
+        "INSERT INTO " + MESSAGES_TABLE + " (cid, session_id, seq, kind, speaker, content, tools,"
+        " reasoning_content, reasoning_blocks, occurred_at)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s::jsonb, %s)",
+        (
+            record.cid,
+            record.session_id,
+            record.assistant_seq,
+            "assistant",
+            "aris",
+            record.reply,
+            tools,
+            record.reasoning_content,
+            reasoning_blocks,
+            record.occurred_at,
+        ),
+    )
+    conn.execute(
+        "UPDATE " + SESSIONS_TABLE + " SET last_active = now(), turn_count = turn_count + 1"
+        " WHERE session_id = %s",
+        (record.session_id,),
+    )
+
+
+def persist_turn(record: TurnRecord, conn: object) -> None:
+    """先 JSONL 后 PG；PG 同事务重试一次，仍失败抛 PersistError（本轮作废语义）。"""
+    events: list[tuple[str, int, dict]] = [("turn_start", record.user_seq, {})]
+    events.append(("user", record.user_seq, {"content": record.user_text}))
+    for tool in record.tools:
+        events.append(("tool_call", record.user_seq, {"name": tool["name"]}))
+        events.append(("tool_result", record.user_seq, {"result": tool.get("result", "")}))
+    events.append(
+        (
+            "assistant",
+            record.assistant_seq,
+            {
+                "content": record.reply,
+                "reasoning_content": record.reasoning_content,
+            },
+        )
+    )
+    events.append(("turn_end", record.assistant_seq, {}))
+    append_events(record.session_id, record.cid, events, now=record.occurred_at)
+    last_error: Exception | None = None
+    for attempt in (1, 2):
+        try:
+            with conn.transaction():
+                _write_pg_rows(record, conn)
+            return
+        except Exception as exc:  # noqa: BLE001 —— §4.27⑩：同事务重试一次
+            last_error = exc
+            logger.warning(
+                f"轮次落库失败（第 {attempt} 次，session={record.session_id}）："
+                f"{type(exc).__name__}: {exc}",
+            )
+    raise PersistError(str(last_error)) from last_error
+
+
+# ---------- 内存上下文组装（①：由 PG 消息按 compact 水位线组装） ----------
+
+
+@dataclass
+class LoadedContext:
+    """从 PG 组装的内存上下文（水位线之后的消息 + 下一个事件 seq）。"""
+
+    rows: list[dict] = field(default_factory=list)  # {seq, kind, content, blocks, reasoning_*}
+    next_seq: int = 1
+
+
+def load_context(conn: object, session_id: str) -> LoadedContext:
+    """组装内存上下文：最后一条 compact 行 + seq > covers_upto_seq 的消息（§4.4）。"""
+    compact = conn.execute(
+        (
+            "SELECT seq, COALESCE(covers_upto_seq, 0) FROM "
+            + MESSAGES_TABLE
+            + " WHERE session_id = %s AND kind = %s ORDER BY seq DESC LIMIT 1"
+        ),
+        (session_id, "compact"),
+    ).fetchone()
+    watermark = compact[1] if compact else 0
+    rows = conn.execute(
+        (
+            "SELECT seq, kind, speaker, content, blocks, tools,"
+            " reasoning_content, reasoning_blocks, occurred_at FROM "
+            + MESSAGES_TABLE
+            + " WHERE session_id = %s AND seq > %s ORDER BY seq ASC"
+        ),
+        (session_id, watermark),
+    ).fetchall()
+    max_seq = conn.execute(
+        "SELECT COALESCE(MAX(seq), 0) FROM " + MESSAGES_TABLE + " WHERE session_id = %s",
+        (session_id,),
+    ).fetchone()[0]
+    items = [
+        {
+            "seq": row[0],
+            "kind": row[1],
+            "speaker": row[2],
+            "content": row[3],
+            "blocks": row[4],
+            "tools": row[5],
+            "reasoning_content": row[6],
+            "reasoning_blocks": row[7],
+            "occurred_at": row[8],
+        }
+        for row in rows
+    ]
+    return LoadedContext(rows=items, next_seq=max_seq + 1)
+
+
+# ---------- reindex 完整版（正向重放 + 反向补写 + 损坏检测） ----------
+
+
+@dataclass
+class ReindexResult:
+    """reindex 结果统计（供 CLI 打印）。"""
+
+    sessions_seen: int = 0
+    rows_rebuilt: int = 0
+    bad_lines: int = 0
+    backfilled_events: int = 0
+
+
+def _iter_jsonl_lines(session_dir: Path):
+    """按 part 顺序产出 (文件名, 行号, 行文本)；损坏检测交调用方。"""
+    if not session_dir.is_dir():
+        return
+    for part in sorted(session_dir.glob("part-*.jsonl")):
+        with part.open("r", encoding="utf-8") as handle:
+            for line_no, line in enumerate(handle, start=1):
+                yield part.name, line_no, line
+
+
+def _read_session_events(session_dir: Path, result: ReindexResult) -> tuple[dict[int, dict], str]:
+    """解析一个会话的全部 JSONL 事件；坏行跳过计数（损坏检测）。"""
+    events: dict[int, dict] = {}
+    cid = "unknown"
+    for part_name, line_no, line in _iter_jsonl_lines(session_dir):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        try:
+            envelope = json.loads(stripped)
+            etype = envelope["type"]
+            seq = int(envelope["seq"])
+            payload = envelope.get("payload") or {}
+            cid = str(envelope.get("cid", cid))
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+            result.bad_lines += 1
+            logger.warning(f"JSONL 坏行跳过（{part_name}:{line_no}）：{exc}")
+            continue
+        slot = events.setdefault(seq, {"tools": []})
+        if etype == "user":
+            slot["user"] = payload.get("content", "")
+        elif etype == "assistant":
+            slot["assistant"] = payload.get("content", "")
+            slot["reasoning_content"] = payload.get("reasoning_content")
+        elif etype == "tool_call":
+            slot["tools"].append(
+                {"name": payload.get("name", ""), "result": payload.get("result", "")}
+            )
+    return events, cid
+
+
+def _acquire_lock() -> object | None:
+    """拿 <data>/state/instance.lock 的排他 flock；被占即拒绝（应用在跑）。"""
+    lock_path = paths.state_dir() / "instance.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = lock_path.open("w")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
+def reindex_forward(conn: object, *, session_id: str | None = None) -> ReindexResult:
+    """正向：JSONL → PG。按 (session_id, seq) 重建消息行；会话行缺失则以 closed 兜底。"""
+    result = ReindexResult()
+    lock = _acquire_lock()
+    if lock is None:
+        raise ReindexLocked("instance.lock 被占用（应用可能在跑）；先停止应用再 reindex")
+    try:
+        root = sessions_root()
+        dirs = sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
+        for session_dir in dirs:
+            sid = session_dir.name
+            if session_id is not None and sid != session_id:
+                continue
+            result.sessions_seen += 1
+            events, event_cid = _read_session_events(session_dir, result)
+            cid = _session_cid(conn, session_dir, event_cid)
+            with conn.transaction():
+                conn.execute("DELETE FROM " + MESSAGES_TABLE + " WHERE session_id = %s", (sid,))
+                conn.execute(
+                    "INSERT INTO " + SESSIONS_TABLE + " (session_id, cid, status)"
+                    " VALUES (%s, %s, %s) ON CONFLICT (session_id) DO NOTHING",
+                    (sid, cid, "closed"),
+                )
+                pending_tools: list[dict] = []
+                for seq in sorted(events):
+                    slot = events[seq]
+                    if slot.get("tools"):
+                        pending_tools = slot["tools"]  # 工具事件挂在其所属 user 的 seq 上
+                    if "user" not in slot and "assistant" not in slot:
+                        continue
+                    kind = "user" if "user" in slot else "assistant"
+                    content = slot.get(kind, "")
+                    tools_value = (
+                        json.dumps([{"name": t["name"], "ok": True} for t in pending_tools])
+                        if kind == "assistant"
+                        else None
+                    )
+                    conn.execute(
+                        "INSERT INTO " + MESSAGES_TABLE + " (cid, session_id, seq, kind, content,"
+                        " tools, reasoning_content, occurred_at)"
+                        " VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, now())",
+                        (cid, sid, seq, kind, content, tools_value, slot.get("reasoning_content")),
+                    )
+                    result.rows_rebuilt += 1
+            conn.commit()
+        return result
+    finally:
+        lock.close()
+
+
+def _session_cid(conn: object, session_dir: Path, event_cid: str) -> str:
+    """reindex 时的 cid 来源：会话行已有的沿用；否则取事件 envelope 里的 cid。"""
+    row = conn.execute(
+        "SELECT cid FROM " + SESSIONS_TABLE + " WHERE session_id = %s",
+        (session_dir.name,),
+    ).fetchone()
+    return row[0] if row is not None else event_cid
+
+
+def reindex_reverse(conn: object, *, session_id: str) -> ReindexResult:
+    """反向：JSONL 落后于 PG 时，以 PG 为准把缺失消息补写回 JSONL（紧凑字段）。"""
+    result = ReindexResult()
+    lock = _acquire_lock()
+    if lock is None:
+        raise ReindexLocked("instance.lock 被占用（应用可能在跑）；先停止应用再 reindex")
+    try:
+        session_dir = sessions_root() / session_id
+        known: set[int] = set()
+        for _, _, line in _iter_jsonl_lines(
+            session_dir,
+        ):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            try:
+                envelope = json.loads(stripped)
+                known.add(int(envelope["seq"]))
+            except json.JSONDecodeError, KeyError, TypeError, ValueError:
+                result.bad_lines += 1
+        rows = conn.execute(
+            (
+                "SELECT seq, kind, content, speaker, occurred_at FROM "
+                + MESSAGES_TABLE
+                + " WHERE session_id = %s ORDER BY seq ASC"
+            ),
+            (session_id,),
+        ).fetchall()
+        cid = "unknown"
+        cid_row = conn.execute(
+            "SELECT cid FROM " + SESSIONS_TABLE + " WHERE session_id = %s",
+            (session_id,),
+        ).fetchone()
+        if cid_row is not None:
+            cid = cid_row[0]
+        missing = [row for row in rows if row[0] not in known]
+        if not missing:
+            return result
+        events = [
+            (
+                row[1],
+                row[0],
+                {"content": row[2], "speaker": row[3], "backfilled": True},
+            )
+            for row in missing
+        ]
+        append_events(session_id, cid, events, now=datetime.datetime.now())
+        result.backfilled_events = len(events)
+        return result
+    finally:
+        lock.close()
+
+
+def session_ids_on_disk() -> list[str]:
+    """磁盘上留档的会话 id 清单（CLI 用）。"""
+    root = sessions_root()
+    if not root.is_dir():
+        return []
+    return sorted(p.name for p in root.iterdir() if p.is_dir())
+
+
+def reindex_maintenance(session_id: str | None = None) -> str:
+    """维护入口：正向重放（全部或指定会话）+ 反向补写；返回报告文本。"""
+    from contextlib import closing
+
+    from ..i18n import t
+    from ..store.db import connect
+
+    with closing(connect()) as conn:
+        result = reindex_forward(conn, session_id=session_id)
+        if session_id is None:
+            known = conn.execute("SELECT session_id::text FROM " + SESSIONS_TABLE).fetchall()
+            for (sid,) in known:
+                result.backfilled_events += reindex_reverse(conn, session_id=sid).backfilled_events
+        else:
+            result.backfilled_events += reindex_reverse(
+                conn, session_id=session_id
+            ).backfilled_events
+    return t(
+        "cli.chat.reindex.done",
+        sessions=result.sessions_seen,
+        rows=result.rows_rebuilt,
+        bad=result.bad_lines,
+        backfilled=result.backfilled_events,
+    )

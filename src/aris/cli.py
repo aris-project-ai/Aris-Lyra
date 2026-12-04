@@ -520,6 +520,16 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
 
 def _cmd_chat(args: argparse.Namespace) -> int:
+    # `aris chat reindex`：JSONL → PG 重建（维护命令，走隐藏别名入口）
+    if getattr(args, "message", None) == "reindex":
+        from aris.chat.history import ReindexLocked, reindex_maintenance
+
+        try:
+            print(reindex_maintenance(getattr(args, "session", None)))
+        except ReindexLocked as e:
+            print(t("cli.web.error", error=e))
+            return 1
+        return 0
     # 历史命令名 `chat` 仍指向这里（隐藏别名，见 _build_parser）
     """文字对话：有消息参数走单次问答，无参数进入交互循环。
 
@@ -1879,6 +1889,7 @@ def _build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argumen
 
     p_chat_alias = sub.add_parser("chat", help=argparse.SUPPRESS)
     p_chat_alias.add_argument("message", nargs="?", help=argparse.SUPPRESS)
+    p_chat_alias.add_argument("--session", default=None, help=argparse.SUPPRESS)
     p_chat_alias.add_argument("--model", default=None, help=argparse.SUPPRESS)
     p_chat_alias.add_argument("--system", default=None, help=argparse.SUPPRESS)
     p_chat_alias.add_argument("--thinking", action="store_true", help=argparse.SUPPRESS)
