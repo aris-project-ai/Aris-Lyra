@@ -25,6 +25,7 @@ from ..behavior import BehaviorRuntime, LoopEventType
 from ..behavior.runtime import get_runtime
 from ..core import call, has_service
 from ..core.llm import LLMEngine, Message, MessageRole
+from ..core.llm.content import blocks_from_json
 from ..i18n import t
 from .commands import (
     PROMPT_ARIS,
@@ -34,6 +35,7 @@ from .commands import (
     parse_command,
 )
 from .conf import get_chat_config
+from .history import PersistError, TurnRecord, load_context, persist_turn
 from .migrations import SESSIONS_TABLE
 
 # 兜底人设：仅当 character 模块未注册（服务缺失）时使用，正常路径不会走到
@@ -151,9 +153,10 @@ _WEEKDAYS = "一二三四五六日"
 
 def format_time_line(now: datetime.datetime, *, show_timezone: bool = False) -> str:
     """契约格式：[当前时间 2026-12-04 01:30 周四]，show_timezone 时附 UTC 偏移。"""
+    aware = now.astimezone()  # naive → 本地时区（%z 才有值）
     line = f"[当前时间 {now:%Y-%m-%d %H:%M} 周{_WEEKDAYS[now.weekday()]}"
     if show_timezone:
-        offset = now.strftime("%z")
+        offset = aware.strftime("%z")
         line += f" UTC{offset[:3]}:{offset[3:]}"
     return line + "]"
 
@@ -306,6 +309,13 @@ class ChatSession:
             refresh_minutes=_chat_config.time_awareness_refresh_minutes,
             show_timezone=_chat_config.time_awareness_show_timezone,
         )
+        # 三层存储（§4.4）：内存上下文由 PG 组装；JSONL/PG 轮次双写（T8）
+        self._next_seq = 1
+        if self._session_pg_ok and self._session is not None:
+            try:
+                self._load_context_from_pg()
+            except Exception as exc:  # noqa: BLE001 —— 组装失败按新会话继续（不阻断对话）
+                logger.warning(f"内存上下文组装失败，按新会话继续：{type(exc).__name__}: {exc}")
         # 降级恢复状态：降级后记住实际生效的模型，下一轮竞速回主模型
         self._degraded_model: str | None = None
         log_dir = data_dir / "logs" / datetime.date.today().isoformat()
@@ -328,6 +338,32 @@ class ChatSession:
         self.history = [Message(role=MessageRole.SYSTEM, content=self._system_prompt)]
         self._history_stamps = [None]
         self._awareness.reset()
+        self._next_seq = 1
+
+    def _load_context_from_pg(self) -> None:
+        """从 PG 组装内存上下文：最后一条 compact 行 + 其水位线之后的消息（§4.4 ①）。"""
+        if self._session is None:
+            return
+        with call("store.connect") as conn:
+            loaded = load_context(conn, self._session.session_id)
+        messages: list[Message] = [Message(role=MessageRole.SYSTEM, content=self._system_prompt)]
+        stamps: list[datetime.datetime | None] = [None]
+        for row in loaded.rows:
+            if row["kind"] == "system":
+                continue
+            role = MessageRole.USER if row["kind"] == "user" else MessageRole.ASSISTANT
+            messages.append(
+                Message(
+                    role=role,
+                    content=row["content"],
+                    blocks=blocks_from_json(row.get("blocks")) or [],
+                    reasoning_content=row.get("reasoning_content"),
+                )
+            )
+            stamps.append(row.get("occurred_at"))
+        self.history = messages
+        self._history_stamps = stamps
+        self._next_seq = loaded.next_seq
 
     def _maybe_rotate_idle(self) -> None:
         """空闲轮换：会话行 last_active 超过 session_idle_hours → 换新会话（§4.4）。"""
@@ -401,10 +437,15 @@ class ChatSession:
         回复完成后把该轮问答写入对话日志。
         若 should_stop 回调返回 True，则中断并回滚未完成的 user 消息。
         """
-        self.history.append(Message(role=MessageRole.USER, content=text))
+        # 段头拼进消息内容（§4.4：[TUI]，写入后不再重写）
+        user_content = "[TUI] " + text
+        user_seq = self._next_seq
+        self._next_seq += 1
+        self.history.append(Message(role=MessageRole.USER, content=user_content))
         self._history_stamps.append(datetime.datetime.now())
         self._maybe_rotate_idle()
         interrupted = False
+        tool_records: list[dict] = []
         reply = ""
         for event in call(
             "loop.run",
@@ -418,6 +459,7 @@ class ChatSession:
             if event.type == LoopEventType.DELTA:
                 yield event.content
             elif event.type == LoopEventType.TOOL:
+                tool_records.append({"name": event.name, "result": event.result})
                 if on_tool is not None:
                     on_tool(event.name, event.result)
             elif event.type == LoopEventType.STALL:
@@ -442,8 +484,35 @@ class ChatSession:
                 self._history_stamps.pop()
             return
         self.history.append(Message(role=MessageRole.ASSISTANT, content=reply))
+        now = datetime.datetime.now()
+        self._history_stamps.append(now)
+        assistant_seq = self._next_seq
+        self._next_seq += 1
         self._history_stamps.append(datetime.datetime.now())
         self._append_log(text, reply)
+        if self._session_pg_ok and self._session is not None:
+            record = TurnRecord(
+                cid=self.cid,
+                session_id=self._session.session_id,
+                user_text=user_content,
+                reply=reply,
+                occurred_at=now,
+                user_seq=user_seq,
+                assistant_seq=assistant_seq,
+                tools=tool_records,
+            )
+            try:
+                with call("store.connect") as conn:
+                    persist_turn(record, conn)
+            except PersistError as exc:
+                # §4.27⑩：同事务重试一次仍失败 → 本轮作废（回撤内存）+ 系统提示
+                logger.error(f"轮次落库失败（重试后仍失败），本轮作废：{exc}")
+                self.history.pop()
+                self._history_stamps.pop()
+                self.history.pop()
+                self._history_stamps.pop()
+                self._session_pg_ok = False
+                yield "\n[系统] 本轮未保存"
 
     def _append_log(self, user_text: str, reply: str) -> None:
         """把一轮问答按人类可读格式追加到当日对话日志。"""

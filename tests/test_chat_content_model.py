@@ -364,3 +364,65 @@ def test_project_audio_file_unknown_placeholders() -> None:
 
 def test_project_blocks_none_returns_empty() -> None:
     assert project_message_blocks("user", None, vision_capable=True) == []
+
+
+# ---------- T7：时间感知 ----------
+
+
+def test_format_time_line() -> None:
+    import datetime
+
+    from aris.chat.session import format_time_line
+
+    now = datetime.datetime(2026, 12, 4, 1, 30)
+    assert format_time_line(now) == "[当前时间 2026-12-04 01:30 周五]"
+    offset = now.astimezone().strftime("%z")
+    expected = "[当前时间 2026-12-04 01:30 周五 UTC" + offset[:3] + ":" + offset[3:] + "]"
+    assert format_time_line(now, show_timezone=True) == expected
+
+
+def test_time_awareness_due_semantics() -> None:
+    import datetime
+
+    from aris.chat.session import TimeAwareness
+
+    awareness = TimeAwareness(enabled=False, refresh_minutes=30, show_timezone=False)
+    assert not awareness.due(datetime.datetime.now())  # 关闭 → 永不注入
+    awareness.enabled = True
+    assert awareness.due(datetime.datetime.now())  # 新会话：last_known 为 None → 首轮补
+    now = datetime.datetime.now()
+    awareness.mark_known(now)
+    assert not awareness.due(now)  # 刚知道 → 不注入
+    assert awareness.due(now + datetime.timedelta(minutes=31))  # 超过保鲜期 → 注入
+    awareness.reset()
+    assert awareness.last_known is None
+
+
+def test_build_request_injects_only_into_copy() -> None:
+    import datetime
+    from types import SimpleNamespace
+
+    from aris.chat.session import ChatSession
+    from aris.core.llm.message import MessageRole
+
+    fake_runtime = SimpleNamespace(
+        engine=SimpleNamespace(
+            providers=SimpleNamespace(
+                all_model_ids=lambda: [],
+                resolve_default_model=lambda: "p/m",
+            )
+        ),
+        registry=None,
+        system_prompt=lambda prompt: prompt,
+    )
+    session = ChatSession(runtime=fake_runtime, tools_enabled=False, system_prompt="SYS")
+    session._awareness.enabled = True
+    now = datetime.datetime.now()
+    session.history.append(Message(role=MessageRole.USER, content="你好"))
+    session._history_stamps.append(now)
+    request = session._build_request()
+    # 注入只进请求副本：末条 user 消息最前有时间行；原历史不变
+    assert request[-1].content.startswith("[当前时间 ")
+    assert request[-1].content.endswith("你好")
+    assert session.history[-1].content == "你好"
+    assert session._awareness.last_known is not None  # 本注入刷新保鲜期
