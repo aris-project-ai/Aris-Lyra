@@ -140,6 +140,7 @@
   "cli.chat.model_unknown": "未知模型 {model}，可用模型：\n{models}",
   "cli.chat.new_session": "已开启新会话，对话历史已清空。",
   "cli.chat.new_not_ready": "「/#new」主动压缩将在记忆批次（S10）接通，当前未就绪，本轮已忽略。",
+  "cli.chat.reindex.done": "reindex 完成：会话 {sessions} 个，重建行 {rows}，坏行 {bad}，反向补写 {backfilled}。",
   "cli.chat.cmd.new": "主动触发压缩（待记忆批次接通；当前空壳）",
   "cli.chat.tool_call": "\n[工具 {name}] {result}\n",
   "cli.chat.stall": "\n[{text}]\n",
