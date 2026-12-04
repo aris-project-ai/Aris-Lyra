@@ -35,7 +35,7 @@ from .commands import (
     parse_command,
 )
 from .conf import get_chat_config
-from .history import PersistError, TurnRecord, load_context, persist_turn
+from .history import PersistError, TurnRecord, load_context, naive_local, persist_turn
 from .migrations import SESSIONS_TABLE
 
 # 兜底人设：仅当 character 模块未注册（服务缺失）时使用，正常路径不会走到
@@ -86,7 +86,9 @@ def _insert_active(conn: object, cid: str, *, source: str) -> ActiveSession:
         "RETURNING session_id::text, started_at, last_active",
         (cid, sources),
     ).fetchone()
-    return ActiveSession(session_id=row[0], cid=cid, started_at=row[1], last_active=row[2])
+    return ActiveSession(
+        session_id=row[0], cid=cid, started_at=naive_local(row[1]), last_active=naive_local(row[2])
+    )
 
 
 def ensure_active_session(cid: str | None, *, source: str = "tui") -> ActiveSession | None:
@@ -101,7 +103,12 @@ def ensure_active_session(cid: str | None, *, source: str = "tui") -> ActiveSess
             (cid,),
         ).fetchone()
         if row is not None:
-            return ActiveSession(session_id=row[0], cid=cid, started_at=row[1], last_active=row[2])
+            return ActiveSession(
+                session_id=row[0],
+                cid=cid,
+                started_at=naive_local(row[1]),
+                last_active=naive_local(row[2]),
+            )
         existed = conn.execute(
             "SELECT 1 FROM " + SESSIONS_TABLE + " WHERE cid = %s LIMIT 1", (cid,)
         ).fetchone()
@@ -488,7 +495,6 @@ class ChatSession:
         self._history_stamps.append(now)
         assistant_seq = self._next_seq
         self._next_seq += 1
-        self._history_stamps.append(datetime.datetime.now())
         self._append_log(text, reply)
         if self._session_pg_ok and self._session is not None:
             record = TurnRecord(
