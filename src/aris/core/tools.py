@@ -36,6 +36,39 @@ class ToolSpec:
     owner: str  # 声明方模块名，WebUI 工具页展示与后续「工具开关」用
     needs_context: bool = False
     enabled: bool = True
+    concurrency_safe: bool = False  # §3.9 可选；不写即不可并行；fail-closed
+    read_only: bool = False  # 纯查不写 true；http_request 算写 false
+    timeout_s: int | None = None  # None=跟随全局 tool_timeout_s(120)；0=不限
+    max_result_chars: int | None = None  # None=跟随全局(20000)；0=不截断
 
 
-__all__ = ["ToolFn", "ToolSpec"]
+# 工具执行错误码（§3.9 统一归一）
+ERROR_NOT_REGISTERED = "not_registered"
+ERROR_BAD_ARGUMENTS = "bad_arguments"
+ERROR_TOOL_ERROR = "tool_error"
+ERROR_TIMEOUT = "timeout"
+ERROR_CANCELLED = "cancelled"
+ERROR_SIBLING_NOT_EXECUTED = "sibling_not_executed"
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    """工具执行统一返回（§3.9：出错不抛给模型，不整轮失败）。"""
+
+    ok: bool = True
+    content: str = ""
+    error_code: str | None = None
+    truncated: bool = False
+
+
+__all__ = [
+    "ERROR_BAD_ARGUMENTS",
+    "ERROR_CANCELLED",
+    "ERROR_NOT_REGISTERED",
+    "ERROR_SIBLING_NOT_EXECUTED",
+    "ERROR_TIMEOUT",
+    "ERROR_TOOL_ERROR",
+    "ToolFn",
+    "ToolResult",
+    "ToolSpec",
+]

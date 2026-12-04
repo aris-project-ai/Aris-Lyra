@@ -25,7 +25,15 @@ from loguru import logger
 
 from aris.core.bus import call, provide, services
 from aris.core.llm.message import ToolDefinition
-from aris.core.tools import ToolFn, ToolSpec
+from aris.core.tools import (
+    ERROR_BAD_ARGUMENTS,
+    ERROR_NOT_REGISTERED,
+    ERROR_TIMEOUT,
+    ERROR_TOOL_ERROR,
+    ToolFn,
+    ToolResult,
+    ToolSpec,
+)
 
 # 声明契约后缀：模块 provide("<模块名>.ai_tools", fn)，fn 返回 list[ToolSpec]
 DECLARATION_SUFFIX = ".ai_tools"
@@ -47,6 +55,10 @@ class RegisteredTool:
     needs_context: bool = False
     owner: str = ""
     enabled: bool = True
+    concurrency_safe: bool = False
+    read_only: bool = False
+    timeout_s: int | None = None
+    max_result_chars: int | None = None
 
 
 class ToolRegistry:
@@ -78,6 +90,10 @@ class ToolRegistry:
         needs_context: bool = False,
         owner: str = "",
         enabled: bool = True,
+        concurrency_safe: bool = False,
+        read_only: bool = False,
+        timeout_s: int | None = None,
+        max_result_chars: int | None = None,
     ) -> None:
         """登记一个工具（持锁）。重名时记 warning 后覆盖（后注册优先）。"""
         with self._lock:
@@ -96,6 +112,10 @@ class ToolRegistry:
                 needs_context=needs_context,
                 owner=owner,
                 enabled=visible,
+                concurrency_safe=concurrency_safe,
+                read_only=read_only,
+                timeout_s=timeout_s,
+                max_result_chars=max_result_chars,
             )
 
     def register_spec(self, spec: ToolSpec) -> None:
@@ -114,6 +134,10 @@ class ToolRegistry:
             needs_context=spec.needs_context,
             owner=spec.owner,
             enabled=spec.enabled,
+            concurrency_safe=spec.concurrency_safe,
+            read_only=spec.read_only,
+            timeout_s=spec.timeout_s,
+            max_result_chars=spec.max_result_chars,
         )
 
     @property
@@ -168,31 +192,99 @@ class ToolRegistry:
                 raise
             return {"registered": len(specs), "unregistered": len(old)}
 
-    def execute(self, name: str, arguments: dict, *, context: str | None = None) -> str:
-        """执行工具，返回文本形式的结果。
+    def execute(
+        self,
+        name: str,
+        arguments: dict,
+        *,
+        context: str | None = None,
+        tool_timeout_s: int = 120,
+        tool_result_max_chars: int = 20000,
+    ) -> ToolResult:
+        """执行工具，返回统一 ToolResult（§3.9：出错不抛给模型，不整轮失败）。
 
-        工具不存在 / 参数不匹配 / 执行抛错时，都返回人类可读的错误文本
-        （宽容降级：模型会读到错误并自己决定下一步）。
-        context：agent loop 传入的对话文本，仅注入给声明 needs_context 的工具
-        （http_request 用它做 URL 来源校验）。
+        timeout：per-tool timeout_s > 全局 tool_timeout_s；0=不限。
+        截断：per-tool max_result_chars > 全局 tool_result_max_chars；0=不截断。
+        超时作为工具结果返回（error_code=timeout），不整轮挂。
         """
         tool = self._tools.get(name)
         if tool is None:
-            return f"[工具 {name} 未注册，无法执行]"
+            return ToolResult(
+                ok=False, content=f"[工具 {name} 未注册]", error_code=ERROR_NOT_REGISTERED
+            )
         if name in self._disabled:
-            # 关掉的工具对模型不可见；手动执行也拒绝，只记 warning 不炸
             logger.warning(f"工具 {name} 已在 tools.toml 关闭，拒绝执行")
-            return f"[工具 {name} 已关闭（data/config/tools.toml），无法执行]"
-        try:
-            if tool.needs_context:
-                result = tool.fn(**arguments, _context=context)
-            else:
-                result = tool.fn(**arguments)
-        except TypeError as e:
-            return f"[工具 {name} 调用失败，参数不匹配: {e}]"
-        except Exception as e:  # noqa: BLE001 —— 工具实现错误统一降级
-            return f"[工具 {name} 执行失败: {e}]"
-        return self._stringify(result)
+            return ToolResult(
+                ok=False, content=f"[工具 {name} 已关闭]", error_code=ERROR_NOT_REGISTERED
+            )
+
+        # 解析 effective timeout / truncation（per-tool > 全局）
+        eff_timeout = tool.timeout_s if tool.timeout_s is not None else tool_timeout_s
+        eff_max_chars = (
+            tool.max_result_chars if tool.max_result_chars is not None else tool_result_max_chars
+        )
+
+        # 子线程执行 + 超时中止（§3.9：超时作为工具结果返回，不整轮挂）
+        result_box: list[ToolResult] = []
+
+        def _run_fn() -> None:
+            try:
+                if tool.needs_context:
+                    raw = tool.fn(**arguments, _context=context)
+                else:
+                    raw = tool.fn(**arguments)
+                text = self._stringify(raw)
+                result_box.append(ToolResult(ok=True, content=text))
+            except TypeError as e:
+                result_box.append(
+                    ToolResult(
+                        ok=False,
+                        content=f"[工具 {name} 参数不匹配: {e}]",
+                        error_code=ERROR_BAD_ARGUMENTS,
+                    )
+                )
+            except Exception as e:  # noqa: BLE001 —— 工具实现错误统一降级
+                result_box.append(
+                    ToolResult(
+                        ok=False,
+                        content=f"[工具 {name} 执行失败: {e}]",
+                        error_code=ERROR_TOOL_ERROR,
+                    )
+                )
+
+        if eff_timeout and eff_timeout > 0:
+            worker = threading.Thread(target=_run_fn, daemon=True)
+            worker.start()
+            worker.join(timeout=eff_timeout)
+            if worker.is_alive():
+                # 超时：不等子线程结束（daemon），返回 timeout 结果
+                logger.warning(f"工具 {name} 超时（{eff_timeout}s），返回 timeout")
+                return ToolResult(
+                    ok=False,
+                    content=f"[工具 {name} 执行超时（{eff_timeout}s）]",
+                    error_code=ERROR_TIMEOUT,
+                )
+        else:
+            _run_fn()
+
+        if not result_box:
+            return ToolResult(
+                ok=False, content=f"[工具 {name} 无结果]", error_code=ERROR_TOOL_ERROR
+            )
+        result = result_box[0]
+
+        # 截断（§3.9：截断附 truncated=true，不存文件）
+        if eff_max_chars and eff_max_chars > 0 and len(result.content) > eff_max_chars:
+            truncated_content = (
+                result.content[:eff_max_chars] + f"…[+{len(result.content) - eff_max_chars}]"
+            )
+            return ToolResult(
+                ok=result.ok,
+                content=truncated_content,
+                error_code=result.error_code,
+                truncated=True,
+            )
+        return result
 
     @staticmethod
     def _stringify(result: Any) -> str:
