@@ -53,6 +53,8 @@ class TurnRecord:
     reasoning_content: str | None = None
     reasoning_blocks: dict | list | None = None
     source_platform: str = "tui"
+    speaker: str = "user"  # 大会话聚类依赖 speaker（§8.6 可还原性）
+    sender_label: str = ""
 
 
 # ---------- JSONL 留档 ----------
@@ -185,7 +187,19 @@ def _write_pg_rows(record: TurnRecord, conn: object) -> None:
 def persist_turn(record: TurnRecord, conn: object) -> None:
     """先 JSONL 后 PG；PG 同事务重试一次，仍失败抛 PersistError（本轮作废语义）。"""
     events: list[tuple[str, int, dict]] = [("turn_start", record.user_seq, {})]
-    events.append(("user", record.user_seq, {"content": record.user_text}))
+    events.append(
+        (
+            "user",
+            record.user_seq,
+            {
+                "content": record.user_text,
+                "speaker": record.speaker,
+                "sender_label": record.sender_label,
+                "source": {"platform": record.source_platform},
+                "occurred_at": record.occurred_at.isoformat(),
+            },
+        )
+    )
     for tool in record.tools:
         events.append(("tool_call", record.user_seq, {"name": tool["name"]}))
         events.append(("tool_result", record.user_seq, {"result": tool.get("result", "")}))
@@ -196,6 +210,8 @@ def persist_turn(record: TurnRecord, conn: object) -> None:
             {
                 "content": record.reply,
                 "reasoning_content": record.reasoning_content,
+                "speaker": "aris",
+                "occurred_at": record.occurred_at.isoformat(),
             },
         )
     )
@@ -373,10 +389,21 @@ def reindex_forward(conn: object, *, session_id: str | None = None) -> ReindexRe
                         else None
                     )
                     conn.execute(
-                        "INSERT INTO " + MESSAGES_TABLE + " (cid, session_id, seq, kind, content,"
+                        "INSERT INTO "
+                        + MESSAGES_TABLE
+                        + " (cid, session_id, seq, kind, speaker, content,"
                         " tools, reasoning_content, occurred_at)"
-                        " VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, now())",
-                        (cid, sid, seq, kind, content, tools_value, slot.get("reasoning_content")),
+                        " VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s, now())",
+                        (
+                            cid,
+                            sid,
+                            seq,
+                            kind,
+                            slot.get("speaker", "user" if kind == "user" else "aris"),
+                            content,
+                            tools_value,
+                            slot.get("reasoning_content"),
+                        ),
                     )
                     result.rows_rebuilt += 1
             conn.commit()
