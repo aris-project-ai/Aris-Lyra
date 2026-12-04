@@ -92,8 +92,10 @@ class _StubEngine:
     def __init__(self) -> None:
         self.providers = SimpleNamespace(
             all_model_ids=lambda: ["m1"],
-            resolve_default_model=lambda: "m1",
+            chat_models=lambda: ["m1"],
+            all_model_refs=lambda: ["m1"],
             default_model="m1",
+            resolve_default_model=lambda: "m1",
         )
 
 

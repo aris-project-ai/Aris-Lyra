@@ -102,7 +102,7 @@ def test_two_sessions_share_one_runtime() -> None:
     """开第二段会话不会把 registry / skills 服务顶掉（M1 验收点）。"""
     assemble()
     runtime = get_runtime()
-    model = runtime.engine.providers.resolve_default_model()
+    model = runtime.engine.providers.default_model
     names = ("tools.execute", "loop.run", "skills.menu")
     before = {name: _service(name) for name in names}
 
