@@ -19,7 +19,7 @@ from typing import Any
 import httpx
 from loguru import logger
 
-from .config import LLMProvider, TransportKind
+from .config import DEFAULT_CONNECT_TIMEOUT, LLMProvider
 from .errors import (
     AuthError,
     LLMError,
@@ -29,10 +29,10 @@ from .errors import (
     classify_http_status,
 )
 from .formatters import to_openai_chat_body
-from .message import ChatRequest, ToolCall
+from .message import ApiFormat, ChatRequest, ToolCall
 
 # openai SDK 内建退避重试次数：瞬时断连容忍（sdk 默认 2），与 httpx 手写路径对齐
-SDK_MAX_RETRIES = 2
+SDK_MAX_RETRIES = 0  # §4.2：SDK 内建重试关闭，重试只由 engine 负责
 
 
 @dataclass
@@ -61,8 +61,9 @@ class StreamDelta:
 def stream_chat(
     provider: LLMProvider, request: ChatRequest, timeout: float
 ) -> Iterator[StreamDelta]:
-    """按提供方配置的传输方式流式请求 chat 格式。"""
-    if provider.transport == TransportKind.HTTPX:
+    """流式请求 openai_chat 兼容协议（T3 将拆为多协议适配器；传输方式不再由用户选）。"""
+    if provider.api_format == ApiFormat.RESPONSES:
+        # Responses 协议走 httpx 手写（T3 适配器接管前的过渡）
         yield from _stream_httpx(provider, request, timeout)
     else:
         yield from _stream_openai_sdk(provider, request, timeout)
@@ -109,7 +110,8 @@ def _stream_openai_sdk(
     except ImportError as e:
         raise LLMError(f"openai SDK 未安装: {e}", provider_id=provider.id) from e
 
-    model = provider.get_model(request.model_id)
+    _, mid = request.model_id.split("/", 1)  # 引用口径 provider/model
+    model = provider.get_model(mid)
     if model is None:
         raise LLMError(
             f"提供方 {provider.id} 不支持模型 {request.model_id}", provider_id=provider.id
@@ -117,7 +119,7 @@ def _stream_openai_sdk(
 
     # 结构化超时：connect 单独设短，总超时/读超时沿用 provider.timeout。
     # openai 3.x 改用 httpx2 作为 HTTP 层，Timeout 必须来自 httpx2（httpx 1.x 的类型不兼容）。
-    http_timeout = _sdk_timeout(timeout, provider.connect_timeout)
+    http_timeout = _sdk_timeout(timeout, DEFAULT_CONNECT_TIMEOUT)
     client = OpenAI(
         api_key=_api_key(provider),
         base_url=provider.base_url,
@@ -184,7 +186,8 @@ def _stream_httpx(
     provider: LLMProvider, request: ChatRequest, timeout: float
 ) -> Iterator[StreamDelta]:
     """httpx 手写实现（SSE 解析）。"""
-    model = provider.get_model(request.model_id)
+    _, mid = request.model_id.split("/", 1)  # 引用口径 provider/model
+    model = provider.get_model(mid)
     if model is None:
         raise LLMError(
             f"提供方 {provider.id} 不支持模型 {request.model_id}", provider_id=provider.id
@@ -198,7 +201,7 @@ def _stream_httpx(
     body = to_openai_chat_body(request, model.request_name)
 
     try:
-        http_timeout = httpx.Timeout(timeout, connect=provider.connect_timeout)
+        http_timeout = httpx.Timeout(timeout, connect=DEFAULT_CONNECT_TIMEOUT)
         with httpx.stream("POST", url, json=body, headers=headers, timeout=http_timeout) as resp:
             if resp.status_code >= 400:
                 detail = resp.read().decode("utf-8", errors="replace")

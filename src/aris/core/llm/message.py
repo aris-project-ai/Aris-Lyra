@@ -27,9 +27,15 @@ class MessageRole(StrEnum):
 
 
 class ApiFormat(StrEnum):
-    """请求格式（当前仅 chat；新增格式在此扩展）。"""
+    """请求协议族（provider 层决定；本地投影为 local，仅内部使用）。"""
 
-    CHAT = "chat"
+    CHAT = "openai_chat"
+    RESPONSES = "openai_responses"
+    ANTHROPIC = "anthropic_messages"
+    SYSTEMONE = "systemone"
+    OPENAI_DECISIONS = "openai_decisions"
+    OPENAI_LIVE = "openai_live"  # 全双工：v1.x 支持，v1.0 加载器直接拒绝
+    LOCAL = "local"  # 本地推理投影；不写进 providers.toml
 
 
 class FinishReason(StrEnum):

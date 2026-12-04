@@ -18,6 +18,7 @@ from aris.infra.settings import get_settings
 
 from .config import LLMModel, LLMProvider, ProviderConfig, load_providers
 from .fetch import write_providers
+from .message import ApiFormat
 
 # 合法 id：小写字母、数字、连字符（fullmatch 防尾部换行绕过）
 _ID_RE = re.compile(r"[a-z0-9-]+")
@@ -58,7 +59,15 @@ def provider_add(pid: str, name: str, base_url: str, api_key_env: str) -> bool:
     cfg = _load()
     if any(p.id == pid for p in cfg.providers):
         return False
-    cfg.providers.append(LLMProvider(id=pid, name=name, base_url=base_url, api_key_env=api_key_env))
+    cfg.providers.append(
+        LLMProvider(
+            id=pid,
+            name=name,
+            api_format=ApiFormat.CHAT,  # provider_add 默认创建对话连接
+            base_url=base_url,
+            api_key_env=api_key_env,
+        )
+    )
     _save(cfg)
     return True
 
@@ -67,7 +76,7 @@ def provider_delete(pid: str) -> None:
     """删除提供方（连同其在默认顺序中的位置）。"""
     cfg = _load()
     cfg.providers = [p for p in cfg.providers if p.id != pid]
-    cfg.order = [o for o in cfg.order if o != pid]
+    cfg.provider_order = [o for o in cfg.provider_order if o != pid]
     _save(cfg)
 
 
@@ -86,7 +95,6 @@ def model_add(pid: str, model_id: str, model_name: str, context_length: int) -> 
             id=model_id,
             name=model_name or model_id,
             request_name=model_id,
-            formats=["chat"],
             context_length=context_length or None,
         )
     )
@@ -115,7 +123,7 @@ def providers_check() -> list[tuple[str, str]]:
     known = {p.id for p in cfg.providers}
     issues += [
         ("error", f"default_provider_order 引用不存在的提供方: {pid}")
-        for pid in cfg.order
+        for pid in cfg.provider_order
         if pid not in known
     ]
     issues += [("error", f"提供方 {p.id} 模型列表为空") for p in cfg.providers if not p.models]
@@ -126,7 +134,7 @@ def providers_check() -> list[tuple[str, str]]:
     ]
     if not cfg.default_model:
         issues.append(("warning", "default_model 未配置，CLI 将自动兜底取第一个可用模型"))
-    elif cfg.default_model not in cfg.all_model_ids():
+    elif cfg.default_model not in cfg.all_model_refs():
         issues.append(
             ("warning", f"default_model {cfg.default_model} 不存在于任何提供方，将自动兜底")
         )

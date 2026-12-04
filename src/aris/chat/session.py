@@ -285,8 +285,8 @@ class ChatSession:
         self.cid = cid  # 角色 id（M2 起人设按 cid 取；M3 会话按 cid 分区）
         self.engine = runtime.engine
         self.registry = runtime.registry
-        self.available_models = self.engine.providers.all_model_ids()
-        self._default_model = self.engine.providers.resolve_default_model()
+        self.available_models = self.engine.providers.chat_models()
+        self._default_model = self.engine.providers.default_model
         self.model_id = model_id or self._default_model
         self.thinking = thinking  # 默认关闭思考模式（首字更快），--thinking 开启
         self.tools_enabled = tools_enabled
@@ -324,7 +324,6 @@ class ChatSession:
             except Exception as exc:  # noqa: BLE001 —— 组装失败按新会话继续（不阻断对话）
                 logger.warning(f"内存上下文组装失败，按新会话继续：{type(exc).__name__}: {exc}")
         # 降级恢复状态：降级后记住实际生效的模型，下一轮竞速回主模型
-        self._degraded_model: str | None = None
         log_dir = data_dir / "logs" / datetime.date.today().isoformat()
         log_dir.mkdir(parents=True, exist_ok=True)
         self._log_dir = log_dir
@@ -387,7 +386,7 @@ class ChatSession:
 
     def set_model(self, model_id: str) -> str:
         """切换模型；id 不在可用列表时返回错误文本，不切换。"""
-        if model_id in self.available_models:
+        if model_id in self.available_models or model_id in self.engine.providers.all_model_refs():
             # 模型是会话状态（不是 loop 的），改这里即可——ask() 每轮按调用传给 loop
             self.model_id = model_id
             self._degraded_model = None  # 手动切模型：退出降级模式
@@ -461,7 +460,6 @@ class ChatSession:
             tools_enabled=self.tools_enabled,
             thinking=self.thinking,
             should_stop=should_stop,
-            race_model=self._degraded_model,
         ):
             if event.type == LoopEventType.DELTA:
                 yield event.content
@@ -477,13 +475,8 @@ class ChatSession:
                 break
             elif event.type == LoopEventType.DONE:
                 reply = event.content
-                # 降级恢复状态：降级且可竞速 → 记住实际生效模型，下一轮竞速回主模型；
-                # 本家赢回 / 正常回答 → 退出降级模式
-                if event.degraded and event.race_possible:
-                    self._degraded_model = event.model_id
-                else:
-                    self._degraded_model = None
                 if event.degraded and on_degraded is not None:
+                    # fallback 条目生效（§4.2 不粘滞：仅通知，不改下一轮起点）
                     on_degraded(event.model_id)
         if interrupted:
             if self.history and self.history[-1].role == MessageRole.USER:

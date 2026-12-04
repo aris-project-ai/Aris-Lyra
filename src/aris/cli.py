@@ -134,7 +134,7 @@ def _cmd_llm_list(args: argparse.Namespace) -> int:
     except ProviderConfigError as e:
         print(t("cli.llm.error.provider_missing", id=e))
         return 1
-    default_model = providers.resolve_default_model()
+    default_model = providers.default_model
 
     for provider in providers.ordered_providers():
         print(t("cli.llm.provider", id=provider.id, name=provider.name))
@@ -190,7 +190,7 @@ def _cmd_llm_test(args: argparse.Namespace) -> int:
         error_message=settings.llm_error_message,
     )
 
-    model_id = args.model or providers.resolve_default_model()
+    model_id = args.model or providers.default_model
     request = plain_chat(
         model_id=model_id,
         text=args.message,
@@ -221,7 +221,7 @@ def _pick_fetch_provider(providers, provider_id: str | None):
                 return p
         print(t("cli.llm.error.provider_missing", id=provider_id))
         return None
-    default = providers.resolve_default_model()
+    default = providers.default_model
     if default:
         for p in providers.providers:
             if p.get_model(default):

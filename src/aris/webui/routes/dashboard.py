@@ -155,7 +155,7 @@ def _character_rows() -> list[dict[str, str]]:
     default_model = ""
     cfg = call("llm.providers.load")
     if cfg is not None:
-        default_model = cfg.resolve_default_model() or ""
+        default_model = cfg.default_model or ""
     return [
         {
             "name": str(role.get("name") or role.get("cid") or ""),

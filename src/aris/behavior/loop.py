@@ -101,16 +101,12 @@ class AgentLoop:
         model_id: str,
         thinking: bool | None = None,
         should_stop: ShouldStop | None = None,
-        race_model: str | None = None,
         tools_enabled: bool = True,
     ) -> Iterator[LoopEvent]:
         """迭代执行循环，产出事件流（流式文本 / 工具通知 / 结束标记）。
 
         model_id：本次使用的模型（按调用传，见 `__init__`）。
         tools_enabled=False 时请求不带任何工具定义（`--no-tools` 的会话）。
-        race_model：传入降级后实际生效的模型 id 时，本轮改为「本家 vs 备选」
-        并发竞速；DONE 携带实际生效的 model_id / degraded / race_possible，
-        供上层决定下一轮是否继续竞速恢复。
         以 interrupted 事件结束时表示被中断（调用方应回滚未完成的 user 消息）。
         """
         work = list(messages)
@@ -124,18 +120,7 @@ class AgentLoop:
                 temperature=self.temperature,
                 top_p=self.top_p,
             )
-            if race_model is not None and race_model != model_id:
-                fallback_request = ChatRequest(
-                    model_id=race_model,
-                    messages=work,
-                    tools=tools,
-                    thinking=thinking,
-                    temperature=self.temperature,
-                    top_p=self.top_p,
-                )
-                deltas = self.engine.stream_deltas_race(base_request, fallback_request)
-            else:
-                deltas = self.engine.stream_deltas(base_request)
+            deltas = self.engine.stream_deltas(base_request)
             content = ""
             reasoning = ""
             tool_calls: list = []

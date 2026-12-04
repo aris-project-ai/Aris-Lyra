@@ -26,10 +26,6 @@ from loguru import logger
 from aris.infra import paths
 
 from .config import (
-    DEFAULT_BACKOFF_BASE,
-    DEFAULT_CONNECT_TIMEOUT,
-    DEFAULT_RACE_FALLBACK,
-    DEFAULT_RETRY_COUNT,
     DEFAULT_TIMEOUT,
     LLMModel,
     LLMProvider,
@@ -37,7 +33,6 @@ from .config import (
     load_providers,
 )
 from .errors import AuthError, LLMError
-from .message import ApiFormat
 
 MISSING_FILE_NAME = "llm-list-missing.json"
 
@@ -140,7 +135,6 @@ def enrich_model(provider_id: str, model_id: str, modelsdev: dict) -> LLMModel:
         id=model_id,
         name=name,
         request_name=model_id,
-        formats=[ApiFormat.CHAT],
         context_length=context,
         capabilities=capabilities,
     )
@@ -284,7 +278,6 @@ def config_to_dict(cfg: ProviderConfig) -> dict:
                 "id": m.id,
                 "name": m.name,
                 "request_name": m.request_name,
-                "formats": list(m.formats),
             }
             if m.context_length is not None:
                 d["context_length"] = m.context_length
@@ -292,8 +285,6 @@ def config_to_dict(cfg: ProviderConfig) -> dict:
                 d["capabilities"] = list(m.capabilities)
             if m.thinking_default is not None:
                 d["thinking_default"] = m.thinking_default
-            if m.fallback_models:
-                d["fallback_models"] = list(m.fallback_models)
             models.append(d)
         pd: dict = {
             "id": p.id,
@@ -305,20 +296,11 @@ def config_to_dict(cfg: ProviderConfig) -> dict:
         # 与代码默认值相同就省略；不同则必须写出（否则读回时被默认值覆盖）
         if p.timeout != DEFAULT_TIMEOUT:
             pd["timeout"] = p.timeout
-        if p.transport != "sdk":
-            pd["transport"] = p.transport
-        if p.connect_timeout != DEFAULT_CONNECT_TIMEOUT:
-            pd["connect_timeout"] = p.connect_timeout
-        if p.retry_count != DEFAULT_RETRY_COUNT:
-            pd["retry_count"] = p.retry_count
-        if p.backoff_base != DEFAULT_BACKOFF_BASE:
-            pd["backoff_base"] = p.backoff_base
-        if p.race_fallback != DEFAULT_RACE_FALLBACK:
-            pd["race_fallback"] = p.race_fallback
         providers.append(pd)
     data: dict = {
-        "default_provider_order": list(cfg.order),
+        "provider_order": list(cfg.provider_order),
         "providers": {"provider": providers},
+        "fallback_models": list(cfg.fallback_models),
     }
     if cfg.default_model:
         data["default_model"] = cfg.default_model

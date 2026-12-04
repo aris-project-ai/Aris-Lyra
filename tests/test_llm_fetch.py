@@ -24,6 +24,7 @@ from aris.core.llm.fetch import (
     update_missing,
     write_providers,
 )
+from aris.core.llm.message import ApiFormat
 
 _TODAY = dt.date(2026, 10, 30)
 
@@ -34,6 +35,7 @@ def _model(mid: str) -> LLMModel:
 
 def _provider(*model_ids: str) -> LLMProvider:
     return LLMProvider(
+        api_format=ApiFormat.CHAT,
         id="oc",
         name="OC",
         base_url="https://example.test/v1",
@@ -45,7 +47,7 @@ def _provider(*model_ids: str) -> LLMProvider:
 def _cfg(provider: LLMProvider) -> ProviderConfig:
     return ProviderConfig(
         providers=[provider],
-        order=[provider.id],
+        provider_order=[provider.id],
         default_model=provider.models[0].id if provider.models else None,
     )
 
@@ -181,7 +183,6 @@ def test_missing_entries_are_sorted(tmp_path: Path) -> None:
 
 def test_config_to_dict_roundtrip_keeps_every_field(tmp_path: Path) -> None:
     """写回再读回，提供方 / 模型的非默认字段一个都不能丢（历史 bug 回归）。"""
-    from aris.core.llm.config import TransportKind
 
     model = LLMModel(
         id="m1",
@@ -190,29 +191,20 @@ def test_config_to_dict_roundtrip_keeps_every_field(tmp_path: Path) -> None:
         context_length=128_000,
         capabilities=["text", "tool_use"],
         thinking_default=True,
-        fallback_models=["m2"],
     )
     provider = LLMProvider(
+        api_format=ApiFormat.CHAT,
         id="oc",
         name="OC",
         base_url="https://example.test/v1",
         api_key_env="OC_API_KEY",
         timeout=45.0,
-        transport=TransportKind.HTTPX,
-        connect_timeout=5.0,
-        retry_count=3,
-        backoff_base=1.5,
-        race_fallback=False,
         models=[model],
     )
-    cfg = ProviderConfig(providers=[provider], order=[provider.id], default_model="m1")
+    cfg = ProviderConfig(providers=[provider], provider_order=[provider.id], default_model="oc/m1")
 
     data = config_to_dict(cfg)
-    assert data["providers"]["provider"][0]["connect_timeout"] == 5.0
-    assert data["providers"]["provider"][0]["retry_count"] == 3
-    assert data["providers"]["provider"][0]["backoff_base"] == 1.5
-    assert data["providers"]["provider"][0]["race_fallback"] is False
-    assert data["providers"]["provider"][0]["models"][0]["fallback_models"] == ["m2"]
+    assert data["providers"]["provider"][0]["timeout"] == 45.0
 
     target = tmp_path / "providers.toml"
     write_providers(target, cfg)

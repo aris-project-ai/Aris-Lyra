@@ -30,7 +30,7 @@ def test_scripted_sequence_answers(llm_server: MockLLMServer) -> None:
         model="m1",
     )
     engine = build_engine(llm_server, [{"id": "s1a", "models": [{"id": "m1"}]}])
-    session = ChatSession(engine, model_id="m1", tools_enabled=False)
+    session = ChatSession(engine, model_id="s1a/m1", tools_enabled=False)
 
     assert "".join(session.ask("hi1")) == "第一回合"
     assert "".join(session.ask("hi2")) == "第二回合-B"
@@ -71,7 +71,7 @@ def test_scripted_tool_roundtrip(llm_server: MockLLMServer) -> None:
     )
     loop = AgentLoop(engine, registry=registry, max_rounds=2)
 
-    events = events_of(loop, user_messages("m1"), model_id="m1")
+    events = events_of(loop, user_messages("s2a/m1"), model_id="s2a/m1")
 
     tools = [e for e in events if e.type == LoopEventType.TOOL]
     assert len(tools) == 1, repr(tools)
@@ -97,7 +97,7 @@ def test_scripted_exhaustion_falls_back(llm_server: MockLLMServer) -> None:
     )
     llm_server.register(Scenario(chunks=["常规兜底"]), pid="s3a", model="m1")
     engine = build_engine(llm_server, [{"id": "s3a", "models": [{"id": "m1"}]}])
-    session = ChatSession(engine, model_id="m1", tools_enabled=False)
+    session = ChatSession(engine, model_id="s3a/m1", tools_enabled=False)
 
     assert "".join(session.ask("hi1")) == "脚本第一步"
     assert "".join(session.ask("hi2")) != ""

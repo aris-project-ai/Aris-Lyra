@@ -409,7 +409,10 @@ def test_build_request_injects_only_into_copy() -> None:
         engine=SimpleNamespace(
             providers=SimpleNamespace(
                 all_model_ids=lambda: [],
+                all_model_refs=lambda: [],
+                chat_models=lambda: [],
                 resolve_default_model=lambda: "p/m",
+                default_model="p/m",
             )
         ),
         registry=None,

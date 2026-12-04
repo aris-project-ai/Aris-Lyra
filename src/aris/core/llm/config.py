@@ -1,110 +1,175 @@
-"""LLM 提供方配置：数据模型与 toml 加载。
+"""LLM 提供方配置：单层 provider（连接）模型与新版 providers.toml 加载。
 
-提供方结构定义在 `data/config/providers.toml`（模板 `config/providers.example.toml`）：
-每个提供方含名称、id、base_url、密钥环境变量名、超时、传输方式、
-以及模型列表（统一 id / 请求名 / 支持格式）。
+provider = 连接：协议（api_format）在 provider 层、引用统一 `provider/model`、
+id 创建后不可改；fallback 只有顶层一条链；本地与决策投影为同一套抽象
+——**决策模型不是 LLM，是单独一类 decision provider**（§4.2 / S7 §3）。
 
-密钥（API key）不放 toml，通过 `api_key_env` 指定的环境变量读取（值放 data/config/secrets.toml）。
+引用解析只按**第一个** `/` 切分：provider id 不允许含 `/`，model id 允许；
+解析失败三类（无 `/` / provider 不存在 / model 不在允许列表）都带完整引用与候选。
+
+旧格式键（default_provider_order / transport / formats / 模型级 fallback_models /
+retry_count / backoff_base / race_fallback）一律拒绝并给出新格式示例——不提供自动迁移。
 """
 
 from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass, field
-from enum import StrEnum
 from pathlib import Path
-
-from loguru import logger
 
 from .message import ApiFormat
 
+# 对话 / 决策协议族（openai_live 是全双工，v1.x；local 由投影的 model_kind 决定）
+CHAT_FORMATS: frozenset[ApiFormat] = frozenset(
+    {ApiFormat.CHAT, ApiFormat.RESPONSES, ApiFormat.ANTHROPIC}
+)
+DECISION_FORMATS: frozenset[ApiFormat] = frozenset(
+    {ApiFormat.SYSTEMONE, ApiFormat.OPENAI_DECISIONS}
+)
 
-class TransportKind(StrEnum):
-    """LLM 请求传输方式（sdk 官方库 / httpx 手写）。"""
+# 旧格式键（出现即拒绝，无自动迁移）
+OLD_TOPLEVEL_KEYS: frozenset[str] = frozenset({"default_provider_order"})
+OLD_PROVIDER_KEYS: frozenset[str] = frozenset(
+    {"transport", "connect_timeout", "retry_count", "backoff_base", "race_fallback"}
+)
+OLD_MODEL_KEYS: frozenset[str] = frozenset({"formats", "fallback_models"})
 
-    SDK = "sdk"
-    HTTPX = "httpx"
+DEFAULT_TIMEOUT = 30.0  # 单次尝试超时（秒）；运行期取 min(provider.timeout, 剩余总预算)
+DEFAULT_CONNECT_TIMEOUT = 10.0  # 建连超时（秒）
 
 
-# ---- fallback / 超时默认值（真机实测可调的才写进 providers.toml）----
-DEFAULT_TIMEOUT = 30.0  # 单次请求总超时（秒）
-DEFAULT_CONNECT_TIMEOUT = 10.0  # 建连超时（秒），单独设避免慢连接拖垮总预算
-DEFAULT_RETRY_COUNT = 1  # 可重试错误在同一提供方的重试次数（超出切下家）
-DEFAULT_BACKOFF_BASE = 0.5  # 退避基数（秒），指数增长封顶 BACKOFF_MAX
-DEFAULT_RACE_FALLBACK = True  # 降级后是否启用「本家 vs 备选」并发竞速恢复
+class ProviderConfigError(FileNotFoundError):
+    """providers.toml 缺失、旧格式或校验失败。"""
+
+
+NEW_FORMAT_EXAMPLE = """\
+[providers]\
+default_model = "deepseek/deepseek-flash"          # 必配；必须是对话模型\
+provider_order = ["deepseek"]                      # 只影响展示顺序与 fetch 默认对象\
+fallback_models = []                               # 顶层单链 fallback\
+\
+[[providers.provider]]\
+id = "deepseek"                                   # 创建后不可改；不能含 "/"\
+name = "DeepSeek"\
+api_format = "openai_chat"                        # 协议族（详见 S7 §3.2 表）\
+base_url = "https://api.deepseek.com"             # API 前缀（含版本段），适配器只拼协议后缀\
+api_key_env = "DEEPSEEK_API_KEY"\
+timeout = 30\
+\
+  [[providers.provider.models]]\
+  id = "deepseek-flash"\
+  name = "DeepSeek Flash"\
+  request_name = "deepseek-flash"\
+  context_length = 1000000\
+  capabilities = ["tools", "reasoning"]\
+"""
 
 
 @dataclass
 class LLMModel:
-    """统一模型定义（跨提供方共享 id，用于 fallback 匹配）。
-
-    context_length：上下文窗口（tokens），供展示与后续自动选型。
-    capabilities：能力关键词列表，约定 tools / reasoning / vision。
-    thinking_default：默认思考模式开关；None=跟随提供方默认，
-        False=默认关闭（请求体加 thinking:{"type":"disabled"}）。
-    fallback_models：主模型失败后的降级目标（同一提供方内的模型 id 列表），
-        由 engine 在同模型全灭后按顺序尝试（模型级降级）。
-    """
+    """provider 内的一个模型（id provider 内唯一、创建后不可改、可含 `/`）。"""
 
     id: str
     name: str
     request_name: str
-    formats: list[str] = field(default_factory=lambda: [ApiFormat.CHAT])
     context_length: int | None = None
-    capabilities: list[str] = field(default_factory=list)
-    thinking_default: bool | None = None
-    fallback_models: list[str] = field(default_factory=list)
+    capabilities: list[str] = field(
+        default_factory=list
+    )  # tools / reasoning / vision / audio_in / audio_out
+    thinking_default: bool | None = None  # 三态：true / false / 缺省（跟随提供方）
+    model_kind: str | None = None  # 本地投影专用：chat / decision（None = 由 api_format 决定）
 
 
 @dataclass
 class LLMProvider:
-    """一个 LLM 提供方。
-
-    timeout：单次请求总超时（秒），覆盖读/写阶段。
-    connect_timeout：建连（含 TLS）超时（秒），短一些让「连不上」快速失败。
-    retry_count：可重试错误（限流/5xx/网络/超时）在本家的重试次数。
-    backoff_base：退避基数（秒），指数退避上限见 engine.py 的 BACKOFF_MAX。
-    race_fallback：降级后是否参与竞速恢复（付费/限配额提供方可关闭避免双倍消耗）。
-    """
+    """一个 provider（连接）：一种协议、一组模型；id 创建后不可改。"""
 
     id: str
     name: str
-    base_url: str
-    api_key_env: str
+    api_format: ApiFormat
+    base_url: str = ""  # local 投影无 base_url
+    api_key_env: str = ""
     timeout: float = DEFAULT_TIMEOUT
-    transport: str = TransportKind.SDK  # sdk（openai SDK）/ httpx（手写请求）
-    connect_timeout: float = DEFAULT_CONNECT_TIMEOUT
-    retry_count: int = DEFAULT_RETRY_COUNT
-    backoff_base: float = DEFAULT_BACKOFF_BASE
-    race_fallback: bool = DEFAULT_RACE_FALLBACK
     models: list[LLMModel] = field(default_factory=list)
+    origin: str = "config"  # config = providers.toml；local = inference 投影（不序列化）
 
     def get_model(self, model_id: str) -> LLMModel | None:
-        """按统一模型 id 查找模型，找不到返回 None。"""
+        """按模型 id（provider 内唯一）查找，找不到返回 None。"""
         for m in self.models:
             if m.id == model_id:
                 return m
         return None
 
 
-class ProviderConfigError(FileNotFoundError):
-    """data/config/providers.toml 缺失或格式错误。"""
-
-
 @dataclass
 class ProviderConfig:
-    """提供方集合 + 尝试顺序 + 默认模型。"""
+    """顶层配置：默认模型 + 展示顺序 + 顶层单链 fallback + provider 集合。"""
 
-    providers: list[LLMProvider]
-    order: list[str]
-    default_model: str | None = None
+    default_model: str
+    provider_order: list[str] = field(default_factory=list)
+    fallback_models: list[str] = field(default_factory=list)
+    providers: list[LLMProvider] = field(default_factory=list)
+
+    # ---- 引用解析（§4：只按第一个 / 切分，三类失败都带完整引用与候选） ----
+
+    def resolve(self, ref: str) -> tuple[LLMProvider, LLMModel]:
+        """解析 `provider/model` 引用；失败抛 ProviderConfigError（带引用与候选）。"""
+        if "/" not in ref:
+            raise ProviderConfigError(
+                f"模型引用 {ref!r} 缺少 provider 前缀（应为 provider/model）；"
+                + "可用："
+                + ", ".join(self.all_model_refs())
+                or "（无）"
+            )
+        pid, mid = ref.split("/", 1)
+        provider = next((p for p in self.providers if p.id == pid), None)
+        if provider is None:
+            known = ", ".join(p.id for p in self.providers) or "（无）"
+            raise ProviderConfigError(
+                f"模型引用 {ref!r} 的 provider {pid!r} 不存在；可用 provider：{known}"
+            )
+        model = provider.get_model(mid)
+        if model is None:
+            candidates = ", ".join(m.id for m in provider.models) or "（无）"
+            raise ProviderConfigError(
+                f"模型引用 {ref!r}：provider {pid!r} 下不存在模型 {mid!r}；"
+                + f"该 provider 可用模型：{candidates}"
+            )
+        return provider, model
+
+    # ---- 模型分类（对话 / 决策；全双工 v1.x 无消费方） ----
+
+    def _kind_ok(self, provider: LLMProvider, model: LLMModel, kind: str) -> bool:
+        if provider.origin == "local":
+            return model.model_kind == kind
+        if kind == "chat":
+            return provider.api_format in CHAT_FORMATS
+        return provider.api_format in DECISION_FORMATS
+
+    def is_chat_ref(self, ref: str) -> bool:
+        """引用是否指向对话模型。"""
+        try:
+            provider, model = self.resolve(ref)
+        except ProviderConfigError:
+            return False
+        return self._kind_ok(provider, model, "chat")
+
+    def is_decision_ref(self, ref: str) -> bool:
+        """引用是否指向决策模型。"""
+        try:
+            provider, model = self.resolve(ref)
+        except ProviderConfigError:
+            return False
+        return self._kind_ok(provider, model, "decision")
+
+    # ---- 列表视图 ----
 
     def ordered_providers(self) -> list[LLMProvider]:
-        """按默认顺序返回提供方：order 中的 id 在前，其余按文件出现顺序补齐。"""
+        """provider_order 在前（只影响展示与 fetch 取序），其余按文件出现顺序补齐。"""
         by_id = {p.id: p for p in self.providers}
         ordered: list[LLMProvider] = []
         seen: set[str] = set()
-        for pid in self.order:
+        for pid in self.provider_order:
             p = by_id.get(pid)
             if p is not None and pid not in seen:
                 ordered.append(p)
@@ -115,61 +180,74 @@ class ProviderConfig:
                 seen.add(p.id)
         return ordered
 
-    def candidates_for(self, model_id: str) -> list[LLMProvider]:
-        """返回提供统一模型 id 的提供方（按尝试顺序）。"""
-        return [p for p in self.ordered_providers() if p.get_model(model_id) is not None]
-
-    def all_model_ids(self) -> list[str]:
-        """返回全部提供方支持的统一模型 id（去重、按尝试顺序）。"""
-        ids: list[str] = []
+    def all_model_refs(self) -> list[str]:
+        """全部模型引用（provider/model，按展示顺序）。"""
+        refs: list[str] = []
         for p in self.ordered_providers():
             for m in p.models:
-                if m.id not in ids:
-                    ids.append(m.id)
-        return ids
+                ref = p.id + "/" + m.id
+                if ref not in refs:
+                    refs.append(ref)
+        return refs
 
-    def resolve_default_model(self) -> str:
-        """返回默认模型 id。
+    def chat_models(self) -> list[str]:
+        """全部对话模型引用（provider/model）。"""
+        return [ref for ref in self.all_model_refs() if self.is_chat_ref(ref)]
 
-        配置了 default_model 且存在 → 直接返回；缺失/无效时兜底取
-        order 第一个提供方的第一个模型，并记警告。
-        """
-        if self.default_model:
-            if self.default_model in self.all_model_ids():
-                return self.default_model
-            logger.warning(
-                f"default_model {self.default_model} 在任一提供方中不存在，兜底取第一个可用模型"
+    def decision_models(self) -> list[str]:
+        """全部决策模型引用（本地 decision / systemone / openai_decisions）。"""
+        return [ref for ref in self.all_model_refs() if self.is_decision_ref(ref)]
+
+
+# ---- 加载与校验（§4：旧键拒绝，无自动迁移） ----
+
+
+def _reject_old_keys(data: dict, path: Path) -> None:
+    """发现旧格式键直接抛 ProviderConfigError，附新格式示例。"""
+    message = str(path) + " 使用了已删除的旧格式键（不提供自动迁移）："
+    problems: list[str] = [str(key) for key in OLD_TOPLEVEL_KEYS if key in data]
+    for entry in data.get("providers", {}).get("provider", []):
+        pid = str(entry.get("id", "?"))
+        problems.extend(str(pid) + "." + str(key) for key in OLD_PROVIDER_KEYS if key in entry)
+        for model in entry.get("models", []):
+            mid = str(model.get("id", "?"))
+            problems.extend(
+                str(pid) + "/" + mid + "." + str(key) for key in OLD_MODEL_KEYS if key in model
             )
-        else:
-            logger.warning("default_model 未配置，兜底取第一个可用模型")
-        first = self.ordered_providers()
-        if first and first[0].models:
-            return first[0].models[0].id
-        raise ProviderConfigError(
-            "没有任何可用模型，请在 data/config/providers.toml 至少配置一个模型"
+        if problems:
+            raise ProviderConfigError(
+                message + ", ".join(problems) + "\n\n新格式示例：\n" + NEW_FORMAT_EXAMPLE
+            )
+
+
+def _parse_models(entry: dict, pid: str, path: Path) -> list[LLMModel]:
+    """解析 provider 内模型列表（id 唯一非空；含 / 允许）。"""
+    models: list[LLMModel] = []
+    seen: set[str] = set()
+    for model in entry.get("models", []):
+        mid = model.get("id")
+        if not mid or not isinstance(mid, str):
+            raise ProviderConfigError(str(path) + "：provider " + pid + " 存在缺少 id 的模型条目")
+        if mid in seen:
+            raise ProviderConfigError(
+                str(path) + "：provider " + pid + " 内模型 id 重复：" + mid,
+            )
+        seen.add(mid)
+        models.append(
+            LLMModel(
+                id=mid,
+                name=str(model.get("name", mid)),
+                request_name=str(model.get("request_name", mid)),
+                context_length=model.get("context_length"),
+                capabilities=[str(c) for c in model.get("capabilities", [])],
+                thinking_default=model.get("thinking_default"),
+            )
         )
+    return models
 
 
 def load_providers(path: str | Path) -> ProviderConfig:
-    """从 toml 文件加载提供方配置。
-
-    结构：
-        default_provider_order = ["deepseek"]
-        default_model = "deepseek-flash"   # 留空则按提供方顺序取第一个可用模型
-        [[providers.provider]]
-        id = "deepseek"
-        timeout = 30
-        connect_timeout = 10
-        retry_count = 1
-        backoff_base = 0.5
-        race_fallback = true
-        [[providers.provider.models]]
-        id = "deepseek-flash"
-        fallback_models = ["deepseek-v3"]
-        context_length = 1000000
-        capabilities = ["tools", "reasoning"]
-        thinking_default = false
-    """
+    """加载新版 providers.toml（单层 provider；旧键直接拒绝）。"""
     p = Path(path)
     if not p.exists():
         raise ProviderConfigError(
@@ -178,57 +256,104 @@ def load_providers(path: str | Path) -> ProviderConfig:
         )
     with p.open("rb") as f:
         data = tomllib.load(f)
+    _reject_old_keys(data, p)
 
-    entries = data.get("providers", {}).get("provider", [])
     providers: list[LLMProvider] = []
     seen_provider_ids: set[str] = set()
-    for entry in entries:
-        try:
-            pid = entry["id"]
-            if pid in seen_provider_ids:
-                raise ProviderConfigError(f"data/config/providers.toml 提供方 id 重复: {pid}")
-            seen_provider_ids.add(pid)
-
-            models: list[LLMModel] = []
-            seen_model_ids: set[str] = set()
-            for m in entry.get("models", []):
-                mid = m["id"]
-                if mid in seen_model_ids:
-                    raise ProviderConfigError(f"提供方 {pid} 内模型 id 重复: {mid}")
-                seen_model_ids.add(mid)
-                models.append(
-                    LLMModel(
-                        id=mid,
-                        name=m.get("name", mid),
-                        request_name=m.get("request_name", mid),
-                        formats=m.get("formats", [ApiFormat.CHAT]),
-                        context_length=m.get("context_length"),
-                        capabilities=list(m.get("capabilities", [])),
-                        thinking_default=m.get("thinking_default"),
-                        fallback_models=list(m.get("fallback_models", [])),
-                    )
-                )
-
-            providers.append(
-                LLMProvider(
-                    id=pid,
-                    name=entry.get("name", pid),
-                    base_url=entry["base_url"],
-                    api_key_env=entry.get("api_key_env", f"{pid.upper()}_API_KEY"),
-                    timeout=float(entry.get("timeout", DEFAULT_TIMEOUT)),
-                    transport=entry.get("transport", TransportKind.SDK),
-                    connect_timeout=float(entry.get("connect_timeout", DEFAULT_CONNECT_TIMEOUT)),
-                    retry_count=int(entry.get("retry_count", DEFAULT_RETRY_COUNT)),
-                    backoff_base=float(entry.get("backoff_base", DEFAULT_BACKOFF_BASE)),
-                    race_fallback=bool(entry.get("race_fallback", DEFAULT_RACE_FALLBACK)),
-                    models=models,
-                )
-            )
-        except KeyError as e:
+    for entry in data.get("providers", {}).get("provider", []):
+        pid = entry.get("id")
+        if not pid or not isinstance(pid, str):
+            raise ProviderConfigError(str(p) + "：provider 条目缺少非空 id")
+        if "/" in pid:
             raise ProviderConfigError(
-                f"data/config/providers.toml 提供方条目缺少必需字段: {e}"
+                str(p) + "：provider id 不能包含 /（" + pid + "）——model id 才允许"
+            )
+        if pid in seen_provider_ids:
+            raise ProviderConfigError(str(p) + "：provider id 重复：" + pid)
+        seen_provider_ids.add(pid)
+        format_raw = entry.get("api_format", "openai_chat")
+        try:
+            api_format = ApiFormat(format_raw)
+        except ValueError as e:
+            raise ProviderConfigError(
+                str(p) + "：provider " + pid + " 的 api_format 未知：" + str(format_raw)
             ) from e
+        if api_format is ApiFormat.OPENAI_LIVE:
+            raise ProviderConfigError(
+                str(p) + "：api_format=openai_live 属于全双工，为 v1.x 支持；v1.0 请改用其他协议"
+            )
+        if api_format is ApiFormat.LOCAL:
+            raise ProviderConfigError(
+                str(p) + "：api_format=local 为本地推理投影，不写进 providers.toml"
+            )
+        providers.append(
+            LLMProvider(
+                id=pid,
+                name=str(entry.get("name", pid)),
+                api_format=api_format,
+                base_url=str(entry.get("base_url", "")),
+                api_key_env=str(entry.get("api_key_env", "")),
+                timeout=float(entry.get("timeout", DEFAULT_TIMEOUT)),
+                models=_parse_models(entry, pid, p),
+            )
+        )
 
-    order = list(data.get("default_provider_order", []))
-    default_model = data.get("default_model")
-    return ProviderConfig(providers=providers, order=order, default_model=default_model)
+    config = ProviderConfig(
+        default_model=str(data.get("default_model", "")),
+        provider_order=[str(x) for x in data.get("provider_order", [])],
+        fallback_models=[str(x) for x in data.get("fallback_models", [])],
+        providers=providers,
+    )
+    _validate(config, p)
+    return config
+
+
+def _validate(config: ProviderConfig, path: Path) -> None:
+    """加载期校验（§4）：缺默认 / 无效引用 / 重复 fallback / order 未列项自动追加不报错。"""
+    if not config.default_model:
+        raise ProviderConfigError(
+            str(path)
+            + "：default_model 必配（应为 provider/model 形式的对话模型）\n\n新格式示例：\n"
+            + NEW_FORMAT_EXAMPLE
+        )
+    try:
+        config.resolve(config.default_model)
+    except ProviderConfigError as e:
+        raise ProviderConfigError(str(path) + "：default_model 无效——" + str(e)) from e
+    if not config.is_chat_ref(config.default_model):
+        raise ProviderConfigError(
+            str(path) + "：default_model 必须指向对话模型（" + config.default_model + "）"
+        )
+    seen_fallback: set[str] = set()
+    for ref in config.fallback_models:
+        if ref in seen_fallback:
+            raise ProviderConfigError(str(path) + "：fallback_models 存在重复项：" + ref)
+        seen_fallback.add(ref)
+        try:
+            config.resolve(ref)
+        except ProviderConfigError as e:
+            raise ProviderConfigError(str(path) + "：fallback_models 引用无效——" + str(e)) from e
+        if not config.is_chat_ref(ref):
+            raise ProviderConfigError(
+                str(path) + "：fallback_models 只能包含对话模型（" + ref + "）"
+            )
+    seen_order: set[str] = set()
+    for pid in config.provider_order:
+        if pid in seen_order:
+            raise ProviderConfigError(str(path) + "：provider_order 存在重复项：" + pid)
+        seen_order.add(pid)
+        if not any(p.id == pid for p in config.providers):
+            raise ProviderConfigError(
+                str(path) + "：provider_order 引用了不存在的 provider：" + pid
+            )
+
+
+def make_local_provider(models: list[LLMModel]) -> LLMProvider:
+    """本地推理投影：固定 id=local 的 provider（origin=local，不写进配置文件）。"""
+    return LLMProvider(
+        id="local",
+        name="本地模型",
+        api_format=ApiFormat.LOCAL,
+        models=models,
+        origin="local",
+    )

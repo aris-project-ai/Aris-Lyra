@@ -12,7 +12,6 @@ from .config import (
     LLMProvider,
     ProviderConfig,
     ProviderConfigError,
-    TransportKind,
     load_providers,
 )
 from .content import (
@@ -56,7 +55,6 @@ __all__ = [
     "ProviderConfigError",
     "ToolCall",
     "ToolDefinition",
-    "TransportKind",
     "UnknownBlock",
     "block_from_dict",
     "blocks_from_json",

@@ -11,8 +11,10 @@ import os
 from aris.behavior import AgentLoop, ToolRegistry
 from aris.core.llm.config import LLMModel, LLMProvider, ProviderConfig
 from aris.core.llm.engine import LLMEngine
-from aris.core.llm.message import ChatRequest, Message, MessageRole
+from aris.core.llm.message import ApiFormat, ChatRequest, Message, MessageRole
 from support.mock_llm_server import MockLLMServer, Scenario
+
+API_FORMAT = ApiFormat.CHAT
 
 STALL = 0.5  # 首字占位阈值（测试用，config 里默认 3.0）
 ENGINE_TIMEOUT = 8.0  # 总体超时预算（测试充分大于各场景耗时，防卡死）
@@ -24,6 +26,7 @@ def build_engine(
     specs: list[dict],
     *,
     first_token_stall: float = STALL,
+    fallback_models: list[str] | None = None,
 ) -> LLMEngine:
     """把规格列表构造成 ProviderConfig + LLMEngine（直连 mock，httpx 传输）。"""
     providers: list[LLMProvider] = []
@@ -35,7 +38,6 @@ def build_engine(
                 id=m["id"],
                 name=m["id"],
                 request_name=m["id"],
-                fallback_models=m.get("fallback_models", []),
                 thinking_default=False,
             )
             for m in ps["models"]
@@ -44,22 +46,19 @@ def build_engine(
             LLMProvider(
                 id=pid,
                 name=pid,
+                api_format=API_FORMAT,
                 base_url=ps.get("base_url") or server.base_url(pid),
                 api_key_env=f"{pid.upper()}_API_KEY",
                 timeout=ps.get("timeout", 2.0),
-                transport=ps.get("transport", "httpx"),
-                connect_timeout=ps.get("connect_timeout", 1.0),
-                retry_count=ps.get("retry_count", 1),
-                backoff_base=ps.get("backoff_base", 0.05),
-                race_fallback=ps.get("race_fallback", True),
                 models=models,
             )
         )
     return LLMEngine(
         ProviderConfig(
             providers=providers,
-            order=[ps["id"] for ps in specs],
-            default_model=specs[0]["models"][0]["id"],
+            provider_order=[ps["id"] for ps in specs],
+            default_model=specs[0]["id"] + "/" + specs[0]["models"][0]["id"],
+            fallback_models=fallback_models or [],
         ),
         timeout=ENGINE_TIMEOUT,
         first_token_stall=first_token_stall,
