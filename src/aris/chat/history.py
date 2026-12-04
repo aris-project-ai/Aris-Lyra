@@ -22,6 +22,7 @@ from pathlib import Path
 
 from loguru import logger
 
+from ..core import call
 from ..infra import paths
 from .migrations import MESSAGES_TABLE, SESSIONS_TABLE
 
@@ -55,6 +56,13 @@ class TurnRecord:
 
 
 # ---------- JSONL 留档 ----------
+
+
+def naive_local(dt: datetime.datetime | None) -> datetime.datetime | None:
+    """PG 的 timestamptz 是 aware；chat 内部统一 naive 本地时间（与 datetime.now() 可混算）。"""
+    if dt is not None and dt.tzinfo is not None:
+        return dt.astimezone().replace(tzinfo=None)
+    return dt
 
 
 def sessions_root() -> Path:
@@ -253,7 +261,7 @@ def load_context(conn: object, session_id: str) -> LoadedContext:
             "tools": row[5],
             "reasoning_content": row[6],
             "reasoning_blocks": row[7],
-            "occurred_at": row[8],
+            "occurred_at": naive_local(row[8]),
         }
         for row in rows
     ]
@@ -449,12 +457,10 @@ def session_ids_on_disk() -> list[str]:
 
 def reindex_maintenance(session_id: str | None = None) -> str:
     """维护入口：正向重放（全部或指定会话）+ 反向补写；返回报告文本。"""
-    from contextlib import closing
 
     from ..i18n import t
-    from ..store.db import connect
 
-    with closing(connect()) as conn:
+    with call("store.connect") as conn:
         result = reindex_forward(conn, session_id=session_id)
         if session_id is None:
             known = conn.execute("SELECT session_id::text FROM " + SESSIONS_TABLE).fetchall()
