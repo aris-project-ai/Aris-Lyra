@@ -1,0 +1,172 @@
+"""chat.submit 入站契约（§4.4）：同步只入队、不调模型、立即返回。
+
+拒绝原因（plan §4.4 例举）：unknown_cid / disabled / store_unavailable /
+llm_unavailable / queue_full / session_stale。普通消息永不因缓冲满被拒
+（溢出走丢最旧 + 预览，§4.4）；queue_full 仅作管线关闭 / 饱和的保护分支。
+
+批次 / 控制项执行器：S6 用内置默认路径（复用现有引擎；无生产者时不会触发），
+S9 / S11 接线平台与 WebChat 后由 set_executors 注入真正投递。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from loguru import logger
+
+from ..core import call, has_service, provide
+from .conf import ChatConfig, get_chat_config
+from .queue import (
+    CONTROL_ITEMS,
+    ControlItem,
+    InboundMessage,
+    PipelineClosed,
+    drain_all,
+    get_pipeline,
+    reset_registry,
+)
+from .session import active_session_id
+
+
+@dataclass(frozen=True)
+class SubmitResult:
+    """chat.submit 返回：是否受理 + 拒绝原因 + 所属批次。"""
+
+    accepted: bool
+    reason: str = ""
+    batch_id: str = ""
+
+
+# 执行器注入点（S6 内置默认；S9 / S11 覆盖）
+_batch_executor: object = None
+_control_executor: object = None
+
+
+def set_executors(
+    batch_executor: object,
+    control_executor: object,
+) -> None:
+    """注入批次 / 控制项执行器（S9 / S11 接线；S6 用内置默认）。"""
+    global _batch_executor, _control_executor
+    _batch_executor = batch_executor
+    _control_executor = control_executor
+
+
+def _default_batch_executor(batch: object) -> None:
+    """内置批次执行器：复用现有引擎跑一轮（S6 临时路径，S9 统一投递）。"""
+
+    logger.info(
+        f"执行批次 {batch.batch_id}（cid={batch.cid}，{len(batch.messages)} 条；平台投递待 S9）"
+    )
+    session = _session_for(batch.cid)
+    overflow = batch.overflow_block()
+    for message in batch.messages:
+        reply = "".join(session.ask(message.text))
+        if overflow is not None:
+            # 溢出系统块随本批首个回复来源送达（S9 接线后由平台层发出）
+            logger.info(f"溢出系统块待投递（S9）：{overflow[:60]}…")
+            overflow = None
+        logger.info(f"批次 {batch.batch_id} 回复（{len(reply)} 字符；投递待 S9）")
+
+
+def _default_control_executor(item: ControlItem) -> None:
+    """内置控制项执行器：/#new-s 完整；/#new 与 /#model 空壳（§8.4 / §8.4a）。"""
+
+    if item.depth == "full" and item.name == "new-s":
+        session = _session_for(item.cid)
+        session.new_session()
+        logger.info(f"控制项 /#new-s 执行完毕（cid={item.cid}）：新 active 会话已建")
+        return
+    logger.warning(
+        f"控制项 /#{item.name} 未就绪（深度={item.depth}），已忽略且不产生副作用（cid={item.cid}）"
+    )
+
+
+_sessions: dict[str, object] = {}
+
+
+def _session_for(cid: str) -> object:
+    """懒建该 cid 的 ChatSession（内置执行器专用；S9 统一会话管理层）。"""
+    from .session import ChatSession
+
+    session = _sessions.get(cid)
+    if session is None:
+        session = ChatSession(cid=cid)
+        _sessions[cid] = session
+    return session
+
+
+def submit(inbound: InboundMessage, *, config: ChatConfig | None = None) -> SubmitResult:
+    """chat.submit：校验后入该 cid 管线；同步返回，不调模型（§4.4 入站契约）。"""
+    chat_config = config or get_chat_config()
+    if not inbound.cid or not inbound.cid.strip():
+        return SubmitResult(accepted=False, reason="unknown_cid")
+    if not has_service("loop.run"):
+        return SubmitResult(accepted=False, reason="llm_unavailable")
+    if not has_service("store.ready") or not call("store.ready"):
+        return SubmitResult(accepted=False, reason="store_unavailable")
+    if inbound.session_id is not None and inbound.session_id != active_session_id(inbound.cid):
+        return SubmitResult(accepted=False, reason="session_stale")
+    try:
+        pipeline = get_pipeline(
+            inbound.cid,
+            batch_executor=_batch_executor or _default_batch_executor,
+            control_executor=_control_executor or _default_control_executor,
+            config=chat_config,
+            audit=_audit_overflow,
+        )
+        batch_id = pipeline.submit(inbound)
+    except PipelineClosed:
+        return SubmitResult(accepted=False, reason="disabled")
+    except Exception as exc:  # noqa: BLE001 —— 入队饱和等保护分支：只拒新消息，不崩调用方
+        logger.warning(f"chat.submit 入队失败（cid={inbound.cid}）：{type(exc).__name__}: {exc}")
+        return SubmitResult(accepted=False, reason="queue_full")
+    return SubmitResult(accepted=True, batch_id=batch_id)
+
+
+def submit_control(cid: str, name: str, arg: str = "") -> SubmitResult:
+    """控制项入口：平台层拦截 /# 命令后调用（§4.4「命令与控制项」）。"""
+    depth = CONTROL_ITEMS.get(name)
+    if depth is None:
+        # 未命中指令表的 /#XXX 不是错误：剥前缀按普通消息进模型（等价 @）
+        raise ValueError("非控制项命令：/#" + name)
+    try:
+        pipeline = get_pipeline(
+            cid,
+            batch_executor=_batch_executor or _default_batch_executor,
+            control_executor=_control_executor or _default_control_executor,
+            config=get_chat_config(),
+            audit=_audit_overflow,
+        )
+        pipeline.submit_control(ControlItem(cid=cid, name=name, arg=arg, depth=depth))
+    except PipelineClosed:
+        return SubmitResult(accepted=False, reason="disabled")
+    return SubmitResult(accepted=True)
+
+
+def _audit_overflow(target: str, detail: dict) -> None:
+    """背压审计：只记条数，不记正文（§4.4）。"""
+    try:
+        from ..core.audit import audit_event
+
+        audit_event(target, 0.0, True, "dropped=" + str(detail.get("dropped", 0)))
+    except Exception as exc:  # noqa: BLE001 —— 审计失败不影响业务（AGENTS §6）
+        logger.warning(f"背压审计记录失败：{type(exc).__name__}: {exc}")
+
+
+def _reset_for_tests() -> None:
+    """测试隔离：清管线注册表与执行器注入。"""
+    reset_registry()
+    global _batch_executor, _control_executor
+    _batch_executor = None
+    _control_executor = None
+    _sessions.clear()
+
+
+def register() -> None:
+    """注册 chat 的总线服务（serve.assemble 显式调用；chat 非可关模块）。"""
+    provide("chat.submit", submit)
+    provide("chat.drain", drain_all)
+
+
+__all__ = ["SubmitResult", "drain_all", "register", "set_executors", "submit", "submit_control"]

@@ -14,10 +14,19 @@ from .commands import COMMAND_HELP, command_help, parse_command
 from .session import ChatSession
 from .tui import ChatTUI
 
+
+def register() -> None:
+    """注册 chat 的总线服务（serve.assemble 显式调用；chat 非可关模块）。"""
+    from .submit import register as _register_services
+
+    _register_services()
+
+
 __all__ = [
     "COMMAND_HELP",
     "ChatSession",
     "ChatTUI",
     "command_help",
     "parse_command",
+    "register",
 ]
