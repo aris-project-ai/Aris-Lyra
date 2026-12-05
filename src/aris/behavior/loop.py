@@ -72,6 +72,8 @@ class LoopEvent:
     result: str = ""
     model_id: str = ""
     degraded: bool = False
+    reasoning_content: str = ""
+    reasoning_blocks: dict | list | None = None
 
 
 class AgentLoop:
@@ -145,6 +147,7 @@ class AgentLoop:
                     content=content,
                     model_id=used_model or model_id,
                     degraded=degraded,
+                    reasoning_content=reasoning or None,
                 )
                 return
 
@@ -169,6 +172,7 @@ class AgentLoop:
             content=content,
             model_id=used_model or model_id,
             degraded=degraded,
+            reasoning_content=reasoning or None,
         )
 
     # ------------------------------------------------------------------ 工具执行（§3.9）

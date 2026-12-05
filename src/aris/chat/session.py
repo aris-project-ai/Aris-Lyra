@@ -451,6 +451,7 @@ class ChatSession:
         self._history_stamps.append(datetime.datetime.now())
         self._maybe_rotate_idle()
         interrupted = False
+        done_reasoning: str | None = None
         tool_records: list[dict] = []
         reply = ""
         for event in call(
@@ -475,6 +476,7 @@ class ChatSession:
                 break
             elif event.type == LoopEventType.DONE:
                 reply = event.content
+                done_reasoning = event.reasoning_content or None
                 if event.degraded and on_degraded is not None:
                     # fallback 条目生效（§4.2 不粘滞：仅通知，不改下一轮起点）
                     on_degraded(event.model_id)
@@ -499,6 +501,7 @@ class ChatSession:
                 user_seq=user_seq,
                 assistant_seq=assistant_seq,
                 tools=tool_records,
+                reasoning_content=done_reasoning,
             )
             try:
                 with call("store.connect") as conn:
