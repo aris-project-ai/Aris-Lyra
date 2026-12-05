@@ -102,7 +102,7 @@
   "cli.info.source.install": "Installed (default {path})",
   "cli.llm.provider": "Provider: {id} ({name})",
   "cli.llm.base_url": "  Base URL: {url}",
-  "cli.llm.transport": "  Transport: {transport} | Key: {key}",
+  "cli.llm.transport": "  Transport: {transport} | Key: {key_status}",
   "cli.llm.models_empty": "  Models: (empty)",
   "cli.llm.models": "  Models:",
   "cli.llm.model_row": "    - {name}  capabilities: {caps}  context: {context}",

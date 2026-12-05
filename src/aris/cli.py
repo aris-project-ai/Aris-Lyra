@@ -140,7 +140,11 @@ def _cmd_llm_list(args: argparse.Namespace) -> int:
         print(t("cli.llm.provider", id=provider.id, name=provider.name))
         print(t("cli.llm.base_url", url=provider.base_url))
         print(
-            t("cli.llm.transport", transport=provider.transport, key=_provider_key_status(provider))
+            t(
+                "cli.llm.transport",
+                transport=provider.api_format.value,
+                key_status=_provider_key_status(provider),
+            )
         )
         if not provider.models:
             print(t("cli.llm.models_empty"))
@@ -193,7 +197,7 @@ def _cmd_llm_test(args: argparse.Namespace) -> int:
     model_id = args.model or providers.default_model
     request = plain_chat(
         model_id=model_id,
-        text=args.message,
+        text=args.message or "hi",  # 缺省发一句打招呼（content=null 会被提供方 400）
         system=args.system,
     )
     print(t("cli.chat.prefix"), end="", flush=True)

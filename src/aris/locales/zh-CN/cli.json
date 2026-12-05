@@ -102,7 +102,7 @@
   "cli.info.source.install": "安装（默认 {path}）",
   "cli.llm.provider": "提供方: {id}（{name}）",
   "cli.llm.base_url": "  地址: {url}",
-  "cli.llm.transport": "  传输: {transport} | 密钥: {key}",
+  "cli.llm.transport": "  传输: {transport} | 密钥: {key_status}",
   "cli.llm.models_empty": "  模型: （空）",
   "cli.llm.models": "  模型:",
   "cli.llm.model_row": "    - {name}  capabilities: {caps}  context: {context}",
