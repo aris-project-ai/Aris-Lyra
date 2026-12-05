@@ -20,8 +20,8 @@ from support.mock_http import MockHTTP
 
 
 def call_tool(reg: ToolRegistry, arguments: dict, context: str | None = None) -> dict:
-    raw = reg.execute("http_request", arguments, context=context)
-    return json.loads(raw)
+    result = reg.execute("http_request", arguments, context=context)
+    return json.loads(result.content)
 
 
 def test_get_bounded(http_server: MockHTTP, http_registry: ToolRegistry) -> None:

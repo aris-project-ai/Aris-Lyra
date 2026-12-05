@@ -29,7 +29,7 @@ from .errors import (
     classify_http_status,
 )
 from .formatters import to_openai_chat_body
-from .message import ApiFormat, ChatRequest, ToolCall
+from .message import ChatRequest, ToolCall
 
 # openai SDK 内建退避重试次数：瞬时断连容忍（sdk 默认 2），与 httpx 手写路径对齐
 SDK_MAX_RETRIES = 0  # §4.2：SDK 内建重试关闭，重试只由 engine 负责
@@ -61,12 +61,11 @@ class StreamDelta:
 def stream_chat(
     provider: LLMProvider, request: ChatRequest, timeout: float
 ) -> Iterator[StreamDelta]:
-    """流式请求 openai_chat 兼容协议（T3 将拆为多协议适配器；传输方式不再由用户选）。"""
-    if provider.api_format == ApiFormat.RESPONSES:
-        # Responses 协议走 httpx 手写（T3 适配器接管前的过渡）
-        yield from _stream_httpx(provider, request, timeout)
-    else:
-        yield from _stream_openai_sdk(provider, request, timeout)
+    """按 api_format 分发到协议适配器。"""
+    from .adapters.base import get_adapter
+
+    adapter = get_adapter(provider.api_format.value)
+    yield from adapter.stream(provider, request, timeout)
 
 
 def _sdk_timeout(total: float, connect: float) -> Any:
