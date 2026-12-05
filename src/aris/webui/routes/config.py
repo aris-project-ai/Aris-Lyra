@@ -123,6 +123,8 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
                 "nullable": item.nullable,
                 "advanced": item.advanced,
                 "experimental": item.experimental,
+                "condition": item.condition,
+                "section_condition": item.section_condition,
                 "apply": item.apply,
             }
         )
@@ -136,6 +138,9 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
     shown = lab_cards if active == "lab" else [c for c in cards if c["category"] == active]
 
     # 模块分组（组头挂「高级参数」开关；一个开关管一个模块）
+    # 「界面」偏好卡片（防污染纪律 3：从 ui.json 渲染，非配置项、不随配置档）
+    if active == "ui":
+        shown = [*shown, _ui_prefs_card(prefs)]
     groups: dict[str, list[dict[str, Any]]] = {}
     for card in shown:
         groups.setdefault(card["module"], []).append(card)
@@ -164,6 +169,7 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
             "profiles": profiles,
             "active_profile": active_profile,
             "show_raw_keys": prefs.show_raw_keys,
+            "values_json": _values_json(cards),
             "lab": active == "lab",
             "saved": request.query_params.get("saved") == "1",
             "error": request.query_params.get("error"),
@@ -213,7 +219,7 @@ def get_settings() -> Any:
 async def config_save(request: Request) -> RedirectResponse:
     """白名单保存：只写 `config.items` 登记过的键（S8 防污染纪律 2）。
 
-    表单键形如 `cfg:<file>|<section?>|<name>`；未登记键直接丢弃并记审计。
+    表单键形如 `cfg:<完整配置键>`（如 cfg:chat.temperature）；未登记键直接丢弃并记审计。
     任一保存项 `apply=restart` → 写待重启标记（T3 消费）。
     """
     from ...core import emit
@@ -347,3 +353,40 @@ async def config_profile(cfid: str = "") -> RedirectResponse:
         profile.write_active(cfid)
         logger.info(f"设置页切换配置档 → {cfid}")
     return RedirectResponse("/config?saved=1", status_code=303)
+
+
+def _ui_prefs_card(prefs: Any) -> dict[str, Any]:
+    """「界面」分类的偏好卡片（show_raw_keys；非配置项，写 ui.json）。"""
+    from ...i18n import t
+
+    return {
+        "key": "ui.show_raw_keys",
+        "file": "（界面偏好 ui.json）",
+        "name": "ui.show_raw_keys",
+        "section": None,
+        "category": "ui",
+        "module": "webui",
+        "module_enabled": True,
+        "label": t("settings.raw_keys_label"),
+        "desc": t("settings.raw_keys_desc"),
+        "value": "true" if prefs.show_raw_keys else "false",
+        "control": "switch",
+        "choices": [],
+        "min": None,
+        "max": None,
+        "required": False,
+        "nullable": False,
+        "advanced": False,
+        "experimental": False,
+        "apply": "hot",
+        "condition": None,
+        "section_condition": None,
+        "ui_pref": True,  # 模板据此走 /ui/prefs 而不是 /config/save
+    }
+
+
+def _values_json(cards: list[dict[str, Any]]) -> str:
+    """当前分类全部键的当前值（供前端 condition 显隐判定）。"""
+    import json
+
+    return json.dumps({c["key"]: c["value"] for c in cards}, ensure_ascii=False)

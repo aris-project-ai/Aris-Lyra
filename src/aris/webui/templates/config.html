@@ -95,12 +95,19 @@ function settingsPage() {
     return {
         dirty: false,
         q: "",
+        values: {{ values_json }},
         lab: {{ 'true' if lab else 'false' }},
         hasLab(group) { return true; },
         showCard(text, hiddenByAdvanced) {
             if (hiddenByAdvanced) return false;
             if (!this.q) return true;
             return text.toLowerCase().includes(this.q.toLowerCase());
+        },
+        condOk(card) {
+            const cond = card.condition;
+            if (!cond) return true;
+            const current = this.values[cond.key];
+            return String(current) === String(cond.equals);
         },
         saveAdv(module, open) {
             fetch("/ui/prefs", {

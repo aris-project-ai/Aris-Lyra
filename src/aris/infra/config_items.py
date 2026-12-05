@@ -126,6 +126,7 @@ class ConfigItem:
     options: tuple[str, ...] | None
     collapsed: bool
     condition: dict[str, Any] | None
+    section_condition: dict[str, Any] | None
 
     def as_dict(self) -> dict[str, Any]:
         """给总线服务 / 前端用的 JSON 安全结构（Path / Enum 转值）。"""
@@ -155,6 +156,7 @@ class ConfigItem:
             "options": list(self.options) if self.options else None,
             "collapsed": self.collapsed,
             "condition": self.condition,
+            "section_condition": self.section_condition,
         }
 
 
@@ -375,6 +377,7 @@ def _items_for(cls: type, entry: ConfigFile) -> Iterator[ConfigItem]:
             options=item.options,
             collapsed=item.collapsed,
             condition=item.condition,
+            section_condition=item.section_condition,
         )
 
 

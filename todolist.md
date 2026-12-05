@@ -364,6 +364,7 @@
     provider = connection（单层）、`api_format` 在 provider 层、引用统一 `provider/model`、id 创建后不可改、
     fallback 只保留顶层一条链；契约见 `docs/process/v1.0.0-plan.md` §4.2 / §3.9，
     施工见 `docs/process/v1/S7-llm-connection.md`。
+40. **[x] S8 设置页完整（2026-12-06 完成）**：设置页消费 config.items（分类/section/卡片/搜索/配置档切换/三可见性标记/实验室 tab/condition 显隐通用机制）；白名单保存（未登记键丢弃+审计）+ 元数据类型校验；圆圈保存钮（参考图形态）；重启编排 serve/restart.py（provide system.restart / execv 同 PID / 遮罩轮询 / 侧栏持久提醒）；单实例锁 infra/instance_lock.py（serve+reindex 共用，SIGKILL 释放，execv 延续——真机实证）。分层术语定案：serve=编排层、core=领域能力层（防 AstrBot 结构误读）。逐点验收对照 S8-settings.md；857+ passed / ruff+mypy 全绿。余：热生效留 <module>.reload 约定。
 39. **[x] S7 LLM 连接重构（2026-12-05 完成）**：T1 schema（单层 provider / 七 api_format / 引用 / 旧键拒绝）、T2 engine（单链 fallback / 删竞速 / 占位 / 空输出重试）、T2.5 工具循环（ToolSpec+4 / ToolResult / 串行+并行实验性 / 写关卡 / eager 配置）、T2.6 思考链管道、T3 三协议适配器骨架、T4 管理与 CLI（list/check/test/fetch + §6 引用扫描 fail-closed + CLI 拆分为 aris/cli/ 包）、T5 决策适配器（systemone / openai_decisions / local 占位）、T6 统一连接页骨架（完整 CRUD 随 S9）、T7 契约测试。真机验收（Ollama LFM3 / MiniCPM5）：对话 / fallback / 工具调用 / 联网搜索全链路通过。余：WebUI 完整 CRUD 随 S9；ToolCallAssembler eager 随协议适配完整接线；mypy 保持全绿。
 39. **[p] 消息平台首个实现改为 Matrix**：v1 只做 Matrix，平台抽象层保留；**OneBot v1 不做**（NapCat 停更、
     SnowLuma 转私有，协议端生态不稳定），将来若做目标是 OneBot v11（v12 仍在开发）。

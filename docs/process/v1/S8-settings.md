@@ -1,6 +1,6 @@
 # S8 设置页完整
 
-> 状态：施工中（2026-12-05 开工）
+> 状态：已完成（2026-12-06；逐点验收记录见 todolist #40）
 >
 > 代码入口：`src/aris/webui/routes/config.py`、`src/aris/webui/templates/config.html`、`src/aris/serve/restart.py`（新）
 > 事实查看：`aris config list|show`；服务清单 `aris services list`
@@ -55,11 +55,12 @@ core 不装编排。webui 经总线 `call("system.restart")` 触发，不 import
 ### T2 保存与校验
 
 - 保存 = 白名单收集 + 类型强转（nullable / choices / min / max / required）+ tomlkit 写回（保留注释）
-  + `_backup_config` 备份 + 审计；condition / section_condition 显隐联动；离开页未保存提示。
+  + 备份 + 审计；condition / section_condition 显隐联动（通用机制已落地，条件格式
+  `{key, equals}`，S10 记忆项启用）；离开页未保存提示。
 
 ### T3 重启编排（serve）
 
-- `serve/restart.py`：`restart_pending()` 写标记文件；`do_restart()` 优雅停机 + `os.execv`；
+- `serve/restart.py`：`request_restart()` 优雅收尾 + `os.execv`（标记文件由保存路由写——webui 不得 import serve）；
   装配时 `provide("system.restart", ...)`；webui `POST /system/restart` + 健康轮询遮罩；
   侧栏底部持久提醒（启动时清标记）。
 
