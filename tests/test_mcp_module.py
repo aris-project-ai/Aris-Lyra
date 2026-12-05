@@ -119,13 +119,13 @@ def test_stdio_catalog_and_call(echo_registry: ToolRegistry) -> None:
     assert names == {"mcp_testserver_echo", "mcp_testserver_boom"}
     assert all(t.owner == "mcp" for t in echo_registry.items())
 
-    out = echo_registry.execute("mcp_testserver_echo", {"text": "hi"})
+    out = echo_registry.execute("mcp_testserver_echo", {"text": "hi"}).content
     assert out == "echo:hi"
 
 
 def test_stdio_tool_error_degrades(echo_registry: ToolRegistry) -> None:
     """服务端报错仍降级为文本（boom → RuntimeError 信息传递出来）。"""
-    out = echo_registry.execute("mcp_testserver_boom", {})
+    out = echo_registry.execute("mcp_testserver_boom", {}).content
     assert "boom" in out
     assert out.startswith("[工具")  # registry 层的降级文案
 

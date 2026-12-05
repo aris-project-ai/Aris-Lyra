@@ -91,7 +91,7 @@ def ingested_doc(tmp_path: Path):
 @requires_embedding
 def test_tool_returns_sourced_markdown(registry: ToolRegistry, ingested_doc: Path) -> None:
     """工具返回外层 JSON + 内部 markdown，且每条带来源路径与标题层级。"""
-    raw = registry.execute("knowledge_search", {"query": "知识库数据库端口是多少"})
+    raw = registry.execute("knowledge_search", {"query": "知识库数据库端口是多少"}).content
 
     payload = json.loads(raw)
     assert payload["type"] == "knowledge_search_results"
@@ -116,7 +116,7 @@ def test_tool_respects_top_k(registry: ToolRegistry, ingested_doc: Path) -> None
 @requires_embedding
 def test_tool_reports_distance_for_weak_hits(registry: ToolRegistry, ingested_doc: Path) -> None:
     """不设相似度阈值（C4 定案）：无关查询也会返回最近片段，故必须给出距离供模型判断。"""
-    unrelated_raw = registry.execute("knowledge_search", {"query": "量子纠缠退相干"})
+    unrelated_raw = registry.execute("knowledge_search", {"query": "量子纠缠退相干"}).content
     unrelated = json.loads(unrelated_raw.content)
 
     assert unrelated["type"] == "knowledge_search_results"
@@ -161,12 +161,12 @@ def test_tool_rejects_bad_arguments(registry: ToolRegistry) -> None:
     bad_query = json.loads(registry.execute("knowledge_search", {"query": "   "}).content)
     assert bad_query["type"] == "knowledge_search_error"
 
-    bad_top_k_raw = registry.execute("knowledge_search", {"query": "端口", "top_k": 0})
-    bad_top_k = json.loads(bad_top_k_raw.content)
+    bad_top_k_raw = registry.execute("knowledge_search", {"query": "端口", "top_k": 0}).content
+    bad_top_k = json.loads(bad_top_k_raw)
     assert bad_top_k["type"] == "knowledge_search_error"
 
     missing = registry.execute("knowledge_search", {}).content
-    assert missing.startswith("[工具 knowledge_search 调用失败")  # registry 层兜底
+    assert missing.startswith("[工具 knowledge_search")  # registry 层兜底（§3.9 ToolResult）
 
 
 @requires_pg

@@ -20,14 +20,14 @@ def test_disabled_tool_not_in_definitions() -> None:
 def test_disabled_tool_execute_rejected() -> None:
     registry = _registry({"echo"})
     registry.register("echo", description="e", parameters={}, fn=lambda **kw: "x")
-    result = registry.execute("echo", {})
+    result = registry.execute("echo", {}).content
     assert "已关闭" in result or "closed" in result
 
 
 def test_enabled_tool_still_runs() -> None:
     registry = _registry({"echo"})
     registry.register("keep", description="k", parameters={}, fn=lambda **kw: "y")
-    assert registry.execute("keep", {}) == "y"
+    assert registry.execute("keep", {}).content == "y"
 
 
 def test_disabled_snapshot_and_names() -> None:
