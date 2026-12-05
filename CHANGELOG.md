@@ -28,6 +28,32 @@
 
 - 思考链内容已持久化但严格不参与检索与摘要。
 
+
+### 新增（S7 LLM 连接）
+
+- **providers.toml 新 schema（破坏性）**：provider 收成一层「连接」——协议在 provider 层
+  （`api_format`），模型引用统一 `provider/model`（模型 id 可含 `/`），id 创建后不可改；
+  fallback 只保留顶层一条链 `fallback_models`（完整引用、有序）。
+- **CLI 拆分**：`aris` 命令域拆入 `aris/cli/` 包（对使用者无感，入口不变）。
+- **决策模型适配器**：`systemone`（TypeSafe）与 `openai_decisions`（OpenAI）两类决策协议，
+  输出概率分布归一；决策不是 LLM、不参与对话 fallback。
+- **工具执行可控**：每工具统一超时（默认 120 s）与结果截断（默认 20000 字符）；
+  统一 `ToolResult`（出错不炸整轮）；并行执行实验性（`tool_call_concurrency`，默认串行）；
+  eager 模式配置（默认 `native`）。
+- **思考链回传**：模型思考内容落库并按响应驱动协议续接（DeepSeek 系口径）。
+- **三协议适配器**：openai_chat / openai_responses / anthropic_messages 统一适配层。
+
+### 改进（S7）
+
+- `aris llm list` 标注 `[默认]` / `[降级 N]`；`aris doctor` 附 LLM 配置摘要。
+- `aris llm fetch` 移除 models.dev 依赖；删除提供方前扫描引用（被引用即拒）。
+- 引擎不再使用 OpenAI SDK 内建重试，重试与降级全部由引擎按总预算控制。
+
+### 升级注意（S7）
+
+- **旧 `providers.toml` 不自动迁移**：启动即报错并打印新格式示例，请手工改写
+  （`transport` / 每模型 `formats` / 模型级 `fallback_models` / `default_provider_order` 已删除）。
+
 ### 升级注意
 
 - 旧的 `data/logs/YYYY-MM-DD/chat.log` 对话日志不再导入新存储（v1.0.0 前不承诺迁移）。
