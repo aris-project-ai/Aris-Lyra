@@ -1,6 +1,6 @@
 # S7 LLM 连接、提供商与 fallback
 
-> 状态：施工中（2026-12-05 开工；本文 §8 任务清单为执行口径）
+> 状态：已完成（2026-12-05；§8 任务清单全部落地，验收记录见 todolist #39）
 >
 > 施工补充（2026-12-05，开工时定）：
 > - **决策适配器（T5）不延后**：随本批落地；动手前先搜并读决策协议文档（/v1/systemone、OpenAI Decisions）；
@@ -9,7 +9,7 @@
 > - 三协议适配器含 S6 内容块投影（openai_chat / responses / anthropic 各自的 parts 映射；
 >   DeepSeek 三协议实测细节已在 S6 §8.2 备案）；
 > - 思考链回传（§4.3.1）单列 T2.6：响应驱动协议续接，接 S6 两列存储。
-> 代码入口：`src/aris/core/llm/`、`src/aris/cli.py` → `src/aris/cli/`、`src/aris/chat/`
+> 代码入口：`src/aris/core/llm/`、`src/aris/cli/`、`src/aris/chat/`
 > 事实查看：`aris llm list` / `aris llm check` / `aris llm fetch`；服务清单 `aris services list`
 > 上游契约：`docs/process/v1.0.0-plan.md` §3.5、§3.9、§4.2、§4.12、§4.28
 
