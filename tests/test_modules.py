@@ -54,7 +54,11 @@ def test_disable_store_cascades_to_dependents() -> None:
 
 def test_disable_behavior_only_affects_itself() -> None:
     state = resolve_modules(ModulesConfig(), overrides={"behavior": False})
-    assert [name for name, ok in state.enabled.items() if not ok] == ["behavior"]
+    # platforms depends_on behavior：级联关闭（S9 起依赖两跳）
+    assert [name for name, ok in state.enabled.items() if not ok] == [
+        "behavior",
+        "platforms",
+    ]
 
 
 def test_load_modules_reads_table(tmp_path: Path) -> None:

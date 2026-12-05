@@ -341,6 +341,15 @@ def build_steps(config: ServeConfig) -> list[ServeStep]:
         ServeStep("mcp", "mcp", _probe_mcp),
         ServeStep("inference", "inference", _probe_inference),
         ServeStep(
+            "platforms",
+            "platforms",
+            _probe_platforms,
+            start=_start_platforms,
+            needs=("behavior",),
+            resident=True,
+            stop=_stop_platforms,
+        ),
+        ServeStep(
             "webui",
             "webui",
             _probe_webui,
@@ -353,3 +362,30 @@ def build_steps(config: ServeConfig) -> list[ServeStep]:
 
 
 __all__ = ["ServeStep", "build_steps"]
+
+
+def _probe_platforms() -> str:
+    """探针：各账号连接状态（§4.4 六档状态机摘要；optional 步骤）。"""
+    accounts: list[dict[str, Any]] = call("platforms.status") or []
+    if not accounts:
+        return "无账号（data/config/platforms.toml 未配置 [[accounts]]）"
+    connected = sum(1 for a in accounts if a.get("status") == "connected")
+    line = f"{len(accounts)} 个账号，{connected} 已连接"
+    bad = [
+        f"{a.get('id')}({a.get('status')})"
+        for a in accounts
+        if a.get("status") in ("reauth_required", "failed")
+    ]
+    if bad:
+        line += f"；需处理 {len(bad)} 个（{'、'.join(bad)}）"
+    return line
+
+
+def _start_platforms() -> None:
+    """启动全部启用账号（manager 内账号级隔离；失败不阻塞）。"""
+    call("platforms.start")
+
+
+def _stop_platforms() -> None:
+    """优雅停机（先停入站再 flush 出站；等待逻辑在 platforms.stop 内部）。"""
+    call("platforms.stop")

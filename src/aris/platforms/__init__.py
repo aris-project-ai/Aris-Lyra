@@ -1,0 +1,34 @@
+"""消息平台模块（S9）：Matrix 客户端 + 平台抽象层。
+
+分层（§4.4 适配器目录结构）：顶层是平台无关的 manager / 别名 / 白名单 / 门控，
+协议实现统一收在 `adapters/`——加一个平台 = 加一个子目录 + registry 一行。
+连接跑在后台 owner 线程的 asyncio loop 上（同 mcp 模式），对外只给同步总线服务。
+
+服务（register 时 provide）：
+- `platforms.start` / `platforms.stop` —— serve 步骤调用（optional，账号级隔离）
+- `platforms.status` —— WebUI 卡片 / `aris status` 聚合
+- `platforms.send` —— send_message 工具内部调用
+
+入站统一 `core.call("chat.submit", inbound)`；平台出站一律经 send_message 工具。
+"""
+
+from __future__ import annotations
+
+from loguru import logger
+
+from ..core import provide
+
+
+def register() -> None:
+    """模块级注册（可关模块；serve.assemble 按开关显式调用）。"""
+    from .manager import PlatformsManager
+
+    manager = PlatformsManager()
+    provide("platforms.start", manager.start)
+    provide("platforms.stop", manager.stop)
+    provide("platforms.status", manager.status)
+    provide("platforms.send", manager.send)
+    logger.debug("模块已装配：platforms")
+
+
+__all__ = ["register"]

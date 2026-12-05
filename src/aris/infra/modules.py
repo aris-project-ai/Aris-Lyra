@@ -76,6 +76,14 @@ MODULES: tuple[ModuleSpec, ...] = (
         steps=("behavior",),
     ),
     ModuleSpec(
+        "platforms",
+        "消息平台（Matrix）",
+        "aris.platforms",
+        depends_on=("behavior",),
+        services=("platforms.",),
+        steps=("platforms",),
+    ),
+    ModuleSpec(
         "webui",
         "管理后台",
         "aris.webui",

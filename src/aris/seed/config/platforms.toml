@@ -1,0 +1,40 @@
+# 消息平台配置（S9；全局、不随档）。密钥（token / 密码）只在 secrets.toml，
+# 本文件只写环境变量名（access_token_env）。完整契约见 docs/process/v1.0.0-plan.md §4.4。
+
+allow_mention = true               # 顶层：允许 @（私聊永不 @，见 §4.4）
+allow_quote = true                 # 顶层：允许引用回复
+
+# 首个账号示例（默认注释；填好 homeserver / user_id 并在 secrets.toml 配好
+# MATRIX_MAIN_TOKEN 或 MATRIX_MAIN_PASSWORD 后取消注释即可启用）。
+# [[accounts]]
+# id = "matrix-main"
+# type = "matrix"
+# name = "主 Matrix"
+# enabled = true
+# homeserver = "https://matrix.example.org"
+# user_id = "@aris:example.org"
+# cid = ""                          # 绑定角色 cid（character.toml.platform_ids 反向记录）
+# device_id = ""                    # 留空 = 首次登录由 homeserver 生成后写回
+# access_token_env = "MATRIX_MAIN_TOKEN"
+# e2ee = false                      # 默认关；开启前看 §4.4 三条限制
+# auto_join = false
+# offline_replay_minutes = 60
+# offline_replay_max_per_room = 50
+# max_media_bytes = 20971520        # 20 MB；0 = 不限
+
+# [accounts.whitelist]
+# enabled = true
+# allow_users = ["@alice:example.org"]
+# allow_rooms = ["!abcdef:example.org"]
+
+# [accounts.gate_defaults]
+# private = "always"
+# group = "only_trigger"
+# probability = 0.3
+
+# [[chats]]                         # 按聊天覆盖（account 指归属）
+# account = "matrix-main"
+# id = "!abcdef:example.org"
+# type = "group"
+# name = "摸鱼群"                    # 手填别名（最高优先级）
+# gate = "decision_batch"           # S11 前降级 probability

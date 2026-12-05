@@ -160,6 +160,7 @@ def test_builtin_steps_shape() -> None:
         "knowledge",
         "mcp",
         "inference",
+        "platforms",
         "webui",
     ]
     levels = {s.name: s.level for s in steps}
@@ -167,7 +168,7 @@ def test_builtin_steps_shape() -> None:
     assert {n for n, level in levels.items() if level == "fatal"} == {"services"}
     assert {n for n, level in levels.items() if level == "required"} == {"store.db"}
     assert [s.name for s in steps if s.blocks] == ["webui"]
-    assert [s.name for s in steps if s.resident] == ["webui"]
+    assert [s.name for s in steps if s.resident] == ["platforms", "webui"]
     assert {s.name: s.needs for s in steps}["knowledge"] == ("store.db",)
 
     # 关掉预热时，store.embed 退化为「只探针、无启动动作」
