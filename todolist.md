@@ -364,6 +364,7 @@
     provider = connection（单层）、`api_format` 在 provider 层、引用统一 `provider/model`、id 创建后不可改、
     fallback 只保留顶层一条链；契约见 `docs/process/v1.0.0-plan.md` §4.2 / §3.9，
     施工见 `docs/process/v1/S7-llm-connection.md`。
+39. **[x] S7 LLM 连接重构（2026-12-05 完成）**：T1 schema（单层 provider / 七 api_format / 引用 / 旧键拒绝）、T2 engine（单链 fallback / 删竞速 / 占位 / 空输出重试）、T2.5 工具循环（ToolSpec+4 / ToolResult / 串行+并行实验性 / 写关卡 / eager 配置）、T2.6 思考链管道、T3 三协议适配器骨架、T4 管理与 CLI（list/check/test/fetch + §6 引用扫描 fail-closed + CLI 拆分为 aris/cli/ 包）、T5 决策适配器（systemone / openai_decisions / local 占位）、T6 统一连接页骨架（完整 CRUD 随 S9）、T7 契约测试。真机验收（Ollama LFM3 / MiniCPM5）：对话 / fallback / 工具调用 / 联网搜索全链路通过。余：WebUI 完整 CRUD 随 S9；ToolCallAssembler eager 随协议适配完整接线；mypy 保持全绿。
 39. **[p] 消息平台首个实现改为 Matrix**：v1 只做 Matrix，平台抽象层保留；**OneBot v1 不做**（NapCat 停更、
     SnowLuma 转私有，协议端生态不稳定），将来若做目标是 OneBot v11（v12 仍在开发）。
     已定：密码 + token 登录（不做 OAuth2 / refresh token）、密码与 token 都存 `secrets.toml`（token 失效自动重登、
