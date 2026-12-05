@@ -26,10 +26,11 @@ from dataclasses import replace
 from loguru import logger
 
 from ..bus import call, provide
+from .adapters.base import StreamDelta
 from .config import LLMModel, LLMProvider, ProviderConfig, ProviderConfigError
 from .errors import LLMError, is_retryable
 from .message import ChatRequest
-from .transport import StreamDelta, stream_chat
+from .transport import stream_chat
 
 
 class _StreamEnd:

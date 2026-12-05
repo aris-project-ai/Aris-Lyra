@@ -30,34 +30,19 @@ from .base import StreamDelta
 
 
 def _project_user_content(msg: Message) -> list[dict]:
-    """把统一 user 消息投影为 Anthropic content 块数组。"""
-    blocks: list[dict] = [{"type": "text", "text": msg.content}]
-    if msg.blocks:
-        for b in msg.blocks:
-            if b.get("type") == "image":
-                mime = b.get("mime", "image/png")
-                # 简化：v1 用 base64 data URI（Anthropic source.type=base64）
-                blocks.append(
-                    {
-                        "type": "image",
-                        "source": {"type": "base64", "media_type": mime, "data": ""},
-                    }
-                )
-            else:
-                blocks.append({"type": "text", "text": "[不支持的内容:" + b.get("type", "?") + "]"})
-    return blocks
+    """把统一 user 消息投影为 Anthropic content 块数组（v1 只做文本；S6 块投影在 chat 层）。"""
+    return [{"type": "text", "text": msg.content}]
 
 
 def _project_assistant_content(msg: Message) -> list[dict]:
-    """把 assistant 消息投影为 Anthropic content 块数组（回放保留 thinking / tool_use）。"""
+    """assistant 回放：保留 thinking / tool_use 块。"""
     blocks: list[dict] = []
     if msg.reasoning_content:
         blocks.append({"type": "thinking", "thinking": msg.reasoning_content})
-    if msg.tool_calls:
-        blocks.extend(
-            {"type": "tool_use", "id": tc.id, "name": tc.name, "input": tc.arguments}
-            for tc in msg.tool_calls
-        )
+    blocks.extend(
+        {"type": "tool_use", "id": tc.id, "name": tc.name, "input": tc.arguments}
+        for tc in msg.tool_calls or []
+    )
     if msg.content:
         blocks.append({"type": "text", "text": msg.content})
     return blocks

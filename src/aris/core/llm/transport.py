@@ -13,12 +13,12 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Iterator
-from dataclasses import dataclass
 from typing import Any
 
 import httpx
 from loguru import logger
 
+from .adapters.base import StreamDelta
 from .config import DEFAULT_CONNECT_TIMEOUT, LLMProvider
 from .errors import (
     AuthError,
@@ -34,28 +34,7 @@ from .message import ChatRequest, ToolCall
 # openai SDK 内建退避重试次数：瞬时断连容忍（sdk 默认 2），与 httpx 手写路径对齐
 SDK_MAX_RETRIES = 0  # §4.2：SDK 内建重试关闭，重试只由 engine 负责
 
-
-@dataclass
-class StreamDelta:
-    """一次流式增量（文本 / 思考链 / 完成事件 / 首字占位）。
-
-    完成事件（流结束时的最后一个 delta）：content/reasoning 为空，
-    finish_reason 有值，tool_calls 携带拼好的完整调用列表。
-    上层据此判断本轮是否调用了工具。
-    stall：首字占位增量（超过 stall 阈值仍无产出时 engine 发出），
-        content 携带预设提示语；UI 应显示后换行，不把它当作最终回答。
-    model_id / degraded / race_possible：仅完成事件携带，供上层
-        （agent loop / session）判断实际生效的模型与是否进入竞速恢复。
-    """
-
-    content: str = ""
-    reasoning: str = ""
-    finish_reason: str | None = None
-    tool_calls: list[ToolCall] | None = None
-    stall: bool = False
-    model_id: str | None = None
-    degraded: bool = False
-    race_possible: bool = False
+__all__ = ["StreamDelta", "stream_chat"]
 
 
 def stream_chat(

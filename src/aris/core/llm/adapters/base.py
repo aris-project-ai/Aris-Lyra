@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from ..config import LLMProvider
 from ..message import ChatRequest
@@ -47,7 +47,7 @@ class ProtocolAdapter(Protocol):
         ...
 
 
-def get_adapter(api_format: str) -> ProtocolAdapter:
+def get_adapter(api_format: str) -> Any:  # 返回具体适配器实例
     """按 api_format 返回对应适配器单例。"""
     from .anthropic_messages import AnthropicAdapter
     from .openai_chat import OpenAIChatAdapter
