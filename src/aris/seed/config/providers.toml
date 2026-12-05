@@ -1,27 +1,26 @@
 # Aris LLM 提供方配置模板（首次启动播种到 data/config/providers.toml；该文件不进 git）
 # 密钥不写在这里：只写 api_key_env（环境变量名），真实值放 data/config/secrets.toml
+#
+# S7 新口径：provider = 连接（一层）；引用统一 provider/model；id 创建后不可改；
+# fallback 只有顶层一条链。旧键（default_provider_order / transport / formats /
+# 模型级 fallback）加载即报错，不迁移。
 
-# 默认尝试顺序：写在此列表里的提供方优先，未写到的按文件出现顺序补齐
-default_provider_order = ["deepseek"]
+default_model = "deepseek/deepseek-flash"   # 必配；必须是对话模型（引用 provider/model）
+provider_order = ["deepseek"]               # 只影响展示顺序与 fetch 默认对象
+fallback_models = []                        # 顶层单链 fallback（完整引用，有序、可空）
 
-# 默认模型（CLI 未指定 --model 时使用；缺失时自动兜底取第一个可用模型）
-default_model = ""   # 留空 = 不指定默认模型，运行期按 default_provider_order 取第一个可用模型
-
-# 每个提供方一个 [[providers.provider]] 条目
 [[providers.provider]]
-id = "deepseek"
+id = "deepseek"                             # 创建后不可改；不能含 "/"
 name = "DeepSeek"
-base_url = "https://api.deepseek.com"
-api_key_env = "DEEPSEEK_API_KEY"   # 对应 .env 里的环境变量名
-timeout = 30                        # 单次请求超时（秒）
-transport = "sdk"                   # sdk（openai SDK）/ httpx（手写请求）
+api_format = "openai_chat"                  # 协议族：openai_chat / openai_responses / anthropic_messages
+base_url = "https://api.deepseek.com"       # API 前缀（含版本段），适配器只拼协议后缀
+api_key_env = "DEEPSEEK_API_KEY"
+timeout = 30                                # 单次尝试超时（秒）
 
-  # 该提供方下的模型列表
   [[providers.provider.models]]
-  id = "deepseek-flash"             # 统一模型 id（跨提供方 fallback 匹配用）
-  name = "DeepSeek Flash"           # 显示名
-  request_name = "deepseek-flash"   # 实际请求时用的模型名（官方现行名，旧名 deepseek-v4-flash 仍被接受但已下线）
-  formats = ["chat"]                # 支持的格式（当前仅 chat）
-  context_length = 1000000          # 可选：上下文窗口（tokens），供展示/选型
-  capabilities = ["tools", "reasoning", "vision"]  # 可选：能力关键词（tools/reasoning/vision）
-  thinking_default = false          # 可选：默认关闭思考模式（None=跟随提供方）
+  id = "deepseek-flash"                     # provider 内唯一；创建后不可改；可含 "/"
+  name = "DeepSeek Flash"
+  request_name = "deepseek-flash"
+  context_length = 1000000
+  capabilities = ["tools", "reasoning"]     # tools / reasoning / vision / audio_in / audio_out
+  # thinking_default = false                # true / false / 缺省（跟随提供方）

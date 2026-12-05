@@ -57,11 +57,21 @@ def _cmd_llm_list(args: argparse.Namespace) -> int:
             continue
         print(t("cli.llm.models"))
         for m in provider.models:
-            marker = f"  {t('llm.default_marker')}" if m.id == default_model else ""
+            ref = f"{provider.id}/{m.id}"
+            marker = ""
+            if ref == default_model or ("/" not in default_model and m.id == default_model):
+                marker = f"  {t('cli.llm.default_marker')}"
+            else:
+                for rank, fb in enumerate(providers.fallback_models, start=1):
+                    if ref == fb:
+                        marker = f"  {t('cli.llm.fallback_marker', rank=rank)}"
+                        break
             caps = ", ".join(m.capabilities) if m.capabilities else "-"
             name_col = f"{m.id}{marker}".ljust(40)
             context = _format_context(m.context_length)
             print(t("cli.llm.model_row", name=name_col, caps=caps, context=context))
+        if provider.origin == "local":
+            print(t("cli.llm.local_provider"))
     print(t("cli.llm.default_model", model=default_model))
     return 0
 

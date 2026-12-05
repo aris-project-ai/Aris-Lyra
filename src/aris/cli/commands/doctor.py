@@ -91,6 +91,19 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         print(t("cli.doctor.required_failed", count=len(failed_required)))
         ok = False
 
+    # llm check 摘要（§7 T3）：只展示，不影响 doctor 退出码
+    try:
+        from aris.core.llm.manage import providers_check
+
+        issues = providers_check()
+        if issues:
+            print(t("cli.doctor.llm_summary", count=len(issues)))
+            for level, message in issues:
+                mark = "!" if level == "error" else "-"
+                print(f"  {mark} {message}")
+    except Exception as exc:  # noqa: BLE001 —— doctor 不因 llm 摘要失败而失败
+        print(t("cli.doctor.llm_summary_error", error=exc))
+
     if ok:
         print(t("cli.doctor.passed"))
     return 0 if ok else 1
