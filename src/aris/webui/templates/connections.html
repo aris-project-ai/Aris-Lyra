@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}连接管理{% endblock %}
+{% block content %}
+<div class="page">
+  <h1 class="title">连接管理</h1>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <div class="connection-layout">
+    <nav class="providers" aria-label="连接列表">
+      <button class="provider" onclick="alert('新建连接功能待 S9 接入')">＋ 新建连接</button>
+      {% for p in providers %}
+      <button class="provider {% if p.id == selected %}selected{% endif %}"
+              onclick="location='/connections?selected={{ p.id }}'">
+        {{ p.name }}（{{ p.api_format }}）›
+      </button>
+      {% endfor %}
+      <button class="provider" onclick="location='/connections?selected=local'">本地模型 ›</button>
+      <p class="provider-note">选择一个连接以查看和编辑设置</p>
+    </nav>
+    <section class="settings">
+      <h2>提供商设置</h2>
+      <p class="note">完整编辑功能随 S9 平台接入完善。</p>
+      {% if search_engines %}
+      <div class="models-head"><h2>搜索引擎顺序</h2></div>
+      <div class="model-group">
+        {% for e in search_engines %}
+        <div class="model-row">
+          <span class="model-name">{{ e.id }}（{{ e.kind }}）</span>
+          <span class="model-actions">{{ "启用" if e.enabled else "禁用" }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
