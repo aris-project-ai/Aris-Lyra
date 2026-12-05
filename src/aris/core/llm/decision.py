@@ -19,7 +19,7 @@ from typing import Any
 
 import httpx
 
-from .config import LLMProvider, ProviderConfig
+from .config import LLMProvider, ProviderConfig, ProviderConfigError
 from .errors import LLMError, LLMTimeoutError, NetworkError, classify_http_status
 
 
@@ -58,7 +58,10 @@ def decide(
     timeout_s: float = 2.0,
 ) -> dict[str, DecisionAnswer]:
     """调决策模型，返回 {qid: DecisionAnswer}（§4.12：无 fallback 链，失败抛异常）。"""
-    provider, _model = providers.resolve(model_ref)
+    try:
+        provider, _model = providers.resolve(model_ref)
+    except ProviderConfigError as e:
+        raise DecisionError(str(e)) from e
 
     if provider.api_format.value == "systemone":
         return _systemone_decide(provider, model_ref, state, questions, timeout_s)
