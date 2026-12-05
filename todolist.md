@@ -365,19 +365,19 @@
     fallback 只保留顶层一条链；契约见 `docs/process/v1.0.0-plan.md` §4.2 / §3.9，
     施工见 `docs/process/v1/S7-llm-connection.md`。
 40. **[x] S8 设置页完整（2026-12-06 完成）**：设置页消费 config.items（分类/section/卡片/搜索/配置档切换/三可见性标记/实验室 tab/condition 显隐通用机制）；白名单保存（未登记键丢弃+审计）+ 元数据类型校验；圆圈保存钮（参考图形态）；重启编排 serve/restart.py（provide system.restart / execv 同 PID / 遮罩轮询 / 侧栏持久提醒）；单实例锁 infra/instance_lock.py（serve+reindex 共用，SIGKILL 释放，execv 延续——真机实证）。分层术语定案：serve=编排层、core=领域能力层（防 AstrBot 结构误读）。逐点验收对照 S8-settings.md；857+ passed / ruff+mypy 全绿。余：热生效留 <module>.reload 约定。
-39. **[x] S7 LLM 连接重构（2026-12-05 完成）**：T1 schema（单层 provider / 七 api_format / 引用 / 旧键拒绝）、T2 engine（单链 fallback / 删竞速 / 占位 / 空输出重试）、T2.5 工具循环（ToolSpec+4 / ToolResult / 串行+并行实验性 / 写关卡 / eager 配置）、T2.6 思考链管道、T3 三协议适配器骨架、T4 管理与 CLI（list/check/test/fetch + §6 引用扫描 fail-closed + CLI 拆分为 aris/cli/ 包）、T5 决策适配器（systemone / openai_decisions / local 占位）、T6 统一连接页骨架（完整 CRUD 随 S9）、T7 契约测试。真机验收（Ollama LFM3 / MiniCPM5）：对话 / fallback / 工具调用 / 联网搜索全链路通过。余：WebUI 完整 CRUD 随 S9；ToolCallAssembler eager 随协议适配完整接线；mypy 保持全绿。
-39. **[p] 消息平台首个实现改为 Matrix**：v1 只做 Matrix，平台抽象层保留；**OneBot v1 不做**（NapCat 停更、
+41. **[x] S7 LLM 连接重构（2026-12-05 完成）**：T1 schema（单层 provider / 七 api_format / 引用 / 旧键拒绝）、T2 engine（单链 fallback / 删竞速 / 占位 / 空输出重试）、T2.5 工具循环（ToolSpec+4 / ToolResult / 串行+并行实验性 / 写关卡 / eager 配置）、T2.6 思考链管道、T3 三协议适配器骨架、T4 管理与 CLI（list/check/test/fetch + §6 引用扫描 fail-closed + CLI 拆分为 aris/cli/ 包）、T5 决策适配器（systemone / openai_decisions / local 占位）、T6 统一连接页骨架（完整 CRUD 随 S9）、T7 契约测试。真机验收（Ollama LFM3 / MiniCPM5）：对话 / fallback / 工具调用 / 联网搜索全链路通过。余：WebUI 完整 CRUD 随 S9；ToolCallAssembler eager 随协议适配完整接线；mypy 保持全绿。
+42. **[p] 消息平台首个实现改为 Matrix**：v1 只做 Matrix，平台抽象层保留；**OneBot v1 不做**（NapCat 停更、
     SnowLuma 转私有，协议端生态不稳定），将来若做目标是 OneBot v11（v12 仍在开发）。
     已定：密码 + token 登录（不做 OAuth2 / refresh token）、密码与 token 都存 `secrets.toml`（token 失效自动重登、
     沿用 device_id）、device_id 由 homeserver 生成且不轮换、别名默认不拼完整 id（用户可手填短别名）、
     自动进房 / E2EE 默认关、离线回放 60 分钟 / 每房间 50 条、入站图片上限 20 MB（均可配）、
     适配器目录 `platforms/adapters/`。
     余下：落文档收尾 + S9 施工。
-40. **[x] 自动检测新版本（2026-11-13 已定，进 v1.0）**：只查 GitHub Releases 的 `latest`（即正式版，
+43. **[x] 自动检测新版本（2026-11-13 已定，进 v1.0）**：只查 GitHub Releases 的 `latest`（即正式版，
     天然不含 beta / alpha）；提示 = 侧栏品牌区一行 + 关于页一行，**点版本号那一行就是手动检查**；
     CLI 不加入口（源码用户 `git pull`、包用户走包管理器）；`update.toml` 的 `mode = auto|manual|off`
     + `interval_hours`；失败静默、可按版本忽略。契约见 `docs/process/v1.0.0-plan.md` §4.25。
-41. **[x] 笔记简化（2026-11-13 已定）**：砍三样——① **标题字段**：一条笔记 = 一段纯文本，**第一行即标题**，
+44. **[x] 笔记简化（2026-11-13 已定）**：砍三样——① **标题字段**：一条笔记 = 一段纯文本，**第一行即标题**，
     工具描述里写一句即可；② **FTS5 + trigram**：改 `content LIKE` 全表扫（2 MB 量级毫秒级），不建虚表与触发器；
     ③ 冗余 `cid` 列（库文件路径已编码）。保留：每角色独立 `notes.sqlite`、**4 个常驻工具**、
     上下限 **500 / 4000 字可配**、`created_at` / `updated_at`（工具默认不返回时间）。
@@ -388,7 +388,7 @@
 > v1.0 只保持现有 DeepSeek chat 兼容接入，**Search 引擎、全家桶、平台 API 一律不动**。
 > 下面三条是已按官方文档核实过的事实，留作 v1.x 开工依据，不要在 v1.0 期间开工。
 
-42. **[v1.x] DeepSeek 联网搜索 API 适配器**：DeepSeek 有**独立的** Search / Fetch JSON API，可直接进搜索引擎池
+45. **[v1.x] DeepSeek 联网搜索 API 适配器**：DeepSeek 有**独立的** Search / Fetch JSON API，可直接进搜索引擎池
     （`behavior/search/`，现有 Bing 直连 / Tavily / Exa）。**已按官方文档核实（2026-11-13）**：
     - 端点 `POST https://api.deepseek.com/v1/tools/search`（`query` 1~128 字、`count` 1~50 默认 10、
       `need_content` 默认 false、可选 `ori_question` / `localization`）；`POST /v1/tools/fetch`
@@ -401,7 +401,7 @@
       结果以内容块回传、要原样带回下一轮；引擎池接的是上面两个独立端点。独立 Search 暂不支持图片搜索。
     - 落地：新增一个引擎（Key 复用 `DEEPSEEK_API_KEY`），默认是否进池 / 优先级 / Fetch 是否兼作「读链接」
       随实现定；整页正文要截断，别把整页塞进上下文。
-43. **[v1.x] DeepSeek 对话应用 API（官方「全家桶」）适配**：指官方「构建 Chatbot」那套能力
+46. **[v1.x] DeepSeek 对话应用 API（官方「全家桶」）适配**：指官方「构建 Chatbot」那套能力
     （`/zh-cn/guides/build_a_chatbot`），**不是**把所有 REST 端点接一遍。清单（2026-11-13 核实）：
     联网搜索、深度思考搜索、文件输入（PDF / Word / PPT / 图片的文本提取或图文混排解析）、阅读链接、
     模型内容安全、用户元信息标记、会话标题、朗读回答（TTS）、语音输入（ASR）。
@@ -416,7 +416,7 @@
       文件输入涉及隐私与计费，知识库继续本地摄入；`safety_check` / `title` / 用户元信息个人项目用不上；
       TTS / ASR 留语音批次评估（TTS 可作 Edge TTS 后备，ASR 进 STT 候选）。
     - 结论：**v1.0 不接这套**；Chat Completions 本来就支持，另两种协议不必为它去适配。
-44. **[v1.x] DeepSeek 平台 API（不属于「全家桶」）**：`GET /models`、`GET /user/balance`、
+47. **[v1.x] DeepSeek 平台 API（不属于「全家桶」）**：`GET /models`、`GET /user/balance`、
     FIM `POST /beta/completions`（Beta，仅非思考模式）、Files（上传 / 列出 / 查询 / 删除）、
     OCR `POST /v1/tools/ocr`。v1.x 先做 `GET /models`（补提供商管理的 fetch）与余额展示；
     FIM / Files / OCR 不进当前链路。
@@ -428,13 +428,13 @@
 
 ## 2026-11-17 新记：项目定义与待议
 
-45. **[x] 项目定义用词（2026-11-17 定）**：把「赛博生命体」中的「体」去掉，统一为「**赛博生命**」。
+48. **[x] 项目定义用词（2026-11-17 定）**：把「赛博生命体」中的「体」去掉，统一为「**赛博生命**」。
     只改定义处（`AGENTS.md` §3、`docs/forAiDoc/Aris-Project.md`）；代码内 prompt / API 示例 /
     `.desktop` 文案**保留旧词**，不改。
-46. **开发代号（已定，2026-11-17）**：v1 整个开发周期（v0.4.6 起、v2.0 之前）= **跨越（Cross）**；
+49. **开发代号（已定，2026-11-17）**：v1 整个开发周期（v0.4.6 起、v2.0 之前）= **跨越（Cross）**；
     **v1.0.0 本身就叫「跨越」**，不另起中版本代号。中版本代号从 **v1.1** 起，**各自版本开发周期开始时再议**、
     不提前预留名单。改 `AGENTS.md` §9 与 `docs/process/v1.0.0-plan.md` 头部。
-47. **多角色同时运行（基本保留，只补全双工适配）**：2026-11-08 定案基本不动
+50. **多角色同时运行（基本保留，只补全双工适配）**：2026-11-08 定案基本不动
     （独立会话 + 串行队列、音频不 ducking、互相注入、每角色绑模型），见
     `docs/process/v1.0.0-plan.md` §4.8。**WebChat 群聊暂不做、暂不设计（2026-11-17 定）**；
     消息平台群聊本来就不在本次范围。全双工适配**移出 v1.0**（2026-11-26），v1.x 再做，契约见
@@ -445,17 +445,17 @@
     未验证）；Qwen3-Omni 有工具但非原生双工；Nemotron 真双工 + 工具待验证；MiniCPM-duplex 是 2024
     文本研究原型，不作运行时。
     **普通 chat 模型同样允许用户添加**；模型目录面向 chat / embedding / decision（本地 duplex 目录预留到 v1.x）。
-48. **发布前补齐协作文档与模板（S14）**：`CONTRIBUTING.md` / `SECURITY.md` 正文、Issue / PR 模板；
+51. **发布前补齐协作文档与模板（S14）**：`CONTRIBUTING.md` / `SECURITY.md` 正文、Issue / PR 模板；
     **CONTRIBUTING/SECURITY 时机已定 `S14`，正文程度 `S14` 再定；现在不知道怎么写，S14 根据 v1 实际开发 + 其他项目写；0 字节占位；不阻塞 `S1`；`S14` 不是 `S1` `v1.0.0-plan` undefined**；
     CODEOWNERS 与 Dependabot 按需要再定（个人项目可选）。流程本体（CI 三档、rulesets 必需检查、hooks、release 脚本）已具备，缺的只是文档与模板。
 
 ## 2026-11-26 新记：待商议
 
-49. **[x] 设置项相关调整（`hidden` / `advanced` / `experimental`，2026-11-26 已定）**：三个可见性标记
+52. **[x] 设置项相关调整（`hidden` / `advanced` / `experimental`，2026-11-26 已定）**：三个可见性标记
     语义不重叠、**不合并**（`hidden` 永不显示 / `advanced` 危险数值默认隐藏、模块开关放出 /
     `experimental` 原 tab 可见 + 额外归「实验室」tab），落 S1 元数据、S8 消费；契约 §3.3。
     WebChat 是否能改设置随 WebChat 商议（`todolist.md` 50）。
-50. **[x] WebChat 界面（2026-11-28 按开发者草图定）**：顶部 **No sessions**（拟人 + 单一会话，不回溯）；
+53. **[x] WebChat 界面（2026-11-28 按开发者草图定）**：顶部 **No sessions**（拟人 + 单一会话，不回溯）；
     **消息流自己右侧 / Aris 左侧、非气泡**；**工具组 `Do something`**（调了什么工具 + 几次，错误工具红标题）；
     **思考档位 `thinking.efforts`（off/low/high/max，角色级）**；**输入区**：`+` 传图片/文件，大片空白 = 输入框，
     `Model` + 小字 `context percentage`（只展示），**点 `Model` 弹浮层 = 模型列表 + Thinking 分段**；
@@ -464,13 +464,13 @@
     **WebChat 不改其它设置**（#49：只会话级快捷项，全局回 Dashboard）；**抄 DeepSeek Harness = 只抄界面 /
     交互 / 信息架构，不抄代码 / 组件 / 架构**（Jinja SSR 不改）；**空态 / 错误态 / 加载 / SSE 已按 `WEBUI.md` + §4.27 收敛，不再等图，不过度设计**。
     契约见 §4.1 / §4.4；**同一套 `chat.submit` 队列**，不是另起一个。
-51. **[x] 时间感知功能（2026-11-26 已定）**：保留 `get_current_time` + `time_gap_minutes` 现有被动插入；
+54. **[x] 时间感知功能（2026-11-26 已定）**：保留 `get_current_time` + `time_gap_minutes` 现有被动插入；
     新增 `chat.toml` `time_awareness_enabled`（默认 **false**）、`time_awareness_refresh_minutes`（默认 **30**）、
     `time_awareness_show_timezone`（默认 **false**）——开启后若最近一次「知道当前时间」超过 X 分钟，
     下一轮在末条 user 消息最前插一行 `[当前时间 … 周X]`（可加时区）；「知道时间」三个来源 =
     主动调工具 / 被动插时间 / 本注入，历史时间戳不算；注入只进请求副本、system 保持静态、不进历史；
     不做主动问候（那属 autorun）。契约见 `docs/process/v1.0.0-plan.md` §4.4，落 S6。
-52. **[x] 工具系统改造（2026-11-27 已定）**：`ToolSpec` 加 4 个字段 `concurrency_safe`(可选/不写串行) +
+55. **[x] 工具系统改造（2026-11-27 已定）**：`ToolSpec` 加 4 个字段 `concurrency_safe`(可选/不写串行) +
     `read_only` + `timeout_s` + `max_result_chars`；砍掉确认 / 破坏性 / 幂等 / 任务 / 排他；`http_request` 算写；
     统一 `ToolResult(ok/content/error_code/truncated)`；`tool_timeout_s`(120,`0`不限) +
     `tool_result_max_chars`(20000,`0`不限,`None`跟随全局)；**单工具失败不整轮失败 + 合成未执行 + 不触发 报错文案**；
@@ -484,18 +484,18 @@
 
 ## 2026-11-27 新记
 
-53. **[x] import 检测扩大到整个项目（2026-11-28 已落地）**：新增 `tests/test_import_boundaries.py`（AST 扫绝对 + 相对 import），
+56. **[x] import 检测扩大到整个项目（2026-11-28 已落地）**：新增 `tests/test_import_boundaries.py`（AST 扫绝对 + 相对 import），
     **禁止跨业务模块直接 import**；放行 `core` / `infra` / 组装根 `cli` / `serve` / **迁移登记**（`knowledge`/`memory`→`store`）
     / **运行时依赖注入**（`chat → behavior`）；**`serve` 只有 `cli` 入口与测试可 import**；
     **不扩 mypy**；`scripts/check.sh` 的 `pytest` 已包含（376 passed）。
-54. **发版流程改革已定（2026-11-27，见 #55 落地）；版本号规则待重返**：
+57. **发版流程改革已定（2026-11-27，见 #55 落地）；版本号规则待重返**：
     交付流程 = **提交版本发布 PR → 合并 → 提交 `main`→`develop` 合并回 PR → 合并 → 同步回 fork 仓库 → `git pull upstream`（或 `git pull`）→ push**；
     **人工润色 CHANGELOG** 固定一步；**不加** prepare workflow / release-gate / build-before-tag / dry-run workflow / nightly /
 
 
 ## 2026-12-01 新记
 
-65. **[ ] 模型输入封禁词列表（v1.x，2026-12-01 定）**：**可开关、可配置**，发给模型前对
+58. **[ ] 模型输入封禁词列表（v1.x，2026-12-01 定）**：**可开关、可配置**，发给模型前对
 
 - **本地模型页（S8，不在 S5）**：S5 只交数据接口 `inference.page.overview`（已完成），
   **页面由开发者设计**（`docs/process/assets/local-models-2026-11-18.png` +
