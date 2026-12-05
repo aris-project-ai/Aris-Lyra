@@ -155,6 +155,11 @@ class ToolRegistry:
         with self._lock:
             return list(self._tools.values())
 
+    def get_info(self, name: str) -> RegisteredTool | None:
+        """按名查工具注册项（含 concurrency_safe / read_only 等），无则 None。"""
+        with self._lock:
+            return self._tools.get(name)
+
     def definitions(self) -> list[ToolDefinition]:
         """返回**模型可见**的工具定义（按注册顺序），供请求携带。
 

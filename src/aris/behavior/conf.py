@@ -18,6 +18,12 @@ class LoopConfig:
 
     max_rounds: int = 8
 
+    # --- 工具循环（§3.9，S7 落地）---
+    eager: str = "native"  # wait / native / auto / manual（§3.9 eager 四模式）
+    tool_call_concurrency: int = 1  # 1=串行（默认）；0=不限；≥2=上限（实验性）
+    tool_timeout_s: int = 120  # 单工具全局超时秒；0=不限；per-tool timeout_s 覆盖
+    tool_result_max_chars: int = 20000  # 全局结果截断；0=不截断；per-tool 覆盖
+
 
 @dataclass
 class SearchConfig:

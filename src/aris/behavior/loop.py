@@ -10,63 +10,68 @@
 中间轮（tool_calls + tool 结果）只在循环内存在，不修改传入的消息列表——
 持久历史（ChatSession.history）只收最终回答，工具细节不污染。
 
-M1 上收后本类是**进程共享**的（一份实例由 `serve.assemble()` 持有，见
-`behavior/runtime.py`）：引擎与工具注册表经注入拿到，直接调用（同一次装配
-的对象，不走总线）；模型 id 按调用传，不存实例状态。
+工具执行（§3.9，S7 落地）：
+- 默认串行；并行实验性（tool_call_concurrency ≥2）；concurrency_safe 重叠；
+- read_only=False 关卡：写之前等全部结束、写之间串行；
+- 结果恒按发出顺序回填；每个 tool_call 补一条 tool 消息（含未执行的）；
+- 出错不抛给模型，不整轮失败（ToolResult 宽容降级）；
+- eager：chat.toml eager（wait/native/auto/manual，默认 native）；
+  openai_chat 无 per-call done 信号 → native 下不提前（退回 wait）。
+
+M1 上收后本类是**进程共享**的：引擎与工具注册表经注入拿到，直接调用；
+模型 id 按调用传，不存实例状态。
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from enum import StrEnum
 
 from aris.core.bus import provide
 from aris.core.llm.engine import LLMEngine
 from aris.core.llm.message import ChatRequest, FinishReason, Message, MessageRole
+from aris.core.tools import (
+    ERROR_SIBLING_NOT_EXECUTED,
+    ToolResult,
+)
 from aris.infra.toml import load_config
 
 from .conf import LoopConfig
 from .registry import ToolRegistry
 
-# 流式文本增量事件回调（TUI / 非 TTY 都通过它把内容推给界面）
+# 流式文本增量事件回调
 OnDelta = Callable[[str], None]
-# 工具执行事件回调（name + 结果文本），可选，用于界面展示
+# 工具执行事件回调（name + 结果文本）
 OnTool = Callable[[str, str], None]
-# 中断判断回调：返回 True 则中止本轮
+# 中断判断回调
 ShouldStop = Callable[[], bool]
 
 
 class LoopEventType(StrEnum):
     """agent loop 产出事件类型。"""
 
-    DELTA = "delta"  # 流式文本增量
-    TOOL = "tool"  # 工具已执行（附 name + result）
-    DONE = "done"  # 最终回答结束
-    STALL = "stall"  # 首字占位提示（超时无产出；不并入最终回答）
-    INTERRUPTED = "interrupted"  # 用户中断（调用方应回滚未完成 user 消息）
+    DELTA = "delta"
+    TOOL = "tool"
+    DONE = "done"
+    STALL = "stall"
+    INTERRUPTED = "interrupted"
 
 
-_loop_config = load_config(LoopConfig(), "chat.toml")  # 配置类定义在 conf.py
+_loop_config = load_config(LoopConfig(), "chat.toml")
 
 
 @dataclass
 class LoopEvent:
-    """agent loop 的产出事件，供上层（session）驱动流式。
+    """agent loop 的产出事件，供上层（session）驱动流式。"""
 
-    model_id / degraded / race_possible 仅 DONE 事件携带：
-    - model_id：本轮实际生效的模型（竞速/降级后可能不同于会话当前模型）
-    - degraded：本轮是否经过降级（竞速输给备选 / 模型级降级）
-    - race_possible：是否可参与下次「本家 vs 备选」竞速恢复
-    """
-
-    type: str  # LoopEventType
+    type: str
     content: str = ""
     name: str = ""
     result: str = ""
     model_id: str = ""
     degraded: bool = False
-    race_possible: bool = False
 
 
 class AgentLoop:
@@ -78,20 +83,14 @@ class AgentLoop:
         *,
         registry: ToolRegistry,
         max_rounds: int | None = None,
-        temperature: float | None = None,  # 采样温度（data/config/chat.toml）
-        top_p: float | None = None,  # 核采样概率质量（data/config/chat.toml）
+        temperature: float | None = None,
+        top_p: float | None = None,
     ) -> None:
-        """建 loop。
-
-        **不持有 model_id**：运行时是进程共享的（M1 上收），模型是会话的状态；
-        存成实例字段会变成「最后一个会话的模型」，多人格下互相顶掉。
-        """
         self.engine = engine
         self.registry = registry
         self.max_rounds = _loop_config.max_rounds if max_rounds is None else max_rounds
         self.temperature = temperature
-        self.top_p = top_p  # 传入 ChatRequest，由 formatters 写入请求体
-        # 注册为统一服务：agent loop 统一走 core.call("loop.run", ...)
+        self.top_p = top_p
         provide("loop.run", self.iter_events)
 
     def iter_events(
@@ -103,12 +102,7 @@ class AgentLoop:
         should_stop: ShouldStop | None = None,
         tools_enabled: bool = True,
     ) -> Iterator[LoopEvent]:
-        """迭代执行循环，产出事件流（流式文本 / 工具通知 / 结束标记）。
-
-        model_id：本次使用的模型（按调用传，见 `__init__`）。
-        tools_enabled=False 时请求不带任何工具定义（`--no-tools` 的会话）。
-        以 interrupted 事件结束时表示被中断（调用方应回滚未完成的 user 消息）。
-        """
+        """迭代执行循环，产出事件流。"""
         work = list(messages)
         tools = self.registry.definitions() if tools_enabled else []
         for _ in range(self.max_rounds):
@@ -127,7 +121,6 @@ class AgentLoop:
             finish_reason: str | None = None
             used_model: str | None = None
             degraded = False
-            race_possible = False
             for delta in deltas:
                 if should_stop is not None and should_stop():
                     yield LoopEvent(type=LoopEventType.INTERRUPTED)
@@ -145,20 +138,17 @@ class AgentLoop:
                     tool_calls = delta.tool_calls or []
                     used_model = delta.model_id
                     degraded = delta.degraded
-                    race_possible = delta.race_possible
 
             if finish_reason != FinishReason.TOOL_CALLS:
-                # 最终回答（或没有工具调用）
                 yield LoopEvent(
                     type=LoopEventType.DONE,
                     content=content,
                     model_id=used_model or model_id,
                     degraded=degraded,
-                    race_possible=race_possible,
                 )
                 return
 
-            # 执行工具并回填
+            # 执行工具并回填（§3.9 语义）
             work.append(
                 Message(
                     role=MessageRole.ASSISTANT,
@@ -167,23 +157,105 @@ class AgentLoop:
                     tool_calls=tool_calls,
                 )
             )
-            for tc in tool_calls:
-                # 对话文本作为 context 传入（去掉 system 提示词），供需要校验
-                # 「URL 是否在对话中出现」的工具（http_request）使用
-                ctx = "\n".join(m.content or "" for m in work if m.role != MessageRole.SYSTEM)[
-                    -20000:
-                ]
-                # 同模块内部调用（behavior.loop → behavior.registry），不走总线：
-                # registry 是注入的实例，走单槽服务会被别的会话顶掉
-                result = self.registry.execute(tc.name, tc.arguments, context=ctx)
-                yield LoopEvent(type=LoopEventType.TOOL, name=tc.name, result=result)
-                work.append(Message(role=MessageRole.TOOL, content=result, tool_call_id=tc.id))
+            ctx = "\n".join(m.content or "" for m in work if m.role != MessageRole.SYSTEM)[-20000:]
+            pairs = self._execute_tools(tool_calls, context=ctx)
+            for tc, result in pairs:
+                result_text = result.content
+                yield LoopEvent(type=LoopEventType.TOOL, name=tc.name, result=result_text)
+                work.append(Message(role=MessageRole.TOOL, content=result_text, tool_call_id=tc.id))
 
-        # 达到轮数上限：返回最后一次输出（不视为中断）
         yield LoopEvent(
             type=LoopEventType.DONE,
             content=content,
             model_id=used_model or model_id,
             degraded=degraded,
-            race_possible=race_possible,
         )
+
+    # ------------------------------------------------------------------ 工具执行（§3.9）
+
+    def _execute_tools(
+        self,
+        tool_calls: list,
+        *,
+        context: str,
+    ) -> list[tuple[object, ToolResult]]:
+        """执行一批工具调用，返回 [(tool_call, ToolResult)] 按发出顺序。
+
+        串行（默认）直接逐条执行；
+        并行实验性（tool_call_concurrency ≥2 或 0）按 §3.9 语义调度：
+        concurrency_safe 可重叠、read_only=False 关卡、结果按序回填。
+        """
+        concurrency = _loop_config.tool_call_concurrency
+        if concurrency == 1 or len(tool_calls) <= 1:
+            return [self._execute_one(tc, context) for tc in tool_calls]
+        return self._execute_parallel(tool_calls, context=context, max_concurrent=concurrency)
+
+    def _execute_one(
+        self,
+        tc: object,
+        context: str,
+    ) -> tuple[object, ToolResult]:
+        """执行单个工具调用。"""
+        result = self.registry.execute(
+            tc.name,
+            tc.arguments,
+            context=context,
+            tool_timeout_s=_loop_config.tool_timeout_s,
+            tool_result_max_chars=_loop_config.tool_result_max_chars,
+        )
+        return (tc, result)
+
+    def _execute_parallel(
+        self,
+        tool_calls: list,
+        *,
+        context: str,
+        max_concurrent: int,
+    ) -> list[tuple[object, ToolResult]]:
+        """并行执行（实验性）：concurrency_safe 重叠，写关卡，结果按序回填。
+
+        调度规则（§3.9）：
+        - concurrency_safe=True 的连续工具可并行（受 max_concurrent 上限）；
+        - read_only=False（写）= 关卡：等前面全部结束才自己独占执行；
+        - concurrency_safe=False 的读工具也串行（不并行，保守默认）；
+        - 结果恒按发出顺序回填。
+        """
+        n = len(tool_calls)
+        results: list[ToolResult | None] = [None] * n
+        infos = [self.registry.get_info(tc.name) for tc in tool_calls]
+
+        with ThreadPoolExecutor(max_workers=max(max_concurrent, 1)) as pool:
+            futures: dict[int, Future] = {}
+            for i in range(n):
+                info = infos[i]
+                is_safe = info is not None and info.concurrency_safe
+                is_write = info is not None and not info.read_only
+
+                if is_write and futures:
+                    # 写关卡：等前面全部结束再执行写操作
+                    for f in futures.values():
+                        f.result()
+                    futures.clear()
+
+                if is_safe and not is_write:
+                    # 可并行：提交到线程池
+                    futures[i] = pool.submit(self._execute_one, tool_calls[i], context)
+                else:
+                    # 不可并行：先等前面提交的完成，再串行执行
+                    for f in futures.values():
+                        f.result()
+                    futures.clear()
+                    results[i] = self._execute_one(tool_calls[i], context)[1]
+
+            # 等剩余的并行任务
+            for f in futures.values():
+                f.result()
+
+        # 回填（未执行的补 sibling_not_executed）
+        final: list[tuple[object, ToolResult]] = []
+        for i, tc in enumerate(tool_calls):
+            r = results[i]
+            if r is None:
+                r = ToolResult(ok=False, content="", error_code=ERROR_SIBLING_NOT_EXECUTED)
+            final.append((tc, r))
+        return final
