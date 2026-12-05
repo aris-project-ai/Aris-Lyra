@@ -1,215 +1,349 @@
-"""配置管理路由——查看/编辑 data/config/*.toml；密钥只读展示是否已配置。
+"""设置页路由（S8）：消费 `config.items` 元数据渲染与保存。
 
-**字段清单从文件本身读**，不在本文件维护一份手写表：手写表必然与 dataclass 漂移
-（曾经就漏过 `chat.character`）。**写回用 tomlkit 只改对应键**，保留注释与格式。
+**三条防污染纪律**（S8-settings.md §3）：
+1. 前端偏好只进 `<data>/state/ui.json`，绝不写进任何模块 toml；
+2. 保存白名单写入——只写 `config.items` 登记过的键，未登记键丢弃 + 记审计；
+3. 「界面」偏好卡片从 ui.json 渲染，不注册进 config.items、不随配置档。
 
-只处理**扁平键值**的配置文件；`providers.toml` / `mcp.toml` / `modules.toml` /
-`settings.toml` 是表结构，各有专用页面或命令，不在这里做通用编辑器。
+值联接：元数据给 default 与类型，当前值从 TOML 读（随档文件读 `<config>/<cfid>/`，
+缺失回落种子）；写回 tomlkit 只改对应键，保留注释与格式。
 """
 
 from __future__ import annotations
 
-import datetime
-import os
-import shutil
 from pathlib import Path
 from typing import Any
 
 import tomlkit
-from fastapi import APIRouter, Form, Query, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from loguru import logger
 
 from ...infra import paths
 from ...infra import toml as cfgtoml
 from ..templates import render
+from ..theme import load_ui_preference
 
 router = APIRouter()
 
-# 扁平键值配置文件：name → 页面显示名（结构化文件不在此列）
-_FLAT_MODULES: dict[str, str] = {
-    "chat": "对话",
-    "search": "搜索",
-    "audit": "审计",
-    "logging": "日志",
-    "notify": "通知",
-    "webui": "WebUI",
-    "store": "存储",
-    "knowledge": "知识库",
-    "serve": "启动",
-}
-
-# 可选的字段说明：只是页面上的小字，缺了不影响功能（因此不会漂移）
-_DESCRIPTIONS: dict[str, str] = {
-    "chat.temperature": "采样温度，0=确定性，1=随机性较高",
-    "chat.top_p": "核采样概率质量",
-    "chat.log_rotation_bytes": "对话日志轮转阈值（字节）",
-    "chat.tool_result_preview_len": "工具结果预览截断长度",
-    "chat.character": "默认角色 cid（留空 = 自动）",
-    "search.prefer_engine": "首选搜索引擎（bing/tavily/auto）",
-    "search.timeout_seconds": "HTTP 请求超时（秒）",
-    "search.results_count": "返回搜索结果条数",
-    "search.snippet_max_len": "摘要截断长度（字符）",
-    "search.webopen_timeout_seconds": "web_open 超时（秒）",
-    "search.webopen_max_chars": "web_open 返回正文最大长度",
-    "audit.max_records": "环形缓冲上限",
-    "audit.recent_default_limit": "query_recent 默认返回条数",
-    "logging.file_rotation": "单个日志文件大小上限",
-    "logging.retention": "日志保留期",
-    "notify.timeout_seconds": "弹窗子进程超时（秒）",
-    "webui.host": "监听地址",
-    "webui.port": "监听端口",
-    "webui.session_days": "会话有效天数",
-}
-
-# 只有标量能在这张通用表单里编辑；表 / 数组留给专用页面
 _SCALAR = (str, bool, int, float)
 
 
-@router.get("/config", response_class=HTMLResponse)
-async def config_page(
-    request: Request,
-    module: str | None = Query(None),
-) -> HTMLResponse:
-    """配置管理页面。"""
-    env_vars = _check_env_vars()
-    modules = [{"name": k, "label": v} for k, v in _FLAT_MODULES.items()]
-    fields = []
-    current_module_label = ""
-    if module and module in _FLAT_MODULES:
-        fields = _load_module_fields(module)
-        current_module_label = _FLAT_MODULES.get(module, module)
+# ---------------------------------------------------------------- 读取
 
+
+def _write_target(file: str) -> Path:
+    """写回目标：随档文件写 `<config>/<active cfid>/`，全局文件写 `<config>/` 根。"""
+    from ...infra import profile
+
+    if profile.is_profile_file(file):
+        return profile.profile_dir(profile.active_cfid()) / file
+    return cfgtoml.config_dir() / file
+
+
+def _effective_doc(file: str) -> tuple[tomlkit.TOMLDocument, Path]:
+    """读当前生效文档：用户/随档文件优先，缺失用种子物化基底；返回 (文档, 写回路径)。"""
+    target = _write_target(file)
+    source = target if target.is_file() else paths.seed_config_file(file)
+    if source is None:
+        return tomlkit.document(), target
+    return tomlkit.parse(source.read_text(encoding="utf-8")), target
+
+
+def _toml_get(doc: tomlkit.TOMLDocument, section: str | None, name: str) -> Any:
+    """按元数据的 section 路径取值（无 section = 顶层扁平键）。"""
+    node: Any = doc
+    if section:
+        node = node.get(section)
+        if node is None:
+            return None
+    return node.get(name) if hasattr(node, "get") else None
+
+
+def _toml_set(doc: tomlkit.TOMLDocument, section: str | None, name: str, value: Any) -> None:
+    """按元数据 section 路径写值；section 表缺失时创建。"""
+    node: Any = doc
+    if section:
+        table = doc.get(section)
+        if table is None or not hasattr(table, "append"):
+            table = tomlkit.table()
+            doc[section] = table
+        node = table
+    node[name] = value
+
+
+def _display(value: Any, *, secret: bool = False) -> str:
+    """标量 → 输入框文本（bool 统一小写）。"""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value) if value is not None else ""
+
+
+# ---------------------------------------------------------------- 页面
+
+
+@router.get("/config", response_class=HTMLResponse)
+async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
+    """设置页：全部配置项按分类 → section → 卡片渲染（S8 T1）。"""
+    from ...config_registry import load_all
+    from ...infra.profile import list_profiles, read_active
+
+    settings = get_settings()
+    prefs = load_ui_preference(settings.data_dir)
+    all_items = load_all()
+
+    # 值联接：按文件缓存文档（一个文件只 parse 一次）
+    docs: dict[str, tomlkit.TOMLDocument] = {}
+    cards: list[dict[str, Any]] = []
+    categories: list[str] = []
+    for item in all_items:
+        if item.hidden:
+            continue  # hidden：任何 tab 都不渲染（优先级最高）
+        if item.file not in docs:
+            docs[item.file], _ = _effective_doc(item.file)
+        stem = item.file.removesuffix(".toml")
+        current = _toml_get(docs[item.file], item.section, item.key.removeprefix(f"{stem}."))
+        cards.append(
+            {
+                "key": item.key,
+                "file": item.file,
+                "name": item.key.removeprefix(f"{stem}."),
+                "section": item.section,
+                "category": item.category,
+                "module": item.module,
+                "module_enabled": item.as_dict().get("module_enabled", True),
+                "label": _label(item.key),
+                "desc": _desc(item.key),
+                "value": _display(current),
+                "control": item.control,
+                "choices": item.choices or [],
+                "min": item.min,
+                "max": item.max,
+                "required": item.required,
+                "nullable": item.nullable,
+                "advanced": item.advanced,
+                "experimental": item.experimental,
+                "apply": item.apply,
+            }
+        )
+        if item.category not in categories:
+            categories.append(item.category)
+
+    # 实验室 tab：experimental 项的聚合视图（原 tab 照常保留）
+    lab_cards = [c for c in cards if c["experimental"]]
+    cfg_tabs = [*categories, "lab"] if lab_cards else list(categories)
+    active = tab if tab in cfg_tabs else (categories[0] if categories else "ui")
+    shown = lab_cards if active == "lab" else [c for c in cards if c["category"] == active]
+
+    # 模块分组（组头挂「高级参数」开关；一个开关管一个模块）
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for card in shown:
+        groups.setdefault(card["module"], []).append(card)
+    group_list = [
+        {
+            "module": module,
+            "enabled": next(c["module_enabled"] for c in cards_),
+            "has_advanced": any(c["advanced"] for c in cards_),
+            "advanced_on": prefs.advanced_on(module),
+            "sections": _group_sections(cards_),
+        }
+        for module, cards_ in groups.items()
+    ]
+
+    from ...infra.profile import list_profiles as _lp  # noqa: F401 —— 与 read_active 同源
+
+    profiles = [p.as_dict() if hasattr(p, "as_dict") else {"id": p} for p in list_profiles()]
+    active_profile = read_active()
     return render(
         request,
         "config.html",
         {
-            "env_vars": env_vars,
-            "modules": modules,
-            "current_module": module,
-            "current_module_label": current_module_label,
-            "fields": fields,
+            "cfg_tabs": cfg_tabs,
+            "active_tab": active,
+            "groups": group_list,
+            "profiles": profiles,
+            "active_profile": active_profile,
+            "show_raw_keys": prefs.show_raw_keys,
+            "lab": active == "lab",
+            "saved": request.query_params.get("saved") == "1",
+            "error": request.query_params.get("error"),
+            "restart_banner": request.query_params.get("restart") == "1",
         },
         active_page="config",
     )
 
 
+def _label(key: str) -> str:
+    """取 zh-CN 文案；缺了测试会红（test_config_items）。"""
+    from ...i18n import t
+
+    return t(f"config.{key}.label")
+
+
+def _desc(key: str) -> str:
+    from ...i18n import t
+
+    return t(f"config.{key}.desc")
+
+
+def _group_sections(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """组内再按 section 分组（无 section 归 ""）。"""
+    sections: dict[str, list[dict[str, Any]]] = {}
+    for card in cards:
+        sections.setdefault(card["section"] or "", []).append(card)
+    return [{"name": name, "cards": cards_} for name, cards_ in sections.items()]
+
+
+def _restart_pending(data_dir: Path) -> bool:
+    """是否有待重启标记（serve/restart 写、启动时清）。"""
+    return (data_dir / "state" / "restart_pending.json").is_file()
+
+
+def get_settings() -> Any:
+    """settings.get_settings 的本模块别名（多处用）。"""
+    from ...infra.settings import get_settings as _gs
+
+    return _gs()
+
+
+# ---------------------------------------------------------------- 保存
+
+
 @router.post("/config/save", response_model=None)
-async def config_save(
-    request: Request,
-    module: str = Form(...),
-) -> RedirectResponse:
-    """保存模块配置。module 必须在白名单内（防路径穿越写任意 toml）。"""
-    if module not in _FLAT_MODULES:
-        return RedirectResponse(url="/config", status_code=303)
-    # 备份旧配置
-    _backup_config(module)
-    # 读取表单数据并写回 toml
-    form_data = await request.form()
-    _save_module_config(module, dict(form_data))
-    return RedirectResponse(url=f"/config?module={module}", status_code=303)
+async def config_save(request: Request) -> RedirectResponse:
+    """白名单保存：只写 `config.items` 登记过的键（S8 防污染纪律 2）。
 
-
-def _check_env_vars() -> list[dict]:
-    """检查 ARIS_* 环境变量是否已配置。"""
-    vars_to_check = [
-        "ARIS_WEBUI_PASSWORD",
-        "ARIS_DATA_DIR",
-        "ARIS_LLM_PROVIDERS_FILE",
-        "TAVILY_API_KEY",
-        "OPENCODE_API_KEY",
-    ]
-    return [{"name": v, "configured": bool(os.environ.get(v))} for v in vars_to_check]
-
-
-def _user_path(module: str) -> Path:
-    """用户配置文件路径（写回目标；不一定存在）。"""
-    return cfgtoml.config_dir() / f"{module}.toml"
-
-
-def _load_doc(module: str) -> tuple[tomlkit.TOMLDocument, Path]:
-    """读当前生效的文档：用户文件优先，缺失时用随包种子；返回 (文档, 写回路径)。
-
-    写回路径始终是用户文件——首次保存时把种子内容整体物化过去（注释一并保留）。
+    表单键形如 `cfg:<file>|<section?>|<name>`；未登记键直接丢弃并记审计。
+    任一保存项 `apply=restart` → 写待重启标记（T3 消费）。
     """
-    user = _user_path(module)
-    source = user if user.is_file() else paths.seed_config_file(f"{module}.toml")
-    if source is None:
-        return tomlkit.document(), user
-    return tomlkit.parse(source.read_text(encoding="utf-8")), user
-
-
-def _load_module_fields(module: str) -> list[dict]:
-    """按文件里的真实键列出可编辑字段（不维护手写清单，避免与代码漂移）。"""
-    doc, _ = _load_doc(module)
-    fields = []
-    for key in doc:
-        value = doc[key]
-        if not isinstance(value, _SCALAR):
-            continue
-        fields.append(
-            {
-                "key": key,
-                "value": _display(value),
-                "description": _DESCRIPTIONS.get(f"{module}.{key}", ""),
-            }
-        )
-    return fields
-
-
-def _display(value: Any) -> str:
-    """标量 → 输入框文本（bool 统一小写，避免 True/true 两种写法）。"""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    return str(value)
-
-
-def _backup_config(module: str) -> None:
-    """备份配置文件到 data/backup/config/。"""
-    from ...infra.settings import get_settings
+    from ...core import emit
 
     settings = get_settings()
-    src = _user_path(module)
-    if not src.exists():
+    items = {i.key: i for i in _load_all_items()}
+    form = dict(await request.form())
+
+    # 白名单解析：表单键 = cfg:<完整配置键>（key 全局唯一）；未登记键丢弃 + 审计
+    per_file: dict[str, list[tuple[Any, Any]]] = {}
+    errors: list[str] = []
+    need_restart = False
+    for form_key, raw in form.items():
+        if not form_key.startswith("cfg:"):
+            continue
+        full_key = form_key.removeprefix("cfg:")
+        item = items.get(full_key)
+        if item is None:
+            emit(
+                "audit.event",
+                {"action": "config.save.rejected", "detail": f"未登记键 {full_key}"},
+            )
+            logger.warning(f"设置页丢弃未登记键 {full_key}")
+            continue
+        value, err = _coerce_meta(item, str(raw))
+        if err:
+            errors.append(f"{item.key}: {err}")
+            continue
+        per_file.setdefault(item.file, []).append((item, value))
+        if item.apply == "restart":
+            need_restart = True
+    if errors:
+        # 任一校验失败：整体不写，带错误返回（引用完整性优先）
+        from urllib.parse import quote
+
+        return RedirectResponse(
+            f"/config?error={quote('; '.join(errors))}",
+            status_code=303,
+        )
+
+    for file, pairs in per_file.items():
+        doc, target = _effective_doc(file)
+        _backup_config(file, target)
+        for item, value in pairs:
+            _toml_set(doc, item.section, _name_of(item), value)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(tomlkit.dumps(doc), encoding="utf-8")
+        logger.info(f"设置页写回 {target}（{len(pairs)} 键）")
+
+    if need_restart:
+        _mark_restart_pending(settings.data_dir)
+    target = "/config?saved=1" + ("&restart=1" if need_restart else "")
+    return RedirectResponse(target, status_code=303)
+
+
+def _name_of(item: Any) -> str:
+    """从完整键取 TOML 里的键名（去掉文件名前缀）。"""
+    return item.key.removeprefix(item.file.removesuffix(".toml") + ".")
+
+
+def _load_all_items():
+    from ...config_registry import load_all
+
+    return load_all()
+
+
+def _coerce_meta(item: Any, raw: str) -> tuple[Any, str | None]:
+    """按元数据类型转换 + 校验（nullable / choices / min / max / required）。"""
+    value: Any = raw
+    if item.type == "bool":
+        value = raw.strip().lower() in ("1", "true", "yes", "on")
+    elif item.type in ("int", "float"):
+        text = raw.strip()
+        if text == "":
+            if item.required and not item.nullable:
+                return (None, "必填")
+            return (None, None)
+        try:
+            value = int(text) if item.type == "int" else float(text)
+        except ValueError:
+            return (None, f"需要 {item.type}")
+        if item.min is not None and value < item.min:
+            return (None, f"不小于 {item.min}")
+        if item.max is not None and value > item.max:
+            return (None, f"不大于 {item.max}")
+    elif item.choices:
+        value = raw.strip()
+        if value and value not in item.choices:
+            return (None, f"只能是 {'/'.join(item.choices)}")
+    else:
+        value = raw
+        if value == "" and item.nullable:
+            return (None, None)
+    if item.required and (value is None or value == ""):
+        return (None, "必填")
+    return (value, None)
+
+
+def _backup_config(file: str, source: Path) -> None:
+    """备份当前配置到 data/backup/config/（写回前）。"""
+    import datetime
+    import shutil
+
+    if not source.is_file():
         return
+    settings = get_settings()
     backup_dir = settings.data_dir / "backup" / "config"
     backup_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-    dst = backup_dir / f"{module}-{ts}.toml"
-    shutil.copy2(src, dst)
+    shutil.copy2(source, backup_dir / f"{file.removesuffix('.toml')}-{ts}.toml")
 
 
-def _coerce(current: Any, raw: str) -> Any:
-    """按**原值的类型**转换表单字符串（不靠猜）。
+def _mark_restart_pending(data_dir: Path) -> None:
+    """写待重启标记（T3 消费；进程正常启动时清除）。"""
+    import json
 
-    猜类型会把字符串 `"123"` 变成整数、把 `"10 MB"` 变成字符串——前者悄悄改语义，
-    后者悄悄改类型。类型不符时抛 ValueError，由调用方拒绝该键。
-    """
-    if isinstance(current, bool):
-        return raw.strip().lower() in ("1", "true", "yes", "on")
-    if isinstance(current, int):
-        return int(raw.strip())
-    if isinstance(current, float):
-        return float(raw.strip())
-    return raw
+    path = data_dir / "state" / "restart_pending.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    import datetime
+
+    payload = {"marked_at": datetime.datetime.now().isoformat(timespec="seconds")}
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
 
-def _save_module_config(module: str, form_data: dict) -> None:
-    """把表单数据写回 toml：只认文件里**已有的键**，其余一律丢弃（防任意键注入）。"""
-    doc, user = _load_doc(module)
+@router.post("/config/profile", response_model=None)
+async def config_profile(cfid: str = "") -> RedirectResponse:
+    """切换配置档（S4 同机制：write_active；随档文件在下次读取时生效）。"""
+    from ...infra import profile
 
-    for key, raw in form_data.items():
-        if key == "module" or key not in doc:
-            continue
-        current = doc[key]
-        if not isinstance(current, _SCALAR):
-            continue
-        try:
-            doc[key] = _coerce(current, str(raw))
-        except TypeError, ValueError:
-            logger.warning(
-                f"配置 {module}.{key} 的值 {raw!r} 与类型 {type(current).__name__} 不符，已忽略"
-            )
-
-    user.parent.mkdir(parents=True, exist_ok=True)
-    user.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    if cfid and profile.valid_cfid(cfid):
+        profile.write_active(cfid)
+        logger.info(f"设置页切换配置档 → {cfid}")
+    return RedirectResponse("/config?saved=1", status_code=303)

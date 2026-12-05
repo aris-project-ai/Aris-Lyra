@@ -25,7 +25,7 @@ from loguru import logger
 
 from .. import __version__
 from ..behavior.runtime import get_runtime
-from ..core import services
+from ..core import provide, services
 from ..core.bus import call, set_assembled
 from ..infra.modules import ModulesState, load_modules, resolve_modules
 from ..infra.settings import get_settings
@@ -102,6 +102,11 @@ def assemble() -> None:
             logger.warning(f"behavior 运行时未装配（LLM 配置不可用？）：{exc}")
             return
         logger.debug(f"behavior 运行时已装配（{runtime.tool_count()} 个工具）")
+
+    # 重启编排（S8 T3）：webui 经 call("system.restart") 触发，不 import serve
+    from .restart import request_restart
+
+    provide("system.restart", request_restart)
 
 
 def select_steps(
@@ -256,9 +261,27 @@ def serve(
     if not config.web_enabled and not (only and "webui" in only):
         skipped.append("webui")  # 配置里关了 WebUI；显式 --only webui 时以用户为准
 
+    # 单实例锁（S8 T5）：第二进程退出 1；execv 时 fd 不设 CLOEXEC，锁原地延续
+    from ..infra import instance_lock
+
+    if instance_lock.acquire() is None:
+        logger.error(f"另一 Aris 实例正在运行（{instance_lock.lock_path()} 被占用）；退出")
+        return 1
+
+    # 新进程起来 = 上次的重启已完成；清「待重启」标记（S8 T3）
+    restart_flag = settings.data_dir / "state" / "restart_pending.json"
+    if restart_flag.is_file():
+        restart_flag.unlink()
+        logger.info("已清除待重启标记（重启完成）")
+
     assemble()
     state = _module_state()
     plan = select_steps(build_steps(config), only, skipped)
+
+    # 登记当前计划：重启编排收尾复用同一份步骤表（S8 T3）
+    from .restart import set_active_steps
+
+    set_active_steps(plan, config)
 
     logger.info(
         f"aris serve v{__version__}  data={settings.data_dir}  pid={os.getpid()}"

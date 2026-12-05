@@ -1,27 +1,115 @@
 {% extends "base.html" %}
 {% block title %}{{ t('nav.settings') }} - {{ app_name }}{% endblock %}
 {% block content %}
-<div class="mx-auto max-w-4xl">
+<div class="relative mx-auto max-w-4xl" x-data="settingsPage()">
     <h1 class="page-title mb-4">{{ t('settings.title') }}</h1>
 
-    {# 工具条：配置档 / 分类 / 搜索（S8 接逻辑，S2 只落骨架） #}
-    <div class="mb-4 flex flex-wrap gap-2">
-        <button class="btn btn-sm btn-outline" disabled>{{ t('settings.profiles') }}</button>
-        <input class="input input-sm flex-1" placeholder="{{ t('settings.search') }}" disabled>
+    {# 保存成功 / 失败提示 #}
+    {% if saved %}<div class="alert-error mb-3">{{ t('settings.saved') }}</div>{% endif %}
+    {% if error %}<div class="alert-error mb-3">{{ error }}</div>{% endif %}
+
+    {# 待重启横幅（保存了需重启项后出现） #}
+    {% if restart_banner %}
+    <div class="alert-warning mb-4 flex items-center gap-3" x-data="{ busy: false }">
+        <span class="flex-1">{{ t('settings.restart_pending') }}</span>
+        <button class="btn btn-sm btn-primary" :disabled="busy"
+                @click="busy = true; fetch('/system/restart', { method: 'POST' }).then(() => location.reload())">
+            {{ t('settings.restart_now') }}</button>
+        <a class="btn btn-sm btn-ghost" href="/config">{{ t('settings.restart_later') }}</a>
+    </div>
+    {% endif %}
+
+    {# 工具条：配置档切换 + 搜索 #}
+    <div class="mb-4 flex flex-wrap items-center gap-2">
+        <form method="post" action="/config/profile" class="flex items-center gap-1">
+            <select name="cfid" class="select">
+                {% for p in profiles %}
+                <option value="{{ p.cfid if p.cfid is defined else p }}"
+                        {{ 'selected' if (p.cfid if p.cfid is defined else p) == active_profile }}>
+                    {{ p.name if p.name is defined else p }}
+                </option>
+                {% endfor %}
+            </select>
+            <button class="btn btn-sm btn-outline">{{ t('settings.profiles_apply') }}</button>
+        </form>
+        <input class="input input-sm ml-auto w-56" :value="q" @input="q = $event.target.value"
+               placeholder="{{ t('settings.search') }}">
     </div>
 
-    {# 分类 tab 条：横向可滑动 #}
+    {# 分类 tab 条：横向可滑动；实验室 tab 恒在末尾（有 experimental 项时） #}
     <div class="tabbar mb-4" role="tablist">
-        {% for tab in tabs %}
-            <a class="{{ 'tab tab-active' if loop.first else 'tab' }}" role="tab">{{ t('config.tab.' + tab) }}</a>
+        {% for tab in cfg_tabs %}
+        <a href="/config?tab={{ tab }}"
+           class="{{ 'tab tab-active' if tab == active_tab else 'tab' }}" role="tab">
+            {{ t('config.tab.' + tab) if tab != 'lab' else t('settings.lab') }}
+        </a>
         {% endfor %}
     </div>
 
-    {# 卡片列表：S8 用 config.items 渲染；S2 用空态占位 #}
-    {% with message=t('settings.pending'), hint=t('settings.pending_hint') %}
-        {% include "_state_empty.html" %}
-    {% endwith %}
+    {# 内容：模块分组 → section → 卡片 #}
+    <form method="post" action="/config/save" @input="dirty = true" @change="dirty = true">
+        {% for group in groups %}
+        <div class="mb-6" x-show="!lab || hasLab(group)"
+             x-data="{ advOpen: {{ 'true' if group.advanced_on else 'false' }} }">
+            <div class="mb-2 flex items-center gap-3">
+                <h2 class="text-lg font-semibold">{{ t('config.module.' + group.module) if t('config.module.' + group.module) != 'config.module.' + group.module else group.module }}</h2>
+                {% if not group.enabled %}<span class="badge">{{ t('settings.module_off') }}</span>{% endif %}
+                {% if group.has_advanced %}
+                <label class="ml-auto flex cursor-pointer items-center gap-1 text-sm text-faint">
+                    <input type="checkbox" x-model="advOpen" @change="saveAdv('{{ group.module }}', advOpen)">
+                    {{ t('settings.advanced_toggle') }}
+                </label>
+                {% endif %}
+            </div>
+            {% if group.advanced_on %}<p class="field-desc mb-2">{{ t('settings.advanced_risk') }}</p>{% endif %}
+            {% for sec in group.sections %}
+            {% if sec.name %}<h3 class="field-desc mb-1 mt-3">{{ t('config.section.' + group.module + '.' + sec.name) if t('config.section.' + group.module + '.' + sec.name) != 'config.section.' + group.module + '.' + sec.name else sec.name }}</h3>{% endif %}
+            <div class="grid gap-2">
+                {% for card in sec.cards %}
+                <div x-show="showCard('{{ card.label }} {{ card.desc }} {{ card.key }}', {{ 'true' if card.advanced else 'false' }} && !advOpen)">
+                {% include "_primitives/_config_card.html" %}
+                </div>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+        {% endfor %}
 
-    {% include "_primitives/_savebar.html" %}
+        {# 保存钮：内容区左下角圆圈钮；仅有未保存改动时出现（参考图 bottom-action） #}
+        <button type="submit" x-show="dirty" x-cloak aria-label="{{ t('common.save') }}"
+                class="btn btn-primary fixed bottom-6 left-6 z-30 grid h-12 w-12 place-items-center rounded-full shadow-pop"
+                title="{{ t('common.save') }}">✓</button>
+    </form>
+
+    {# 离开页未保存提示 #}
+    <script>
+        window.addEventListener('beforeunload', (e) => {
+            const root = document.querySelector("[x-data~=settingsPage]");
+            if (root && Alpine.$data(root).dirty) { e.preventDefault(); e.returnValue = ""; }
+        });
+    </script>
 </div>
+
+<script>
+function settingsPage() {
+    return {
+        dirty: false,
+        q: "",
+        lab: {{ 'true' if lab else 'false' }},
+        hasLab(group) { return true; },
+        showCard(text, hiddenByAdvanced) {
+            if (hiddenByAdvanced) return false;
+            if (!this.q) return true;
+            return text.toLowerCase().includes(this.q.toLowerCase());
+        },
+        saveAdv(module, open) {
+            fetch("/ui/prefs", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ advanced_module: module, open: open }),
+            });
+        },
+    };
+}
+</script>
 {% endblock %}

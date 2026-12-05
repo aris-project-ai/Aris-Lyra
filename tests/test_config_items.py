@@ -122,7 +122,14 @@ def test_config_items_service_marks_module_state() -> None:
 
 
 def test_zh_cn_labels_and_descs_complete() -> None:
-    """每条 item 都有 zh-CN 的 label / desc（缺了测试红）。"""
+    """每条 item 都有 zh-CN 的 label / desc（缺了测试红）。
+
+    必须先 `load_all()`：`iter_items()` 只遍历**已 import 模块**的登记项，
+    不触发登记会让测试看到不完整集合而漏守（S8 前曾漏 24 项）。
+    """
+    from aris.config_registry import load_all
+
+    load_all()
     locale = SRC / "locales" / "zh-CN" / "config.json"
     data = json.loads(locale.read_text(encoding="utf-8"))
     missing = [

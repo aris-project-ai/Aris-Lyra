@@ -1,0 +1,34 @@
+"""系统操作路由（S8 T3）：重启（经总线触发，不 import serve）。"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+
+from ..templates import render
+
+router = APIRouter()
+
+
+@router.get("/system/restarting", response_class=HTMLResponse)
+async def restarting_page(request: Request) -> HTMLResponse:
+    """重启遮罩页：轮询健康（本路由本身），恢复后自动跳回设置页。"""
+    return render(request, "restarting.html", {}, active_page="config")
+
+
+@router.post("/system/restart")
+def restart(request: Request) -> JSONResponse:
+    """触发重启：call("system.restart")（serve.assemble 装配时注册）。
+
+    成功 = 进程被替换（本响应大概率发不出去）；失败 = OSError，给「请手动重启」。
+    """
+    from ...core import call, has_service
+
+    if not has_service("system.restart"):
+        return JSONResponse(
+            {"ok": False, "detail": "restart 服务未装配（serve 未运行？）"},
+            status_code=503,
+        )
+    # call 不返回（进程被替换）；异常经总线原样上抛 → FastAPI 500 + 前端遮罩超时
+    call("system.restart")
+    return JSONResponse({"ok": True})

@@ -54,6 +54,11 @@
 
 {# 底部：外链 + 主题切换 + 折叠按钮（桌面）/ 收起按钮（手机） #}
 <div class="rail-foot">
+    {% if restart_pending %}
+    <a href="/config" class="rail-ext rail-ext-danger" title="{{ t('settings.restart_pending') }}">
+        <span class="rail-icon">⟳</span><span class="rail-label">{{ t('settings.restart_pending') }}</span>
+    </a>
+    {% endif %}
     {% include "_shell/_theme.html" %}
     <a href="{{ github_url }}" target="_blank" rel="noopener" class="rail-ext" title="GitHub">
         <span class="rail-icon">⌘</span><span class="rail-label">GitHub ↗</span>

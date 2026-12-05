@@ -173,6 +173,7 @@ def render(
         accent_style=ui.accent_style(),
         nav_groups=_render_nav(active_page, nav_view),
         tabs=SETTINGS_TABS,
+        restart_pending=(settings.data_dir / "state" / "restart_pending.json").is_file(),
         nav_view=nav_view,
         active_page=active_page,
         **(context or {}),

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ t('settings.restarting') }} - {{ app_name }}{% endblock %}
+{% block content %}
+<div class="grid min-h-[60vh] place-items-center">
+  <div class="text-center">
+    <div class="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-2 border-line border-t-[color:var(--accent)]"></div>
+    <p class="text-lg">{{ t('settings.restarting') }}</p>
+    <p class="field-desc mt-2">{{ t('settings.restarting_hint') }}</p>
+  </div>
+</div>
+<script>
+  // 轮询健康：本页恢复 200 = 新进程已起；跳回设置页
+  const poll = setInterval(() => {
+    fetch('/config', { cache: 'no-store' })
+      .then((r) => { if (r.ok) { clearInterval(poll); location.href = '/config?saved=1'; } })
+      .catch(() => {});
+  }, 1500);
+  setTimeout(() => {
+    clearInterval(poll);
+    document.querySelector('.field-desc').textContent = "{{ t('settings.restart_timeout') }}";
+  }, 60000);
+</script>
+{% endblock %}

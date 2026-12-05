@@ -1,0 +1,30 @@
+{# 配置卡片：名称 + 简述 + 右侧控件（按元数据 control 渲染；S8） #}
+<div class="flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-4 py-3">
+    <div class="min-w-0">
+        <div class="field-label">{{ card.label }}{% if card.required %}<span class="text-danger">*</span>{% endif %}</div>
+        {% if card.desc %}<div class="field-desc">{{ card.desc }}</div>{% endif %}
+        {% if show_raw_keys %}<code class="mt-1 block text-[11px] text-faint">{{ card.key }} · {{ card.file }}</code>{% endif %}
+    </div>
+    <div class="shrink-0">
+        {% if card.control == "switch" %}
+        <input type="hidden" name="cfg:{{ card.key }}" value="false">
+        <input type="checkbox" class="switch" name="cfg:{{ card.key }}" value="true"
+               {{ 'checked' if card.value == 'true' }}>
+        {% elif card.control == "select" %}
+        <select class="select select w-48" name="cfg:{{ card.key }}">
+            {% for ch in card.choices %}
+            <option value="{{ ch }}" {{ 'selected' if card.value == ch }}>{{ ch }}</option>
+            {% endfor %}
+        </select>
+        {% elif card.control == "number" %}
+        <input class="input input-sm w-40" type="number" name="cfg:{{ card.key }}" value="{{ card.value }}"
+               {% if card.min is not none %}min="{{ card.min }}"{% endif %}
+               {% if card.max is not none %}max="{{ card.max }}"{% endif %}>
+        {% elif card.control == "textarea" %}
+        <textarea class="textarea w-64" rows="3" name="cfg:{{ card.key }}">{{ card.value }}</textarea>
+        {% else %}
+        <input class="input input-sm w-56" type="text" name="cfg:{{ card.key }}" value="{{ card.value }}"
+               autocomplete="off">
+        {% endif %}
+    </div>
+</div>

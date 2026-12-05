@@ -6,10 +6,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
-from ..theme import ACCENT_CUSTOM, ACCENTS, THEMES, save_ui_preference
+from ..theme import ACCENT_CUSTOM, ACCENTS, THEMES, load_ui_preference, save_ui_preference
 
 router = APIRouter()
 
@@ -37,3 +39,30 @@ def update_theme(
     # 只允许站内相对路径，防开放重定向
     target = next_path if next_path.startswith("/") and not next_path.startswith("//") else "/"
     return RedirectResponse(target, status_code=303)
+
+
+@router.post("/ui/prefs")
+def update_prefs(request: Request, payload: dict) -> dict:
+    """设置页前端偏好持久化（show_raw_keys / 模块高级开关；S8 防污染纪律 1）。
+
+    只写 `ui.json`，绝不写任何模块 toml。
+    """
+    from ...infra.settings import get_settings
+
+    settings = get_settings()
+    changes: dict[str, Any] = {}
+    if "show_raw_keys" in payload:
+        changes["show_raw_keys"] = bool(payload["show_raw_keys"])
+    if "advanced_module" in payload:
+        prefs = load_ui_preference(settings.data_dir)
+        module = str(payload["advanced_module"])
+        mods = [m for m in prefs.advanced_modules if m != module]
+        if payload.get("open"):
+            mods.append(module)
+        changes["advanced_modules"] = mods
+    merged = save_ui_preference(settings.data_dir, **changes)
+    return {
+        "ok": True,
+        "show_raw_keys": merged.show_raw_keys,
+        "advanced_modules": merged.advanced_modules,
+    }

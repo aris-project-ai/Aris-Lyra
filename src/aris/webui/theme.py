@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +27,8 @@ _DEFAULTS: dict[str, Any] = {
     "theme": "system",
     "accent": "blue",
     "accent_custom": "",
+    "show_raw_keys": False,  # 设置页显示原始键名与所在文件（非配置项，S8）
+    "advanced_modules": [],  # 打开「高级参数」的模块清单（S8；调坏会明显变差的项默认隐藏）
 }
 
 
@@ -37,6 +39,12 @@ class UiPreference:
     theme: str = "system"
     accent: str = "blue"
     accent_custom: str = ""
+    show_raw_keys: bool = False
+    advanced_modules: list[str] = field(default_factory=list)
+
+    def advanced_on(self, module: str) -> bool:
+        """该模块的「高级参数」开关是否打开。"""
+        return module in self.advanced_modules
 
     def html_attrs(self) -> dict[str, str]:
         """生成 `<html>` 上的 data-* 属性。
@@ -69,7 +77,15 @@ def _sanitize(raw: dict[str, Any]) -> UiPreference:
     # 只接受 #rgb / #rrggbb，别的一律忽略（前端会再校验一次）
     if not _valid_hex(custom):
         custom = ""
-    return UiPreference(theme=theme, accent=accent, accent_custom=custom)
+    advanced_raw = raw.get("advanced_modules", [])
+    advanced = [str(m) for m in advanced_raw] if isinstance(advanced_raw, list) else []
+    return UiPreference(
+        theme=theme,
+        accent=accent,
+        accent_custom=custom,
+        show_raw_keys=bool(raw.get("show_raw_keys", False)),
+        advanced_modules=advanced,
+    )
 
 
 def _valid_hex(value: str) -> bool:
@@ -105,6 +121,8 @@ def save_ui_preference(data_dir: Path, **changes: Any) -> UiPreference:
         "theme": merged.theme,
         "accent": merged.accent,
         "accent_custom": merged.accent_custom,
+        "show_raw_keys": merged.show_raw_keys,
+        "advanced_modules": merged.advanced_modules,
     }
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")

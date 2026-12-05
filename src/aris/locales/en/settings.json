@@ -3,5 +3,17 @@
   "settings.profiles": "Profiles",
   "settings.search": "Search settings",
   "settings.pending": "Settings page lands in S8",
-  "settings.pending_hint": "Category tabs and save bar are wired; item list comes from config.items in S8"
+  "settings.pending_hint": "Category tabs and save bar are wired; item list comes from config.items in S8",
+  "settings.saved": "Saved",
+  "settings.restart_pending": "Some settings need a restart to take effect",
+  "settings.restart_now": "Restart now",
+  "settings.restart_later": "Later",
+  "settings.profiles_apply": "Apply",
+  "settings.lab": "Laboratory",
+  "settings.module_off": "module disabled",
+  "settings.advanced_toggle": "Advanced",
+  "settings.advanced_risk": "Misconfiguring these can noticeably change behavior; restore defaults via seed values (see aris config show)",
+  "settings.restarting": "Restarting…",
+  "settings.restarting_hint": "Replacing the process in place; usually back within seconds",
+  "settings.restart_timeout": "Not back after 60s — please restart manually"
 }

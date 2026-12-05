@@ -15,7 +15,6 @@
 from __future__ import annotations
 
 import datetime
-import fcntl
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,7 +22,7 @@ from pathlib import Path
 from loguru import logger
 
 from ..core import call
-from ..infra import paths
+from ..infra import instance_lock, paths
 from .migrations import MESSAGES_TABLE, SESSIONS_TABLE
 
 JSONL_MAX_BYTES_DEFAULT = 33554432  # 32 MiB（chat.toml 可配，超出切 part）
@@ -339,16 +338,15 @@ def _read_session_events(session_dir: Path, result: ReindexResult) -> tuple[dict
 
 
 def _acquire_lock() -> object | None:
-    """拿 <data>/state/instance.lock 的排他 flock；被占即拒绝（应用在跑）。"""
-    lock_path = paths.state_dir() / "instance.lock"
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    handle = lock_path.open("w")
-    try:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        handle.close()
+    """拿 <data>/state/instance.lock 的排他 flock；被占即拒绝（应用在跑）。
+
+    S8 起转调 infra.instance_lock（serve 与 reindex 共用同一把锁与规则）；
+    返回句柄对象以保持既有调用方（finally 里 close 释放）兼容。
+    """
+    fd = instance_lock.acquire()
+    if fd is None:
         return None
-    return handle
+    return instance_lock.held_handle(fd)
 
 
 def reindex_forward(conn: object, *, session_id: str | None = None) -> ReindexResult:
