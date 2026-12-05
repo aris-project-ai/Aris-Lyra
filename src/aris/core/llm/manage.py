@@ -72,12 +72,50 @@ def provider_add(pid: str, name: str, base_url: str, api_key_env: str) -> bool:
     return True
 
 
-def provider_delete(pid: str) -> None:
-    """删除提供方（连同其在默认顺序中的位置）。"""
+def reference_scan(pid: str, model_id: str | None = None) -> list[str]:
+    """§6 引用扫描：返回引用了该 provider（或具体模型）的位置清单。
+
+    本函数只扫 core 可读源（providers.toml 的 default_model / fallback_models 与
+    decision.toml 的 model）；会话存储与角色绑定属于 chat / character 模块，
+    由删除入口经总线探询（S9/S11 接线）。
+    """
+    cfg = _load()
+    hits: list[str] = []
+    for ref in [cfg.default_model, *cfg.fallback_models]:
+        ref_pid, _, ref_mid = ref.partition("/")
+        if ref_pid != pid:
+            continue
+        if model_id is None or ref_mid == model_id:
+            hits.append(f"providers.toml: {ref}")
+    # 决策模型（decision.toml，随档；core 经 infra.toml 读）
+    import tomllib
+
+    from aris.infra.toml import config_path
+
+    dpath = config_path("decision.toml")
+    if dpath is not None and dpath.exists():
+        try:
+            with dpath.open("rb") as f:
+                dcfg = tomllib.load(f)
+            dref = str(dcfg.get("model", ""))
+            d_pid, _, d_mid = dref.partition("/")
+            if d_pid == pid and (model_id is None or d_mid == model_id):
+                hits.append(f"decision.toml: {dref}")
+        except OSError, tomllib.TOMLDecodeError:
+            hits.append("decision.toml: <unreadable>")  # fail closed
+    return hits
+
+
+def provider_delete(pid: str) -> list[str]:
+    """删除提供方；被引用时拒绝并返回引用清单（§6），成功返回 []。"""
+    hits = reference_scan(pid)
+    if hits:
+        return hits
     cfg = _load()
     cfg.providers = [p for p in cfg.providers if p.id != pid]
     cfg.provider_order = [o for o in cfg.provider_order if o != pid]
     _save(cfg)
+    return []
 
 
 def model_add(pid: str, model_id: str, model_name: str, context_length: int) -> bool:

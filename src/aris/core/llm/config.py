@@ -110,6 +110,14 @@ class ProviderConfig:
     fallback_models: list[str] = field(default_factory=list)
     providers: list[LLMProvider] = field(default_factory=list)
 
+    def __post_init__(self) -> None:
+        """顶层一致性校验：fallback 链内不允许重复引用。"""
+        seen: set[str] = set()
+        for ref in self.fallback_models:
+            if ref in seen:
+                raise ProviderConfigError(f"fallback_models 重复引用 {ref!r}；链内每一项必须唯一")
+            seen.add(ref)
+
     # ---- 引用解析（§4：只按第一个 / 切分，三类失败都带完整引用与候选） ----
 
     def resolve(self, ref: str) -> tuple[LLMProvider, LLMModel]:
