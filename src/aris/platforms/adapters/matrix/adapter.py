@@ -62,10 +62,10 @@ class MatrixAdapter:
         """manager 注入入站回调（→ chat.submit）。"""
         self._inbound_callback = callback
 
-    def start_sync(self) -> None:
-        """在 owner 线程的 asyncio loop 上启动同步任务（manager 负责创建 loop）。"""
+    def start_sync(self, loop: Any) -> None:
+        """把同步任务提交到 owner loop（manager 持有；跨线程 create_task 安全）。"""
         self._stop_requested = False
-        self._sync_task = asyncio.get_running_loop().create_task(self._sync_loop())
+        self._sync_task = loop.create_task(self._sync_loop())
 
     async def _sync_loop(self) -> None:
         """同步循环 + 永不退出的退避重连（分类上抛转内部处理）。"""
