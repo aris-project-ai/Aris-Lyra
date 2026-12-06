@@ -45,10 +45,32 @@ def memory(request: Request) -> HTMLResponse:
 
 @router.get("/mcp", response_class=HTMLResponse)
 def mcp(request: Request) -> HTMLResponse:
-    """MCP 管理页（骨架）：server 列表为空，等接 `mcp.tools` 总线服务。"""
+    """MCP 管理页：读 `mcp.status` 快照（server / 状态 / 工具数）。"""
+    from ...core import call, has_service
+
+    servers: list[dict] = []
+    error: str | None = None
+    if has_service("mcp.status"):
+        try:
+            info = call("mcp.status") or {}
+            for name, st in (info.get("servers") or {}).items():
+                servers.append(
+                    {
+                        "name": name,
+                        "status": st.get("status", ""),
+                        "detail": st.get("detail"),
+                        "tools": st.get("tools") or 0,
+                        "transport": st.get("transport", ""),
+                    }
+                )
+        except Exception as exc:  # noqa: BLE001 —— 页面不因状态查询失败而 500
+            error = f"状态查询失败：{exc}"
+    else:
+        error = "mcp 模块未装配（serve 未运行？）"
+
     return render(
         request,
         "mcp.html",
-        {"servers": []},
+        {"servers": servers, "error": error},
         active_page="mcp",
     )

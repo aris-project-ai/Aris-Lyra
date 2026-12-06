@@ -3,5 +3,6 @@
   "mcp.new": "New",
   "mcp.tools": "tools",
   "mcp.empty": "No MCP servers configured",
-  "mcp.empty_hint": "Configure [servers.*] in <data>/config/mcp.toml and each server's transport, tool count and status will appear here."
+  "mcp.empty_hint": "Configure [servers.*] in <data>/config/mcp.toml and each server's transport, tool count and status will appear here.",
+  "mcp.new_hint": "To add an MCP server, edit [servers.*] in data/config/mcp.toml"
 }

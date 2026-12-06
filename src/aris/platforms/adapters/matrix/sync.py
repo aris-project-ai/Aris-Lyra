@@ -98,3 +98,36 @@ def _raise_classified(resp: SyncError, account: Any) -> None:
     if status is not None and status >= 500:
         raise SyncFailure("retryable", f"[{account.id}] 服务端错误 HTTP {status}") from resp
     raise SyncFailure("fatal", f"[{account.id}] 同步失败 HTTP {status}/{errcode}") from resp
+
+
+async def _download_image(client: Any, event: Any, account: Any) -> str | None:
+    """m.image 事件 → 本地路径（超限 / 非图片 → None）；v1 只自动收图（§4.4）。"""
+    from .events import _is_image_event
+
+    if not _is_image_event(event):
+        return None
+    source = getattr(event, "source", {}) or {}
+    content = source.get("content", {}) if isinstance(source, dict) else {}
+    if content.get("msgtype") != "m.image":
+        # 加密媒体（file 字段）v1 不支持
+        return None
+    url = content.get("url") or ""
+    if not url.startswith("mxc://"):
+        return None
+    info = content.get("info") or {}
+    declared = info.get("size") or 0
+    limit = getattr(account, "max_media_bytes", 0)
+    if limit and declared and declared > limit:
+        return None  # 明文声明即超限：不下载
+    from ....state import account_dir
+    from .media import download_image
+
+    dest = account_dir(account.id) / "media" / (event.event_id.replace("$", "") + ".bin")
+    try:
+        path = await download_image(client, url, dest, limit)
+    except Exception as exc:  # noqa: BLE001 —— 单图下载失败不影响消息流
+        from loguru import logger
+
+        logger.warning(f"[{account.id}] 图片下载失败 {event.event_id}：{exc}")
+        return None
+    return str(path) if path is not None else None

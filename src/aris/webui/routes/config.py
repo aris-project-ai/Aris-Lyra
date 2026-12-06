@@ -133,17 +133,24 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
 
     # 实验室 tab：experimental 项的聚合视图（原 tab 照常保留）
     lab_cards = [c for c in cards if c["experimental"]]
-    base_tabs = [*categories, "security"]  # 安全（登录密码，S8 起并入设置页）
+    base_tabs = [*categories, "profiles", "security"]  # 配置管理 + 安全（并入设置页）
     cfg_tabs = [*base_tabs, "lab"] if lab_cards else base_tabs
     active = tab if tab in cfg_tabs else (categories[0] if categories else "ui")
-    if active == "security":
-        shown = []
+    if active in ("security", "profiles"):
+        shown = []  # 这两个 tab 用独立片段，不放配置卡片
     elif active == "lab":
         shown = lab_cards
     else:
         shown = [c for c in cards if c["category"] == active]
 
     # 模块分组（组头挂「高级参数」开关；一个开关管一个模块）
+    # condition / section_condition 求值（S8 T2：某项只在相关开关打开时出现）
+    # 先建「键 → 当前值」表（跨全部卡片，不只本 tab）
+    all_values: dict[str, str] = {c["key"]: c["value"] for c in cards}
+    for card in cards:
+        cond = card.get("condition")
+        card["cond_ok"] = _cond_ok(cond, all_values)
+
     # 「界面」偏好卡片（防污染纪律 3：从 ui.json 渲染，非配置项、不随配置档）
     if active == "ui":
         shown = [*shown, _ui_prefs_card(prefs)]
@@ -197,11 +204,35 @@ def _desc(key: str) -> str:
 
 
 def _group_sections(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """组内再按 section 分组（无 section 归 ""）。"""
+    """组内再按 section 分组（无 section 归 ""）；section_condition 不满足时整节不渲染。"""
     sections: dict[str, list[dict[str, Any]]] = {}
     for card in cards:
         sections.setdefault(card["section"] or "", []).append(card)
-    return [{"name": name, "cards": cards_} for name, cards_ in sections.items()]
+    out: list[dict[str, Any]] = []
+    for name, cards_ in sections.items():
+        # 一个 section 内条件取自第一张带 section_condition 的卡片（同 section 声明一次即可）
+        sec_cond = next(
+            (c.get("section_condition") for c in cards_ if c.get("section_condition")), None
+        )
+        if sec_cond is not None:
+            values = {c["key"]: c["value"] for c in cards_}
+            if not _cond_ok(sec_cond, values):
+                continue  # 整节隐藏
+        out.append({"name": name, "cards": cards_})
+    return out
+
+
+def _cond_ok(cond: Any, values: dict[str, str]) -> bool:
+    """条件求值：{key, equals}（缺省 / 空 = 无条件下显示）。"""
+    if not cond:
+        return True
+    key = cond.get("key")
+    if not key:
+        return True
+    want = cond.get("equals")
+    if want is None:
+        return True
+    return str(values.get(key, "")) == str(want)
 
 
 def _restart_pending(data_dir: Path) -> bool:

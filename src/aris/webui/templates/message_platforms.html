@@ -18,7 +18,8 @@
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
     {% for a in accounts %}
     <div class="card flex items-center justify-between gap-3 px-4 py-3">
-      <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" onclick="editPlatform({{ a | tojson }})">
+      <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" onclick="editPlatform({{ a | tojson }})"
+      {% if a.status == 'reauth_required' %}title="{{ t('message_platforms.need_reauth') }}"{% endif %}>
         <span class="rail-icon" aria-hidden="true">◯</span>
         <span class="dot" style="background: {{ a.dot_color }}" aria-hidden="true"></span>
         <span class="min-w-0">

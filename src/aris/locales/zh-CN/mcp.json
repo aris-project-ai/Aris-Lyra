@@ -3,5 +3,6 @@
   "mcp.new": "新建",
   "mcp.tools": "个工具",
   "mcp.empty": "还没有配置 MCP server",
-  "mcp.empty_hint": "在 <data>/config/mcp.toml 的 [servers.*] 里配置后，这里会列出各 server 的 transport、工具数量与连接状态。"
+  "mcp.empty_hint": "在 <data>/config/mcp.toml 的 [servers.*] 里配置后，这里会列出各 server 的 transport、工具数量与连接状态。",
+  "mcp.new_hint": "新建 MCP server：编辑 data/config/mcp.toml 的 [servers.*]"
 }
