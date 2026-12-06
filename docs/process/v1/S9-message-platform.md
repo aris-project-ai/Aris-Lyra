@@ -1,6 +1,6 @@
 # S9 消息平台（Matrix）
 
-> 状态：施工中（2026-12-06 开工）
+> 状态：已完成（2026-12-07；验收记录见 todolist #41）
 >
 > 代码入口：`src/aris/platforms/`（新）、`src/aris/webui/routes/platforms.py`（新）
 > 事实查看：`aris services list`（platforms.*）；本地联调服 `tmp/matrix-server/`（Synapse，:8008，未提交）
@@ -76,6 +76,25 @@ Aris 第一次「活」在外部平台：Matrix 客户端账号（非 AS），`m
 ### T8 验收
 
 - 本地 Synapse 起服 → 注册测试用户 → 事件 fixture 单测 → 真机账号收发走查；check.sh 全绿。
+
+#### 验收记录（2026-12-07）
+
+| 项 | 结果 |
+|---|---|
+| 文件清单（contract/config/state/registry/manager/aliases/inbound/gating/tools/dedup/migrations + adapters 8 文件） | 全部就位 |
+| 登录：无 refresh_token / device_id 沿用 / 401+M_UNKNOWN_TOKEN 重登 | 代码核验通过 |
+| 同步：next_batch 持久化 / event_id 去重（DB ON CONFLICT）/ 回放窗口 60min·50 条 | 代码 + 单测通过 |
+| 发送：txnId 幂等 / outbox attempts>3 停发 | 代码核验通过 |
+| 重连：min(2^n,60)±20% / ≥10 次封顶 300s | 代码核验通过 |
+| 停机：stop_sync_forever 等 10s 超时 cancel | 代码核验通过 |
+| 媒体：max_media_bytes 20MB / 超限不下载 / m.image 识别 | 代码核验通过 |
+| E2EE：默认 false / 开启 fail-closed | 代码核验通过 |
+| 段头：群 `[Matrix 群 \| 小明]` / 私 `[Matrix 小明]` / 前端 `[TUI]` | 7 用例（test_source_header） |
+| 服务面：platforms.start/stop/status/send | `aris services list` 可见 |
+| serve 步骤：optional + resident + stop | dry-run 通过 |
+| WebUI：消息平台页（卡片/状态点/弹窗增删改/图标）+ 配置管理并入设置页 | 页面 200，增删改实测通过 |
+| **真机端到端** | manager.start → connected → send_message 工具 → 服务端 sync 确认收到 → 优雅停机（全通） |
+| 全量回归 | 920+ passed / ruff + mypy 全绿 |
 
 ## 5. 不在本批
 

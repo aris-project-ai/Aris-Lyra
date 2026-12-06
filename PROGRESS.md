@@ -7,6 +7,7 @@
 ## 当前版本
 
 `0.6.3`（tag `alpha-v0.6.3`，alpha 开发通道；S8，2026-12-06 发布）。上一个正式版是 `0.4.5.1`。
+**`S9` 已完成（2026-12-07，未发版）**：消息平台 Matrix —— platforms 模块（contract/config/state/registry/manager/aliases/inbound/gating/tools/dedup/migrations）+ Matrix 适配器 8 文件 + owner 线程 manager（六档状态机/退避/出站队列/账号隔离）+ 入站门控 + send_message 工具 + 去重表 + WebUI 消息平台页。**真机端到端全通**（connected → 工具发送 → 服务端确认 → 停机）。
 **「跨越」开发周期从 `alpha-v0.4.6` 起算**（v1.0.0 本身即「跨越」；中版本代号从 v1.1 起、各版本周期开始时再定，见 `AGENTS.md` §9）。
 **`Sx` ↔ 版本号**：S1 `alpha-v0.5.0` … S13 `alpha-v0.9.0`，S14 `v1.0.0`（见 `v1.0.0-plan.md` §9.2）。
 

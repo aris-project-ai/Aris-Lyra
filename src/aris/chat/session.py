@@ -192,6 +192,25 @@ class TimeAwareness:
         self.last_known = None
 
 
+def format_source_header(
+    *, platform: str, chat_label: str, chat_type: str, sender_label: str
+) -> str:
+    """段头（§4.4 2026-11-13 定）：群 `[Matrix 群 | 小明]`、私 `[Matrix 小明]`、前端 `[TUI]`。
+
+    - 群聊用 `|` 分隔（有 `|` = 群里谁在说）；私聊不带 `|`；
+    - 前端来源（TUI / WebUI / GUI）不写说话者（座前可能是普通用户）；
+    - 不写内部 id（随机串破坏提示稳定性、吃不到 KV cache）。
+    """
+    frontend = {"tui", "webui", "gui"}
+    if platform.lower() in frontend:
+        return f"[{platform}] "
+    if chat_type == "private" or not chat_label:
+        # 私聊 / 群聊无名称：只写说话者（群名与说话者相同时不重复）
+        who = sender_label or chat_label or "?"
+        return f"[{platform} {who}] "
+    return f"[{platform} {chat_label} | {sender_label or '?'}] "
+
+
 def estimate_tokens(text: str) -> int:
     """粗估 token：CJK 约 1 字 / token，ASCII 约 4 字符 / token（不承诺对齐计费口径）。"""
     cjk = sum(1 for ch in text if ord(ch) > 0x2E7F)
@@ -432,6 +451,9 @@ class ChatSession:
         self,
         text: str,
         should_stop: Callable[[], bool] | None = None,
+        *,
+        platform: str = "TUI",
+        source_header: str | None = None,
         on_tool: Callable[[str, str], None] | None = None,
         on_stall: Callable[[str], None] | None = None,
         on_degraded: Callable[[str], None] | None = None,
@@ -443,8 +465,16 @@ class ChatSession:
         回复完成后把该轮问答写入对话日志。
         若 should_stop 回调返回 True，则中断并回滚未完成的 user 消息。
         """
-        # 段头拼进消息内容（§4.4：[TUI]，写入后不再重写）
-        user_content = "[TUI] " + text
+        # 段头拼进消息内容（§4.4：写入后不再重写；连续段打由调用方判定）
+        if source_header is not None:
+            user_content = source_header + text
+        else:
+            user_content = (
+                format_source_header(
+                    platform=platform, chat_label="", chat_type="frontend", sender_label=""
+                )
+                + text
+            )
         user_seq = self._next_seq
         self._next_seq += 1
         self.history.append(Message(role=MessageRole.USER, content=user_content))
