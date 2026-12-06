@@ -178,6 +178,7 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
             "active_tab": active,
             "groups": group_list,
             "profiles": profiles,
+            "config_root": _config_root(),
             "active_profile": active_profile,
             "show_raw_keys": prefs.show_raw_keys,
             "values_json": _values_json(cards),
@@ -186,8 +187,15 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
             "error": request.query_params.get("error"),
             "restart_banner": request.query_params.get("restart") == "1",
         },
-        active_page="config",
+        active_page="settings",  # 与侧栏 NavItem key 一致（否则不高亮）
     )
+
+
+def _config_root() -> str:
+    """配置根目录（配置管理片段展示用；经 infra 解析，不硬编码）。"""
+    from ...infra import profile
+
+    return str(profile.config_root())
 
 
 def _label(key: str) -> str:
