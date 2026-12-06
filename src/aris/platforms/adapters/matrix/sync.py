@@ -49,6 +49,11 @@ async def sync_forever(
                 if event.event_id in seen:
                     continue
                 seen.add(event.event_id)
+                # 跨进程 / 重连判重：数据库记录（§4.4 平台层去重，不做 LRU）
+                from ....dedup import claim
+
+                if not claim(account.id, event.event_id, room_id):
+                    continue
                 if _too_old(event, account.offline_replay_minutes) or budget <= 0:
                     continue  # 超出回放窗口：只记日志（manager 层），不进上下文
                 inbound = _to_inbound_safe(client, room, event, account)

@@ -28,7 +28,25 @@ def to_inbound(
     if isinstance(event, UnknownBadEvent):
         return None
     if not isinstance(event, RoomMessageText):
-        return None  # v1 只处理文本；图片经 media 下载后由 caller 附 image_path 再转
+        # v1 只自动下载图片（m.image）；视频 / 音频 / 文件只给占位（§4.4）
+        image_path = _maybe_image(event, account=account, allow_image=allow_image)
+        if image_path is not None or _is_image_event(event):
+            return Inbound(
+                account=account,
+                chat=ChatRef(
+                    account=account, chat_id=room.room_id, chat_type=chat_type, display_name=""
+                ),
+                sender=event.sender,
+                sender_name=_sender_name(room, event.sender),
+                text="[图片]" if image_path else "[图片未下载]",
+                event_id=event.event_id,
+                occurred_at=datetime.datetime.fromtimestamp(
+                    event.server_timestamp / 1000, tz=datetime.UTC
+                ),
+                image_path=image_path,
+                raw={"event_id": event.event_id, "sender": event.sender},
+            )
+        return None  # 其余事件类型（表情 / 编辑 / 回执等）跳过
     occurred = datetime.datetime.fromtimestamp(
         event.server_timestamp / 1000,
         tz=datetime.UTC,
@@ -85,3 +103,23 @@ def _sender_name(room: MatrixRoom, sender: str) -> str:
 
 
 __all__ = ["to_inbound"]
+
+
+def _is_image_event(event: Event) -> bool:
+    """是否 m.image（RoomMessageImage 或 source msgtype 判定）。"""
+    from nio import RoomMessageImage
+
+    if isinstance(event, RoomMessageImage):
+        return True
+    source = getattr(event, "source", {}) or {}
+    content = source.get("content", {}) if isinstance(source, dict) else {}
+    return content.get("msgtype") == "m.image"
+
+
+def _maybe_image(event: Event, *, account: str, allow_image: bool = True) -> str | None:
+    """图片事件 → 本地路径（v1 同步下载；超限 / 关闭时 None）。
+
+    下载本体在 media.py（async）——sync 循环里调用方是 async 的，这里只做
+    同步判空，实际下载由 sync.py 的 `_download_if_image` 完成后回填。
+    """
+    return None  # 由 sync.py 下载后回填（保持 events 纯同步 / 可测）

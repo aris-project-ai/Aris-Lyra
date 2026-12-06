@@ -205,5 +205,21 @@
   "config.network.github_proxy.desc": "下载外部组件时拼在 GitHub 地址前的镜像前缀（留空直连）",
   "config.tab.mcp": "MCP",
   "config.tab.lab": "实验室",
-  "config.tab.about": "关于"
+  "config.tab.about": "关于",
+  "config.module.behavior": "行为与对话",
+  "config.module.core": "核心",
+  "config.module.store": "存储",
+  "config.module.knowledge": "知识库",
+  "config.module.mcp": "MCP",
+  "config.module.webui": "界面",
+  "config.module.inference": "本地推理",
+  "config.module.platforms": "消息平台",
+  "config.module.character": "角色",
+  "config.module.voice": "语音",
+  "config.module.chat": "对话",
+  "config.module.search": "搜索",
+  "config.module.serve": "启动",
+  "config.module.backup": "备份",
+  "config.module.memory": "记忆",
+  "config.tab.security": "安全"
 }

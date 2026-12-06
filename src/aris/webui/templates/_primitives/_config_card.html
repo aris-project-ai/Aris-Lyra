@@ -7,12 +7,17 @@
     </div>
     <div class="shrink-0">
         {% if card.ui_pref %}
-        <input type="checkbox" class="switch" {{ 'checked' if card.value == 'true' }}
-               @change="fetch('/ui/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ show_raw_keys: $event.target.checked }) }).then(() => location.reload())">
+        <label class="switch">
+            <input type="checkbox" {{ 'checked' if card.value == 'true' }}
+                   @change="fetch('/ui/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ show_raw_keys: $event.target.checked }) })">
+            <span class="switch-track"></span><span class="switch-thumb"></span>
+        </label>
         {% elif card.control == "switch" %}
         <input type="hidden" name="cfg:{{ card.key }}" value="false">
-        <input type="checkbox" class="switch" name="cfg:{{ card.key }}" value="true"
-               {{ 'checked' if card.value == 'true' }}>
+        <label class="switch">
+            <input type="checkbox" name="cfg:{{ card.key }}" value="true" {{ 'checked' if card.value == 'true' }}>
+            <span class="switch-track"></span><span class="switch-thumb"></span>
+        </label>
         {% elif card.control == "select" %}
         <select class="select select w-48" name="cfg:{{ card.key }}">
             {% for ch in card.choices %}

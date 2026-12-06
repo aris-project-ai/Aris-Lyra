@@ -15,5 +15,8 @@
   "settings.advanced_risk": "这些参数调错会明显影响行为；恢复默认请改回种子值（见 aris config show）",
   "settings.restarting": "正在重启…",
   "settings.restarting_hint": "进程原地替换中，通常几秒内恢复",
-  "settings.restart_timeout": "超过 60 秒未恢复，请手动重启"
+  "settings.restart_timeout": "超过 60 秒未恢复，请手动重启",
+  "settings.raw_keys_label": "显示配置键名",
+  "settings.raw_keys_desc": "打开后每项下方显示原始键名与所在文件（排障用）",
+  "settings.profiles_hint": "切换配置档（随档文件）"
 }

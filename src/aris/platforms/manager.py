@@ -138,6 +138,7 @@ class PlatformsManager:
             self._accounts[account.id] = account
             adapter.set_inbound_callback(self._on_inbound)
             self._submit(adapter.login(), timeout=30)
+            adapter.bind_loop(self._loop)
             adapter.start_sync(self._loop)
             logger.info(f"[{account.id}] 已启动")
         except Exception as exc:  # noqa: BLE001 —— 部分启动：失败不阻塞
@@ -219,7 +220,7 @@ class PlatformsManager:
             account=account_id, chat_id=chat_id, text=text, reply_to_event_id=reply_to
         )
         try:
-            result = self._submit(adapter.send(outbound), timeout=30)
+            result = adapter.send(outbound, self._loop)  # 同步等 owner loop 完成
         except RuntimeError as e:
             # 超时 = 结果未知：入 outbox 等 FIFO 重发
             self._enqueue(account_id, chat_id, text, reply_to)
@@ -229,6 +230,9 @@ class PlatformsManager:
         if result.unknown:
             self._enqueue(account_id, chat_id, text, reply_to)
         return {"ok": False, "error": result.error}
+
+    async def _noop(self) -> None:
+        return None
 
     def _enqueue(self, account_id: str, chat_id: str, text: str, reply_to: str | None) -> None:
         """发送失败入队（txnId 幂等键）。"""
@@ -265,7 +269,7 @@ class PlatformsManager:
                     txn_id=row["txn_id"],
                 )
                 try:
-                    result = self._submit(adapter.send(outbound), timeout=30)
+                    result = adapter.send(outbound, self._loop)  # 同步等 owner loop 完成
                     if result.ok:
                         logger.info(f"[{account_id}] 出站补发成功 {row['txn_id'][:8]}")
                         continue  # 发送成功从队列删除

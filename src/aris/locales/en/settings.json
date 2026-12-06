@@ -15,5 +15,7 @@
   "settings.advanced_risk": "Misconfiguring these can noticeably change behavior; restore defaults via seed values (see aris config show)",
   "settings.restarting": "Restarting…",
   "settings.restarting_hint": "Replacing the process in place; usually back within seconds",
-  "settings.restart_timeout": "Not back after 60s — please restart manually"
+  "settings.restart_timeout": "Not back after 60s — please restart manually",
+  "settings.raw_keys_label": "Show raw keys",
+  "settings.raw_keys_desc": "Show the raw config key and file under each item (for troubleshooting)"
 }

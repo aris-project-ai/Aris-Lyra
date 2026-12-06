@@ -133,9 +133,15 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
 
     # 实验室 tab：experimental 项的聚合视图（原 tab 照常保留）
     lab_cards = [c for c in cards if c["experimental"]]
-    cfg_tabs = [*categories, "lab"] if lab_cards else list(categories)
+    base_tabs = [*categories, "security"]  # 安全（登录密码，S8 起并入设置页）
+    cfg_tabs = [*base_tabs, "lab"] if lab_cards else base_tabs
     active = tab if tab in cfg_tabs else (categories[0] if categories else "ui")
-    shown = lab_cards if active == "lab" else [c for c in cards if c["category"] == active]
+    if active == "security":
+        shown = []
+    elif active == "lab":
+        shown = lab_cards
+    else:
+        shown = [c for c in cards if c["category"] == active]
 
     # 模块分组（组头挂「高级参数」开关；一个开关管一个模块）
     # 「界面」偏好卡片（防污染纪律 3：从 ui.json 渲染，非配置项、不随配置档）

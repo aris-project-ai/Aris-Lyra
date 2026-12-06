@@ -27,6 +27,13 @@ class MatrixAdapter:
 
     async def login(self) -> None:
         """登录 / 恢复（密码或 token）；device_id 沿用策略在 auth。"""
+        if self.account.e2ee:
+            # v1 不实现加解密（§4.4 三条限制：无交叉签名 / 丢 store 不可解 / 已验证设备限制）；
+            # fail-closed，不静默降级成明文
+            raise RuntimeError(
+                f"账号 {self.account.id} 启用了 E2EE，但 v1 未实现端到端加密（v1.x）；"
+                "请先关闭 e2ee 或等待 v1.x"
+            )
         device_id = await ensure_login(self.client, self.account)
         from ...state import save_state
 
@@ -115,12 +122,31 @@ class MatrixAdapter:
             if not task.done():
                 task.cancel()
 
-    def send(self, outbound: Outbound) -> SendResult:
-        """发送（在 owner loop 上调度并等待；manager 保证同房间串行）。"""
-        future = asyncio.run_coroutine_threadsafe(
-            send_mod.send_message(self.client, outbound), asyncio.get_event_loop()
-        )
-        return future.result(timeout=30)
+    def send(self, outbound: Outbound, loop: Any = None) -> SendResult:
+        """发送：把协程投到 owner loop 并等结果（nio client 只能在 owner loop 用）。
+
+        `loop` = manager 持有的 owner loop——主线程没有运行中的 loop，
+        不能用 `asyncio.get_event_loop()`；也**不能**在别的线程直接 await nio
+        （会因 session 不在该 loop 报 `Not logged in`）。
+        """
+        target_loop = loop if loop is not None else self._owner_loop
+        if target_loop is None:
+            return SendResult(ok=False, error="owner loop 未就绪")
+        try:
+            future = asyncio.run_coroutine_threadsafe(
+                send_mod.send_message(self.client, outbound), target_loop
+            )
+            return future.result(timeout=30)
+        except TimeoutError:
+            return SendResult(ok=False, error="发送超时", unknown=True)
+        except Exception as exc:  # noqa: BLE001 —— 发送异常归一成 SendResult
+            return SendResult(ok=False, error=str(exc))
+
+    _owner_loop: Any = None
+
+    def bind_loop(self, loop: Any) -> None:
+        """绑定 owner loop（manager._start_one 在 start_sync 前后调用）。"""
+        self._owner_loop = loop
 
     def report_status(self) -> dict[str, Any]:
         from ...state import load_state

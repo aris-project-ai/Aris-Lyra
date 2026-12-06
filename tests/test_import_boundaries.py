@@ -51,6 +51,7 @@ MIGRATION_ALLOWLIST = {
     ("knowledge", "store", "store.migrate"),
     ("knowledge", "store", "store.embedding"),
     ("memory", "store", "store.migrate"),
+    ("platforms", "store", "store.migrate"),  # S9：入站去重表迁移
 }
 
 # 允许的跨模块依赖注入 / 运行时单例（AGENTS §6「不走总线的边界」）

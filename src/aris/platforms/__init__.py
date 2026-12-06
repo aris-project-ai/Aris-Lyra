@@ -22,6 +22,9 @@ from ..core import provide
 def register() -> None:
     """模块级注册（可关模块；serve.assemble 按开关显式调用）。"""
     from .manager import PlatformsManager
+    from .migrations import register_migrations
+
+    register_migrations()  # 入站去重表（§4.4）
 
     manager = PlatformsManager()
     provide("platforms.start", manager.start)
