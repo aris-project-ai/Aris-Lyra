@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}{{ t('profiles.title') }} - {{ app_name }}{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl">
+  <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <h1 class="page-title">{{ t('profiles.title') }}</h1>
+    <button class="btn btn-sm btn-primary" onclick="showProfileModal()">{{ t('profiles.new') }}</button>
+  </div>
+
+  {% if saved %}<div class="alert-success mb-4">{{ t('profiles.saved') }}</div>{% endif %}
+  {% if error %}<div class="alert-error mb-4">{{ error }}</div>{% endif %}
+  {% if failed %}<div class="alert-error mb-4">{{ t('profiles.error.' + failed) }}</div>{% endif %}
+
+  <p class="field-desc mb-4">{{ t('profiles.root') }}：<code>{{ config_root }}</code>
+    · {{ t('profiles.restart_hint') }}</p>
+
+  <div class="grid gap-3">
+    {% for p in profiles %}
+    <div class="card flex flex-wrap items-center gap-3 px-4 py-3">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-medium">{{ p.cfid }}</span>
+          {% if p.is_active %}<span class="badge">{{ t('profiles.active') }}</span>{% endif %}
+          {% if p.is_default %}<span class="badge">{{ t('profiles.default') }}</span>{% endif %}
+        </div>
+        <div class="field-desc truncate">{{ p.path }}</div>
+      </div>
+      <div class="flex shrink-0 items-center gap-2">
+        {% if not p.is_active %}
+        <form method="post" action="/settings/profiles/use">
+          <input type="hidden" name="cfid" value="{{ p.cfid }}">
+          <button class="btn btn-sm btn-outline">{{ t('profiles.use') }}</button>
+        </form>
+        {% endif %}
+        {% if not p.is_default %}
+        <button class="btn btn-sm btn-ghost" onclick="renameProfile('{{ p.cfid }}')">{{ t('profiles.rename') }}</button>
+        {% endif %}
+        {% if not p.is_active and not p.is_default %}
+        <form method="post" action="/settings/profiles/remove" onsubmit="return confirm('{{ t("profiles.confirm_remove") }}')">
+          <input type="hidden" name="cfid" value="{{ p.cfid }}">
+          <button class="btn btn-sm btn-ghost">{{ t('profiles.remove') }}</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+{# 新建 / 重命名弹窗（共用，同 providers 范式） #}
+<div id="profile-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-[rgba(6,10,16,0.52)] backdrop-blur-sm">
+  <div class="card w-full max-w-sm p-6">
+    <h2 class="text-lg font-medium" id="profile-modal-title">{{ t('profiles.new') }}</h2>
+    <form method="post" action="/settings/profiles/new" id="profile-form" class="mt-4 space-y-3">
+      <label class="flex flex-col gap-1">
+        <span class="field-desc">{{ t('profiles.cfid_hint') }}</span>
+        <input class="input" type="text" name="cfid" id="profile-cfid" required pattern="[a-z0-9_-]+">
+      </label>
+      <input type="hidden" name="new" id="profile-new-name">
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="hideProfileModal()" class="btn btn-sm btn-ghost">{{ t('common.cancel') }}</button>
+        <button type="submit" class="btn btn-sm btn-primary">{{ t('common.save') }}</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function showProfileModal() {
+    const m = document.getElementById('profile-modal');
+    document.getElementById('profile-form').action = '/settings/profiles/new';
+    document.getElementById('profile-modal-title').textContent = '{{ t("profiles.new") }}';
+    document.getElementById('profile-cfid').value = '';
+    m.classList.remove('hidden'); m.classList.add('flex');
+}
+function renameProfile(cfid) {
+    const m = document.getElementById('profile-modal');
+    document.getElementById('profile-form').action = '/settings/profiles/rename';
+    document.getElementById('profile-modal-title').textContent = '{{ t("profiles.rename") }}: ' + cfid;
+    document.getElementById('profile-cfid').value = cfid;
+    document.getElementById('profile-cfid').name = 'new';
+    const old = document.createElement('input');
+    old.type = 'hidden'; old.name = 'old'; old.value = cfid;
+    document.getElementById('profile-form').appendChild(old);
+    m.classList.remove('hidden'); m.classList.add('flex');
+}
+function hideProfileModal() {
+    const m = document.getElementById('profile-modal');
+    m.classList.add('hidden'); m.classList.remove('flex');
+}
+</script>
+{% endblock %}

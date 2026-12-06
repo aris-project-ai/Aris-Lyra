@@ -1,0 +1,19 @@
+{
+  "profiles.title": "Configurations",
+  "profiles.new": "New profile",
+  "profiles.use": "Switch",
+  "profiles.rename": "Rename",
+  "profiles.remove": "Delete",
+  "profiles.active": "current",
+  "profiles.default": "default",
+  "profiles.saved": "Saved (applies after restart)",
+  "profiles.root": "Config root",
+  "profiles.restart_hint": "Switch, rename and delete take effect after restart",
+  "profiles.cfid_hint": "Profile name (lowercase letters/digits/_/-)",
+  "profiles.confirm_remove": "Delete this profile? Its directory will be removed.",
+  "profiles.error.invalid_cfid": "Invalid name: lowercase letters, digits, underscore and hyphen only",
+  "profiles.error.create_failed": "Create failed: name may already exist",
+  "profiles.error.use_failed": "Switch failed: profile not found",
+  "profiles.error.rename_failed": "Rename failed: target exists or profile cannot be renamed",
+  "profiles.error.remove_failed": "Delete failed: current and default profiles cannot be deleted"
+}

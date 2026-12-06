@@ -1,0 +1,19 @@
+{
+  "profiles.title": "配置管理",
+  "profiles.new": "新建配置档",
+  "profiles.use": "切换到此档",
+  "profiles.rename": "重命名",
+  "profiles.remove": "删除",
+  "profiles.active": "当前",
+  "profiles.default": "默认",
+  "profiles.saved": "已保存（重启后生效）",
+  "profiles.root": "配置根目录",
+  "profiles.restart_hint": "切换、重命名、删除都需要重启 Aris 才生效",
+  "profiles.cfid_hint": "档名（小写字母/数字/下划线/连字符）",
+  "profiles.confirm_remove": "确定删除这个配置档？目录会被移除。",
+  "profiles.error.invalid_cfid": "档名非法：只允许小写字母、数字、下划线、连字符",
+  "profiles.error.create_failed": "创建失败：档名可能已存在",
+  "profiles.error.use_failed": "切换失败：配置档不存在",
+  "profiles.error.rename_failed": "重命名失败：目标名可能已存在，或该档不可改名",
+  "profiles.error.remove_failed": "删除失败：当前档与默认档不可删除"
+}
