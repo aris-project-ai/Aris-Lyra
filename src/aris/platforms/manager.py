@@ -5,6 +5,15 @@ from __future__ import annotations
 from typing import Any
 
 
+class SyncFailure(Exception):
+    """同步失败三分类：retryable（退避重连）/ reauth（需重登）/ fatal（停止该账号）。"""
+
+    def __init__(self, category: str, message: str) -> None:
+        super().__init__(message)
+        self.category = category
+        self.account_message = message
+
+
 class PlatformsManager:
     """持有全部账号的运行时（T2/T3 充实）；对外同步服务面。"""
 

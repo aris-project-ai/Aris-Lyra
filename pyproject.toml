@@ -37,6 +37,7 @@ dependencies = [
     "tomlkit",
     "msgpack>=1.1",
     "pillow>=13.0.0",
+    "matrix-nio",
 ]
 
 [project.scripts]
