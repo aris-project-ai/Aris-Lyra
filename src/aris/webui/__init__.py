@@ -59,6 +59,7 @@ def create_app() -> FastAPI:
         dashboard,
         history,
         logs,
+        platforms,
         providers,
         skeletons,
         skills,
@@ -80,6 +81,7 @@ def create_app() -> FastAPI:
     app.include_router(skills.router)
     app.include_router(knowledge_route.router)
     app.include_router(config.router)
+    app.include_router(platforms.router)
     app.include_router(logs.router)
     app.include_router(history.router)
     app.include_router(skeletons.router)

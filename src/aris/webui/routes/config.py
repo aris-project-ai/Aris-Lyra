@@ -155,9 +155,7 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
         for module, cards_ in groups.items()
     ]
 
-    from ...infra.profile import list_profiles as _lp  # noqa: F401 —— 与 read_active 同源
-
-    profiles = [p.as_dict() if hasattr(p, "as_dict") else {"id": p} for p in list_profiles()]
+    profiles = list_profiles()  # ProfileInfo(cfid/path/is_active/is_default)
     active_profile = read_active()
     return render(
         request,

@@ -202,5 +202,8 @@
   "config.inference.device.label": "推理设备",
   "config.inference.device.desc": "auto = 自动选择；也可指定 cpu 等具体设备",
   "config.network.github_proxy.label": "GitHub 代理前缀",
-  "config.network.github_proxy.desc": "下载外部组件时拼在 GitHub 地址前的镜像前缀（留空直连）"
+  "config.network.github_proxy.desc": "下载外部组件时拼在 GitHub 地址前的镜像前缀（留空直连）",
+  "config.tab.mcp": "MCP",
+  "config.tab.lab": "实验室",
+  "config.tab.about": "关于"
 }

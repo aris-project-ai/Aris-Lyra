@@ -43,17 +43,6 @@ def memory(request: Request) -> HTMLResponse:
     )
 
 
-@router.get("/message-platforms", response_class=HTMLResponse)
-def message_platforms(request: Request) -> HTMLResponse:
-    """消息平台页（骨架）：平台列表为空，等 S9 接平台适配。"""
-    return render(
-        request,
-        "message_platforms.html",
-        {"platforms": []},
-        active_page="message-platforms",
-    )
-
-
 @router.get("/mcp", response_class=HTMLResponse)
 def mcp(request: Request) -> HTMLResponse:
     """MCP 管理页（骨架）：server 列表为空，等接 `mcp.tools` 总线服务。"""

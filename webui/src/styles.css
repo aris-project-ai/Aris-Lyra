@@ -570,3 +570,12 @@ input[type='color']::-webkit-color-swatch {
     scroll-behavior: auto !important;
   }
 }
+
+/* 消息平台状态点（S9 T7；六档状态机 §4.4） */
+.dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+}

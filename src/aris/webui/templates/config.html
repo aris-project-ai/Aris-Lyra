@@ -24,9 +24,8 @@
         <form method="post" action="/config/profile" class="flex items-center gap-1">
             <select name="cfid" class="select">
                 {% for p in profiles %}
-                <option value="{{ p.cfid if p.cfid is defined else p }}"
-                        {{ 'selected' if (p.cfid if p.cfid is defined else p) == active_profile }}>
-                    {{ p.name if p.name is defined else p }}
+                <option value="{{ p.cfid }}" {{ 'selected' if p.is_active }}>
+                    {{ p.cfid }}{% if p.is_default %}（默认）{% endif %}
                 </option>
                 {% endfor %}
             </select>
@@ -95,7 +94,7 @@ function settingsPage() {
     return {
         dirty: false,
         q: "",
-        values: {{ values_json }},
+        values: {{ values_json | safe }},
         lab: {{ 'true' if lab else 'false' }},
         hasLab(group) { return true; },
         showCard(text, hiddenByAdvanced) {

@@ -3,5 +3,9 @@
   "message_platforms.refresh": "刷新",
   "message_platforms.new": "新建",
   "message_platforms.empty": "还没有接入消息平台",
-  "message_platforms.empty_hint": "S9 接上平台适配后，Matrix / Discord 等连接会列在这里，并带启停开关。"
+  "message_platforms.empty_hint": "S9 接上平台适配后，Matrix / Discord 等连接会列在这里，并带启停开关。",
+  "message_platforms.note": "开关改动写入 platforms.toml，重启后生效；状态点：绿=已连接 / 黄=连接中·重连中 / 橙=需重登 / 红=已断开 / 灰=已停用。",
+  "message_platforms.need_reauth": "需重新登录",
+  "message_platforms.last_sync": "最后同步",
+  "message_platforms.new_hint": "新建账号：编辑 data/config/platforms.toml 的 [[accounts]]（S9 暂不提供表单）"
 }
