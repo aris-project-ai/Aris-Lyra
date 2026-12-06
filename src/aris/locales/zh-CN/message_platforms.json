@@ -7,5 +7,8 @@
   "message_platforms.note": "开关改动写入 platforms.toml，重启后生效；状态点：绿=已连接 / 黄=连接中·重连中 / 橙=需重登 / 红=已断开 / 灰=已停用。",
   "message_platforms.need_reauth": "需重新登录",
   "message_platforms.last_sync": "最后同步",
-  "message_platforms.new_hint": "新建账号：编辑 data/config/platforms.toml 的 [[accounts]]（S9 暂不提供表单）"
+  "message_platforms.new_hint": "新建账号：编辑 data/config/platforms.toml 的 [[accounts]]（S9 暂不提供表单）",
+  "message_platforms.saved": "已保存（重启后生效）",
+  "message_platforms.delete": "删除",
+  "message_platforms.confirm_delete": "确定删除这个连接？"
 }

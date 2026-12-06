@@ -18,6 +18,7 @@ import os
 import tomllib
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from loguru import logger
 from pydantic import Field
@@ -77,9 +78,9 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="ARIS_", extra="ignore")
 
-    log_level: str = "INFO"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     # 语言：auto（按 POSIX 探测）/ zh-CN / en；CLI 用户可见文案按它走 t()
-    language: str = "auto"
+    language: Literal["auto", "zh-CN", "en"] = "auto"
     data_dir: Path = Field(default_factory=_default_data_dir)
 
     # LLM 连接

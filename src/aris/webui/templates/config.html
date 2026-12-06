@@ -2,7 +2,7 @@
 {% block title %}{{ t('nav.settings') }} - {{ app_name }}{% endblock %}
 {% block content %}
 {# 设置页（S8/S9）：服务端渲染 + 原生 JS（不依赖 Alpine 组件生死——曾因 options 语法错整页失效） #}
-<div class="relative mx-auto max-w-4xl" id="settings-page">
+<div class="relative mx-auto max-w-4xl pb-20" id="settings-page">
   <h1 class="page-title mb-4">{{ t('settings.title') }}</h1>
 
   {% if saved %}<div class="alert-success mb-3">{{ t('settings.saved') }}</div>{% endif %}
@@ -44,7 +44,7 @@
 
   {% if active_tab == "security" %}
   <div class="mb-6 rounded-xl border border-line bg-surface p-5">
-    {% include "password.html" %}
+    {% include "_password_section.html" %}
   </div>
   {% endif %}
 
@@ -78,10 +78,19 @@
     </div>
     {% endfor %}
 
-    {# 保存钮：内容区左下角圆圈钮；有改动才出现（§3.3 / 参考图 bottom-action） #}
-    <button type="submit" id="cfg-save" hidden aria-label="{{ t('common.save') }}"
-            class="btn btn-primary fixed bottom-6 left-6 z-30 grid h-12 w-12 place-items-center rounded-full shadow-pop"
-            title="{{ t('common.save') }}">✓</button>
+    {# 保存钮：内容区左下角固定圆圈钮；有未保存改动才出现（§3.3 / 参考图 bottom-action）
+       - fixed → 滚动不移
+       - style.display 控制显隐（hidden 属性会被 .btn 的 display 覆盖）
+       - 跨 tab 共享：dirty 存 sessionStorage（换 tab 仍在） #}
+    <button type="submit" id="cfg-save" aria-label="{{ t('common.save') }}"
+            class="btn btn-primary absolute bottom-4 left-0 z-30 grid h-12 w-12 place-items-center rounded-full shadow-pop"
+            style="display:none" title="{{ t('common.save') }}">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+            <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+        </svg>
+    </button>
   </form>
 </div>
 
@@ -89,43 +98,101 @@
 (function () {
   const form = document.getElementById('cfg-form');
   const saveBtn = document.getElementById('cfg-save');
-  let dirty = false;
+  const KEY = 'aris.cfg.dirty';  // 跨 tab 共享的待保存状态（sessionStorage）
+
+  // 待保存值：{ "<tab>": { "cfg:key": "value", ... } }
+  function loadDirty() {
+    try { return JSON.parse(sessionStorage.getItem(KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function saveDirty(state) {
+    sessionStorage.setItem(KEY, JSON.stringify(state));
+  }
+  function hasAny(state) {
+    return Object.keys(state).some((tab) => Object.keys(state[tab] || {}).length > 0);
+  }
+  function syncButton() {
+    saveBtn.style.display = hasAny(loadDirty()) ? 'grid' : 'none';
+  }
+
+  const TAB = {{ active_tab | tojson }};
+
+  // 恢复本 tab 上次未保存的值（换回来还在）
+  const state = loadDirty();
+  const mine = state[TAB] || {};
+  Object.entries(mine).forEach(([name, value]) => {
+    const el = form.querySelector('[name="' + CSS.escape(name) + '"]');
+    if (!el) return;
+    if (el.type === 'checkbox') el.checked = value === 'true';
+    else el.value = value;
+  });
+  syncButton();
+
+  // 收集本 tab 当前表单值
+  function collect() {
+    const out = {};
+    new FormData(form).forEach((value, name) => {
+      if (!name.startsWith('cfg:')) return;
+      // 同键多值（checkbox 的 hidden false + checked true）：取最后一个 true
+      if (value === 'false' && out[name] === 'true') return;
+      out[name] = String(value);
+    });
+    return out;
+  }
 
   function markDirty() {
-    if (dirty) return;
-    dirty = true;
-    saveBtn.hidden = false;
+    const all = loadDirty();
+    all[TAB] = collect();
+    saveDirty(all);
+    syncButton();
   }
   form.addEventListener('input', markDirty);
   form.addEventListener('change', markDirty);
 
-  // 保存后重新载入即干净；离开未保存提示
-  window.addEventListener('beforeunload', (e) => {
-    if (!dirty) return;
-    e.preventDefault();
-    e.returnValue = "";
+  // 提交前把**所有 tab**的待保存值合并成一个表单（保存按钮是全设置页通用的）
+  form.addEventListener('submit', () => {
+    const all = loadDirty();
+    all[TAB] = collect();
+    Object.entries(all).forEach(([tab, values]) => {
+      Object.entries(values).forEach(([name, value]) => {
+        const el = form.querySelector('[name="' + CSS.escape(name) + '"]');
+        if (el) return;  // 本 tab 已在表单里
+        const hidden = document.createElement('input');
+        hidden.type = 'hidden';
+        hidden.name = name;
+        hidden.value = value;
+        form.appendChild(hidden);
+      });
+    });
+    sessionStorage.removeItem(KEY);
   });
 
-  // 搜索：本地过滤卡片（不依赖任何框架）
+  // 离开**设置页**才提示（换 tab 不算离开）
+  window.addEventListener('beforeunload', (e) => {
+    if (!hasAny(loadDirty())) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+
+  // 搜索：本地过滤（不依赖框架）
   window.filterCards = function (q) {
     const needle = (q || '').trim().toLowerCase();
     document.querySelectorAll('[data-cfg-card]').forEach((card) => {
       const text = (card.dataset.text || '').toLowerCase();
-      const advancedHidden = card.hasAttribute('data-adv-hidden');
-      card.hidden = advancedHidden || (needle !== '' && !text.includes(needle));
+      const hiddenByAdvanced = card.hasAttribute('data-adv-hidden');
+      card.hidden = hiddenByAdvanced || (needle !== '' && !text.includes(needle));
     });
   };
 
-  // 模块高级开关：写 ui.json + 就地显隐
+  // 模块高级开关
   window.toggleAdvanced = function (module, open) {
     fetch('/ui/prefs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ advanced_module: module, open: open }),
+      body: JSON.stringify({ advanced_mode: module, open: open }),
     }).then(() => location.reload());
   };
 
-  // 重启：POST /system/restart 后进入遮罩页
+  // 重启
   window.restartNow = function (btn) {
     btn.disabled = true;
     fetch('/system/restart', { method: 'POST' })

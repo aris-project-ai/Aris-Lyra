@@ -81,3 +81,68 @@ async def platforms_toggle(
     path.write_text(tomlkit.dumps(doc), encoding="utf-8")
     # 账号连接状态需重启生效（不承诺热重载）
     return RedirectResponse("/message-platforms", status_code=303)
+
+
+@router.post("/message-platforms/save", response_model=None)
+async def platforms_save(
+    request: Request,
+) -> RedirectResponse:
+    """新建 / 编辑账号（写 platforms.toml 的 [[accounts]]；密钥仍只在 secrets.toml）。"""
+    import tomlkit
+
+    from ...infra.toml import config_path
+
+    form = await request.form()
+    path = config_path("platforms.toml")
+    if path is None:
+        return RedirectResponse("/message-platforms", status_code=303)
+    doc = tomlkit.parse(path.read_text(encoding="utf-8")) if path.is_file() else tomlkit.document()
+    accounts = doc.get("accounts")
+    if accounts is None:
+        accounts = tomlkit.aot()
+        doc["accounts"] = accounts
+
+    pid = str(form.get("id", "")).strip()
+    is_new = str(form.get("is_new", "")) == "1"
+    existing = next((a for a in accounts if str(a.get("id", "")) == pid), None)
+    if is_new and existing is not None:
+        logger.warning(f"消息平台账号 {pid} 已存在，拒绝重复新建")
+        return RedirectResponse("/message-platforms?error=duplicate", status_code=303)
+
+    target = tomlkit.table() if existing is None else existing
+    target["id"] = pid
+    target["type"] = str(form.get("type", "matrix"))
+    target["name"] = str(form.get("name", "")).strip() or pid
+    target["enabled"] = str(form.get("enabled", "")) == "true"
+    target["homeserver"] = str(form.get("homeserver", "")).strip()
+    target["user_id"] = str(form.get("user_id", "")).strip()
+    target["cid"] = str(form.get("cid", "")).strip()
+    target["access_token_env"] = str(form.get("access_token_env", "")).strip()
+    target["e2ee"] = str(form.get("e2ee", "")) == "true"
+    target["offline_replay_minutes"] = int(str(form.get("offline_replay_minutes", "60")))
+    target["max_media_bytes"] = int(str(form.get("max_media_bytes", "20971520")))
+    if existing is None:
+        accounts.append(target)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    logger.info(f"消息平台账号 {pid} 已保存（重启后生效）")
+    return RedirectResponse("/message-platforms?saved=1", status_code=303)
+
+
+@router.post("/message-platforms/delete", response_model=None)
+async def platforms_delete(account_id: str = Form(...)) -> RedirectResponse:
+    """删除账号（§6 引用检查：被角色 platform_ids 引用时拒绝——当前由 character 侧校验）。"""
+    import tomlkit
+
+    from ...infra.toml import config_path
+
+    path = config_path("platforms.toml")
+    if path is None or not path.is_file():
+        return RedirectResponse("/message-platforms", status_code=303)
+    doc = tomlkit.parse(path.read_text(encoding="utf-8"))
+    accounts = doc.get("accounts")
+    if accounts is not None:
+        doc["accounts"] = [a for a in accounts if str(a.get("id", "")) != account_id]
+    path.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    logger.info(f"消息平台账号 {account_id} 已删除")
+    return RedirectResponse("/message-platforms", status_code=303)

@@ -104,7 +104,6 @@ DASHBOARD_NAV: tuple[NavItem | NavGroup, ...] = (
     ),
     NavItem("settings", "/config", "nav.settings", "⚙"),
     NavItem("backup", "/backup", "nav.backup", "⛁"),
-    NavItem("password", "/settings/password", "nav.password", "⚿"),
     NavItem("about", "/about", "nav.about", "◯"),
 )
 

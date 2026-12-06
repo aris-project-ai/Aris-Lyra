@@ -1,26 +1,24 @@
 {% extends "base.html" %}
 {% block title %}{{ t('message_platforms.title') }} - {{ app_name }}{% endblock %}
 {% block content %}
-{# 对照 tmp/webui-reference/message-platforms.html：标题 + 右上 Refresh/New + 两列卡片（左图标+状态点+名称，右开关） #}
+{# 对照 tmp/webui-reference/message-platforms.html：标题 + 右上 刷新/新建 + 卡片（图标+状态点+名+开关） #}
 <div class="mx-auto max-w-5xl">
   <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
     <h1 class="page-title">{{ t('message_platforms.title') }}</h1>
     <div class="flex gap-2">
       <button class="btn btn-sm btn-outline" onclick="location.reload()">{{ t('message_platforms.refresh') }}</button>
-      <button class="btn btn-sm btn-primary" onclick="alert('{{ t("message_platforms.new_hint") }}')">
-        {{ t('message_platforms.new') }}</button>
+      <button class="btn btn-sm btn-primary" onclick="showPlatformModal()">{{ t('message_platforms.new') }}</button>
     </div>
   </div>
 
-  {% if error %}
-  <div class="alert-error mb-4">{{ error }}</div>
-  {% endif %}
+  {% if error %}<div class="alert-error mb-4">{{ error }}</div>{% endif %}
+  {% if saved %}<div class="alert-success mb-4">{{ t('message_platforms.saved') }}</div>{% endif %}
 
   {% if accounts %}
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
     {% for a in accounts %}
     <div class="card flex items-center justify-between gap-3 px-4 py-3">
-      <div class="flex min-w-0 items-center gap-2">
+      <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" onclick="editPlatform({{ a | tojson }})">
         <span class="rail-icon" aria-hidden="true">◯</span>
         <span class="dot" style="background: {{ a.dot_color }}" aria-hidden="true"></span>
         <span class="min-w-0">
@@ -28,22 +26,24 @@
           <span class="field-desc">
             {{ a.status_label }}
             {% if a.last_error %}· {{ a.last_error[:40] }}{% endif %}
-            {% if a.retry_count %}· 重试 {{ a.retry_count }}{% endif %}
           </span>
         </span>
+      </button>
+      <div class="flex shrink-0 items-center gap-2">
+        <form method="post" action="/message-platforms/toggle">
+          <input type="hidden" name="account_id" value="{{ a.id }}">
+          <input type="hidden" name="enabled" value="{{ 'false' if a.enabled else 'true' }}">
+          <label class="switch">
+            <input type="checkbox" {% if a.enabled %}checked{% endif %} onchange="this.form.submit()"
+                   aria-label="{{ a.name }}">
+            <span class="switch-track"></span><span class="switch-thumb"></span>
+          </label>
+        </form>
+        <form method="post" action="/message-platforms/delete" onsubmit="return confirm('{{ t("message_platforms.confirm_delete") }}')">
+          <input type="hidden" name="account_id" value="{{ a.id }}">
+          <button class="btn btn-sm btn-ghost" title="{{ t('message_platforms.delete') }}">✕</button>
+        </form>
       </div>
-      <form method="post" action="/platforms/toggle" class="shrink-0">
-        <input type="hidden" name="account_id" value="{{ a.id }}">
-        <input type="hidden" name="enabled" value="{{ 'false' if a.enabled else 'true' }}">
-        <label class="flex items-center gap-2">
-          <span class="switch">
-            <input type="checkbox" {% if a.enabled %}checked{% endif %}
-                   onchange="this.form.submit()" aria-label="{{ a.name }}">
-            <span class="switch-track"></span>
-            <span class="switch-thumb"></span>
-          </span>
-        </label>
-      </form>
     </div>
     {% endfor %}
   </div>
@@ -56,4 +56,40 @@
   </div>
   {% endif %}
 </div>
+
+{% include "_modals/_platform_add.html" %}
+
+<script>
+function showPlatformModal() {
+    const m = document.getElementById('platform-modal');
+    document.getElementById('platform-modal-title').textContent = '{{ t("message_platforms.new") }}';
+    document.getElementById('pf-is-new').value = '1';
+    ['pf-id','pf-name','pf-homeserver','pf-user','pf-cid','pf-token-env'].forEach((id) => {
+        document.getElementById(id).value = '';
+        document.getElementById(id).disabled = false;
+    });
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+}
+function hidePlatformModal() {
+    const m = document.getElementById('platform-modal');
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+}
+function editPlatform(a) {
+    document.getElementById('platform-modal-title').textContent = a.name || a.id;
+    document.getElementById('pf-is-new').value = '0';
+    document.getElementById('pf-id').value = a.id;
+    document.getElementById('pf-id').disabled = true;  // id 创建后不可改
+    document.getElementById('pf-name').value = a.name || '';
+    document.getElementById('pf-homeserver').value = a.homeserver || '';
+    document.getElementById('pf-user').value = a.user_id || '';
+    document.getElementById('pf-cid').value = a.cid || '';
+    document.getElementById('pf-token-env').value = a.access_token_env || '';
+    document.getElementById('pf-enabled').checked = !!a.enabled;
+    showPlatformModal();
+    document.getElementById('pf-id').value = a.id;
+    document.getElementById('pf-id').disabled = true;
+}
+</script>
 {% endblock %}

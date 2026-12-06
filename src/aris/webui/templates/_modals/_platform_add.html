@@ -1,0 +1,72 @@
+{# 消息平台账号弹窗（新建 / 编辑共用；对照 providers 的 _provider_add 范式） #}
+{# 字段对应 platforms.toml 的 [[accounts]]；密钥只写环境变量名，值在 secrets.toml #}
+<div id="platform-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-[rgba(6,10,16,0.52)] backdrop-blur-sm">
+  <div class="card max-h-[86vh] w-full max-w-lg overflow-y-auto p-6">
+    <h2 class="text-lg font-medium" id="platform-modal-title">新建消息平台连接</h2>
+    <form method="post" action="/message-platforms/save" class="mt-4 space-y-3">
+      <input type="hidden" name="is_new" id="pf-is-new" value="1">
+      <div class="grid grid-cols-2 gap-3">
+        <label class="flex flex-col gap-1">
+          <span class="field-desc">ID（英文小写，创建后不可改）</span>
+          <input class="input" type="text" name="id" id="pf-id" required pattern="[a-z0-9-]+">
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="field-desc">显示名</span>
+          <input class="input" type="text" name="name" id="pf-name">
+        </label>
+      </div>
+      <label class="flex flex-col gap-1">
+        <span class="field-desc">协议</span>
+        <select class="select" name="type" id="pf-type">
+          <option value="matrix">Matrix</option>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="field-desc">Homeserver（含协议，如 https://matrix.example.org）</span>
+        <input class="input" type="text" name="homeserver" id="pf-homeserver" required>
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="field-desc">用户 ID（@name:server）</span>
+        <input class="input" type="text" name="user_id" id="pf-user" required placeholder="@aris:example.org">
+      </label>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="flex flex-col gap-1">
+          <span class="field-desc">绑定角色 cid（可空）</span>
+          <input class="input" type="text" name="cid" id="pf-cid">
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="field-desc">Token 环境变量名</span>
+          <input class="input" type="text" name="access_token_env" id="pf-token-env" placeholder="MATRIX_MAIN_TOKEN">
+        </label>
+      </div>
+      <p class="field-desc">Token / 密码的值请写在 <code>data/config/secrets.toml</code>：
+        <code>MATRIX_MAIN_TOKEN</code> 或 <code>MATRIX_MAIN_PASSWORD</code>（账号 id 大写、连字符变下划线）。</p>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="flex flex-col gap-1">
+          <span class="field-desc">离线回放（分钟，0 = 不回放）</span>
+          <input class="input" type="number" name="offline_replay_minutes" id="pf-replay" value="60" min="0">
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="field-desc">入站图片上限（字节，0 = 不限）</span>
+          <input class="input" type="number" name="max_media_bytes" id="pf-media" value="20971520" min="0">
+        </label>
+      </div>
+      <div class="flex items-center gap-4 pt-1">
+        <label class="flex cursor-pointer items-center gap-2 text-sm">
+          <span class="switch"><input type="checkbox" name="enabled" id="pf-enabled" value="true" checked>
+            <span class="switch-track"></span><span class="switch-thumb"></span></span>
+          启用
+        </label>
+        <label class="flex cursor-pointer items-center gap-2 text-sm">
+          <span class="switch"><input type="checkbox" name="e2ee" id="pf-e2ee" value="true">
+            <span class="switch-track"></span><span class="switch-thumb"></span></span>
+          E2EE（v1 未实现，开启会拒绝启动）
+        </label>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="hidePlatformModal()" class="btn btn-sm btn-ghost">取消</button>
+        <button type="submit" class="btn btn-sm btn-primary">保存</button>
+      </div>
+    </form>
+  </div>
+</div>

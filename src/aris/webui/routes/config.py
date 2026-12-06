@@ -382,7 +382,7 @@ def _ui_prefs_card(prefs: Any) -> dict[str, Any]:
         "nullable": False,
         "advanced": False,
         "experimental": False,
-        "apply": "hot",
+        "apply": "hot",  # 前端偏好立即生效，不需重启
         "condition": None,
         "section_condition": None,
         "ui_pref": True,  # 模板据此走 /ui/prefs 而不是 /config/save
