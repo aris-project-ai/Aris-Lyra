@@ -14,7 +14,6 @@
 
 from __future__ import annotations
 
-import datetime
 import itertools
 import threading
 from collections import deque
@@ -24,7 +23,6 @@ from dataclasses import dataclass, field
 from loguru import logger
 
 from .conf import ChatConfig, get_chat_config
-from .session import estimate_tokens
 
 # 控制项：会改会话状态的 /# 命令（§4.4「命令与控制项」）；S6 执行深度见 §8.4 / §8.4a
 CONTROL_ITEMS: dict[str, str] = {"new-s": "full", "new": "shell", "model": "shell"}
@@ -36,42 +34,8 @@ class PipelineClosed(RuntimeError):
     """入站管线已关闭（chat.drain 之后），不再接受新消息。"""
 
 
-@dataclass
-class InboundMessage:
-    """一条入站消息（chat.submit 载荷；§4.4 入参契约）。"""
-
-    cid: str
-    platform: str
-    account_id: str
-    chat_id: str
-    chat_type: str  # group | private | frontend
-    chat_label: str
-    sender_id: str
-    sender_label: str
-    event_id: str
-    text: str  # 文本真值（blocks 只装资源索引，§8.2）
-    blocks: list[dict] = field(default_factory=list)
-    occurred_at: datetime.datetime = field(default_factory=datetime.datetime.now)
-    trigger: str = "direct"  # direct / mention / slash / probability / decision
-    session_id: str | None = None  # 显式绑定（WebUI 重试 / 脚本）；失配 → session_stale
-
-    def source_key(self, scope: str) -> str:
-        """缓冲键：per_chat = 平台+聊天；session = 整会话一份。"""
-        if scope == "session":
-            return "session"
-        return self.platform + "/" + self.chat_id
-
-    def preview(self, limit: int) -> str:
-        """溢出预览：截到 limit 字符。"""
-        text = (self.text or "").strip()
-        if len(text) <= limit:
-            return text
-        return text[:limit] + "…"
-
-    def token_estimate(self) -> int:
-        """粗估 token：文本按 CJK/ASCII 估算，图片按 1024 计（§4.4 口径）。"""
-        images = sum(1 for b in self.blocks if isinstance(b, dict) and b.get("type") == "image")
-        return estimate_tokens(self.text) + 1024 * images
+# InboundMessage 载荷契约在 core/inbound.py（platforms 也要产出，中立层）——re-export 保兼容
+from aris.core.inbound import InboundMessage  # noqa: E402
 
 
 @dataclass

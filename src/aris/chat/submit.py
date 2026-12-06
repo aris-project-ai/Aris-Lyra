@@ -166,6 +166,7 @@ def _reset_for_tests() -> None:
 def register() -> None:
     """注册 chat 的总线服务（serve.assemble 显式调用；chat 非可关模块）。"""
     provide("chat.submit", submit)
+    provide("chat.control", submit_control)  # 平台层拦截 /# 命令后调用（S9 T5）
     provide("chat.drain", drain_all)
 
 

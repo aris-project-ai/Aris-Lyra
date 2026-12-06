@@ -119,6 +119,9 @@ class PlatformsManager:
         except PlatformsConfigError as e:
             logger.error(f"platforms.toml 非法，消息平台不启动：{e}")
             return
+        from .aliases import AliasBook
+
+        self._book = AliasBook(platform_label="Matrix")
         for account in config.accounts:
             if only is not None and account.id not in only:
                 continue
@@ -185,8 +188,25 @@ class PlatformsManager:
     # ---------- 内部 ----------
 
     def _on_inbound(self, inbound: Inbound) -> None:
-        """适配器入站回调（owner 线程）→ chat.submit（T5 接线；当前占位日志）。"""
-        logger.debug(f"[入站] {inbound.chat.chat_id} {inbound.sender_name}: {inbound.text[:40]}")
+        """适配器入站回调（owner 线程）→ 白名单 → 门控 → chat.submit（T5）。"""
+        account = self._accounts.get(inbound.account)
+        if account is None:
+            logger.warning(f"[{inbound.account}] 入站被丢：账号未注册")
+            return
+        # owner 线程里同步调 chat.submit（队列内部串行；快路径只入队）
+        from .inbound import deliver
+
+        result = deliver(
+            inbound=inbound,
+            account=account,
+            config=self._config,
+            book=self._book,
+        )
+        if not result.get("accepted"):
+            logger.debug(
+                f"[{inbound.account}] 入站未受理：{result.get('reason')}"
+                f"（{inbound.sender_name}: {inbound.text[:30]}）"
+            )
 
     def _send_direct(
         self, account_id: str, chat_id: str, text: str, *, reply_to: str | None = None
