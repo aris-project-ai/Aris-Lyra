@@ -1,71 +1,134 @@
 """统一连接页路由（§3.5 / §4.5 / S7-T6）。
 
+搜索顺序页是本页的一个分类：读写 `<data>/config/search_engines.toml` 一律经
+`search.engines.*` 总线服务（behavior 模块提供），路由不直接 import 业务模块。
 布局对照 tmp/webui-reference/connections.html。
 """
 
 from __future__ import annotations
 
 import tomllib
+from urllib.parse import quote
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+
+from aris.core import call, has_service
 
 from ..templates import render
 
 router = APIRouter()
 
 
-@router.get("/connections", response_class=HTMLResponse)
-async def connections_page(request: Request, selected: str | None = None) -> HTMLResponse:
-    """统一连接页：左侧提供商列表 + 右侧设置面板。"""
-    from ..infra.toml import config_path
-
-    providers: list[dict[str, object]] = []
-    search_engines: list[dict[str, object]] = []
-    error: str | None = None
+def _load_providers() -> tuple[list[dict[str, object]], str | None]:
+    """读 providers.toml（只用于左侧连接列表；编辑仍走提供商页）。"""
+    from aris.infra.toml import config_path
 
     path = config_path("providers.toml")
-    if path is not None and path.exists():
-        try:
-            with path.open("rb") as f:
-                data = tomllib.load(f)
-            entries = data.get("providers", {}).get("provider", [])
-            providers = [
-                {
-                    "id": e.get("id", ""),
-                    "name": e.get("name", ""),
-                    "api_format": e.get("api_format", ""),
-                    "model_count": len(e.get("models", [])),
-                }
-                for e in entries
-            ]
-        except tomllib.TOMLDecodeError, OSError:
-            error = "配置读取失败"
+    if path is None or not path.exists():
+        return [], None
+    try:
+        with path.open("rb") as f:
+            data = tomllib.load(f)
+    except tomllib.TOMLDecodeError, OSError:
+        return [], "配置读取失败"
+    entries = data.get("providers", {}).get("provider", [])
+    providers = [
+        {
+            "id": e.get("id", ""),
+            "name": e.get("name", ""),
+            "api_format": e.get("api_format", ""),
+            "model_count": len(e.get("models", [])),
+        }
+        for e in entries
+        if isinstance(e, dict)
+    ]
+    return providers, None
 
-    se_path = config_path("search_engines.toml")
-    if se_path is not None and se_path.exists():
-        try:
-            with se_path.open("rb") as f:
-                se_data = tomllib.load(f)
-            engines = se_data.get("engines", [])
-            search_engines = [
-                {
-                    "id": e.get("id", ""),
-                    "kind": e.get("kind", "builtin"),
-                    "enabled": e.get("enabled", True),
-                }
-                for e in engines
-            ]
-        except tomllib.TOMLDecodeError, OSError:
-            pass
 
+def _load_search_engines() -> tuple[list[dict], str | None]:
+    """经总线取搜索注册表（behavior 未装配时给「模块未启用」提示）。"""
+    if not has_service("search.engines.list"):
+        return [], "行为模块未启用，搜索注册表不可用"
+    rows = call("search.engines.list") or []
+    return [row for row in rows if isinstance(row, dict)], None
+
+
+def _redirect(result: object) -> RedirectResponse:
+    """按总线服务结果回跳搜索顺序页（失败带可读原因）。"""
+    ok = isinstance(result, dict) and bool(result.get("ok"))
+    if ok:
+        return RedirectResponse(url="/connections?selected=search", status_code=303)
+    message = ""
+    if isinstance(result, dict):
+        message = str(result.get("message") or "")
+    if not message:
+        message = "操作失败"
+    url = f"/connections?selected=search&error={quote(message)}"
+    return RedirectResponse(url=url, status_code=303)
+
+
+@router.get("/connections", response_class=HTMLResponse)
+async def connections_page(
+    request: Request,
+    selected: str | None = "search",
+    error: str | None = None,
+) -> HTMLResponse:
+    """统一连接页：左侧连接列表 + 右侧设置面板（搜索顺序分类已落地）。"""
+    providers, provider_error = _load_providers()
+    search_engines, search_error = _load_search_engines()
+    order = ",".join(str(row.get("id", "")) for row in search_engines)
     return render(
         request,
         "connections.html",
         {
             "providers": providers,
             "search_engines": search_engines,
+            "search_order": order,
             "selected": selected,
-            "error": error,
+            "error": error or provider_error or search_error,
         },
     )
+
+
+# ---------- 搜索顺序页动作（全部经 search.engines.* 总线服务） ----------
+
+
+@router.post("/connections/search/order", response_model=None)
+async def search_order_save(order: str = Form(...)) -> RedirectResponse:
+    """保存 fallback 顺序（逗号分隔，必须覆盖全部引擎）。"""
+    ids = [part.strip() for part in order.split(",") if part.strip()]
+    return _redirect(call("search.engines.reorder", ids))
+
+
+@router.post("/connections/search/toggle", response_model=None)
+async def search_engine_toggle(id: str = Form(...)) -> RedirectResponse:
+    """启用 / 禁用一个引擎（Bing 也可禁用）。"""
+    return _redirect(call("search.engines.toggle", id))
+
+
+@router.post("/connections/search/delete", response_model=None)
+async def search_engine_delete(id: str = Form(...)) -> RedirectResponse:
+    """删除一个引擎（内置 Bing 不可删）。"""
+    return _redirect(call("search.engines.delete", id))
+
+
+@router.post("/connections/search/add", response_model=None)
+async def search_engine_add(
+    id: str = Form(...),
+    kind: str = Form(...),
+    base_url: str = Form(""),
+    api_key_env: str = Form(""),
+    server: str = Form(""),
+    tool: str = Form(""),
+) -> RedirectResponse:
+    """新建用户引擎（Tavily 兼容 api / mcp）。"""
+    payload = {
+        "id": id,
+        "kind": kind,
+        "base_url": base_url,
+        "api_key_env": api_key_env,
+        "server": server,
+        "tool": tool,
+    }
+    return _redirect(call("search.engines.add", payload))

@@ -56,6 +56,7 @@ def create_app() -> FastAPI:
         backup,
         chat,
         config,
+        connections,
         dashboard,
         history,
         logs,
@@ -80,6 +81,7 @@ def create_app() -> FastAPI:
     app.include_router(password_route.router)
     app.include_router(audit.router)
     app.include_router(providers.router)
+    app.include_router(connections.router)
     app.include_router(skills.router)
     app.include_router(knowledge_route.router)
     app.include_router(config.router)

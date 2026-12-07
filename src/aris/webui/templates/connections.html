@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ t('nav.settings') }} - {{ app_name }}{% endblock %}
+{% block title %}{{ t('nav.connections') }} - {{ app_name }}{% endblock %}
 {% block content %}
 <div class="mx-auto max-w-5xl">
   <h1 class="page-title mb-4">{{ t('nav.connections') }}</h1>
@@ -8,29 +8,164 @@
     <nav class="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3" aria-label="连接列表">
       <button class="rounded-lg border border-line bg-surface px-3 py-2 text-left" onclick="alert('新建连接功能随 S9 平台批接入')">＋ 新建连接</button>
       {% for p in providers %}
-      <button class="rounded-lg border border-line px-3 py-2 text-left {{ 'bg-surface-strong' if p.id == selected else 'bg-surface' }}"
+      <button class="rounded-lg border border-line px-3 py-2 text-left {{ 'bg-surface-3' if p.id == selected else 'bg-surface' }}"
               onclick="location='/connections?selected={{ p.id }}'">
         {{ p.name }}（{{ p.api_format }}）›
       </button>
       {% endfor %}
       <button class="rounded-lg border border-line bg-surface px-3 py-2 text-left" onclick="location='/connections?selected=local'">本地模型 ›</button>
+      <button class="rounded-lg border border-line px-3 py-2 text-left {{ 'bg-surface-3' if selected == 'search' else 'bg-surface' }}"
+              onclick="location='/connections?selected=search'">
+        {{ t('search.page.title') }} ›
+      </button>
       <p class="mt-auto text-xs text-faint">选择一个连接以查看和编辑设置</p>
     </nav>
     <section class="rounded-xl border border-line bg-surface p-5">
+      {% if selected == 'search' %}
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">{{ t('search.page.title') }}</h2>
+          <p class="field-desc">{{ t('search.page.desc') }}</p>
+        </div>
+      </div>
+
+      <div class="mt-4 flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-3 px-3 py-2">
+        <div>
+          <span class="font-mono font-semibold">auto</span>
+          <p class="field-desc">{{ t('search.page.auto_desc') }}</p>
+        </div>
+        <span class="badge badge-accent">{{ t('search.page.fixed') }}</span>
+      </div>
+
+      <form method="post" action="/connections/search/order" class="mt-4 grid gap-2">
+        <label class="field-label" for="search-order-input">{{ t('search.page.order_label') }}</label>
+        <input id="search-order-input" name="order" class="input font-mono" value="{{ search_order }}"
+               autocomplete="off" spellcheck="false" required>
+        <p class="field-desc">{{ t('search.page.order_hint') }}</p>
+        <div><button type="submit" class="btn btn-primary btn-sm">{{ t('search.page.save_order') }}</button></div>
+      </form>
+
+      <h3 class="mt-6 section-title">{{ t('search.page.list_label') }}</h3>
+      <ul id="search-order-list" class="mt-2 grid list-none gap-2 p-0">
+        {% for e in search_engines %}
+        <li class="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2"
+            data-engine-id="{{ e.id }}" draggable="true">
+          <span class="flex min-w-0 items-center gap-2">
+            <span class="cursor-grab select-none text-faint" title="{{ t('search.page.drag_handle') }}">≡</span>
+            <span class="min-w-0 font-mono">{{ e.id }}</span>
+            <span class="badge badge-neutral">{{ t('search.page.kind_' + e.kind) }}</span>
+            {% if not e.enabled %}
+            <span class="badge badge-neutral">{{ t('search.page.disabled') }}</span>
+            {% elif e.available %}
+            <span class="badge badge-success">{{ t('search.page.enabled') }}</span>
+            {% else %}
+            <span class="badge badge-warning" title="{{ e.reason }}">{{ e.reason }}</span>
+            {% endif %}
+          </span>
+          <span class="flex shrink-0 items-center gap-2">
+            <form method="post" action="/connections/search/toggle">
+              <input type="hidden" name="id" value="{{ e.id }}">
+              <button type="submit" class="btn btn-sm btn-outline">{{ t('search.page.disable') if e.enabled else t('search.page.enable') }}</button>
+            </form>
+            {% if e.removable %}
+            <form method="post" action="/connections/search/delete"
+                  onsubmit="return confirm('{{ t('search.page.delete_confirm') }}')">
+              <input type="hidden" name="id" value="{{ e.id }}">
+              <button type="submit" class="btn btn-sm btn-danger">{{ t('search.page.delete') }}</button>
+            </form>
+            {% endif %}
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if not search_engines %}
+      <p class="field-desc mt-2">{{ t('search.page.empty') }}</p>
+      {% endif %}
+
+      <h3 class="mt-6 section-title">{{ t('search.page.add_title') }}</h3>
+      <form method="post" action="/connections/search/add" class="mt-2 grid gap-3 md:grid-cols-2">
+        <label class="grid gap-1">
+          <span class="field-label">{{ t('search.page.add_id') }}</span>
+          <input class="input input-sm" name="id" placeholder="user-example" required>
+        </label>
+        <label class="grid gap-1">
+          <span class="field-label">{{ t('search.page.add_kind') }}</span>
+          <select class="input input-sm" name="kind">
+            <option value="api">API</option>
+            <option value="mcp">MCP</option>
+          </select>
+        </label>
+        <label class="grid gap-1">
+          <span class="field-label">{{ t('search.page.add_base_url') }}</span>
+          <input class="input input-sm" name="base_url" placeholder="https://api.example.com">
+        </label>
+        <label class="grid gap-1">
+          <span class="field-label">{{ t('search.page.add_api_key_env') }}</span>
+          <input class="input input-sm" name="api_key_env" placeholder="EXAMPLE_API_KEY">
+        </label>
+        <label class="grid gap-1">
+          <span class="field-label">{{ t('search.page.add_server') }}</span>
+          <input class="input input-sm" name="server" placeholder="exa">
+        </label>
+        <label class="grid gap-1">
+          <span class="field-label">{{ t('search.page.add_tool') }}</span>
+          <input class="input input-sm" name="tool" placeholder="web_search_exa">
+        </label>
+        <div class="md:col-span-2">
+          <button type="submit" class="btn btn-primary btn-sm">{{ t('search.page.add_submit') }}</button>
+        </div>
+      </form>
+      {% else %}
       <h2 class="mb-3 text-lg font-semibold">提供商设置</h2>
       <p class="text-xs text-faint">完整编辑功能随 S9 平台接入完善。</p>
-      {% if search_engines %}
-      <div class="mb-2 mt-6 flex items-center gap-3"><h2 class="text-lg font-semibold">搜索引擎顺序</h2></div>
-      <div class="grid gap-2">
-        {% for e in search_engines %}
-        <div class="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2">
-          <span class="min-w-0">{{ e.id }}（{{ e.kind }}）</span>
-          <span class="shrink-0">{{ "启用" if e.enabled else "禁用" }}</span>
-        </div>
-        {% endfor %}
-      </div>
       {% endif %}
     </section>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    /* 搜索顺序：输入框与可拖动列表双向实时同步（顺序即 fallback 顺序）。 */
+    const input = document.getElementById('search-order-input');
+    const list = document.getElementById('search-order-list');
+    if (!input || !list) return;
+    const rows = () => Array.from(list.querySelectorAll('[data-engine-id]'));
+    const syncInput = () => {
+      input.value = rows().map((row) => row.dataset.engineId).join(',');
+    };
+    const syncList = () => {
+      const ids = input.value.split(',').map((part) => part.trim()).filter(Boolean);
+      const byId = new Map(rows().map((row) => [row.dataset.engineId, row]));
+      for (const id of ids) {
+        const row = byId.get(id);
+        if (row) list.appendChild(row);
+      }
+      syncInput();
+    };
+    input.addEventListener('input', syncList);
+    let dragging = null;
+    list.addEventListener('dragstart', (event) => {
+      const row = event.target.closest('[data-engine-id]');
+      if (!row) return;
+      dragging = row;
+      row.classList.add('search-order-dragging');
+    });
+    list.addEventListener('dragend', () => {
+      if (!dragging) return;
+      dragging.classList.remove('search-order-dragging');
+      dragging = null;
+      syncInput();
+    });
+    list.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      const target = event.target.closest('[data-engine-id]');
+      if (!dragging || !target || target === dragging) return;
+      const rect = target.getBoundingClientRect();
+      const after = event.clientY > rect.top + rect.height / 2;
+      list.insertBefore(dragging, after ? target.nextSibling : target);
+    });
+  })();
+</script>
 {% endblock %}

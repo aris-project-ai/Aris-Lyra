@@ -559,6 +559,11 @@ input[type='color']::-webkit-color-swatch {
   color: var(--faint);
 }
 
+/* ---- 搜索顺序拖拽态（connections 搜索顺序页） ---- */
+.search-order-dragging {
+  opacity: 0.45;
+}
+
 /* ---- 减少动态偏好 ---- */
 @media (prefers-reduced-motion: reduce) {
   *,
