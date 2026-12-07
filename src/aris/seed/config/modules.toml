@@ -7,6 +7,7 @@ backup = true
 knowledge = true
 mcp = true
 behavior = true
+platforms = true
 webui = true
 character = true
 inference = true

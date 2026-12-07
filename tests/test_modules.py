@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import dataclasses
+import tomllib
 from pathlib import Path
 
 import pytest
 
+from aris.infra import paths
 from aris.infra.modules import (
     MODULES,
     ModulesConfig,
@@ -20,6 +23,27 @@ from aris.infra.modules import (
 def _write_modules(path: Path, body: str) -> Path:
     path.write_text(body, encoding="utf-8")
     return path
+
+
+def test_every_module_spec_has_a_switch_field() -> None:
+    """MODULES 与 ModulesConfig 字段必须一一对应。
+
+    漏一个字段的后果不是报错而是静默忽略：`load_modules` 只遍历 dataclass 字段，
+    `modules.toml` 里写了 `platforms = false` 也关不掉（S9 实际踩过）。
+    """
+    fields = {f.name for f in dataclasses.fields(ModulesConfig)}
+    specs = {spec.name for spec in MODULES}
+    assert specs - fields == set(), f"这些模块缺开关字段：{sorted(specs - fields)}"
+    assert fields - specs == set(), f"这些字段没有对应模块：{sorted(fields - specs)}"
+
+
+def test_seed_modules_toml_lists_every_switch() -> None:
+    """种子模板必须列全开关，否则首次启动的用户看不到可选项。"""
+    seed = paths.seed_config_file("modules.toml")
+    assert seed is not None, "种子模板 modules.toml 不存在"
+    table = tomllib.loads(seed.read_text(encoding="utf-8")).get("modules", {})
+    missing = {spec.name for spec in MODULES} - set(table)
+    assert missing == set(), f"种子模板漏了这些开关：{sorted(missing)}"
 
 
 def test_defaults_are_all_enabled() -> None:

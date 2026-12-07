@@ -125,6 +125,7 @@ class ModulesConfig:
     knowledge: bool = True
     mcp: bool = True
     behavior: bool = True
+    platforms: bool = True
     webui: bool = True
     character: bool = True
     inference: bool = True
