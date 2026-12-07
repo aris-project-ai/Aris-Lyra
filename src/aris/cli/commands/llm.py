@@ -266,7 +266,6 @@ def _cmd_llm_fetch(args: argparse.Namespace) -> int:
         apply_sync,
         fetch_provider_models,
         missing_file_path,
-        modelsdev_load,
         plan_sync,
     )
 
@@ -289,8 +288,7 @@ def _cmd_llm_fetch(args: argparse.Namespace) -> int:
         return 1
     print(t("cli.llm.fetch.endpoint_count", count=len(endpoint_ids)))
 
-    modelsdev = modelsdev_load(settings.data_dir, refresh=args.refresh)
-    plan = plan_sync(provider, endpoint_ids, modelsdev)
+    plan = plan_sync(provider, endpoint_ids)
 
     # ---- 打印 diff ----
     d = plan.diff

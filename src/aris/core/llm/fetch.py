@@ -1,4 +1,4 @@
-"""/models 同步核心逻辑：拉取 + 对比 + models.dev enrichment + 写回 + 缺失记录。
+"""/models 同步核心逻辑：拉取 + 对比 + 写回 + 缺失记录。
 
 设计见 `docs/forAiDoc/LLM-PROVIDER-MGMT.md` 阶段二。本模块保持纯逻辑
 （不依赖 prompt_toolkit），交互勾选 UI 在 cli.py 组装。
@@ -36,10 +36,6 @@ from .errors import AuthError, LLMError
 
 MISSING_FILE_NAME = "llm-list-missing.json"
 
-# models.dev 数据源与缓存策略
-MODELSDEV_URL = "https://models.dev/api.json"
-MODELSDEV_CACHE_TTL = 7 * 24 * 3600  # 秒
-
 
 # ---------- 拉取 /models ----------
 
@@ -74,70 +70,6 @@ def fetch_provider_models(provider: LLMProvider, timeout: float = 20.0) -> list[
     except ValueError as e:
         raise LLMError(f"/models 响应不是合法 JSON: {e}", provider_id=provider.id) from e
     return [m["id"] for m in data.get("data", []) if m.get("id")]
-
-
-# ---------- models.dev enrichment ----------
-
-
-def modelsdev_load(data_dir: Path, *, refresh: bool = False) -> dict:
-    """加载 models.dev api.json（带 7 天缓存）。
-
-    refresh=True 强制重新下载。下载/解析失败时返回空 dict（enrichment 宽容降级，
-    元数据留空不影响同步主流程）。
-    """
-    path = data_dir / "models-dev.json"
-    if not refresh and path.exists():
-        age = _dt.datetime.now().timestamp() - path.stat().st_mtime
-        if age < MODELSDEV_CACHE_TTL:
-            try:
-                with path.open("r", encoding="utf-8") as f:
-                    return json.load(f)
-            except ValueError, OSError:
-                logger.warning("models.dev 缓存损坏，重新下载")
-    try:
-        resp = httpx.get(MODELSDEV_URL, timeout=60)
-        resp.raise_for_status()
-        data = resp.json()
-    except (httpx.HTTPError, ValueError) as e:
-        logger.error(f"models.dev 下载失败: {e}")
-        return {}
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("w", encoding="utf-8") as f:
-            json.dump(data, f)
-        logger.info(f"models.dev 数据已缓存到 {path}")
-    except OSError as e:
-        logger.warning(f"models.dev 缓存写盘失败: {e}")
-    return data
-
-
-def enrich_model(provider_id: str, model_id: str, modelsdev: dict) -> LLMModel:
-    """查 models.dev 生成带元数据的 LLMModel；未收录时 name/request_name=id。
-
-    字段映射：name → name；limit.context → context_length；
-    tool_call / reasoning / modalities 图像 → capabilities。
-    """
-    meta = modelsdev.get(provider_id, {}).get("models", {}).get(model_id) or {}
-    name = meta.get("name") or model_id
-    capabilities: list[str] = []
-    if meta.get("tool_call"):
-        capabilities.append("tools")
-    if meta.get("reasoning"):
-        capabilities.append("reasoning")
-    input_modalities = (meta.get("modalities") or {}).get("input") or []
-    if any("image" in str(m).lower() for m in input_modalities):
-        capabilities.append("vision")
-    context = None
-    limit = meta.get("limit") or {}
-    if limit.get("context"):
-        context = int(limit["context"])
-    return LLMModel(
-        id=model_id,
-        name=name,
-        request_name=model_id,
-        context_length=context,
-        capabilities=capabilities,
-    )
 
 
 # ---------- 三方对比 ----------
@@ -253,13 +185,17 @@ class SyncPlan:
     provider: LLMProvider
     endpoint_ids: list[str]
     diff: SyncDiff
-    candidates: list[LLMModel]  # 添加候选 = 端点新增，带 enrichment 元数据
+    candidates: list[LLMModel]  # 添加候选 = 端点新增，元信息缺省（name / request_name = id）
 
 
-def plan_sync(provider: LLMProvider, endpoint_ids: list[str], modelsdev: dict) -> SyncPlan:
-    """生成同步计划：对比 + 候选 enrichment。"""
+def plan_sync(provider: LLMProvider, endpoint_ids: list[str]) -> SyncPlan:
+    """生成同步计划：对比 + 候选模型（元信息留空，由用户按需手填）。
+
+    端点只保证 id；`name` / `request_name` 缺省取 id，上下文与能力由用户手填
+    （不再从 models.dev 取第三方元数据）。
+    """
     diff = compute_diff(provider, endpoint_ids)
-    candidates = [enrich_model(provider.id, mid, modelsdev) for mid in sorted(diff.added)]
+    candidates = [LLMModel(id=mid, name=mid, request_name=mid) for mid in sorted(diff.added)]
     return SyncPlan(provider=provider, endpoint_ids=endpoint_ids, diff=diff, candidates=candidates)
 
 
@@ -285,6 +221,12 @@ def config_to_dict(cfg: ProviderConfig) -> dict:
                 d["capabilities"] = list(m.capabilities)
             if m.thinking_default is not None:
                 d["thinking_default"] = m.thinking_default
+            # 嵌套 thinking 表：只有非默认时才写（§4.3.1 档位表 + 显式关闭支持）
+            if m.thinking_efforts or m.thinking_off_supported:
+                d["thinking"] = {
+                    "efforts": list(m.thinking_efforts),
+                    "off_supported": m.thinking_off_supported,
+                }
             models.append(d)
         pd: dict = {
             "id": p.id,
@@ -368,7 +310,7 @@ def apply_sync(
 def fetch_plan(pid: str) -> dict:
     """执行 fetch 审核全流程，返回可展示的同步计划摘要。
 
-    流程：加载配置 → 定位提供方 → 拉 /models → models.dev enrichment → 生成计划。
+    流程：加载配置 → 定位提供方 → 拉 /models → 生成计划。
     pid 不存在返回 {"error": ...}。
     """
     from aris.infra.settings import get_settings
@@ -383,8 +325,7 @@ def fetch_plan(pid: str) -> dict:
         # 缺 key / 端点拒绝 / 网络问题都是「可预期的失败」：
         # 返回可读提示让页面显示，而不是冒成 500 Internal Server Error。
         return {"error": str(exc)}
-    modelsdev = modelsdev_load(get_settings().data_dir)
-    plan = plan_sync(provider, endpoint_ids, modelsdev)
+    plan = plan_sync(provider, endpoint_ids)
 
     def _ctx(match: LLMModel) -> dict:
         """模型计划条目的展示上下文。"""
@@ -415,8 +356,7 @@ def fetch_apply(pid: str, selected: list[str]) -> None:
     if provider is None:
         return
     endpoint_ids = fetch_provider_models(provider)
-    modelsdev = modelsdev_load(settings.data_dir)
-    plan = plan_sync(provider, endpoint_ids, modelsdev)
+    plan = plan_sync(provider, endpoint_ids)
     apply_sync(
         plan,
         selected,

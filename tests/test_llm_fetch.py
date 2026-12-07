@@ -106,7 +106,7 @@ def test_apply_sync_removes_missing_and_records(tmp_path: Path) -> None:
     providers_path = tmp_path / "providers.toml"
     missing_path = tmp_path / "llm-list-missing.json"
 
-    plan = plan_sync(provider, ["b", "c"], {})
+    plan = plan_sync(provider, ["b", "c"])
     recorded = apply_sync(
         plan,
         ["c"],
@@ -126,7 +126,7 @@ def test_apply_sync_keep_excludes_from_missing(tmp_path: Path) -> None:
     """keep 的模型既不从配置移除，也不进缺失记录。"""
     provider = _provider("a", "b")
     cfg = _cfg(provider)
-    plan = plan_sync(provider, ["b"], {})
+    plan = plan_sync(provider, ["b"])
 
     recorded = apply_sync(
         plan,
@@ -142,25 +142,15 @@ def test_apply_sync_keep_excludes_from_missing(tmp_path: Path) -> None:
     assert recorded == []
 
 
-def test_plan_sync_enriches_candidates() -> None:
-    """新增候选带 models.dev 元数据；无元数据时 id 兜底。"""
-    modelsdev = {
-        "oc": {
-            "models": {
-                "c": {
-                    "name": "Model C",
-                    "limit": {"context": 128000},
-                    "tool_call": True,
-                }
-            }
-        }
-    }
-    plan = plan_sync(_provider("a"), ["a", "c", "d"], modelsdev)
+def test_plan_sync_candidates_default_metadata_to_id() -> None:
+    """新增候选只带端点给的 id；name / request_name 缺省取 id，元信息留白。"""
+    plan = plan_sync(_provider("a"), ["a", "c", "d"])
 
     by_id = {m.id: m for m in plan.candidates}
-    assert by_id["c"].name == "Model C"
-    assert by_id["c"].context_length == 128000
-    assert "tools" in by_id["c"].capabilities
+    assert by_id["c"].name == "c"
+    assert by_id["c"].request_name == "c"
+    assert by_id["c"].context_length is None
+    assert by_id["c"].capabilities == []
     assert by_id["d"].name == "d"
 
 
@@ -190,7 +180,9 @@ def test_config_to_dict_roundtrip_keeps_every_field(tmp_path: Path) -> None:
         request_name="m1-remote",
         context_length=128_000,
         capabilities=["text", "tool_use"],
-        thinking_default=True,
+        thinking_default="high",
+        thinking_efforts=["low", "high", "max"],
+        thinking_off_supported=True,
     )
     provider = LLMProvider(
         api_format=ApiFormat.CHAT,
@@ -210,3 +202,10 @@ def test_config_to_dict_roundtrip_keeps_every_field(tmp_path: Path) -> None:
     write_providers(target, cfg)
     back = load_providers(target)
     assert back.providers == [provider]
+
+
+def test_config_to_dict_omits_default_thinking() -> None:
+    """思考档位全为默认时不写 thinking 表（保持配置文件精简）。"""
+    provider = _provider("a")
+    model = config_to_dict(_cfg(provider))["providers"]["provider"][0]["models"][0]
+    assert "thinking" not in model

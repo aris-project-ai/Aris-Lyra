@@ -124,7 +124,6 @@ def build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argument
     p_fetch.add_argument(
         "provider_id", nargs="?", default=None, help=t("cli.help.llm.fetch.provider")
     )
-    p_fetch.add_argument("--refresh", action="store_true", help=t("cli.help.llm.fetch.refresh"))
     p_fetch.add_argument("--write", action="store_true", help=t("cli.help.llm.fetch.write"))
     p_fetch.add_argument("--add", default=None, help=t("cli.help.llm.fetch.add"))
     p_fetch.add_argument("--keep", default=None, help=t("cli.help.llm.fetch.keep"))

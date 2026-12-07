@@ -29,7 +29,6 @@
   "cli.help.llm.system": "System prompt",
   "cli.help.llm.fetch": "Sync models with the /models endpoint (diff/pick/write/missing record)",
   "cli.help.llm.fetch.provider": "Target provider (default: the one holding default_model)",
-  "cli.help.llm.fetch.refresh": "Force refresh the models.dev cache",
   "cli.help.llm.fetch.write": "Apply changes and write back (default: print diff only)",
   "cli.help.llm.fetch.add": "Add only the listed models (comma separated, skip picker)",
   "cli.help.llm.fetch.keep": "Keep these models: not removed, not recorded missing (comma separated)",

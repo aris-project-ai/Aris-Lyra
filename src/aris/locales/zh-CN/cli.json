@@ -29,7 +29,6 @@
   "cli.help.llm.system": "系统提示词",
   "cli.help.llm.fetch": "与 /models 端点同步模型列表（对比/勾选/写回/缺失记录）",
   "cli.help.llm.fetch.provider": "目标提供方（默认取 default_model 所在）",
-  "cli.help.llm.fetch.refresh": "强制刷新 models.dev 缓存",
   "cli.help.llm.fetch.write": "应用变更并写回（默认只打印 diff，不落盘）",
   "cli.help.llm.fetch.add": "只添加指定模型（逗号分隔，跳过勾选）",
   "cli.help.llm.fetch.keep": "保留这些模型不移除、不记缺失（逗号分隔，即使云端已消失）",
