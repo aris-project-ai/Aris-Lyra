@@ -21,7 +21,8 @@ from typing import Any
 
 from loguru import logger
 
-from .config import MatrixAccount, PlatformsConfigError, load_platforms
+from .aliases import AliasBook
+from .config import MatrixAccount, PlatformsConfig, PlatformsConfigError, load_platforms
 from .contract import Inbound, Outbound
 from .registry import create_adapter
 from .state import account_dir, load_state, save_state
@@ -69,6 +70,9 @@ class PlatformsManager:
         self._start_guard = threading.Lock()
         self._adapters: dict[str, Any] = {}
         self._accounts: dict[str, MatrixAccount] = {}
+        # 入站准入口（deliver）要用的配置与别名簿；start() 时重建
+        self._config: PlatformsConfig | None = None
+        self._book: AliasBook | None = None
 
     # ---------- owner 线程（mcp 模式） ----------
 
@@ -119,8 +123,7 @@ class PlatformsManager:
         except PlatformsConfigError as e:
             logger.error(f"platforms.toml 非法，消息平台不启动：{e}")
             return
-        from .aliases import AliasBook
-
+        self._config = config
         self._book = AliasBook(platform_label="Matrix")
         for account in config.accounts:
             if only is not None and account.id not in only:
@@ -194,15 +197,27 @@ class PlatformsManager:
         if account is None:
             logger.warning(f"[{inbound.account}] 入站被丢：账号未注册")
             return
+        if self._config is None or self._book is None:
+            # start() 未跑成功或 platforms.toml 非法：入站无处可去，明确丢弃并记 error
+            logger.error(f"[{inbound.account}] 入站被丢：平台配置未加载")
+            return
         # owner 线程里同步调 chat.submit（队列内部串行；快路径只入队）
         from .inbound import deliver
 
-        result = deliver(
-            inbound=inbound,
-            account=account,
-            config=self._config,
-            book=self._book,
-        )
+        try:
+            result = deliver(
+                inbound=inbound,
+                account=account,
+                config=self._config,
+                book=self._book,
+            )
+        except Exception as exc:  # noqa: BLE001 —— 单条入站异常不能让同步循环整条挂
+            logger.exception(f"[{inbound.account}] 入站处理异常（本条丢弃）：{exc}")
+            return
+
+        if not isinstance(result, dict):
+            logger.warning(f"[{inbound.account}] 入站处理返回异常类型：{type(result).__name__}")
+            return
         if not result.get("accepted"):
             logger.debug(
                 f"[{inbound.account}] 入站未受理：{result.get('reason')}"
