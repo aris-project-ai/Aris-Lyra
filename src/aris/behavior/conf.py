@@ -30,9 +30,12 @@ class LoopConfig:
 
 @dataclass
 class SearchConfig:
-    """联网搜索可调参数（data/config/search.toml；shell 与引擎共用）。"""
+    """联网搜索可调参数（data/config/search.toml；shell 与引擎共用）。
 
-    prefer_engine: str = "bing"
+    引擎顺序 / 启停 / 增删在 data/config/search_engines.toml（见 search/registry.py），
+    不在这里重复。
+    """
+
     timeout_seconds: float = 15.0
     results_count: int = 5
     snippet_max_len: int = 200

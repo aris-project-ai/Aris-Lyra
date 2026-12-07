@@ -90,16 +90,25 @@ def fake_http():
         bus._services.pop("http.request", None)
 
 
-def test_bing_session(fake_http) -> None:
+@pytest.fixture
+def only_engine(monkeypatch):
+    """把注册表收窄成单个引擎（固定 fallback 起点，不依赖真实 <data>/config）。"""
+
+    def _use(engine_id: str) -> None:
+        from aris.behavior.search import registry
+
+        engines = [e for e in registry.default_engines() if e.id == engine_id]
+        monkeypatch.setattr(registry, "load_engines", lambda: engines)
+
+    return _use
+
+
+def test_bing_session(fake_http, only_engine) -> None:
     global _calls
     _calls = []
     web_search._recent_results.clear()
-    old = web_search._search_config.prefer_engine
-    web_search._search_config.prefer_engine = "bing"
-    try:
-        out = json.loads(web_search._do_web_search("测试"))
-    finally:
-        web_search._search_config.prefer_engine = old
+    only_engine("bing")
+    out = json.loads(web_search._do_web_search("测试"))
     assert out["type"] == "web_search_results", str(out.get("type"))
     assert out["engine"] == "bing", str(out.get("engine"))
     assert "Bing 标题" in out["results"]
@@ -110,17 +119,13 @@ def test_bing_session(fake_http) -> None:
     assert web_search._recent_results.get(1, {}).get("url") == "https://example.com/真页面"
 
 
-def test_tavily_fallback(fake_http, monkeypatch) -> None:
+def test_tavily_fallback(fake_http, monkeypatch, only_engine) -> None:
     global _calls
     _calls = []
     web_search._recent_results.clear()
     monkeypatch.setenv("TAVILY_API_KEY", "test-key")
-    old = web_search._search_config.prefer_engine
-    web_search._search_config.prefer_engine = "tavily"
-    try:
-        out = json.loads(web_search._do_web_search("测试"))
-    finally:
-        web_search._search_config.prefer_engine = old
+    only_engine("tavily")
+    out = json.loads(web_search._do_web_search("测试"))
     assert out["type"] == "web_search_results", str(out.get("type"))
     assert out["engine"] == "tavily", str(out.get("engine"))
     assert "T1" in out["results"]

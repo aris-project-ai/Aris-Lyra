@@ -1,8 +1,13 @@
-"""搜索引擎实现：Bing 直连 / Tavily（API key 或 keyless 模式） / Exa（经 mcp）。
+"""搜索引擎实现：Bing 直连 / Tavily 兼容 API / 通用 MCP 三类。
 
 引擎契约：``fn(query, count, timeout) -> list[Result]``，失败抛
 `EngineFailure`（带 provider 与 HTTP status；429 时顺手带上 retry-after 原值，
 冷却由 `base.attempt_search` 统一处理）。渲染不在本层（壳层统一）。
+
+注册表条目（`registry.SearchEngine`）决定用哪个实现：
+- `builtin` → 仅 Bing 直连；
+- `api` → Tavily 兼容协议（`base_url` 拼 `/search`，key 只读环境变量）；
+- `mcp` → `mcp.call_tool`（server / tool 来自 `mcp.toml` 与注册表）。
 """
 
 from __future__ import annotations
@@ -19,12 +24,11 @@ from loguru import logger
 
 from aris.core import call
 
-from .base import EXA_MCP_SERVER, EXA_TOOL_NAME, EngineFailure, Result, search_config
+from .base import EngineFailure, Result, search_config
+from .registry import SearchEngine
 
-# Tavily API 端点（keyless 复用同端点，头部声明访问模式）
-_TAVILY_URL = "https://api.tavily.com/search"
 # Tavily keyless 模式声明头名（无 key 时走免费通道）
-_TAVILY_KEYLESS_HEADER = "X-Tavily-Access-Mode"
+TAVILY_KEYLESS_HEADER = "X-Tavily-Access-Mode"
 
 # Bing 搜索用 Firefox UA（无需 sec-ch-ua 配套指纹，实测结果更稳定）
 BING_UA = "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0"
@@ -148,35 +152,41 @@ def bing_search(query: str, *, count: int, timeout: float) -> list[Result]:
     return results
 
 
-# ── Tavily（keyed / keyless 自动选择） ─────────────────────
+# ── Tavily 兼容 API（内置 Tavily + 用户新建的 api 条目） ──
 
 
-def tavily_search(query: str, *, count: int, timeout: float) -> list[Result]:
-    """Tavily 搜索：有 `TAVILY_API_KEY` 走带 key 请求，没有则试 keyless 免费通道。
+def tavily_compatible_search(
+    engine: SearchEngine, query: str, *, count: int, timeout: float
+) -> list[Result]:
+    """Tavily 兼容搜索：`base_url` 拼 `/search`，`api_key_env` 指定 key 环境变量。
 
-    keyless 模式声明 `X-Tavily-Access-Mode: keyless` 头；被服务端拒绝（4xx）
-    仍以 EngineFailure 交层上，由壳层决定换引擎兜底。
+    无 key 时声明 `X-Tavily-Access-Mode: keyless` 头走 Tavily 免费通道；
+    第三方端点若拒绝（4xx）仍以 EngineFailure 交上层换引擎兜底。
     """
-    provider = "tavily"
-    key = os.environ.get("TAVILY_API_KEY", "")
+    provider = engine.id
+    url = f"{engine.base_url.rstrip('/')}/search"
+    key = os.environ.get(engine.api_key_env, "") if engine.api_key_env else ""
     headers = {"Content-Type": "application/json"}
     if key:
         payload: dict[str, object] = {"api_key": key, "query": query}
     else:
-        headers[_TAVILY_KEYLESS_HEADER] = "keyless"
+        headers[TAVILY_KEYLESS_HEADER] = "keyless"
         payload = {"query": query}
     payload["max_results"] = count
     payload["include_answer"] = False
     resp = call(
         "http.request",
         "POST",
-        _TAVILY_URL,
+        url,
         headers=headers,
         body=json.dumps(payload, ensure_ascii=False),
         timeout=timeout,
     )
     _http_raises(provider, resp, what="搜索请求")
-    data = json.loads(resp.text)
+    try:
+        data = json.loads(resp.text)
+    except ValueError as exc:
+        raise EngineFailure(provider, f"响应不是合法 JSON：{exc}") from exc
     items = data.get("results") or []
 
     results: list[Result] = []
@@ -191,24 +201,24 @@ def tavily_search(query: str, *, count: int, timeout: float) -> list[Result]:
     return results
 
 
-# ── Exa（经第二程 mcp 模块接 mcp.exa.ai，免 key） ──────────
+# ── 通用 MCP 搜索（内置 Exa + 用户新建的 mcp 条目） ──────
 
 
-_EXA_ENTRY_RE = re.compile(r"\[([^\[\]]+?)\]\((https?://[^\s)]+)\)")
+_MCP_ENTRY_RE = re.compile(r"\[([^\[\]]+?)\]\((https?://[^\s)]+)\)")
 
 
-def exa_search(query: str, *, count: int, timeout: float) -> list[Result]:
-    """Exa 搜索：server 已连接（base.exa_available 门控过）后经 `mcp.call_tool` 执行。
+def mcp_search(engine: SearchEngine, query: str, *, count: int, timeout: float) -> list[Result]:
+    """经 `mcp.call_tool` 执行搜索（可用性已由 registry.availability 门控）。
 
-    mcp.exa.ai 的回包是 markdown 文本（`[标题](url)` 形式）；逐条正则解析，
+    MCP 搜索端点通常回 markdown 文本（`[标题](url)` 形式）；逐条正则解析，
     提不出链接就整条降级为纯文本 Result（不能 web_open 点开但内容仍在）。
     """
-    provider = "exa"
+    provider = engine.id
     try:
         text: object = call(
             "mcp.call_tool",
-            EXA_MCP_SERVER,
-            EXA_TOOL_NAME,
+            engine.server,
+            engine.tool,
             {"query": query, "numResults": count},
         )
     except Exception as exc:
@@ -218,28 +228,29 @@ def exa_search(query: str, *, count: int, timeout: float) -> list[Result]:
 
     results: list[Result] = []
     lines = text.strip().splitlines()
-    matches = [(m.group(1), m.group(2)) for m in _EXA_ENTRY_RE.finditer(text)]
+    matches = [(m.group(1), m.group(2)) for m in _MCP_ENTRY_RE.finditer(text)]
     if not matches:
         # 全文无链接：整块当一条纯文本结果给出（web_open 点不了，但内容可用）
         return [Result(title=f"{provider}（无链接）", content=_clean_snippet(text))]
 
     for title, url in matches:
-        # 摘要段：命中该链接那行、链接之后到行尾的文本（Exa 回包是「标题+链接+摘要」单行）
+        # 摘要段：命中该链接那行、链接之后到行尾的文本（回包是「标题+链接+摘要」单行）
         snippet = ""
         for piece in lines:
             if url in piece:
                 snippet = _clean_snippet(piece.split(url, 1)[1].lstrip(" –-—:"))
                 break
         results.append(Result(url=url, title=title, content=snippet))
-    logger.debug(f"exa 引擎返回 {len(results)} 条结果（经 mcp）")
+    logger.debug(f"{provider} 引擎返回 {len(results)} 条结果（经 mcp）")
     return results
 
 
 __all__ = [
     "BING_UA",
+    "TAVILY_KEYLESS_HEADER",
     "EngineFailure",
     "Result",
     "bing_search",
-    "exa_search",
-    "tavily_search",
+    "mcp_search",
+    "tavily_compatible_search",
 ]

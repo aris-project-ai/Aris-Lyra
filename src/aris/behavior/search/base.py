@@ -1,13 +1,14 @@
 """搜索引擎池基础设施：归一化 Result、失败元数据、冷却与尝试循环。
 
-引擎池定案（2026-10-25，抄 opencode 形状去掉多 KV；演进史见 WEB-SEARCH.md）：
+引擎池契约（2026-10-25 定形，2026-12 接入 §4.5 注册表）：
 
 - 引擎只吐归一化 `Result`（url / title / content / published），**壳层
   （tools/web_search.py）统一渲染 markdown**——引擎不做格式化；
 - `EngineFailure` 自带 `provider` 元数据（模型与 WebUI 都知道谁出的错）；
-- **429 冷却**：HTTP 429 时解析 `retry-after`，冷却中的引擎直接跳过；
-- **attempted 防回环**：单次查询内每个引擎只试一次（我们没有跨会话状态设施，
-  不做 KV / 会话亲和）。
+- **429 冷却**：HTTP 429 时解析 `retry-after`，冷却中的引擎直接跳过（不算失败）；
+- **顺序即 fallback 顺序**：读 `search_engines.toml`（`registry.py`），`auto` 按查询语言分流；
+- **MCP 不可用不参与兜底**：server 未连接时该引擎缺席，不计入搜索失败；
+- **attempted 防回环**：单次查询内每个引擎只试一次（没有跨会话状态设施）。
 """
 
 from __future__ import annotations
@@ -22,12 +23,8 @@ from loguru import logger
 from aris.infra.toml import load_config
 
 from ..conf import SearchConfig
+from . import registry
 
-# ── 引擎清单与首选顺序 ──
-# 名称同时是 data/config/search.toml prefer_engine 的合法值与输出 JSON engine 字段的值
-ENGINES = ("bing", "tavily", "exa")
-# prefer_engine 未知值的兜底
-_DEFAULT_ENGINE = "bing"
 # 429 无 retry-after（或解析失败）时的默认冷却秒数
 COOLDOWN_DEFAULT_SECONDS = 60.0
 
@@ -36,7 +33,7 @@ COOLDOWN_DEFAULT_SECONDS = 60.0
 class Result:
     """一条归一化搜索结果（引擎产出，壳层渲染）。
 
-    url 为空 = 该条没有可点开的链接（如 Exa 出纯文本摘要），web_open 不收它。
+    url 为空 = 该条没有可点开的链接（如 MCP 型引擎出纯文本摘要），web_open 不收它。
     """
 
     url: str = ""
@@ -74,20 +71,12 @@ class SearchAllFailed(Exception):
 # 模块级单例：web_search 壳层的历史符号 `_search_config` 指向它（测试与 toml 覆写共享同一份）
 search_config = load_config(SearchConfig(), "search.toml")
 
-# → Exa 引擎走总线 mcp.call_tool，server 名固定为 data/config/mcp.toml 里的 "exa"
-EXA_MCP_SERVER = "exa"
-# mcp.exa.ai 的搜索工具名（免 key 端点，免不了万一改名，失败会降级到其他引擎）
-EXA_TOOL_NAME = "web_search_exa"
-
 # 冷却表：provider → 解禁时刻（monotonic）；进程内状态，重启即清
 _cooldown_until: dict[str, float] = {}
 
 
 def engine_cooling(provider: str) -> float:
-    """该引擎还在冷却多久（0 = 不冷却）。
-
-    供壳层把「冷却跳过」也记进 failures 元数据，模型能看到引擎为何缺席。
-    """
+    """该引擎还在冷却多久（0 = 不冷却）。"""
     until = _cooldown_until.get(provider, 0.0)
     return max(0.0, until - time.monotonic())
 
@@ -126,43 +115,31 @@ def _parse_retry_after(raw: str | None) -> float | None:
 
 
 def ordered_engines(query: str) -> list[tuple[str, Callable[..., list[Result]]]]:
-    """决定引擎尝试顺序：prefer 先行，其余按 ENGINES 清单次序兜底。
+    """本次查询的引擎尝试顺序（注册表顺序 + auto 分流；不可用 / 禁用的缺席）。
 
-    exa 需经 mcp 模块接入——server 未配置 / 未连接时**不进尝试序列**
-    （否则每轮搜索都白等）。
+    MCP 型引擎 server 未连接时**不进尝试序列**（否则每轮搜索都白等）；
+    api 型缺 key 不在此处拦（keyless / 401 留给调用层判定）。
     """
-    from .base import our_engines
-
-    preferred = search_config.prefer_engine
-    if preferred == "auto":
-        preferred = "tavily" if _has_cjk(query) else _DEFAULT_ENGINE
-    elif preferred not in ENGINES:
-        logger.warning(f"未知 prefer_engine={preferred!r}，回退 {_DEFAULT_ENGINE}")
-        preferred = _DEFAULT_ENGINE
-
-    available = our_engines()
-    order = [preferred] + [name for name in ENGINES if name != preferred]
+    table = our_engines()
     out: list[tuple[str, Callable[..., list[Result]]]] = []
-    for name in order:
-        fn = available.get(name)
-        if fn is not None:
-            out.append((name, fn))
+    for engine in registry.resolve_order(registry.load_engines(), query):
+        fn = table.get(engine.id)
+        if fn is None:
+            # 不可用引擎只在 debug 留痕：它不参与兜底，也不算搜索失败
+            logger.debug(f"搜索引擎 {engine.id} 本轮不可用，已跳过")
+            continue
+        out.append((engine.id, fn))
     return out
-
-
-def _has_cjk(text: str) -> bool:
-    """是否含中日韩统一表意文字（auto 分流用；历史定案见旧实现注释）。"""
-    return any("\u4e00" <= ch <= "\u9fff" for ch in text)
 
 
 def attempt_search(query: str) -> tuple[str, list[Result], list[tuple[str, str]]]:
     """按序尝试引擎，成功即返回 ``(provider, results, prior_failures)``。
 
-    - 冷却中的引擎跳过（缺席原因记进 failures，模型可见）；
+    - 冷却中的引擎跳过（**不算失败**，不写 failures）；
+    - 其它失败记 warning 后试下一个（写 failures，模型可见）；
     - 单次查询内每个引擎只试一次（attempted 防回环）；
     - 全部失败抛 `SearchAllFailed`（壳层转错误 JSON，宽容降级）；
-    - 成功时 ``prior_failures`` 是排在前面已被尝试失败的引擎记录
-      [(provider, 原因)]，壳层照样如实标注「谁试过但折了」。
+    - 成功时 ``prior_failures`` 是排在前面已尝试失败的引擎记录。
     """
     attempted: set[str] = set()
     failures: list[tuple[str, str]] = []
@@ -173,20 +150,24 @@ def attempt_search(query: str) -> tuple[str, list[Result], list[tuple[str, str]]
         if provider in attempted:  # pragma: no cover —— ordered_engines 不会重复
             continue
         attempted.add(provider)
-        remaining = engine_cooling(provider)
-        if remaining > 0:
-            failures.append((provider, f"冷却中（剩 {remaining:.0f}s）"))
+        if engine_cooling(provider) > 0:
+            # 契约：冷却中直接跳过，不记成搜索失败
+            logger.debug(f"搜索引擎 {provider} 冷却中，已跳过")
             continue
         try:
             results = fn(query, count=count, timeout=timeout)
         except EngineFailure as exc:
+            logger.warning(f"搜索引擎 {provider} 失败：{exc.reason}")
             failures.append((provider, exc.reason))
             apply_cooldown(provider, exc)
             continue
         except Exception as exc:  # noqa: BLE001 —— 任何引擎内部失败都不连坐
-            failures.append((provider, str(exc) or type(exc).__name__))
+            reason = str(exc) or type(exc).__name__
+            logger.warning(f"搜索引擎 {provider} 异常：{reason}")
+            failures.append((provider, reason))
             continue
         if not results:
+            logger.warning(f"搜索引擎 {provider} 无搜索结果")
             failures.append((provider, "无搜索结果"))
             continue
         return provider, results, failures
@@ -197,28 +178,33 @@ def attempt_search(query: str) -> tuple[str, list[Result], list[tuple[str, str]]
 
 
 def our_engines() -> dict[str, Callable[..., list[Result]]]:
-    """当前可用的引擎表（冷却判定在 attempt_search，不在此处）。"""
-    from .engines import bing_search, exa_search, tavily_search
+    """当前可用的引擎表 id → 调用函数（冷却判定在 attempt_search，不在此处）。"""
+    table: dict[str, Callable[..., list[Result]]] = {}
+    for engine in registry.load_engines():
+        if not engine.enabled:
+            continue
+        if not registry.availability(engine).available:
+            continue
+        fn = _engine_callable(engine)
+        if fn is not None:
+            table[engine.id] = fn
+    return table
 
-    engines: dict[str, Callable[..., list[Result]]] = {
-        "bing": bing_search,
-        "tavily": tavily_search,
-    }
-    if exa_available():
-        engines["exa"] = exa_search
-    return engines
 
+def _engine_callable(engine: registry.SearchEngine) -> Callable[..., list[Result]] | None:
+    """按 kind 取引擎实现（builtin 直连 / Tavily 兼容 api / 通用 mcp）。"""
+    from .engines import bing_search, mcp_search, tavily_compatible_search
 
-def exa_available() -> bool:
-    """Exa 经第二程的 mcp 模块接入；server 已配置且已连接才可用。"""
-    from aris.core import call, has_service
-
-    if not has_service("mcp.status"):  # mcp 未装配 = 引擎缺席（不挂 error 日志噪音）
-        return False
-    try:
-        info: dict[str, object] = call("mcp.status") or {}
-    except Exception:  # noqa: BLE001 —— mcp 装了但坏了 = 引擎缺席，不给主链路添堵
-        return False
-    servers = (info.get("servers") or {}) if isinstance(info, dict) else {}
-    state = servers.get(EXA_MCP_SERVER) or {}
-    return state.get("status") == "已连接"
+    if engine.kind == registry.KIND_BUILTIN:
+        if engine.id == registry.BING_ID:
+            return bing_search
+        return None
+    if engine.kind == registry.KIND_API:
+        return lambda query, *, count, timeout: tavily_compatible_search(
+            engine, query, count=count, timeout=timeout
+        )
+    if engine.kind == registry.KIND_MCP:
+        return lambda query, *, count, timeout: mcp_search(
+            engine, query, count=count, timeout=timeout
+        )
+    return None

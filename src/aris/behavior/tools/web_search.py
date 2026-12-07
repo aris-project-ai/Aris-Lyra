@@ -1,8 +1,8 @@
 """内置工具：web_search / web_open —— 联网搜索与网页正文读取（壳层）。
 
-搜索走多引擎池（2026-10-25 重整，详见 docs/forAiDoc/WEB-SEARCH.md「第三程重整」）：
-**Bing 直连为主 + Tavily（keyed / keyless）兜底 + Exa（mcp 型端点）**。
-引擎住在 `behavior/search/`（只吐归一化 Result），本文件只做三件事：
+搜索走多引擎池（2026-10-25 重整，2026-12 接入 §4.5 注册表）：
+**顺序 = `<data>/config/search_engines.toml` 的写盘顺序**（auto 固定最前、按查询
+语言分流）；引擎住在 `behavior/search/`（只吐归一化 Result），本文件只做三件事：
 - 渲染（markdown 省 token，外层 JSON 标识）；
 - 把引擎失败的 provider 元数据如实转给模型（`failed` 字段）；
 - web_open 的 id → url 点开约定。
@@ -16,7 +16,8 @@
      "content": "标题 + 原文链接 + 正文（截断省 token）"}
 
 失败策略（宽容降级）：所有引擎失败返回错误 JSON（含每家的失败原因），
-不抛到 UI（registry.execute 也会兜底）；429 冷却由 search.base 统一收管。
+不抛到 UI（registry.execute 也会兜底）；429 冷却与 MCP 不可用都由
+`search.base` / `search.registry` 统一收管（冷却跳过与不可用都不算失败）。
 
 HTTP 传输统一走 core.http（`core.call("http.request", ...)`）；Bing 的
 「先访问首页拿 cookie 再搜索」由引擎层用命名会话（session="bing"）保证

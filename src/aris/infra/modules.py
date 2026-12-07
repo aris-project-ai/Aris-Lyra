@@ -72,7 +72,7 @@ MODULES: tuple[ModuleSpec, ...] = (
         "behavior",
         "行为（工具 / 技能 / agent loop）",
         "aris.behavior",
-        services=("tools.", "loop.", "skills."),
+        services=("tools.", "loop.", "skills.", "search."),
         steps=("behavior",),
     ),
     ModuleSpec(
