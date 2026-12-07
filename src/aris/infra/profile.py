@@ -50,10 +50,12 @@ GLOBAL_FILES: tuple[str, ...] = (
     "webui.toml",
     "secrets.toml",
     "providers.toml",
+    "search_engines.toml",  # 引擎注册表：这台机器对外连了谁，不随档
     "mcp.toml",
     "backup.toml",
     "inference.toml",
     "network.toml",
+    "platforms.toml",  # 消息平台账号与聊天覆盖；不随档（账号跟着机器走）
 )
 
 

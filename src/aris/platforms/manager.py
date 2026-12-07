@@ -26,6 +26,7 @@ from .config import MatrixAccount, PlatformsConfig, PlatformsConfigError, load_p
 from .contract import Inbound, Outbound
 from .registry import create_adapter
 from .state import account_dir, load_state, save_state
+from .tools import SendGate, build_tool_spec
 
 MAX_SEND_ATTEMPTS = 3
 
@@ -73,6 +74,9 @@ class PlatformsManager:
         # 入站准入口（deliver）要用的配置与别名簿；start() 时重建
         self._config: PlatformsConfig | None = None
         self._book: AliasBook | None = None
+        # send_message 的每轮护栏（按 turn_id 自动换轮；跨轮保留 target 回溯表）
+        self._gate = SendGate()
+        self._cid = ""
 
     # ---------- owner 线程（mcp 模式） ----------
 
@@ -124,6 +128,7 @@ class PlatformsManager:
             logger.error(f"platforms.toml 非法，消息平台不启动：{e}")
             return
         self._config = config
+        self._cid = next((a.cid for a in config.accounts if a.cid), "")
         self._book = AliasBook(platform_label="Matrix")
         for account in config.accounts:
             if only is not None and account.id not in only:
@@ -180,6 +185,28 @@ class PlatformsManager:
                 }
             )
         return out
+
+    def tool_specs(self) -> list[Any]:
+        """本模块的 agent 工具声明（`platforms.ai_tools` 契约）。
+
+        声明必须廉价：只构造 ToolSpec，不联库、不连平台。别名簿在 start() 后才有，
+        但工具执行时机一定晚于 start，所以这里传 None 也不影响运行；
+        真正解析失败会返回「别名无法解析」给模型。
+        """
+
+        if self._book is None:
+            from .aliases import AliasBook
+
+            self._book = AliasBook(platform_label="Matrix")
+        return [
+            build_tool_spec(
+                manager=self,
+                gate=self._gate,
+                book=self._book,
+                account_id="",
+                cid=self._cid,
+            )
+        ]
 
     def send(self, target: str, text: str, **kwargs: Any) -> dict:
         """发送（T4 别名解析接线；当前按 account_id/chat_id 直发）。"""

@@ -14,8 +14,33 @@ from dataclasses import dataclass
 from typing import Any
 
 # 工具执行函数：接收关键字参数（已由模型按 schema 填好），返回任意可序列化结果；
-# needs_context 的工具会额外收到 `_context`（agent loop 拼好的对话文本）
+# needs_context 的工具会额外收到 `_context`（见 ToolContext）
 ToolFn = Callable[..., Any]
+
+
+@dataclass(frozen=True)
+class ToolContext:
+    """一次工具执行的上下文（agent loop 注入；**不进 LLM、不进工具 schema**）。
+
+    为什么是结构化对象而不是一段字符串（业界同构做法，见 OpenAI Agents SDK 的
+    `RunContextWrapper`、Microsoft Agent Framework 的 `FunctionInvocationContext`）：
+    工具需要的是「我是谁、我在哪一轮、这轮谁触发的」，不是一段拼好的文本。
+    字符串只能满足 `http_request` 的 URL 来源校验，满足不了 `send_message`
+    的 target 回退与每轮护栏。
+
+    - `cid`：当前角色；多角色并发时用于区分是谁在跑（`/sync` 与 chat 都按 cid 分区）。
+    - `turn_id`：当前轮标识（= 批次 id）。工具用它判断「是不是换轮了」，
+      不依赖时钟；没有轮在跑时为 None。
+    - `conversation`：拼好的对话文本（原 `_context` 字符串，保留给需要
+      「URL 是否在对话里出现过」这类词面校验的工具）。
+    - `trigger`：本轮触发来源快照（platform / account_id / chat_id / alias /
+      event_id / sender_label）；合批时取第一个 direct / mention 触发源。
+    """
+
+    cid: str | None = None
+    turn_id: str | None = None
+    conversation: str = ""
+    trigger: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -68,6 +93,7 @@ __all__ = [
     "ERROR_SIBLING_NOT_EXECUTED",
     "ERROR_TIMEOUT",
     "ERROR_TOOL_ERROR",
+    "ToolContext",
     "ToolFn",
     "ToolResult",
     "ToolSpec",

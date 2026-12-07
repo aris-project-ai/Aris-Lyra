@@ -30,6 +30,7 @@ from aris.core.tools import (
     ERROR_NOT_REGISTERED,
     ERROR_TIMEOUT,
     ERROR_TOOL_ERROR,
+    ToolContext,
     ToolFn,
     ToolResult,
     ToolSpec,
@@ -202,7 +203,7 @@ class ToolRegistry:
         name: str,
         arguments: dict,
         *,
-        context: str | None = None,
+        context: ToolContext | str | None = None,
         tool_timeout_s: int = 120,
         tool_result_max_chars: int = 20000,
     ) -> ToolResult:
@@ -235,7 +236,13 @@ class ToolRegistry:
         def _run_fn() -> None:
             try:
                 if tool.needs_context:
-                    raw = tool.fn(**arguments, _context=context)
+                    # 兼容旧调用方：传纯字符串 = 只有对话文本（http_request 的词面校验）
+                    _ctx = (
+                        context
+                        if isinstance(context, ToolContext)
+                        else ToolContext(conversation=context or "")
+                    )
+                    raw = tool.fn(**arguments, _context=_ctx)
                 else:
                     raw = tool.fn(**arguments)
                 text = self._stringify(raw)

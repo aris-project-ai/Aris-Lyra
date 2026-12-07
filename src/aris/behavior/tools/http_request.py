@@ -28,6 +28,7 @@ import urllib.parse
 from enum import StrEnum
 
 from aris.core import call
+from aris.core.tools import ToolContext
 from aris.infra.toml import load_config
 
 from ..conf import HttpRequestConfig
@@ -165,7 +166,7 @@ def register(registry: ToolRegistry) -> None:
         max_length: int | None = None,
         start_index: int = 0,
         raw: bool = False,
-        _context: str | None = None,
+        _context: ToolContext | None = None,
     ) -> str:
         # body 兼容字符串与对象（对象自动 JSON 化）
         if isinstance(body, dict):
@@ -180,7 +181,7 @@ def register(registry: ToolRegistry) -> None:
             max_length=max_length or _http_config.http_request_max_chars,
             start_index=start_index,
             raw=raw,
-            context=_context,
+            context=(_context.conversation if _context is not None else None),
         )
 
     registry.register(

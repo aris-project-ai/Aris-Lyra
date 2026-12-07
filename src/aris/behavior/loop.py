@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from aris.core.bus import provide
@@ -34,6 +34,7 @@ from aris.core.llm.engine import LLMEngine
 from aris.core.llm.message import ChatRequest, FinishReason, Message, MessageRole
 from aris.core.tools import (
     ERROR_SIBLING_NOT_EXECUTED,
+    ToolContext,
     ToolResult,
 )
 from aris.infra.toml import load_config
@@ -100,11 +101,16 @@ class AgentLoop:
         messages: list[Message],
         *,
         model_id: str,
-        thinking: bool | None = None,
+        thinking: str | None = None,  # 档位字符串原样透传；None=不传（§4.3.1）
         should_stop: ShouldStop | None = None,
         tools_enabled: bool = True,
+        tool_context: ToolContext | None = None,
     ) -> Iterator[LoopEvent]:
-        """迭代执行循环，产出事件流。"""
+        """迭代执行循环，产出事件流。
+
+        tool_context：本轮工具上下文（cid / turn_id / trigger）；调用方给出，
+        loop 补全 conversation 后交给 registry，工具按需读取（不进 LLM）。
+        """
         work = list(messages)
         tools = self.registry.definitions() if tools_enabled else []
         for _ in range(self.max_rounds):
@@ -160,7 +166,10 @@ class AgentLoop:
                     tool_calls=tool_calls,
                 )
             )
-            ctx = "\n".join(m.content or "" for m in work if m.role != MessageRole.SYSTEM)[-20000:]
+            conversation = "\n".join(m.content or "" for m in work if m.role != MessageRole.SYSTEM)[
+                -20000:
+            ]
+            ctx = replace(tool_context or ToolContext(), conversation=conversation)
             pairs = self._execute_tools(tool_calls, context=ctx)
             for tc, result in pairs:
                 result_text = result.content
@@ -181,7 +190,7 @@ class AgentLoop:
         self,
         tool_calls: list,
         *,
-        context: str,
+        context: ToolContext,
     ) -> list[tuple[object, ToolResult]]:
         """执行一批工具调用，返回 [(tool_call, ToolResult)] 按发出顺序。
 
@@ -197,7 +206,7 @@ class AgentLoop:
     def _execute_one(
         self,
         tc: object,
-        context: str,
+        context: ToolContext,
     ) -> tuple[object, ToolResult]:
         """执行单个工具调用。"""
         result = self.registry.execute(
@@ -213,7 +222,7 @@ class AgentLoop:
         self,
         tool_calls: list,
         *,
-        context: str,
+        context: ToolContext,
         max_concurrent: int,
     ) -> list[tuple[object, ToolResult]]:
         """并行执行（实验性）：concurrency_safe 重叠，写关卡，结果按序回填。

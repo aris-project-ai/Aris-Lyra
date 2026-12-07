@@ -8,6 +8,7 @@
 - `platforms.start` / `platforms.stop` —— serve 步骤调用（optional，账号级隔离）
 - `platforms.status` —— WebUI 卡片 / `aris status` 聚合
 - `platforms.send` —— send_message 工具内部调用
+- `platforms.ai_tools` —— agent 工具声明（`.ai_tools` 契约）：send_message
 
 入站统一 `core.call("chat.submit", inbound)`；平台出站一律经 send_message 工具。
 """
@@ -31,6 +32,7 @@ def register() -> None:
     provide("platforms.stop", manager.stop)
     provide("platforms.status", manager.status)
     provide("platforms.send", manager.send)
+    provide("platforms.ai_tools", manager.tool_specs)
     logger.debug("模块已装配：platforms")
 
 
