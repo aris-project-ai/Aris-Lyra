@@ -266,3 +266,45 @@ StartupWMClass=dev.arisproject.aris
 - **每次启动的同步检查**：热缓存实测约 30 ms（`Checked 121 packages in 1ms`）；首次启动与升级后
   需要联网并可能装包。不做版本戳，避免「stamp 说已同步、实际 venv 缺包」的假阴性。
 - **mygo 版本迭代快**：`gui/` 开工时再评估 API，不锁定版本。
+
+## 契约正文（自 `v1.0.0-plan.md` §4.15 搬入，一字未改）
+
+**结论**：GUI 用 **MyGO（Go）** 写薄壳，与后端**同包分发、两个程序**（`arisp` / `arisp-gui`）；
+打包走**运行时 uv**（包内不带 Python 与业务依赖）。命名 / 布局 / 启动器 / GUI 行为 / 分发配方的
+施工细节全部在 `docs/process/v1/S13-packaging.md`，这里只记决策与边界。
+
+**GUI 框架（2026-11-03 定）**：MyGO，Linux 用 GTK3 + WebKitGTK 4.1，无 cgo。
+理由：GUI 必须与后端分进程；不要 Rust / Tauri 的体积；Go 工具链只存在于 `gui/`，
+与 `webui/` 的构建隔离同思路。MyGO 自带的 deb / PKGBUILD 只作对照，发行配方自己写。
+MyGO 迭代快，**不锁版本**，S13 开工时再评估 API。**MyGO 1.0 已发布（开发者 2026-12-04 告知）——
+GUI 部分开工前需按 1.0 重新商议一部分决策**（S13 开工入口加此项；重议结论落本节与 S13 文档）。
+
+**形态（2026-11-01 定）**：同一安装包、两个程序——
+- `arisp`：后端（Python，可独立运行；无 GUI 的机器也能只装后端）；
+- `arisp-gui`：GUI（Go，`gui/` 独立 `go.mod`，**不 import 后端代码**，只认「后端 URL」）。
+代码上几乎完全解耦，只在发行时捆在一个包里。
+
+**打包路线 = 运行时 uv（2026-11-01 定 M1，2026-11-06 复核）**：包只装项目源码 + `uv.lock`
++ 启动器，Python 解释器与依赖由 uv 在运行期装进 `<data>/runtime/`；保持「clone 即可运行」
+与安装版同一条路径。**v1.0 目标 Python 3.14**（§4.29；embedding 因此走独立 worker）。
+不做版本戳，每次启动交给 `uv sync --frozen` 判定（S13 §5）。
+
+**平台与分发（2026-11-13 定）**：
+- v1.0 只出 **x86_64 Linux**：Arch 包 + deb + Gentoo ebuild；AppImage / Windows / aarch64 归 v1.1+。
+- **GitHub Releases 是唯一真相源**，不自建二进制仓库；**进源只走 AUR**（`aris-project`），
+  Gentoo 只放单包 ebuild 目录（用户复制进本地 overlay），deb 只挂 Release；Flatpak 不做。
+- **Gentoo 不做真机 `emerge` 验证**：只做 `pkgcheck scan` / manifest / `--pretend` 静态校验，
+  发布说明标注「未经真机安装验证」；**S13 期间评估将软件包推向 Gentoo 官方源**
+- **S13 评估将软件包推向独立维护源（如 GURU）或 Gentoo 官方源**（提交门槛与维护要求——开发者 2026-12-04 提出考虑）。
+  （GURU / ::gentoo 的提交门槛与维护要求，开发者 2026-12-04 提出考虑）。
+
+**命名**：包名 `aris-project`，桌面 app-id `dev.arisproject.aris`，PATH 命令 `arisp` / `arisp-gui`
+（`aris` 被 GNU Aris 占用），venv 内入口仍是 `aris`。双名规则：`arisp` 只用于「以包形式安装」
+的语境，源码 / 开发 / CI / 绝大多数文档一律写 `aris`。
+
+**GUI 的行为契约**：连接发现、启动 / 关窗 / 单实例 / 登录态 / webview 数据目录全部见
+`docs/process/v1/S13-packaging.md` §9。这里只固定两条边界：
+- **GUI 只是前端**，不得脱离后端独立运行，连不上就连接页，不静默降级成空壳；
+- **关窗口只关 GUI，不停后端**；「关闭后端」走显式按钮 / `aris shutdown`。
+
+**不做**：Windows / AppImage / aarch64（v1.1）；托盘 / 通知 / 全局快捷键 / 自动更新 / 深链（v1.x）。
