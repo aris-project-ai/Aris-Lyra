@@ -1,4 +1,4 @@
-"""chat 模块的可调参数（`data/config/chat.toml`）。
+"""chat 模块的可调参数（`<data>/config/chat.toml`）。
 
 从 `chat/session.py` 抽出的纯配置入口：`load_all()` 只 import 这里，
 不会把 chat 的对话逻辑 / 人设解析带进设置页。
@@ -16,7 +16,7 @@ from ..infra.toml import config_path, load_config
 
 @dataclass
 class ChatConfig:
-    """chat 模块可调参数（data/config/chat.toml）。"""
+    """chat 模块可调参数（<data>/config/chat.toml）。"""
 
     # LLM 采样参数：None = 不传（由提供方决定默认值）
     temperature: float | None = None  # 采样温度，0=确定性，1=随机性较高

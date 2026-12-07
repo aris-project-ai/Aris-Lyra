@@ -280,7 +280,7 @@ class ChatSession:
         独立运行时时显式传：给 ``engine`` 会用该引擎自建一份运行时（工具面按
         ``tools_enabled`` 决定），给 ``runtime`` 则直接复用。
 
-        ``cid`` 是角色 id（M2）：缺省时按 `data/config/chat.toml` 的 ``character``、
+        ``cid`` 是角色 id（M2）：缺省时按 `<data>/config/chat.toml` 的 ``character``、
         再退到 character 模块的默认角色；`system_prompt` 显式给了则不取人设。
         """
         if runtime is None:

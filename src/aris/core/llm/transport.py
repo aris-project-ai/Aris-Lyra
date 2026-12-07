@@ -70,6 +70,10 @@ def _api_key(provider: LLMProvider) -> str:
     from aris.infra.settings import ensure_config_loaded
 
     ensure_config_loaded()
+    if not provider.api_key_env:
+        # 空 api_key_env = 该端点不需要鉴权（本地 Ollama / LM Studio / vLLM 等）。
+        # 但 openai SDK 拒绝空串，给一个占位符：服务端不会校验它。
+        return "not-needed"
     key = os.environ.get(provider.api_key_env)
     if not key:
         raise AuthError(

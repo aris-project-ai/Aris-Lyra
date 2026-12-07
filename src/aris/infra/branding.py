@@ -1,7 +1,7 @@
 """项目对外品牌文案（唯一来源）。
 
 只放**对外可见的名字**。代码标识（`import aris`、命令 `aris`、`ARIS_` 前缀、
-数据目录 `data/`）不随品牌变化，改名只改这里。
+数据目录 `<data>/`）不随品牌变化，改名只改这里。
 """
 
 from __future__ import annotations

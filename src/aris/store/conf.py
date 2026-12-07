@@ -1,7 +1,7 @@
-"""store 模块的可调参数（优先级：代码内默认值 < `data/config/store.toml`）。
+"""store 模块的可调参数（优先级：代码内默认值 < `<data>/config/store.toml`）。
 
 遵循配置体系收口原则（见 `docs/forAiDoc/CONFIG.md`）：只放**真正可调**的参数，
-provider 之类的逻辑类型留在代码里；密钥一律走 data/config/secrets.toml。
+provider 之类的逻辑类型留在代码里；密钥一律走 <data>/config/secrets.toml。
 
 **embedding 相关参数已迁到 `inference.toml`**（S5b）：向量计算归 `inference` 的 worker，
 `store` 只保留表结构与向量读写。剩下的 `embedding_provider` 仅用于「inference 不可用」

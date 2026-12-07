@@ -5,7 +5,7 @@
 - ChatTUI：全屏终端交互界面（TUI）
 - 指令相关：COMMAND_HELP、parse_command
 
-人设不再从这里转引：M2 起人设按 `cid` 从 `data/characters/` 取，
+人设不再从这里转引：M2 起人设按 `cid` 从 `<data>/characters/` 取，
 经总线 `character.system_prompt(cid)` 拿（不再直引 character 模块常量）。
 """
 

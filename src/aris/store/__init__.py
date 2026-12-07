@@ -201,7 +201,7 @@ def _start(*, autostart: bool = True, init_if_missing: bool = True) -> dict[str,
 
     可迁移性（D14）都在这条路径上落地，顺序不可颠倒：
 
-    1. **二进制实际可运行**验证 → ``data/pg`` 跑不起来就重新获取（``pgdata`` 不动）
+    1. **二进制实际可运行**验证 → ``<data>/pg`` 跑不起来就重新获取（``pgdata`` 不动）
     2. **数据目录属主**检查 → 属主不是当前用户时报可操作错误（不自动 chown）
     3. **端口**被占 → 换一个可用端口（不落配置）
     4. **角色名**在线对齐（换机后角色名可能与宿主用户名不同）→ 写 ``pgdata/aris-role``
@@ -209,7 +209,7 @@ def _start(*, autostart: bool = True, init_if_missing: bool = True) -> dict[str,
     global _db_started_by_serve
     env = detect()
 
-    # ① 文件在 ≠ 能跑：换平台/架构后 data/pg 里的二进制会在本机直接报格式错误
+    # ① 文件在 ≠ 能跑：换平台/架构后 <data>/pg 里的二进制会在本机直接报格式错误
     if env.installed:
         ok, why = probe_runnable(env)
         if ok:

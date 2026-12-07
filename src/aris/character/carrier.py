@@ -1,4 +1,4 @@
-"""角色载体：`data/characters/<cid>/` 目录的读写（v1.0 M2，D1）。
+"""角色载体：`<data>/characters/<cid>/` 目录的读写（v1.0 M2，D1）。
 
 一个角色 = 一个目录：
 
@@ -111,7 +111,7 @@ def _render_toml(values: dict[str, str]) -> str:
 
 
 class CharacterStore:
-    """`data/characters/` 目录的读写门面。"""
+    """`<data>/characters/` 目录的读写门面。"""
 
     def __init__(self, root: Path) -> None:
         self.root = root

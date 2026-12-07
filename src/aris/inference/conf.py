@@ -1,4 +1,4 @@
-"""inference 模块的可调参数（优先级：代码内默认值 < `data/config/inference.toml`）。
+"""inference 模块的可调参数（优先级：代码内默认值 < `<data>/config/inference.toml`）。
 
 归属：**全局配置**（`<data>/config/inference.toml` 根，不随配置档）。理由——
 `pgdata` / `models` / `runtime` 都是**这台机器**的事实，配置档只切「角色怎么说、怎么记」

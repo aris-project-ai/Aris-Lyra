@@ -5,7 +5,7 @@
 - ① **import 即就绪**（core / character / behavior）：``start=None``，探针只做自检
 - ② **需要外部资源**（data / store.db / store.embed / knowledge）：启动动作由模块自己
   经总线提供（``store.start`` / ``store.embed_preload`` / ``knowledge.start``）；
-  ``data`` 只做 ``data/`` 目录分层（可迁移性 D14），没有对应模块
+  ``<data>`` 只做 ``<data>/`` 目录分层（可迁移性 D14），没有对应模块
 - ③ **入口**（webui）：``blocks=True``，由编排方在打完启动清单后调用（它会阻塞
   到 Ctrl-C）
 
@@ -136,7 +136,7 @@ def _start_behavior() -> str:
 
 
 def _probe_data() -> str:
-    """探针：``data/`` 分层完整性（可迁移性 D14；只读，缺失只提示）。"""
+    """探针：``<data>/`` 分层完整性（可迁移性 D14；只读，缺失只提示）。"""
     from ..infra.paths import missing_carried
 
     data_dir = get_settings().data_dir
@@ -147,7 +147,7 @@ def _probe_data() -> str:
 
 
 def _start_data() -> str:
-    """启动动作：幂等创建 ``data/`` 下必须带的目录（换机后拷过来就能起）。"""
+    """启动动作：幂等创建 ``<data>/`` 下必须带的目录（换机后拷过来就能起）。"""
     from ..infra.paths import ensure_dirs
 
     created = ensure_dirs(get_settings().data_dir)

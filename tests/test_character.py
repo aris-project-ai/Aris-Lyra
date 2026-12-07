@@ -1,4 +1,4 @@
-"""v1.0 M2：角色载体（`data/characters/<cid>/`）。
+"""v1.0 M2：角色载体（`<data>/characters/<cid>/`）。
 
 覆盖：
 - 两个角色目录并存、人设不串；

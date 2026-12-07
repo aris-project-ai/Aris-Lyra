@@ -1,4 +1,4 @@
-"""WebUI 的可调参数（优先级：代码内默认值 < `data/config/webui.toml`）。
+"""WebUI 的可调参数（优先级：代码内默认值 < `<data>/config/webui.toml`）。
 
 WebUI 是管理后台，host / port / 会话天数都是本机运维参数，**不随配置档**。
 """

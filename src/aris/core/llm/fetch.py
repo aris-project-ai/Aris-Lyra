@@ -6,7 +6,7 @@
 同步规则（白名单语义）：
 - 云有本地无 → 添加候选（默认不自动加，由用户勾选；非 TTY --write 全加）
 - 两边都有 → 保留
-- 本地有云无 → 从配置移除，并写入 `data/state/llm-list-missing.json`
+- 本地有云无 → 从配置移除，并写入 `<data>/state/llm-list-missing.json`
   （只读留档：无宽限期、无自动恢复）
 """
 
@@ -57,7 +57,7 @@ def fetch_provider_models(provider: LLMProvider, timeout: float = 20.0) -> list[
         raise LLMError(f"拉取模型列表失败（网络错误）: {e}", provider_id=provider.id) from e
     if resp.status_code == 401:
         raise AuthError(
-            f"/models 需要鉴权，请在 data/config/secrets.toml 设置 {provider.api_key_env}",
+            f"/models 需要鉴权，请在 <data>/config/secrets.toml 设置 {provider.api_key_env}",
             provider_id=provider.id,
         )
     if resp.status_code != 200:
@@ -108,7 +108,7 @@ class MissingEntry:
 
 
 def missing_file_path() -> Path:
-    """缺失记录位置（data/state/llm-list-missing.json，机器维护、只读查看）。"""
+    """缺失记录位置（<data>/state/llm-list-missing.json，机器维护、只读查看）。"""
     return paths.state_dir() / MISSING_FILE_NAME
 
 

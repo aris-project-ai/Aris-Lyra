@@ -119,11 +119,16 @@ aris = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
+markers = [
+    "live: 需要真模型（默认 skip，不进全量；ARIS_LIVE=1 才跑）",
+]
+# 默认排除 live：真模型测试要外部服务与真实耗时，不进 check.sh
+addopts = "-m 'not live'"
 
 # 代码格式与静态检查（AGENTS.md §2/§7）；文档目录不参与
 [tool.ruff]
 line-length = 100
-target-version = "py314"
+target-version = "py315"
 src = ["src", "tests"]
 extend-exclude = ["docs", "data", "tmp"]
 

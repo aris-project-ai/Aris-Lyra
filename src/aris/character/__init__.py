@@ -1,6 +1,6 @@
 """character 模块 —— 人格系统 / 角色载体（v1.0 M2）。
 
-人设不再是模块常量：每个角色一个目录 `data/characters/<cid>/`，本模块是
+人设不再是模块常量：每个角色一个目录 `<data>/characters/<cid>/`，本模块是
 「加载器 + 注册表」，经跨模块通讯总线（CMCB）对外提供三个服务：
 
 - `character.system_prompt(cid)` —— 该角色的系统提示词；**`cid` 必填无默认**

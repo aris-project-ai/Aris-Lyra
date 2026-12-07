@@ -1,15 +1,15 @@
 """便携 PostgreSQL + pgvector 的获取与初始化（幂等）。
 
 不要求用户预装系统 PostgreSQL（定案见 docs/forAiDoc/KNOWLEDGE-BASE.md 第 3 节）：
-缺什么补什么——下载 micromamba（含 sha256 校验）→ 在 ``data/pg`` 建 conda 环境
+缺什么补什么——下载 micromamba（含 sha256 校验）→ 在 ``<data>/pg`` 建 conda 环境
 （``postgresql`` 与 ``pgvector`` 同源，版本匹配由 solver 保证）→ ``initdb`` →
-启动 → 建库 → 建 ``vector`` 扩展。全部产物落在 ``data/`` 下（gitignore 已覆盖），
+启动 → 建库 → 建 ``vector`` 扩展。全部产物落在 ``<data>/`` 下（gitignore 已覆盖），
 仓库零体积增长；代码只认连接串，不感知实例来源。
 
 **可迁移性（D14，2026-10-01）**本模块负责三件事：
 
 - :func:`probe_runnable` —— 二进制**实际能跑**才算可用（换平台后文件在 ≠ 能跑），
-  不可用且来源是 ``data/pg`` 时 :func:`bootstrap_env` 会**重新获取**（``force=True``）；
+  不可用且来源是 ``<data>/pg`` 时 :func:`bootstrap_env` 会**重新获取**（``force=True``）；
 - :func:`choose_port` —— 端口被占时换一个可用端口（端口不落任何配置）；
 - :func:`align_user` —— 角色名在线复核并写回 ``<pgdata>/aris-role``（换机后角色名不同）。
 """
@@ -192,7 +192,7 @@ _runnable_cache: dict[str, tuple[bool, str]] = {}
 def probe_runnable(env: PgEnv, *, fresh: bool = False) -> tuple[bool, str]:
     """验证 PG 二进制**实际可运行**（不只是文件存在）。
 
-    D14 缺口①：``data/pg`` 里的可执行文件是平台相关的（Linux x86_64 ≠ macOS ≠
+    D14 缺口①：``<data>/pg`` 里的可执行文件是平台相关的（Linux x86_64 ≠ macOS ≠
     aarch64），换机拷过来后文件还在但一跑就报"格式错误/无法执行"。所以这里真的执行
     一次 ``postgres --version``，而不是查 ``.exists()``。结果进程内缓存。
     """
@@ -354,7 +354,7 @@ def align_user(env: PgEnv) -> PgEnv:
             return env.with_user(name)
     raise BootstrapError(
         f"连不上本集群：候选角色（{', '.join(seen)}）在端口 {env.port} 上都不通——"
-        "用 ARIS_PG_USER 指定本实例的角色名，或删掉 data/pgdata 重建（会丢记忆）"
+        "用 ARIS_PG_USER 指定本实例的角色名，或删掉 <data>/pgdata 重建（会丢记忆）"
     )
 
 
@@ -523,8 +523,8 @@ def bootstrap_env(env: PgEnv, *, force: bool = False) -> PgEnv:
     系统已装（``ARIS_PG_BIN`` / ``pg_config``）时**不下载**，只确保库与扩展存在。
     返回可能已刷新的 :class:`PgEnv`（刚装完便携实例时来源与 bin 目录会变）。
 
-    ``force=True``（D14 缺口①）：``data/pg`` 里的二进制在本机跑不起来（换了平台 /
-    架构）时，删掉这个**可重建**目录重新获取；``data/pgdata``（记忆全在这）绝不动。
+    ``force=True``（D14 缺口①）：``<data>/pg`` 里的二进制在本机跑不起来（换了平台 /
+    架构）时，删掉这个**可重建**目录重新获取；``<data>/pgdata``（记忆全在这）绝不动。
 
     命名带 ``_env`` 后缀是刻意的：函数若与模块同名（``bootstrap``），
     包内 ``from .bootstrap import bootstrap`` 会把它遮蔽成模块属性，

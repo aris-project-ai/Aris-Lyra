@@ -1,6 +1,6 @@
 """默认角色的人设文本与占位模板（v1.0 M2 起只用于播种）。
 
-运行期人设来自 `data/characters/<cid>/character.toml`（见 `carrier.py`），
+运行期人设来自 `<data>/characters/<cid>/character.toml`（见 `carrier.py`），
 本文件不再是「模块常量人设」；这里只是新建角色时的播种默认值。
 """
 
