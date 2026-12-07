@@ -1,9 +1,10 @@
 # S10 记忆 + 角色
 
-> 状态：未开工（契约正文已就位；施工任务待开工前按 `MEMORY.md` 重写）
+> 状态：进行中（2026-12-08 开工，T1 起）
 > 代码入口：`src/aris/memory/`（当前仅壳）、`src/aris/character/`（已有载体）
-> 事实查看：`aris services list`、`aris config show memory`
-> 上游契约：`docs/forAiDoc/MEMORY.md`（记忆系统唯一真相源）+ 本文件 §2
+> 事实查看：`aris services list`、`aris config show memory`、`aris memory --help`
+> 上游契约：`docs/forAiDoc/MEMORY.md`（记忆系统唯一真相源）+ 本文件 §9
+> 发版：整批一个 alpha tag `alpha-v0.8.0`，**不拆子功能发版**（记忆与角色是紧密整体）
 
 ## 1. 一句话
 
@@ -11,7 +12,229 @@
 事件 / 摘要 / 两周记三层产物，事实层与人物卡，按 `cid` 分区；角色从「配置文件」升级为
 「有历史的人」。
 
-## 2. 契约正文（自 `v1.0.0-plan.md` 搬入，一字未改）
+## 2. 开工拍板（2026-12-08，开发者逐条确认）
+
+| # | 议题 | 结论 |
+|---|---|---|
+| 1 | 是否拆成 S10a/b/c | **不拆**。记忆与角色是紧密整体，拆开必然做出残缺版 |
+| 2 | 逐库迁移执行器 | **memory 自带**，不进全局 `store_schema_migrations`（见 §3） |
+| 3 | 旧 `character.toml` 迁移 | **不做**。v1.0.0 之前不保证可迁移性与兼容性 |
+| 4 | `<data>/memory/` 要不要进清单 | **不动清单**。备份是黑名单口径（排除可重建项），记忆天然在包内 |
+| 5 | §4.26 历史界面放哪批 | **S10 做**（不推 S11） |
+| 6 | memory-lite 是否本批做 | **做**（与 full 同批，表结构一起定） |
+| 7 | 换 embedding 影子表重建（§12.1） | **做** |
+| 8 | 删 `behavior/skills/note/` | **删源码，不碰用户 `<data>/skills/`** |
+| 9 | memory 与 store 的依赖 | `depends_on=("store",)`——**整体依赖**，不按后端分情况（模块以后只会加依赖，不会减） |
+| 10 | `uninitialized` 要不要存字段 | **不存**。`character.toml` 里 `library_id` 缺键即「没有记忆库」，不加状态字段 |
+| 11 | 库管理界面放哪 | `/memory` 的 **More** 标签页（参考图里那一栏就是为它准备的） |
+| 12 | 大会话重算同步还是异步 | **同步 + loading 态**（实测见 §7.2） |
+| 13 | 事实层 / 维护是否分批做 | **一次做完**，不减范围（只在批次内排先后） |
+
+### 2.1 我按授权自行定的口径
+
+| 议题 | 结论 | 理由 |
+|---|---|---|
+| schema 限定而非 `search_path` | 表名一律写 `mem_<id12>.table` | 见 §7.1（这是坑，实测过） |
+| 备份关闭时做记忆互转 | **拒绝执行**，提示先开备份 | 互转不可逆，不静默跳过备份 |
+| 用户中断维护调用 | **按失败处理**：抽到一半作废、原文不动、下次重跑覆盖 | 已有失败语义够用，不另造规则 |
+
+## 3. 上游交代（别的批次记在 S10 头上的账）
+
+> 规矩：**别的文档里关于本批的内容，搬进来；搬不动的放指针**。接手的批次要能只看这一节就知道自己欠了什么。
+
+| 来源 | 欠什么 | 处理 |
+|---|---|---|
+| `S6-message-content-model.md` §8.8 | **`chat.history.read` 随 S10 落地**：「消费方是记忆；chat 在 `register()` 里 provide；**S10 开工时必须接手，不得遗漏**」 | **T8b** 落地，见 §5 |
+| `S6-message-content-model.md` §8.4 | `/#new` S6 只做识别 + 未就绪提示，**完整语义待 S10 接通**。语义 = **上下文到阈值时的同一套行为**（① 事件抽取 → ② compact 摘要，两次调用），`/#new` 只是**第二个入口**，不是另一套规则 | **T10** 落地 |
+| `S6-message-content-model.md` §7 | 思考链两列 `reasoning_content` / `reasoning_blocks` **不得参与检索、摘要输入、上下文正文组装** | 记忆抽取与 compact 只读 `content`，测试钉死 |
+| `S7-llm-connection.md` §工具面 | 记忆读工具 `read_only=True` / `concurrency_safe=True`；记忆写工具两者皆 `False`；写随本轮串行 | **T15** 逐条标注 |
+| `S7-llm-connection.md` | 记忆维护（compact / 抽取 / 两周记）**在 chat 串行队列里、不加锁、不与工具并行** | T9/T10/T11 遵守 |
+| `S1-foundation.md` §配置 | `memory.toml [retrieval]` 等数值键**标 `advanced`**，设置页开「高级记忆参数」才渲染 | **T1b** 三处登记 + 标记 |
+| `S4-config-profile.md` §8 | 「角色与配置档的绑定关系」留给 S10 | **本批不做**：配置档是机器维度的，角色绑的是记忆库与模型，不绑 cfid（见 §7.4） |
+| `S5.5-webui-unocss.md` | `/memory` 骨架页待 S10 接数据 | **T18** 落地 |
+| `S8-settings.md` | 记忆项「无未保存改动才启用保存」的条件显隐 | T18 沿用既有机制，不新增 |
+| `MEMORY.md` §9.1 / §10 | 存量回填经 `chat.history.read` 读原文；chat 缺失则 **记 warning 跳过** | T8b + T9 遵守 |
+| `MEMORY.md` §5.3 | 实体消歧**必须读 `similarity_floor` 做偏移**，不能把 0.85 当普适常数 | T12 落地 |
+
+## 4. 范围
+
+### 4.1 本批做
+
+- **memory 模块**：库元信息与物理隔离、full（PG+pgvector）与 lite（SQLite+FTS5）双后端、
+  衰减（连续曲线）、检索五步（候选 → RRF → 重排 → MMR → 去重）、注入四块、事实层与人物卡、
+  实体消歧、平台身份、事件抽取、compact、两周记、大会话时间轴、**换 embedding 影子表重建**、
+  **互转（full ↔ lite）**、角色笔记。
+- **角色系统**：`prompt.md` 单文件人设、cid 校验（目录穿越）、创建 / 改名 / 软删除 / 恢复、
+  平台绑定、每角色模型绑定、默认角色首次播种。
+- **接线**：`chat.history.read`（S6 欠账）、`/#new` 入口（与阈值触发同一套：事件抽取 + 摘要）、注入进请求副本、维护调用。
+- **入口**：`aris memory …` / `aris character …` CLI、`/memory` 真实页（含 More 标签页）、
+  `/history` 两视图（小会话 / 大会话）。
+- **隔离**：多角色独立会话 + 独立串行队列 + 记忆互不串。
+
+### 4.2 本批不做
+
+- 头像（v1.x）、示例对话 few-shot（v1.x）、`aris memory` 的跨会话检索（v1.x）。
+- 决策模型门控、autorun、WebChat 渲染（S11）。
+- 语音 / 双工（v1.0 不做）。
+- 插件接口（v1.1）：插件不能读写记忆库。
+- 记忆强度预设（「轻 / 标准 / 深」）——**一律扁平键**，不造预设层。
+
+## 5. 任务拆分
+
+| ID | 任务 | 主要落点 | 判定 |
+|---|---|---|---|
+| T1 ✅ | **模块登记**：`ModuleSpec` + `ModulesConfig.memory` + `assemble()` + serve 步骤 + `<data>/memory/` + `REQUIRED_SERVICES` | `infra/modules.py`、`serve/` | A |
+| T1b ✅ | **配置三处登记**：`PROFILE_FILES` + `seed/config/` + `config_registry.load_all()`；`memory.toml` / `compact.toml` 键全带 `advanced` 标记 | `infra/profile.py`、`config_registry.py`、seed | A |
+| T2 | **库元信息**：`memory_library` 单行自描述、`mem_<id12>` / `libraries/<id>.sqlite` 推导、列库、复制库、`uninitialized` 探测 | `library/` | A |
+| T3 | **双套 DDL + 逐库迁移器**：`memory_migrations` 逐库记录，执行器对 full 切 schema、对 lite 连文件 | `migrations.py`、`library/upgrade.py` | A（真 PG） |
+| T4 | **衰减纯函数**：`w_eff` 连续曲线、三档预设、晋升判定、tie-break、`similarity_floor` 偏移 | `decay.py` | A |
+| T5 | **full 后端**：entries / entities / facts / event_entities / hits / identities / chunks 读写 | `backends/full.py` | A（真 PG） |
+| T6 | **lite 后端**：SQLite 方言 + FTS5 trigram + 短词回退 LIKE | `backends/lite.py` | A |
+| T7 | **检索五步** | `recall/retrieve.py` | A |
+| T8 | **注入四块** + `memory.inject_context` + chat 接线（只进请求副本） | `recall/inject.py`、`chat/session.py` | A+B |
+| T8b | **`chat.history.read`**（S6 欠账）：分页读原文，chat 在 `register()` provide | `chat/history.py` | A |
+| T9 | **事件抽取**：`AgentLoop` 维护调用、`maintenance` 标记、`extract_key` 幂等、60 条上限 | `maintain/extract.py` | A+C |
+| T10 | **阈值行为（compact）**：两档阈值判定、事件抽取 → 摘要滚动合并、双写、`/#new` 入口接通 | `maintain/compact.py` | A+C |
+| T11 | **两周记**：轮末 / 串行队列 / 只读工具 + 唯一写工具 / 必须调用 / 多次=完全覆盖 | `maintain/fortnightly.py` | A+C |
+| T12 | **事实层与人物卡**：实体消歧、卡投影、重要度、主人保底、`memory_find_person` 等工具 | `facts/` | A |
+| T13 | **角色笔记**：`notes.sqlite` + 4 个工具；删 `behavior/skills/note/` | `notes.py` | A |
+| T14 | **大会话聚类**：1D 最大间隔切分 + `memory_conversations` 按需重算 | `timeline.py` | A |
+| T15 | **工具面收编**：`memory.ai_tools`、`read_only` / `concurrency_safe` 逐条标注、写串行 | `tools.py` | A |
+| T16 | **角色系统**：`prompt.md`、cid 校验、创建/软删除/恢复、平台绑定、每角色模型 | `character/` | A+B |
+| T16b | **换 embedding 影子表重建 + 互转** | `library/`、CLI | A+B |
+| T17 | **CLI**：`aris memory …` / `aris character …`（能力 ≥ 前端） | `cli/commands/` | B |
+| T18 | **WebUI**：`/memory`（人物/统计/More）+ `/history`（两视图） | `webui/` | B |
+| T19 | **多角色隔离**：独立会话 + 独立队列 + 互不串 | `chat/`、`character/` | A+B |
+| T20 | **验收与契约同步** | — | A+B |
+
+**依赖顺序**：T1 → T1b → T2 → T3 → T4（纯函数先钉死曲线）→ T5/T6 → T7 → T8/T8b → T9 → T10 → T11
+→ T12 → T13 → T14 → T15 → T16 → T16b → T17 → T18 → T19 → T20。
+
+## 6. 目录结构
+
+```text
+src/aris/memory/
+  __init__.py          register()：服务注册 + 迁移登记
+  conf.py              MemoryConfig（memory.toml 全扁平键，带 advanced）
+  service.py           总线服务实现体
+  tools.py             memory.ai_tools 声明（ToolSpec 清单）
+  decay.py             w_eff / 三档预设 / 晋升 / tie-break —— 纯函数，零 I/O
+  migrations.py        双套 DDL 登记（full PG / lite SQLite）
+
+  library/             ① 「库」这个概念
+    meta.py            memory_library 自描述 + 初始化探测
+    layout.py          物理位置推导 / 列库 / 复制库
+    upgrade.py         逐库迁移执行器
+    registry.py        库 → 后端实例（打开 / 热重载 / 关闭）
+
+  backends/            ② 两个后端，同一套接口
+    base.py            MemoryBackend 协议
+    full.py            PG + pgvector
+    lite.py            SQLite + FTS5 trigram
+
+  recall/              ③ 读路径
+    retrieve.py        候选 → RRF → 重排 → MMR → 去重
+    inject.py          常驻四块 + [记忆·…] 标记 + 降级
+
+  facts/               ④ 事实层
+    entities.py        归一化 / blocking / 判定 / 合并
+    cards.py           人物卡投影与选卡
+    identities.py      平台身份 → 实体
+
+  maintain/            ⑤ 写路径（全在 chat 串行队列）
+    extract.py         事件抽取
+    compact.py         阈值 + 摘要 + 滚动合并 + 双写
+    fortnightly.py     两周记
+
+  notes.py             角色笔记（独立 SQLite，不进记忆库）
+  timeline.py          大会话聚类
+
+src/aris/character/    carrier.py（改）/ prompt.py（缩）/ migrations.py（可选）
+src/aris/chat/         session.py（接线）/ history.py（+ chat.history.read）
+src/aris/cli/commands/ memory.py（新）/ character.py（新）
+src/aris/seed/config/  memory.toml（新）/ compact.toml（新）
+src/aris/webui/        routes/memory.py、routes/history.py、templates/*
+```
+
+## 7. 坑与守门
+
+### 7.1 schema 限定 vs `search_path`（**必修，实测过**）
+
+**问题**：记忆库是「一个 PG schema 一个库」，表名要写 `mem_<id12>.memory_entries`。
+而 `store/vector.py` 的 `quote_ident` 只认裸标识符，**带点号直接抛错**：
+
+```text
+memory_entries            -> "memory_entries"     ✅
+mem_abc123.memory_entries -> VectorError          ❌
+```
+
+**两条路，选第一条**：
+
+| 方案 | 实测开销 | 结论 |
+|---|---|---|
+| **(a) schema 限定**：`quote_ident` 加可选 `schema` 参数，分开校验再拼 | 1.448 ms/次 | **采用** |
+| (b) 借连接后 `SET search_path`，表名用裸名 | 1.349 ms/次 | 不用 |
+
+差值 **99.6 µs/次**（7%），相对一次对话几十秒可以忽略。选 (a) 不是因为性能，是因为：
+
+- **连接池不重置 `search_path`**：`psycopg_pool` 的 `_reset` 是可选回调，我们建池时（`store/pool.py`）
+  **根本没传**。`SET search_path` 设完会留在连接上，下一个人借到就继承——**A 角色的查询读到 B 角色的记忆**，
+  这种 bug 极难查。
+- **PostgreSQL 官方文档明确警告**：把 schema 加进 `search_path` 等于信任所有对该 schema 有 CREATE
+  权限的人，恶意用户可抢先建同名表或函数劫持查询。记忆按角色分区，正是这个风险场景。
+
+**实现要求**：`quote_ident` 的表名部分仍走白名单校验，schema 名单独校验，**两边都不许拼接未校验的字符串**。
+
+### 7.2 大会话重算是同步的（实测支撑）
+
+最坏情况基准（每段 3 条消息、段间隔 5 小时，段数 ≈ n/3）：
+
+| 消息数 | 段数 | 耗时 |
+|---|---|---|
+| 10,000 | 3,334 | 15 ms |
+| 30,000 | 10,000 | 53 ms |
+| 60,000 | 20,000 | 109 ms |
+
+10 万条以内都是毫秒级，**同步重算 + loading 态**即可，不引异步状态机。
+
+### 7.3 其余守门
+
+- **思考链不得进记忆**：抽取与 compact 只读 `content`（S6 明确债务）。
+- **注入不进历史**：常驻四块与兜底检索结果只拼在请求副本上，`history` 永远只有真实问答。
+- **检索不改 `weight`**：只有真实命中写 `memory_hits`，晋升也在这条路径里。
+- **迁移不可改写**：`(version, name)` 全库一致，改名即报错。
+- **lite 也要有图与事实层**：三张表都建都维护，只砍递归 CTE。
+- **不加锁**：单进程 + 串行队列；两周记与随机回忆共用轮末窗口，两周记优先。
+- **降级必须记日志**：取数失败跳过注入继续聊，绝不阻断对话。
+- **不要提前做 S11**：决策门控、autorun、WebChat 渲染不在本批。
+- **搬文档要校验代码围栏配对**（2026-12-08 踩过）：按章节切分时，``` 块可能被拆到两处，
+  「非空行零丢失」的比对**发现不了**——它只查行在不在，不查围栏是否闭合。切完必须跑一遍围栏计数
+  （偶数）并确认没有 `###` 标题落进代码块里。
+
+### 7.4 角色不绑配置档（澄清 S4 遗留）
+
+`S4-config-profile.md` §8 写了「S10：角色与配置档的绑定关系」。**本批不实现**：
+配置档是**机器维度**的（这台机器怎么对外、连了谁），角色绑的是**记忆库与模型**。
+一个角色换配置档没有语义——真要换，是整台机器换档。该条建议在文档同步时改成指针。
+
+## 8. 验证（DoD）
+
+| # | 验收 | 判定 |
+|---|---|---|
+| 1 | 两角色互不串（会话 / 记忆 / 笔记 / 队列） | A+B |
+| 2 | 衰减是**连续曲线**，无数值台阶，`w_eff` 惰性计算不落库 | A |
+| 3 | 检索不改 `weight`；只有真实命中写 `memory_hits`；兜底/随机回忆不算 | A |
+| 4 | 注入只进请求副本，`history` 永远只有真实问答 | A |
+| 5 | 互转（full ↔ lite）不丢内容，阻塞式、先备份、备份关则拒绝 | A+B |
+| 6 | 两周记不建会话、失败只 warning、写工具只在该会话可见 | A+C |
+| 7 | 高级键 CLI 可见、设置页默认隐藏（`advanced` 标记生效） | A+B |
+| 8 | `uninitialized` 时不暴露记忆工具，其余功能正常 | A+B |
+| 9 | `bash scripts/check.sh` 全绿 + `uv run aris serve --dry-run` 通过 | A |
+
+**扮演体验不测**：只验收依赖模型基础能力与提示词的部分（抽取条数合理、要素齐全、JSON 可解析、
+compact 五节齐全、两周记确实调用写工具），不验收「像不像」。
+
+## 9. 契约正文（自 `v1.0.0-plan.md` 搬入，一字未改）
 
 > 搬入原因：v1 文档结构要求「plan 只做总纲，契约正文住在 `Sx`」。
 > **本段是契约原文**；记忆语义以 `docs/forAiDoc/MEMORY.md` 为准，二者冲突时以 `MEMORY.md` 为准。
@@ -145,6 +368,43 @@
 
 ```text
 下面是你需要整理的材料。请把它们写成一份给模型续聊用的结构化记录。
+
+## 输出格式
+用 Markdown，按以下小节输出；没有内容的小节写“（无）”。每节一行一条。
+
+### 这段时间发生了什么
+- 
+
+### 对方近况与状态
+- 
+
+### 约定与承诺
+- 
+
+### 关系与情绪变化
+- 
+
+### 未完成的事
+- 
+
+## 写法
+- 用名字写「老张」「{角色名}」，不写「我 / 你 / 用户 / 对方」；
+- 每条带绝对时间，格式 `2026-11-10 21:03`；
+- 一行一条，短句；不写大段、不嵌套列表、不写前言；
+- 只写事实与明确的情绪，不编造；不提及“压缩”“摘要过程”。
+
+<之前的摘要>
+{previous_summary}
+</之前的摘要>
+
+<之后的对话>
+{new_dialogue}
+</之后的对话>
+```
+
+- **合并要求**：第一次 compact 没有 `<之前的摘要>` 段，直接省略该段与这条要求；之后每次都有——
+  新对话优先；旧摘要里仍然成立的内容保留，被新对话纠正、已经不再重要的删掉；只返回合并后的正文，
+  不要复述这两段的原文。
 
 ### §4.8 角色系统
 
@@ -426,43 +686,5 @@ character_notes (
 （445 行，本机留档、不在仓库内）+ 2026-10-31/11-01 重审（M1–M65 + N1–N4 逐条结论）合成，**旧稿已丢弃、只保留新稿**，
 作为唯一真相源（契约级，不含讨论过程；细节在 §6–§18）。
 
-#### compact 输出格式与写法（原 `## 输出格式` / `## 写法`）
-
-## 输出格式
-用 Markdown，按以下小节输出；没有内容的小节写“（无）”。每节一行一条。
-
-### 这段时间发生了什么
-- 
-
-### 对方近况与状态
-- 
-
-### 约定与承诺
-- 
-
-### 关系与情绪变化
-- 
-
-### 未完成的事
-- 
-
-## 写法
-- 用名字写「老张」「{角色名}」，不写「我 / 你 / 用户 / 对方」；
-- 每条带绝对时间，格式 `2026-11-10 21:03`；
-- 一行一条，短句；不写大段、不嵌套列表、不写前言；
-- 只写事实与明确的情绪，不编造；不提及“压缩”“摘要过程”。
-
-<之前的摘要>
-{previous_summary}
-</之前的摘要>
-
-<之后的对话>
-{new_dialogue}
-</之后的对话>
-```
-
-- **合并要求**：第一次 compact 没有 `<之前的摘要>` 段，直接省略该段与这条要求；之后每次都有——
-  新对话优先；旧摘要里仍然成立的内容保留，被新对话纠正、已经不再重要的删掉；只返回合并后的正文，
-  不要复述这两段的原文。
 
 ---
