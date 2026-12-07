@@ -13,6 +13,27 @@
 
 ## 当前阶段
 
+**S10 前整顿已完成（2026-12-08）**，七条线全部收口：
+
+- **文档重构**：plan 从 3552 行降到 1710 行，契约正文下沉到 `Sx`（标题保留作指针，交叉引用不断链）；
+  新建 S10 / S11 / S12 / S14 四份 `Sx` 承载原本无归属的 8 个章节；v1.x 内容并入 §4.22；
+  新增 §2.1 **需求覆盖表**（39 行：章节 / 归属 / 判定 A·B·C / 状态）。逐行比对确认搬迁零丢失。
+- **S9 接线修复**：`ModulesConfig` 缺 `platforms` 开关、`PlatformsManager._config` 从未赋值、
+  `send_message` 从未进工具面（`platforms.ai_tools` 缺失）、段头未接线、`expects_reply` 无人赋值。
+- **S7 欠账补齐**：思考档位 `thinking.efforts` / `off_supported`（原样透传）、报错文案四态
+  （`off`/`raw`/`auto`/`custom`，含脱敏）、`/#model` 会话级切换、搜索引擎注册表 + 搜索顺序页、
+  移除 `models.dev`。
+- **结构化 `ToolContext`**：用业界同构做法（OpenAI Agents SDK `RunContextWrapper`）取代
+  「工具拼字符串反查全局」；`send_message` 的 target 回退、quote、每轮护栏都从它取值。
+- **C 类真模型测试**：新增 `tests/live/`，**默认 skip、不进 `check.sh`**，`ARIS_LIVE=1` 才跑。
+  本机 Ollama + MiniCPM5 2B 实测：工具调用（该调时调、不该调不调）、思考档位 off/high/None 三档全通。
+- **本地无鉴权端点**：`api_key_env` 为空视为无鉴权（Ollama / LM Studio / vLLM），修掉了
+  「本地端点连不上」的硬缺陷。
+- **路径写法统一**：53 处文档字符串 / 注释的 `data/xxx` → `<data>/xxx`；代码里本就无硬编码路径。
+
+**质量基线**：`bash scripts/check.sh` 全绿 —— 976 passed / 24 skipped / 5 deselected（live 默认排除），
+ruff + mypy 全绿；`aris serve --dry-run` 11 项通过（唯一失败是本机缺 `DEEPSEEK_API_KEY`，环境问题）。
+
 **v1.0「跨越」开发周期已启动**，**开工前准备已收口**：模块特有细节、用户可设置项、开发者输入定案，
 S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0-plan.md` §5）。
 **`S1` 已完成**（2026-11-29）：T6 验收 → T2 i18n → T1 配置项元数据 → T3 工具开关 → T4 品牌 → T7 CMCB 三态 → T8 serve。
