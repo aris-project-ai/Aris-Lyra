@@ -18,7 +18,7 @@ S6 只做地基，不做 WebChat 完整渲染、记忆抽取、Matrix 平台适�
 |---|---|---|
 | 1 | 图片 + 文本 + thinking 可存可读 | `content` 正文与资源块（图片/音频/文件/未知）可序列化入库并读回；图片块随会话历史加载；`reasoning_content` / `reasoning_blocks` 两列可写入、可读取 |
 | 2 | 思考链不参与检索 | 任何检索/摘要输入/上下文正文组装路径不得把两列思考链当正文；本批新增代码与测试显式覆盖该约束 |
-| 3 | 新 schema 为唯一写入路径 | chat 迁移框架就绪，空库可初始化新 schema；v1.0.0 之前不保证 chat 历史可迁移，旧 `data/logs/YYYY-MM-DD/chat.log` 直接废弃、不导入、不做迁移脚本；迁移幂等、失败不留半截 schema |
+| 3 | 新 schema 为唯一写入路径 | chat 迁移框架就绪，空库可初始化新 schema；v1.0.0 之前不保证 chat 历史可迁移，旧 `<data>/logs/YYYY-MM-DD/chat.log` 直接废弃、不导入、不做迁移脚本；迁移幂等、失败不留半截 schema |
 | 4 | 每 `cid` 只有一个 `active` | `chat_sessions` 用部分唯一索引强制 `UNIQUE(cid) WHERE status='active'`；空闲轮换与 `/#new-s` 在事务内切换；执行时解析当前 `active` |
 | 5 | 控制项改会话状态且不进历史 | `/#new-s`、`/#new`、`/#model` 作为控制项入该 `cid` 串行队列，先冲刷待生成批次、独立执行；控制项不写 `chat_messages`、不进历史页（`/#name` 已取消，无会话名） |
 | 6 | 时间感知按间隔补时间、不进历史 | `time_awareness_enabled` 开启且超过刷新间隔时，在下一轮请求末条 user 消息前插入 `[当前时间 ...]`；只进请求副本，不写入 `chat_messages`/JSONL 历史 |
@@ -41,7 +41,7 @@ S6 只做地基，不做 WebChat 完整渲染、记忆抽取、Matrix 平台适�
 - 入站缓冲与攒批（§8.9）：缓冲 / 封批 / FIFO 公平性 / 溢出合成随本批落地；`buffer_scope`/`batch_window`/`batch_max_messages`/`batch_max_tokens` 进 `chat.toml`；**空闲且缓冲空 = 消息到达立即发车**；轮次执行中进缓冲排队（攒批本意），密集合并省钱为顺带作用。
 - 时间感知注入：`time_awareness_enabled` 默认 false、`time_awareness_refresh_minutes` 默认 30、`time_awareness_show_timezone` 默认 false；注入只进请求副本。
 - JSONL/PG 边界：PG 为物化结果；JSONL 为留档；每轮结束写一次，先 JSONL 后提交 PG；流式增量不落盘；不做轮首写 user。**落库失败语义（§4.27⑩）**：JSONL 写失败 = warning、继续写 PG、轮次照常；PG 写失败 = 同事务重试一次，仍失败**本轮作废**（回复不进内存上下文 + 向来源发系统提示「本轮未保存」+ 记 error，不发报错文案四态）；下一轮从 PG 重建。落库一律同步，`commit` 成功才返回，不做「正在写」回执。
-- 旧数据迁移：无——旧 loguru `data/logs/YYYY-MM-DD/chat.log` 直接废弃、不导入、不做迁移脚本（§8.1 已定）；新 schema 为唯一写入路径。
+- 旧数据迁移：无——旧 loguru `<data>/logs/YYYY-MM-DD/chat.log` 直接废弃、不导入、不做迁移脚本（§8.1 已定）；新 schema 为唯一写入路径。
 - **`aris chat reindex` 完整版（§8.8）**：JSONL→PG 正向重放（按 `(session_id, seq)` 幂等重建两表）+ PG→JSONL 反向补写（JSONL 损坏/落后时以 PG 为准）+ 逐行损坏检测（坏行跳过计数 + warning）；CLI 子命令需持 `instance.lock`，serve 运行时拒绝执行。
 
 ### 3.2 本批不做
@@ -155,7 +155,7 @@ tests/
 
 ### 8.1 旧数据迁移范围 —— 已定
 
-- **结论**：v1.0.0 之前不保证 chat 历史可迁移；旧 loguru `data/logs/YYYY-MM-DD/chat.log` **直接废弃，不导入**新表，不做迁移脚本。
+- **结论**：v1.0.0 之前不保证 chat 历史可迁移；旧 loguru `<data>/logs/YYYY-MM-DD/chat.log` **直接废弃，不导入**新表，不做迁移脚本。
 - **DoD #3 已同步**：验收口径改为“chat 迁移框架就绪，新 schema 为唯一写入路径；旧 loguru chat.log 不导入、不保证可迁移（v1.0.0 前明确不承诺）”。
 
 ### 8.2 内容块 schema 细节 —— 已定（2026-12-03 拍板）
