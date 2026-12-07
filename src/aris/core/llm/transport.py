@@ -105,10 +105,11 @@ def _stream_openai_sdk(
         max_retries=SDK_MAX_RETRIES,
     )
     body = to_openai_chat_body(request, model.request_name)
-    # openai SDK 不认 thinking 等非标准参数，需放进 extra_body（DeepSeek 系兼容）
+    # openai SDK 不认 thinking / reasoning_effort 等非标准参数，需放进 extra_body
     extra_body: dict = {}
-    if "thinking" in body:
-        extra_body["thinking"] = body.pop("thinking")
+    for extra_key in ("thinking", "reasoning_effort"):
+        if extra_key in body:
+            extra_body[extra_key] = body.pop(extra_key)
 
     try:
         stream = client.chat.completions.create(**body, extra_body=extra_body or None)

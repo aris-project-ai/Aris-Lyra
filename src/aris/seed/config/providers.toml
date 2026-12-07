@@ -23,4 +23,8 @@ timeout = 30                                # 单次尝试超时（秒）
   request_name = "deepseek-flash"
   context_length = 1000000
   capabilities = ["tools", "reasoning"]     # tools / reasoning / vision / audio_in / audio_out
-  # thinking_default = false                # true / false / 缺省（跟随提供方）
+  # 思考档位（§4.3.1：原样透传、不做映射）。缺省 = 不传、跟提供方默认（None）。
+  # thinking_default = "high"               # 档位字符串；该模型支持的档位名之一
+  # thinking = { efforts = ["low", "high", "max"], off_supported = true }
+  #   efforts       该模型支持的档位原样列表（UI 只展示这些）
+  #   off_supported 是否支持显式关闭（如 OpenAI none / DeepSeek disabled）

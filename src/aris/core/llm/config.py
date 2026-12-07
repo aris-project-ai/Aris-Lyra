@@ -62,6 +62,9 @@ timeout = 30\
   request_name = "deepseek-flash"\
   context_length = 1000000\
   capabilities = ["tools", "reasoning"]\
+  # 思考档位（§4.3.1，原样透传、不做映射）；缺省时不传、跟提供方默认\
+  # thinking_default = "high"\
+  # thinking = { efforts = ["low", "high", "max"], off_supported = true }\
 """
 
 
@@ -76,7 +79,9 @@ class LLMModel:
     capabilities: list[str] = field(
         default_factory=list
     )  # tools / reasoning / vision / audio_in / audio_out
-    thinking_default: bool | None = None  # 三态：true / false / 缺省（跟随提供方）
+    thinking_default: str | None = None  # 档位字符串；None = 不传、跟提供方默认（§4.3.1）
+    thinking_efforts: list[str] = field(default_factory=list)  # 该模型支持的档位原样列表
+    thinking_off_supported: bool = False  # 是否支持显式关闭（如 OpenAI none / DeepSeek disabled）
     model_kind: str | None = None  # 本地投影专用：chat / decision（None = 由 api_format 决定）
 
 
@@ -248,10 +253,53 @@ def _parse_models(entry: dict, pid: str, path: Path) -> list[LLMModel]:
                 request_name=str(model.get("request_name", mid)),
                 context_length=model.get("context_length"),
                 capabilities=[str(c) for c in model.get("capabilities", [])],
-                thinking_default=model.get("thinking_default"),
+                **_parse_thinking(model, pid, mid, path),
             )
         )
     return models
+
+
+def _parse_thinking(model: dict, pid: str, mid: str, path: Path) -> dict:
+    """解析模型思考档位元信息（§4.3.1：原样档位表 + 是否支持显式关闭）。
+
+    `thinking_default` 是档位字符串（None = 不传、跟提供方默认）；旧的布尔口径已废弃，
+    这里直接拒绝并提示迁移，避免静默把 false 当成档位。
+    """
+    default = model.get("thinking_default")
+    if default is not None and not isinstance(default, str):
+        raise ProviderConfigError(
+            str(path)
+            + "：provider "
+            + pid
+            + " 的模型 "
+            + mid
+            + ' 的 thinking_default 必须是档位字符串（如 "low"），布尔口径已废弃（§4.3.1）'
+        )
+    thinking = model.get("thinking", {})
+    if not isinstance(thinking, dict):
+        raise ProviderConfigError(
+            str(path) + "：provider " + pid + " 的模型 " + mid + " 的 thinking 必须是表"
+        )
+    efforts_raw = thinking.get("efforts", [])
+    if not isinstance(efforts_raw, list):
+        raise ProviderConfigError(
+            str(path) + "：provider " + pid + " 的模型 " + mid + " 的 thinking.efforts 必须是数组"
+        )
+    off_supported = thinking.get("off_supported", False)
+    if not isinstance(off_supported, bool):
+        raise ProviderConfigError(
+            str(path)
+            + "：provider "
+            + pid
+            + " 的模型 "
+            + mid
+            + " 的 thinking.off_supported 必须是布尔值"
+        )
+    return {
+        "thinking_default": default,
+        "thinking_efforts": [str(level) for level in efforts_raw],
+        "thinking_off_supported": off_supported,
+    }
 
 
 def load_providers(path: str | Path) -> ProviderConfig:

@@ -8,6 +8,8 @@
 - `character.list()` —— 角色列表（cid / 可读名 / 目录）
 - `character.resolve(cid=None)` —— 选定 cid：显式给的校验存在，否则空目录时
   首次**播种**默认角色（幂等），已有角色时返回默认那个
+- `character.thinking(cid)` / `character.error_text(cid)` —— 角色级思考档位 /
+  报错文案（None = 不覆盖，由调用方回落模型级 / 全局）
 
 后续演进：世界观 / 人际关系 / 成长轨迹（占位文件已建，填内容即拼进人设）。
 """
@@ -43,12 +45,24 @@ def _resolve(cid: str | None = None) -> str:
     return get_store().resolve(cid)
 
 
+def _thinking(cid: str) -> str | None:
+    """该角色的思考档位（None = 不覆盖模型级；§4.3.1）。"""
+    return get_store().thinking(cid)
+
+
+def _error_text(cid: str) -> str | None:
+    """该角色的报错文案（None = 回落全局；§4.27⑬）。"""
+    return get_store().error_text(cid)
+
+
 def register() -> None:
     """注册 character 的总线服务（由组装根按模块开关显式调用）。"""
     # 注册为统一服务：任何模块经 call("character.*") 取角色信息
     provide("character.system_prompt", _system_prompt)
     provide("character.list", _list)
     provide("character.resolve", _resolve)
+    provide("character.thinking", _thinking)
+    provide("character.error_text", _error_text)
 
 
 __all__ = [

@@ -14,9 +14,25 @@ from __future__ import annotations
 import json
 
 from .message import ChatRequest, Message, MessageRole
+from .thinking import THINKING_OFF
 
-# DeepSeek 系关闭思考模式的请求体（带 tools 时默认开启思考，导致首字延迟）
+# 显式关闭思考的请求体（DeepSeek 系兼容；带 tools 时默认开启思考，导致首字延迟）
 _THINKING_DISABLED_BODY = {"type": "disabled"}
+
+
+def apply_thinking(body: dict, request: ChatRequest) -> None:
+    """把思考档位原样写进请求体（§4.3.1：不映射档位，只做原样透传）。
+
+    None / 空串不传（跟提供方默认）；"off" 发各协议通用的关闭体；
+    其它档位字符串原样放进 reasoning_effort，由提供商自己解释。
+    """
+    level = request.thinking
+    if not level:
+        return
+    if level == THINKING_OFF:
+        body["thinking"] = _THINKING_DISABLED_BODY.copy()
+    else:
+        body["reasoning_effort"] = level
 
 
 def _message_to_openai(msg: Message) -> dict:
@@ -75,7 +91,5 @@ def to_openai_chat_body(request: ChatRequest, request_name: str) -> dict:
         ]
     if request.tool_choice is not None:
         body["tool_choice"] = request.tool_choice
-    if request.thinking is False:
-        # DeepSeek 系：显式关闭思考模式（默认开启导致首字延迟）
-        body["thinking"] = _THINKING_DISABLED_BODY
+    apply_thinking(body, request)
     return body

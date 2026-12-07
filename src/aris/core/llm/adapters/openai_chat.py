@@ -11,6 +11,7 @@ import json
 from collections.abc import Iterator
 
 from ..config import LLMProvider
+from ..formatters import apply_thinking
 from ..message import ChatRequest, Message, MessageRole
 from .base import StreamDelta
 
@@ -70,8 +71,7 @@ def build_body(request: ChatRequest, request_name: str) -> dict:
         ]
     if request.tool_choice is not None:
         body["tool_choice"] = request.tool_choice
-    if request.thinking is False:
-        body["thinking"] = {"type": "disabled"}
+    apply_thinking(body, request)
     return body
 
 

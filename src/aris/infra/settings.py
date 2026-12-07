@@ -87,7 +87,9 @@ class Settings(BaseSettings):
     llm_providers_file: Path = Field(default_factory=lambda: paths.config_dir() / "providers.toml")
     llm_fallback_timeout: float = 30.0
     llm_first_token_stall: float = 3.0  # 首字占位：超过该秒数无产出先显示预设提示语
-    llm_error_message: str = "Someone tell Morin there's some problem with my AI."
+    # 报错文案（§4.27⑬）：本轮无法完成时发给用户的一句话；四态见 core/llm/error_text.py
+    llm_error_mode: Literal["off", "raw", "auto", "custom"] = "custom"
+    llm_error_text: str = "help"  # custom 态的文字；角色级 character.toml 的 error_text 优先
 
 
 @lru_cache

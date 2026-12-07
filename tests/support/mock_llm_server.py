@@ -123,6 +123,7 @@ class _Handler(BaseHTTPRequestHandler):
 
         scenario = mock.scenario_for(pid, model)
         mock.count_request(pid, model)
+        mock.record_body(pid, model, body)
 
         with mock.lock:
             status = int(scenario.errors.pop(0)) if scenario.errors else None
@@ -223,6 +224,7 @@ class MockLLMServer:
         self.scenarios: dict[tuple[str, str], Scenario] = {}
         self.scripts: dict[tuple[str, str], list[Scenario]] = {}
         self.counts: dict[tuple[str, str], int] = {}
+        self.bodies: list[tuple[str, str, dict]] = []  # (pid, model, 请求体) 按到达顺序
         self.models: dict[str, list[str]] = {}
         self.port = self._httpd.server_address[1]
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
@@ -282,6 +284,21 @@ class MockLLMServer:
     def request_count(self, pid: str, model: str) -> int:
         with self.lock:
             return self.counts.get((pid, model), 0)
+
+    def record_body(self, pid: str, model: str, body: dict) -> None:
+        with self.lock:
+            self.bodies.append((pid, model, body))
+
+    def last_body(self, pid: str | None = None, model: str | None = None) -> dict:
+        """最近一次匹配请求体（None = 不按该维度过滤）；没请求过返回空 dict。"""
+        with self.lock:
+            for body_pid, body_model, body in reversed(self.bodies):
+                if pid is not None and body_pid != pid:
+                    continue
+                if model is not None and body_model != model:
+                    continue
+                return body
+        return {}
 
     def total_requests(self) -> int:
         with self.lock:

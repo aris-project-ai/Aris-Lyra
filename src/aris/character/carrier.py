@@ -31,6 +31,16 @@ CHARACTERS_DIR = "characters"
 CHARACTER_FILE = "character.toml"
 # 人设字段（顺序即播种时写入 toml 的顺序）
 _PROFILE_FIELDS = ("name", "intro", "personality", "tone", "boundaries")
+# 可选字段：只有显式给了才写进 character.toml（缺省 = 不覆盖全局）
+_OPTIONAL_FIELDS = ("thinking", "error_text")
+
+
+def _optional_str(value: object) -> str | None:
+    """可选字符串：None / 空串归一成 None（缺键 = 不覆盖）。"""
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
 
 
 def _meaningful(text: str) -> bool:
@@ -60,6 +70,8 @@ class CharacterProfile:
     worldview: str = ""
     relations: str = ""
     growth: str = ""
+    thinking: str | None = None  # 思考档位（§4.3.1）；None = 不覆盖模型级
+    error_text: str | None = None  # 角色级报错文案（§4.27⑬）；None = 回落全局
 
     def system_prompt(self) -> str:
         """拼出该角色的系统提示词（三段文本有内容时追加成小节）。"""
@@ -91,6 +103,10 @@ def _render_toml(values: dict[str, str]) -> str:
     """按固定字段顺序生成 character.toml 文本。"""
     lines = ["# 角色载体（v1.0 M2）：改名 / 改人设不影响 cid", ""]
     lines.extend(f"{key} = {_toml_str(values.get(key, ''))}" for key in _PROFILE_FIELDS)
+    for key in _OPTIONAL_FIELDS:
+        value = values.get(key)
+        if value:
+            lines.append(f"{key} = {_toml_str(value)}")
     return "\n".join(lines) + "\n"
 
 
@@ -140,11 +156,21 @@ class CharacterStore:
             personality=str(data.get("personality") or ""),
             tone=str(data.get("tone") or ""),
             boundaries=str(data.get("boundaries") or ""),
+            thinking=_optional_str(data.get("thinking")),
+            error_text=_optional_str(data.get("error_text")),
             **texts,
         )
 
     def system_prompt(self, cid: str) -> str:
         return self.load(cid).system_prompt()
+
+    def thinking(self, cid: str) -> str | None:
+        """该角色的思考档位（None = 不覆盖，用模型级 thinking_default）。"""
+        return self.load(cid).thinking
+
+    def error_text(self, cid: str) -> str | None:
+        """该角色的报错文案（None = 回落全局 settings.llm_error_text）。"""
+        return self.load(cid).error_text
 
     def create(
         self,

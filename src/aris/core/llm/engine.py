@@ -30,6 +30,7 @@ from .adapters.base import StreamDelta
 from .config import LLMModel, LLMProvider, ProviderConfig, ProviderConfigError
 from .errors import LLMError, is_retryable
 from .message import ChatRequest
+from .thinking import resolve_thinking_level
 from .transport import stream_chat
 
 
@@ -90,32 +91,45 @@ class LLMEngine:
         *,
         timeout: float,
         first_token_stall: float,
-        error_message: str,
+        error_mode: str = "custom",
+        error_text: str = "help",
     ):
         self.providers = providers
         self.timeout = timeout  # 总体超时预算（秒）
         self.first_token_stall = first_token_stall  # 首字占位阈值（秒）
-        self.error_message = error_message
+        self.error_mode = error_mode  # 四态：off / raw / auto / custom（§4.27⑬）
+        self.error_text = error_text  # custom 的全局文案（角色级由调用方传入覆盖）
         # 注册为统一服务（实例自注册，重名覆盖会记警告）
         provide("llm.stream", self.stream)  # 纯文本流式（简单场景）
         provide("llm.deltas", self.stream_deltas)  # 完整增量流式（agent loop 用）
 
     # ------------------------------------------------------------------ 服务入口
 
-    def stream(self, request: ChatRequest) -> Iterator[str]:
-        """纯文本流式：过滤掉完成事件与首字占位，只产出真实文本增量。"""
-        for d in self.stream_deltas(request):
+    def stream(self, request: ChatRequest, *, error_text: str | None = None) -> Iterator[str]:
+        """纯文本流式：过滤掉完成事件与首字占位，只产出真实文本增量。
+
+        error_text：角色级报错文案（custom 态优先于全局）；None = 用全局。
+        """
+        for d in self.stream_deltas(request, error_text=error_text):
             if d.content and not d.stall:
                 yield d.content
 
-    def stream_deltas(self, request: ChatRequest) -> Iterator[StreamDelta]:
-        """完整流式增量（含流结束的完成事件与首字占位）。"""
-        yield from self._stream_deltas(request)
+    def stream_deltas(
+        self, request: ChatRequest, *, error_text: str | None = None
+    ) -> Iterator[StreamDelta]:
+        """完整流式增量（含流结束的完成事件与首字占位）。
+
+        error_text：角色级报错文案（custom 态优先于全局）；None = 用全局。
+        """
+        yield from self._stream_deltas(request, role_error_text=error_text)
 
     # ------------------------------------------------------------------ 单链 fallback
 
-    def _stream_deltas(self, request: ChatRequest) -> Iterator[StreamDelta]:
+    def _stream_deltas(
+        self, request: ChatRequest, *, role_error_text: str | None = None
+    ) -> Iterator[StreamDelta]:
         """单链执行：起点 → 重试一次 → fallback 链 → 占位。"""
+        stall_text = self._stall_text(role_error_text)
         chain = [request.model_id, *self.providers.fallback_models]
         # 去重保序：起点若也在链里不重复跑
         seen: set[str] = set()
@@ -158,7 +172,9 @@ class LLMEngine:
                 ran_tools = False
                 runner = self._start_entry(provider, effective, attempt_timeout)
                 try:
-                    for delta in self._consume_attempt(runner, stall_deadline, stall_state):
+                    for delta in self._consume_attempt(
+                        runner, stall_deadline, stall_state, stall_text
+                    ):
                         produced = bool(
                             (delta.content and not delta.stall)
                             or delta.reasoning
@@ -176,7 +192,11 @@ class LLMEngine:
                     if emitted or ran_tools:
                         # 已吐真实内容 / 已执行工具：不切换，直接错误处理
                         logger.error("中途失败且已产出，进入错误处理（不切换）")
-                        yield from self._handle_failure(e, stall_emitted=stall_state["emitted"])
+                        yield from self._handle_failure(
+                            e,
+                            stall_emitted=stall_state["emitted"],
+                            role_error_text=role_error_text,
+                        )
                         return
                     if not is_retryable(e) or attempt >= attempts:
                         if is_start and first_error is None:
@@ -188,7 +208,11 @@ class LLMEngine:
 
         logger.error("fallback 链走完仍失败，进入错误处理")
         error = first_error or LLMError("所有提供方均失败")
-        yield from self._handle_failure(error, stall_emitted=stall_state["emitted"])
+        yield from self._handle_failure(
+            error,
+            stall_emitted=stall_state["emitted"],
+            role_error_text=role_error_text,
+        )
 
     # ------------------------------------------------------------------ 条目执行
 
@@ -203,16 +227,28 @@ class LLMEngine:
     def _effective_request(
         self, request: ChatRequest, model: LLMModel | None, ref: str
     ) -> ChatRequest:
-        """未显式指定 thinking 时，按该模型配置的 thinking_default 解析。"""
-        if request.thinking is None and model is not None and model.thinking_default is not None:
-            return replace(request, thinking=model.thinking_default)
-        return request
+        """按「请求级 > 模型级 > 提供方默认」解析思考档位（§4.3.1，非思考模型忽略）。"""
+        level = resolve_thinking_level(request.thinking, model)
+        if level == request.thinking:
+            return request
+        return replace(request, thinking=level)
+
+    def _stall_text(self, role_error_text: str | None) -> str:
+        """首字占位文案：off 不出现；其余态沿用 custom 文字（此时还没有具体报错）。"""
+        if (self.error_mode or "").strip().lower() == "off":
+            return ""
+        from .error_text import format_llm_error
+
+        return format_llm_error(
+            "custom", None, global_text=self.error_text, role_text=role_error_text
+        )
 
     def _consume_attempt(
         self,
         runner: _StreamRunner | _LocalRunner,
         stall_deadline: float,
         stall_state: dict,
+        stall_text: str,
     ) -> Iterator[StreamDelta]:
         """串行消费一个后台流：到占位时点仍无产出先吐占位，其余增量透传。
 
@@ -225,7 +261,8 @@ class LLMEngine:
                 wait = stall_deadline - time.monotonic()
                 if wait <= 0:
                     stall_state["emitted"] = True
-                    yield StreamDelta(stall=True, content=self.error_message)
+                    if stall_text:
+                        yield StreamDelta(stall=True, content=stall_text)
                     wait = None
             else:
                 wait = None
@@ -243,9 +280,17 @@ class LLMEngine:
             yield item
 
     def _handle_failure(
-        self, error: Exception, *, stall_emitted: bool = False
+        self,
+        error: Exception,
+        *,
+        stall_emitted: bool = False,
+        role_error_text: str | None = None,
     ) -> Iterator[StreamDelta]:
-        """错误处理：记录日志、广播提醒、返回预设提示语（已占位不重复）。"""
+        """错误处理：记录日志、广播提醒、按四态产出报错文案（一轮最多一条）。
+
+        role_error_text：角色级 character.toml 的 error_text（custom 态优先于全局）；
+        由调用方（turn 层）解析后传入 —— engine 不认识 cid、不调总线。
+        """
         logger.error(f"LLM 调用失败（{error.__class__.__name__}）: {error}")
         from .notify import broadcast
 
@@ -253,8 +298,18 @@ class LLMEngine:
             "Aris LLM 连接异常",
             f"所有提供方均失败：{error}",
         )
-        if not stall_emitted:
-            yield StreamDelta(content=self.error_message)
+        if stall_emitted:
+            return  # 已发过首字占位，本轮不再补报错文案
+        from .error_text import format_llm_error
+
+        text = format_llm_error(
+            self.error_mode,
+            error,
+            global_text=self.error_text,
+            role_text=role_error_text,
+        )
+        if text:
+            yield StreamDelta(content=text)
 
 
 class _LocalRunner:

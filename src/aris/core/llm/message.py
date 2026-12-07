@@ -96,7 +96,9 @@ class ChatRequest:
 
     format 标记请求格式（ApiFormat，当前仅 "chat"），格式化工具据此选择翻译方案。
     model_id 是统一模型 id（跨提供方共享），由 fallback 逻辑解析到具体提供方的请求名。
-    thinking：None 不传（跟提供方默认）；False 关闭思考模式（DeepSeek 系参数）。
+    thinking：思考档位（§4.3.1，原样透传、不做映射）。None 不传（跟提供方默认）；
+    "off" 表示显式关闭（模型 thinking.off_supported 为假时忽略）；其它字符串是该提供方的
+    原样档位名（如 "low" / "high" / "max"），原样发给提供商。
     """
 
     model_id: str
@@ -108,7 +110,7 @@ class ChatRequest:
     max_tokens: int | None = None
     tools: list[ToolDefinition] | None = None
     tool_choice: str | dict | None = None
-    thinking: bool | None = None
+    thinking: str | None = None  # 档位字符串；None = 不传，跟提供方默认（§4.3.1）
 
 
 def plain_chat(model_id: str, text: str, system: str | None = None) -> ChatRequest:

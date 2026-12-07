@@ -111,7 +111,8 @@ def build_engine() -> LLMEngine:
         providers,
         timeout=settings.llm_fallback_timeout,
         first_token_stall=settings.llm_first_token_stall,
-        error_message=settings.llm_error_message,
+        error_mode=settings.llm_error_mode,
+        error_text=settings.llm_error_text,
     )
 
 

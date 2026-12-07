@@ -38,7 +38,6 @@ def build_engine(
                 id=m["id"],
                 name=m["id"],
                 request_name=m["id"],
-                thinking_default=False,
             )
             for m in ps["models"]
         ]
@@ -62,7 +61,8 @@ def build_engine(
         ),
         timeout=ENGINE_TIMEOUT,
         first_token_stall=first_token_stall,
-        error_message=ERROR_MSG,
+        error_mode="custom",
+        error_text=ERROR_MSG,
     )
 
 
