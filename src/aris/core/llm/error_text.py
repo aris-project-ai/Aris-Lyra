@@ -31,8 +31,9 @@ RAW_MAX_CHARS = 300
 
 # raw 态脱敏：密钥 / 路径 / 调用栈 / 响应体一律抹掉（安全优先，宁可少给信息）
 _SANITIZERS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"(?i)(authorization|api[_-]?key|token)\s*[:=]\s*\S+"), r"\1=[已隐藏]"),
+    # Bearer 必须放在通用 key 规则之前，否则先吃掉 "Bearer" 会留下后面的 token
     (re.compile(r"(?i)bearer\s+[A-Za-z0-9._\-]+"), "Bearer [已隐藏]"),
+    (re.compile(r"(?i)(authorization|api[_-]?key|token)\s*[:=]\s*\S+"), r"\1=[已隐藏]"),
     (re.compile(r"sk-[A-Za-z0-9_\-]{6,}"), "[已隐藏]"),
     (re.compile(r"(?<![\w./])/(?:[\w.\-]+/){1,}[\w.\-]*"), "[路径]"),
     (re.compile(r"\b[A-Za-z]:\\[^\s]+"), "[路径]"),

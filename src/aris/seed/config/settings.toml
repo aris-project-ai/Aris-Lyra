@@ -11,3 +11,7 @@ language = "auto"
 
 # llm_fallback_timeout = 30.0   # 一次请求的总时间预算（秒），含 fallback 切换
 # llm_first_token_stall = 3.0   # 首字占位阈值（秒），超时先显示占位提示
+# 报错文案四态（§4.27⑬）：off 不出现 / raw 原始报错（已抹掉密钥、路径、调用栈、响应体）/
+# auto 映射摘要（超时 / 鉴权 / 网络 / 配额 / 未知）/ custom 自定义文字。
+# llm_error_mode = "custom"
+# llm_error_text = "help"       # custom 态发给用户的话；角色 character.toml 的 error_text 优先

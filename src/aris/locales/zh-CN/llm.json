@@ -1,0 +1,7 @@
+{
+  "llm.error.auto.timeout": "这次请求超时了，稍后再试一次吧。",
+  "llm.error.auto.auth": "连接模型服务时鉴权失败，请检查 API key。",
+  "llm.error.auto.network": "连不上模型服务，请检查网络后重试。",
+  "llm.error.auto.quota": "模型服务额度或权限不足，请检查账号配额。",
+  "llm.error.auto.unknown": "这一轮没能完成，请稍后再试。"
+}

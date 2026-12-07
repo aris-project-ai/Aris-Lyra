@@ -40,7 +40,8 @@ _FIELD_CATEGORY: dict[tuple[str, str], str] = {
     ("settings", "llm_providers_file"): "models",
     ("settings", "llm_fallback_timeout"): "models",
     ("settings", "llm_first_token_stall"): "models",
-    ("settings", "llm_error_message"): "models",
+    ("settings", "llm_error_mode"): "models",
+    ("settings", "llm_error_text"): "models",
     ("settings", "log_level"): "logs",
     ("settings", "language"): "ui",
 }
