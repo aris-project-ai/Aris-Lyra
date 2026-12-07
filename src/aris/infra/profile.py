@@ -41,6 +41,8 @@ PROFILE_FILES: tuple[str, ...] = (
     "notify.toml",
     "store.toml",
     "knowledge.toml",
+    "memory.toml",
+    "compact.toml",
     "tools.toml",
 )
 

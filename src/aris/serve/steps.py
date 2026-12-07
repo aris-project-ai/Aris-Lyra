@@ -236,6 +236,35 @@ def _probe_knowledge() -> str:
     return f"{info.get('docs', 0)} 文档 / {info.get('chunks', 0)} 块"
 
 
+def _probe_memory() -> str:
+    """探针：记忆库数量与状态（PG 未运行不算失败，与知识库同口径）。
+
+    记忆库是「一个库一个 schema（full）/ 一个文件（lite）」，**首次启动不建任何库**；
+    没有库是正常的 `uninitialized`，不是错误。
+    """
+    info: dict[str, Any] = call("memory.status") or {}
+    if not info:
+        raise RuntimeError("memory.status 未注册")
+    if not info.get("enabled", True):
+        return "已关闭（data/config/modules.toml: memory = false）"
+    if info.get("error"):
+        return f"降级：{info['error']}"
+    libraries = info.get("libraries", 0)
+    if not libraries:
+        return "尚无记忆库（创建角色时选择新建 / 复用）"
+    bound = info.get("bound", 0)
+    return f"{libraries} 个库，{bound} 个角色已绑定"
+
+
+def _start_memory() -> str:
+    """启动动作：按各角色绑定打开记忆库（幂等）。
+
+    只打开**已被角色绑定**的库，不遍历全部库、不做全量迁移——避免启动期长事务
+    （MEMORY.md §10「迁移时机」）。
+    """
+    return str(call("memory.start") or "")
+
+
 def _start_knowledge() -> str:
     """启动动作：建表 / 建索引 / 统计（幂等）。"""
     info: dict[str, Any] = call("knowledge.start") or {}
@@ -336,6 +365,13 @@ def build_steps(config: ServeConfig) -> list[ServeStep]:
             "knowledge",
             _probe_knowledge,
             start=_start_knowledge,
+            needs=("store.db",),
+        ),
+        ServeStep(
+            "memory",
+            "memory",
+            _probe_memory,
+            start=_start_memory,
             needs=("store.db",),
         ),
         ServeStep("mcp", "mcp", _probe_mcp),

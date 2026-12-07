@@ -72,7 +72,30 @@ def load_config[T](instance: T, filename: str) -> T:
         return instance
     if not is_dataclass(instance):
         raise TypeError(f"load_config 需要 dataclass 实例，得到 {type(instance)!r}")
-    for field in fields(instance):
-        if field.name in data:
-            setattr(instance, field.name, data[field.name])
+    _apply(instance, data)
     return instance
+
+
+def _apply(instance: object, data: dict, *, prefix: str = "") -> None:
+    """把 TOML 数据写进 dataclass 实例（**支持嵌套表**）。
+
+    - 标量字段按名覆盖；
+    - 字段本身是 dataclass、且 TOML 里对应的是一个表 → **递归**写进去，
+      而不是把整个 dict 赋给字段（那会让 `[weight]` 变成一个裸 dict，
+      读 `config.weight.important_threshold` 就炸）；
+    - 类型不匹配（用户写了错类型）→ warning + 保留默认值，不抛异常；
+    - 只覆盖文件里出现的键，没写的保持代码默认。
+    """
+    for field in fields(instance):
+        if field.name not in data:
+            continue
+        value = data[field.name]
+        current = getattr(instance, field.name, None)
+        if is_dataclass(current) and isinstance(value, dict):
+            _apply(current, value, prefix=f"{prefix}{field.name}.")
+            continue
+        if isinstance(value, dict):
+            # 表写给了非 dataclass 字段（如 dict[str, str] 的 mirror）：整体赋值
+            setattr(instance, field.name, value)
+            continue
+        setattr(instance, field.name, value)

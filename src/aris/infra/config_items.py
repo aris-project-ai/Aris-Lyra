@@ -14,7 +14,7 @@ import dataclasses
 import types
 import typing
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, is_dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Annotated, Any, get_args, get_origin
@@ -22,6 +22,7 @@ from typing import Annotated, Any, get_args, get_origin
 # 文件主名 → 分类 tab（顺序即展示顺序）；没登记的回落文件主名
 CATEGORY_MAP: dict[str, str] = {
     "chat": "chat",
+    "compact": "memory",  # 上下文压缩与记忆同属「整理历史」，放记忆 tab 的「高级记忆参数」下
     "search": "models",
     "decision": "decision",
     "memory": "memory",
@@ -49,6 +50,7 @@ _FIELD_CATEGORY: dict[tuple[str, str], str] = {
 # 模块归属：默认取文件主名，少数文件归到别的模块
 _MODULE_OF_FILE: dict[str, str] = {
     "chat": "behavior",
+    "compact": "behavior",  # 压缩作用于会话历史，归 chat（behavior 模块）
     "search": "behavior",
     "settings": "core",
     "logging": "core",
@@ -343,14 +345,44 @@ def _items_for(cls: type, entry: ConfigFile) -> Iterator[ConfigItem]:
     stem = _file_stem(entry.filename)
     module = _MODULE_OF_FILE.get(stem, stem)
     fallback_category = CATEGORY_MAP.get(stem, stem)
+    yield from _items_of(cls, entry, stem, module, fallback_category, "", None)
+
+
+def _items_of(
+    cls: type,
+    entry: ConfigFile,
+    stem: str,
+    module: str,
+    fallback_category: str,
+    prefix: str,
+    parent_section: str | None,
+) -> Iterator[ConfigItem]:
+    """递归产出一个配置类的全部项（**嵌套 dataclass 展开成 `a.b`**）。
+
+    嵌套不是为了炫技：契约里记忆参数本来就分节（`[weight]` / `[inject]` / `[retrieval]`…），
+    不展开的话设置页只会看到一个 `memory.weight` 对象，改都改不了。
+    """
     for field_info in _fields_of(cls):
         name = field_info.name
         if name in entry.exclude or name == "data_dir":
             continue
         annotation, item = _unwrap_annotated(field_info.type)
         item = item or Item()
+        # 嵌套 dataclass：展开成子项，section 路径 = 父 section + 本字段名
+        if is_dataclass(annotation) and not isinstance(field_info.default, dict):
+            child_section = f"{parent_section}.{name}" if parent_section else name
+            yield from _items_of(
+                annotation,
+                entry,
+                stem,
+                module,
+                fallback_category,
+                f"{prefix}{name}.",
+                child_section,
+            )
+            continue
         default = field_info.default
-        key = f"{stem}.{name}"
+        key = f"{stem}.{prefix}{name}"
         category = item.category or _FIELD_CATEGORY.get((stem, name), fallback_category)
         yield ConfigItem(
             key=key,
@@ -358,7 +390,7 @@ def _items_for(cls: type, entry: ConfigFile) -> Iterator[ConfigItem]:
             scope=entry.scope,
             module=module,
             category=category,
-            section=item.section,
+            section=item.section or parent_section,
             type=_type_name(annotation),
             default=default,
             control=_control(annotation, item, default),

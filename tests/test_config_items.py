@@ -63,8 +63,32 @@ def test_every_item_has_required_metadata() -> None:
         json.dumps(data)  # 必须 JSON 可序列化
 
 
+def _expected_paths(cls: type, exclude: tuple[str, ...]) -> list[str]:
+    """字段的期望键路径：嵌套 dataclass 递归展开成 `a.b`（与 _items_of 同口径）。"""
+    import dataclasses
+    import typing
+
+    hints = typing.get_type_hints(cls)
+    paths: list[str] = []
+    for field in dataclasses.fields(cls):
+        if field.name in exclude or field.name == "data_dir":
+            continue
+        annotation = hints.get(field.name, field.type)
+        if typing.get_origin(annotation) is typing.Annotated:
+            annotation = typing.get_args(annotation)[0]
+        if dataclasses.is_dataclass(annotation):
+            paths.extend(f"{field.name}.{sub}" for sub in _expected_paths(annotation, exclude))
+        else:
+            paths.append(field.name)
+    return paths
+
+
 def test_one_item_per_field() -> None:
-    """条目与 dataclass 字段一一对应：多写少写都算漂移。"""
+    """条目与 dataclass 字段一一对应：多写少写都算漂移。
+
+    嵌套表（`[weight]` 这类）会展开成 `weight.important_threshold`，
+    所以比对用的是点的路径而不是顶层字段名。
+    """
     import dataclasses
 
     config_registry.load_all()
@@ -72,8 +96,7 @@ def test_one_item_per_field() -> None:
     for cls, entry in ci._registry:
         if not dataclasses.is_dataclass(cls):
             continue  # pydantic 模型的字段由 _fields_of 统一处理，这里只查 dataclass
-        fields = [f.name for f in dataclasses.fields(cls)]
-        expected = [f for f in fields if f not in entry.exclude and f != "data_dir"]
+        expected = _expected_paths(cls, entry.exclude)
         actual = [item.key.split(".", 1)[1] for item in ci._items_for(cls, entry)]
         assert sorted(actual) == sorted(expected), f"{cls.__name__}: {actual} vs {expected}"
         class_count += 1
@@ -114,6 +137,7 @@ def test_config_items_service_marks_module_state() -> None:
             "behavior",
             "store",
             "knowledge",
+            "memory",
             "mcp",
             "webui",
             "inference",

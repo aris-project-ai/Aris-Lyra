@@ -1,0 +1,64 @@
+# 记忆模块（AMS）可调参数（随配置档）
+#
+# 全部是**扁平键**，不造「轻 / 标准 / 深」预设层——多一层预设就多一份要同步的真相。
+# 设置页默认隐藏，由「记忆」tab 的「高级记忆参数」统一放出（打开弹风险提示）；
+# CLI 用 `aris config show memory` 照常可见。
+#
+# 衰减常数（消失阈值 8 / 关键阈值 512 / 封顶 2048 / 三条半衰期）
+# **不在本文件**：它们是算法本身，调坏的表现是「记忆一夜全没」。
+
+# --- 权重与晋升 ---
+[weight]
+# 抽取时判「重要」的门槛；≥ 这个分直接进「重要」预设（2048 / H=73 天），立刻常驻
+important_threshold = 0.8
+# 中期 → 长期的滚动窗口（天）
+promote_window_days = 30
+# 窗口内被真实检索覆盖的不同自然日数（5~7）
+promote_distinct_days = 5
+
+# --- 注入四块的配额 ---
+[inject]
+key_max = 7                  # 关键记忆条数
+event_max = 10               # 近期事件条数
+event_days = 14              # 近期事件窗口（天）
+event_fallback_count = 5     # 空窗回退条数（不足就少给）
+people_max = 6               # 人物卡张数上限
+people_block_max_chars = 900 # 人物块总字数上限
+people_card = true           # 人物卡总开关（关掉只是不注入，事实照样抽取）
+fortnightly = true           # 两周记注入子开关（总开关见 [fortnightly] enabled）
+
+# --- 检索 ---
+[retrieval]
+rrf_k = 60                   # RRF 常数
+weight_lambda = 0.7          # 重排里权重项占比（final = λ×rel + (1-λ)×norm(w_eff)）
+mmr_lambda = 0.7             # MMR 去重强度
+fallback_hours = 6           # 兜底主动检索间隔（4~12）
+random_recall_hours_min = 2  # 随机回忆间隔下限
+random_recall_hours_max = 6  # 随机回忆间隔上限
+
+# --- 人物卡 ---
+[card]
+collapse_below = 20          # 重要度低于此值折叠进「其他」组
+prominent_count = 15         # 「重要角色」标签名额（不改变列表排序）
+
+# --- 事件抽取 ---
+[extract]
+max_rounds = 4               # 维护循环轮数上限
+max_events = 60              # 单次抽取事件条数上限（防输出截断）
+trigger_rounds = 10          # 未总结轮次阈值（兜底触发）
+
+# --- 角色笔记 ---
+[notes]
+max_count = 500              # 每角色笔记条数上限
+max_chars = 4000             # 单条字数上限（含首行标题）
+
+# --- 保留期 ---
+[storage]
+retention_days = 7           # 旧向量表保留天数（0=切换成功即删，上限 30）
+hits_retention_days = 90     # memory_hits 保留天数（晋升窗口只有 30 天）
+
+# --- 两周记 ---
+[fortnightly]
+enabled = true               # 总开关：关掉 = 不生成、不注入、检索也不再命中
+max_rounds = 6               # 维护循环轮数上限
+max_chars = 1200             # 正文长度上限

@@ -1,8 +1,50 @@
-"""memory 模块 —— 记忆系统（占位）。
+"""memory 模块 —— Aris 自己的记忆（对外名 **AMS**）。
 
-Embedding 提供方抽象：本地模型优先（Bekko-embedding-v1-a25m，待用户实测
-CPU 占用确认），Cloudflare Workers AI BGE-M3 作备选。
-每次会话启动需向用户确认当前采用的方案。
+`Aris Memorate System`：`Aris` 归属、`Memorate` 是名、`System` 是品类。全称只作对外文案，
+代码、CLI、配置与界面导航仍叫 `memory` /「记忆」。
 
-存储：PostgreSQL + pgvector（语义向量）+ 后期 GraphRAG（图谱）。
+定位不是检索工具，是**经历在角色身上留下的痕迹**：想起发生过的事、记得人、记得约定、
+带着情绪和关系继续生活。它不是对话历史（历史是原文），也不是知识库（外部资料），
+三者互相独立。
+
+分层（详见 `docs/process/v1/S10-memory-character.md` §6）：
+
+- `library/` —— 「库」这个概念：元信息自描述、物理隔离、逐库迁移；
+- `backends/` —— 两个后端同一套接口：full（PG + pgvector）/ lite（SQLite + FTS5）；
+- `recall/` —— 读路径：检索五步 + 注入四块；
+- `facts/` —— 事实层：实体消歧 / 人物卡 / 平台身份；
+- `maintain/` —— 写路径：事件抽取 / compact / 两周记（全在 chat 串行队列里跑）；
+- `notes.py` / `timeline.py` —— 角色笔记、大会话时间轴。
+
+**记忆库是角色的属性**，不是全局配置：一个角色绑一个库，`character.toml` 只存 `library_id`。
+没有库 = `uninitialized`（不是关闭、不是错误），此时**不暴露记忆工具**，其余功能照常。
 """
+
+from __future__ import annotations
+
+from loguru import logger
+
+from ..core import provide
+
+# memory 依赖的总线服务（本模块声明；serve 的 `services` 步骤启动时统一核验）
+REQUIRED_SERVICES: tuple[str, ...] = (
+    "store.connect",
+    "store.ready",
+    "store.vector.search",
+    "store.vector.upsert",
+    "store.vector.ensure_index",
+    "character.list",
+)
+
+
+def register() -> None:
+    """模块级注册（可关模块；serve.assemble 按开关显式调用）。"""
+    from .service import MemoryService
+
+    service = MemoryService()
+    provide("memory.status", service.status)
+    provide("memory.start", service.start)
+    logger.debug("模块已装配：memory")
+
+
+__all__ = ["REQUIRED_SERVICES", "register"]

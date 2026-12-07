@@ -1,0 +1,28 @@
+# 上下文压缩（compact）参数（随配置档）
+#
+# 这里压的是**会话历史**，不是记忆：把真实历史收成一条 kind=compact 的摘要行，
+# 记忆侧同时落一份 memory_entries(kind=compact)。所以本文件归 chat，不归 memory。
+#
+# 两个入口走**同一套流程**（① 事件抽取 → ② 摘要），不是两套规则：
+#   ① 上下文到达阈值时自动触发
+#   ② 用户输入 /#new
+
+# 触发方式：two_tier（默认，按上下文大小分两档）/ ratio（只按占比）
+mode = "two_tier"
+
+# --- two_tier 模式 ---
+# 上下文超过这个数 = 大窗口，压缩到 large_context_target
+large_context_threshold = 236000
+large_context_target = 200000
+# 小窗口档：压缩到 small_context_ratio × 当前上下文
+small_context_ratio = 0.85
+
+# --- ratio 模式 ---
+ratio = 0.85
+
+# 保留尾部原文条数（按对话消息计；工具中间轮不进 history，不占名额）
+tail_messages = 6
+
+# 任何比例上限 0.95，超过视为配置错误（不静默取默认）。
+# 实际阈值还会再取 min(配置阈值, 上下文上限 − 最大输出预留)，
+# 保证压缩调用本身有输出空间。

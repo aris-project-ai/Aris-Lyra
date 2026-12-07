@@ -118,6 +118,15 @@ def runtime_dir() -> Path:
     return data_root() / "runtime"
 
 
+def memory_dir() -> Path:
+    """记忆模块数据目录（`<data>/memory/`）：lite 库文件与媒体文件。
+
+    full 后端的表在 `pgdata/` 里（每库一个 schema），不在这里；这里只放
+    不依赖 PG 的东西，好让 memory-lite 用户也能用。
+    """
+    return data_root() / "memory"
+
+
 def notes_dir() -> Path:
     return data_root() / "notes"
 

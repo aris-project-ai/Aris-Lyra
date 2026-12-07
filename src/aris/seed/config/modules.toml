@@ -5,6 +5,7 @@
 store = true
 backup = true
 knowledge = true
+memory = true
 mcp = true
 behavior = true
 platforms = true

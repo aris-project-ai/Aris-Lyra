@@ -158,6 +158,7 @@ def test_builtin_steps_shape() -> None:
         "store.db",
         "store.embed",
         "knowledge",
+        "memory",
         "mcp",
         "inference",
         "platforms",
@@ -170,6 +171,7 @@ def test_builtin_steps_shape() -> None:
     assert [s.name for s in steps if s.blocks] == ["webui"]
     assert [s.name for s in steps if s.resident] == ["platforms", "webui"]
     assert {s.name: s.needs for s in steps}["knowledge"] == ("store.db",)
+    assert {s.name: s.needs for s in steps}["memory"] == ("store.db",)
 
     # 关掉预热时，store.embed 退化为「只探针、无启动动作」
     no_preload = {s.name: s for s in build_steps(ServeConfig(preload_embedding=False))}

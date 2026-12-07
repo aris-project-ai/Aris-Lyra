@@ -62,6 +62,14 @@ MODULES: tuple[ModuleSpec, ...] = (
         steps=("knowledge",),
     ),
     ModuleSpec(
+        "memory",
+        "记忆（AMS：事件 / 摘要 / 两周记 / 人物）",
+        "aris.memory",
+        depends_on=("store",),
+        services=("memory.",),
+        steps=("memory",),
+    ),
+    ModuleSpec(
         "mcp",
         "通用 MCP 客户端",
         "aris.mcp",
@@ -123,6 +131,7 @@ class ModulesConfig:
     store: bool = True
     backup: bool = True
     knowledge: bool = True
+    memory: bool = True
     mcp: bool = True
     behavior: bool = True
     platforms: bool = True

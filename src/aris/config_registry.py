@@ -20,6 +20,7 @@ from .infra.config_items import ConfigItem, config_file, iter_items
 def load_all() -> list[ConfigItem]:
     """登记并返回全部配置项（不看模块开关；只 import 配置模块，不连库）。"""
     from .behavior.conf import HttpRequestConfig, LoopConfig, SearchConfig
+    from .chat.compact_conf import CompactConfig
     from .chat.conf import ChatConfig
     from .core.conf import AuditConfig, NotifyConfig
     from .inference.conf import InferenceConfig
@@ -28,6 +29,7 @@ def load_all() -> list[ConfigItem]:
     from .infra.mirrors import _NetworkFile
     from .knowledge.conf import KnowledgeConfig
     from .mcp.conf import McpConfig
+    from .memory.conf import MemoryConfig
     from .serve.conf import ServeConfig
     from .store.conf import StoreConfig
     from .webui.conf import WebUIConfig
@@ -43,6 +45,8 @@ def load_all() -> list[ConfigItem]:
     config_file("settings.toml", scope="profile")(settings_module.Settings)
     config_file("store.toml", scope="profile", exclude=("mirror",))(StoreConfig)
     config_file("knowledge.toml", scope="profile")(KnowledgeConfig)
+    config_file("compact.toml", scope="profile")(CompactConfig)
+    config_file("memory.toml", scope="profile")(MemoryConfig)
     config_file("serve.toml", scope="global", exclude=("skip",))(ServeConfig)
     config_file("webui.toml", scope="global")(WebUIConfig)
     config_file("mcp.toml", scope="global", exclude=("servers",))(McpConfig)
