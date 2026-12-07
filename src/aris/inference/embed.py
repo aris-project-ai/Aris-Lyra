@@ -300,6 +300,7 @@ def identity() -> dict[str, Any]:
             "revision": "",
             "dimension": meta.effective_dimension,
             "loaded": False,
+            "similarity_floor": meta.similarity_floor,
         }
 
     artifact = entry.artifact()
@@ -311,6 +312,9 @@ def identity() -> dict[str, Any]:
         "revision": artifact.source_revision if artifact is not None else "",
         "dimension": dimension,
         "loaded": bool(loaded),
+        # 相似度地板：各向异性导致「语义无关」的余弦也不是 0。调用方判「相关」
+        # 必须用它做偏移（相对阈值），拿绝对阈值会把一切都判成相关（MEMORY.md §5.3）。
+        "similarity_floor": float(declared.get("similarity_floor", 0.0) or 0.0),
     }
 
 

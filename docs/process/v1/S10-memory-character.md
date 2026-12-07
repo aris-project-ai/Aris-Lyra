@@ -120,7 +120,7 @@
 | T2 ✅ | **库元信息**：`memory_library` 单行自描述、`mem_<id12>` / `libraries/<id>.sqlite` 推导、列库、`uninitialized` 探测 | `library/layout.py`、`meta.py`、`discovery.py` | A |
 | T2b ✅ | **`store/vector.py` 支持 schema 限定**（§7.1 的必修项）：`qualified()` + 各函数加可选 `schema`，schema 与表名各自校验 | `store/vector.py` | A |
 | T3 ✅ | **双套 DDL + 逐库迁移器**：`memory_migrations` 逐库记录，执行器对 full 切 schema、对 lite 连文件 | `migrations.py`、`library/upgrade.py` | A（真 PG） |
-| T4 | **衰减纯函数**：`w_eff` 连续曲线、三档预设、晋升判定、tie-break、`similarity_floor` 偏移 | `decay.py` | A |
+| T4 ✅ | **衰减纯函数**：`w_eff` 连续曲线、三档预设、晋升判定、tie-break、`similarity_floor` 偏移 | `decay.py` + `inference.embed.identity` 暴露地板 | A |
 | T5 | **full 后端**：entries / entities / facts / event_entities / hits / identities / chunks 读写 | `backends/full.py` | A（真 PG） |
 | T6 | **lite 后端**：SQLite 方言 + FTS5 trigram + 短词回退 LIKE | `backends/lite.py` | A |
 | T7 | **检索五步** | `recall/retrieve.py` | A |
