@@ -68,7 +68,7 @@ S6 只做地基，不做 WebChat 完整渲染、记忆抽取、Matrix 平台适�
 ### 4.2 会话与消息存储
 
 - `chat_sessions`：`cid`、`session_id`、覆盖的平台与聊天集合、起始/最后活跃时间、计数、状态 `active|closed`（**不设标题**：单一会话是时间切片，无命名需求，§8.4a）。每个 `cid` 最多一个 `active`，部分唯一索引强制。
-- `chat_messages`：`cid`、`session_id`、`seq`（会话内单调递增，与 `session_id` 组成主键）、`kind`（`user/assistant/system/compact`）、`speaker`、`sender_label`、`source`、`expects_reply`、`content`（含段头）、`blocks`、`tools`（仅 assistant，`[{name, ok}]`）、`occurred_at`、`covers_upto_seq`（仅 compact）。
+- `chat_messages`：`cid`、`session_id`、`seq`（会话内单调递增，与 `session_id` 组成主键）、`kind`（`user/assistant/system/compact`）、`speaker`、`sender_label`、`source`、`content`（含段头）、`blocks`、`tools`（仅 assistant，`[{name, ok}]`）、`occurred_at`、`covers_upto_seq`（仅 compact）。
 - 思考链两列：`reasoning_content` / `reasoning_blocks`。两列都不参与检索。
 - compact 是 `chat_messages` 中 `kind=compact` 的行，自带 `covers_upto_seq`；组装上下文 = 最后一条 compact 行 + `seq > covers_upto_seq` 的消息；旧 compact 保留但只有最新参与组装。
 - PG 不做事件表、不做 fold；JSONL 是留档，PG 是可重建物化结果。
@@ -297,4 +297,29 @@ uv run aris tui --help
 - 更新 `PROGRESS.md`、`todolist.md`、相关 `docs/forAiDoc/*` 契约。
 - 运行 `bash scripts/check.sh`、实跑 `serve`、记录验收结果。
 - 提交 feature/fix/docs 分支并 `--no-ff` 合回 `develop`。
-- **停下告诉开发者**：S6 已验收，准备 push/tag；由开发者开权限后再推送 `origin` + `upstream` 并打 `alpha-v0.6.1`，发完再关权限。
+- **停下告诉开发者**：S6 已验收，准备 push/tag；由开发者开权限后再推送 `origin` + `upstream` 并打 `alpha-v0.6.1`，发完再关权限。### §4.24 会话生命周期与提示词重建
+
+- **`/#new` 不是清空会话**：它是「上下文到阈值时的行为」——① 事件总结写记忆 → ② compact 摘要，
+  **两次调用**，与自动 compact 同一套流程，不另写逻辑（§4.21）。
+- **`/#new-s`**：强制开新会话（新 `session_id`），旧会话历史保留可查；用于 skills / 工具面 /
+  模型发生变化后想要干净上下文，或不想被旧摘要影响时。与 `/#new` 分开，不合并语义。
+  **会话状态机（`active` / `closed`、每 `cid` 唯一 active、事务内切换、执行时绑定）见 §4.4**；
+  `/#new-s` 走控制项队列，不直接写库。
+- **提示词相关变更统一标脏**：skills 导入 / 删除、工具开关、每角色模型绑定、平台绑定等会改变
+  system prompt 或工具面的操作，一律标 `prompt_dirty`；**下一轮请求前重建 `history[0]`**
+  （人设 + 工具提示 + skills 菜单），只付一次 cache miss，不要求重启、不要求新会话。
+- **工具开关的即时性**：工具定义每轮从 registry 现取，本来就立即生效；受影响的只是 system prompt
+  里的工具提示 / 技能菜单，由同一条重建兜住。
+- **重建失败**（如角色目录已被删除）：按「功能不可用 + error 日志」处理，不静默沿用旧 prompt。
+
+---
+
+### §4.3 多模态
+
+- **输入与输出都做适配**（不是所有模型全模态）。
+- 支持音频输入 / 输出的模型：直接走音频内容块；**v1 不接独立 STT / TTS**（语音链路留到语音批次）。
+- 消息模型要支持内容块（文本 / 图片 / 音频等），会影响会话落库、WebChat 渲染、记忆存储；
+  所以本域要在记忆落库之前完成消息模型定型。
+- 提供商能力（视觉 / 音频 / 工具 / 思考）由模型元信息或用户手填决定——**能力表不在本节重复定义**，
+  字段与来源见 §4.2「模型列表」（含 `图形理解` 标记）。
+

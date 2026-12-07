@@ -1,6 +1,6 @@
 # S2 WebUI 外壳与样式管线
 
-> 状态：进行中（2026-11-30 起；施工文档，完成后标「已完成」，`v1.0.0` 大体完成、`S14` 前再移入 `docs/archive/`）
+> 状态：已完成（2026-12-02；`v1.0.0` 大体完成、`S14` 前再移入 `docs/archive/`）
 > 契约：`docs/process/v1.0.0-plan.md` §4.1 + `docs/forAiDoc/WEBUI.md` §2/§3；TD 与设计图在 `docs/process/assets/webui-2026-11-01/`、`webui-2026-11-28/`
 > 代码入口：`webui/`（前端源码）、`src/aris/webui/`（Jinja + 路由）、`scripts/build-web.sh`
 > 事实查看：`aris web`、`bash scripts/build-web.sh`

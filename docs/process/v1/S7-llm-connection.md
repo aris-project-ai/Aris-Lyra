@@ -287,3 +287,512 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 - 本地双工（v1.x）。
 - 官方提供商预设 / 支持列表 / models.dev。
 - 旧配置自动迁移（明确不做）。
+### §4.12 决策模型
+
+- **决策模型不是 LLM，是单独一类（`decision provider`）**，不是对话模型/主模型，不是小模型兜底，不是 `openai_chat`/`openai_responses`/`anthropic_messages`，不是 `llm_error_mode`/`thinking`/`openai_live`/`full_duplex`；与 LLM 提供商**同一套基础设施但独立类型**；`api_format systemone/openai_decisions/local` + `decision.model` `provider/model`；不是 `default_model`/`fallback_models`；不参与 `memory`/`chat`。
+- 问题类型：boolean / choice / score；模型返回答案上的**概率分布**，不生成文本。
+- 用途：**自主回复 / 自主操作的门控**；输入组装好的上下文；**不用 LLM/小模型兜底**；成本低、延迟低。
+- 输入仍是组装好的上下文；输出结构化判定。
+- **协议不是聊天补全**（2026-11-20 复核）：
+  - **`/v1/systemone` 已是跨实现的标准**：TypeSafe 托管 Jev、Hugging Face Transformers
+    （`DecisionPipeline` / `AutoModelForDecision` / `DecisionConfig`，`transformers serve`）与
+    llama.cpp（带 decision 元数据的 GGUF，`llama-server`）都讲同一套
+    `state + questions → answers + probabilities`。llama.cpp 的端点**只对 decision GGUF 生效**，
+    普通 chat GGUF 不行；Transformers 可用 `--decision-config` 把普通 LLM 包成提示式 decision
+    pipeline，但那是模板打分、不是原生校准，**v1 不作为本地决策模型路径**。
+  - **TypeSafe System One**：`POST https://api.typesafe.ai/v1/systemone`，`Authorization: Bearer`；
+    体 `{ model, state, questions: { <id>: { type: noul|choice|score, instructions, criteria } } }`；
+    响应 `{ model, answers: { <id>: { type, noul | choice | score, confidence, probabilities? } }, usage }`；
+    另有 `GET /v1/models` 列模型；官方有 Python/JS SDK。托管模型的 `box` 类型 Aris 不用。
+  - **OpenAI Decisions**：`POST https://api.openai.com/v1/decisions`，`Authorization: Bearer`；
+    体 `{ model: "gpt-6-luna"（当前唯一支持）, input, questions: [{ type: predicate|choice|score, name, instructions }] }`；
+    响应 `answers` 数组，按 `name` 对应；单请求最多 400 问；支持图片与 JSON 输入、prompt caching。
+- **本地决策模型 = Aris 托管（2026-11-20 定）**：
+  - 它是**本地模型页里的一种模型类型**（与 chat / embedding 并列），下载、加载、卸载、显存与空闲卸载
+    都由 Aris 管理；**不是**「用户自己起一个 localhost server 再填 `base_url`」。用户自起的 Jev 兼容
+    server 属于**外部提供商**（走 HTTP），不进本地模型页。
+  - 能力标记 `decision`，跟 S5 的四层结构（model / artifact / backend / runtime）走；模型必须带
+    decision 元数据（GGUF decision 头；HF `DecisionConfig` 可作识别依据）。**v1 本地运行只承诺
+    llama.cpp 的 decision GGUF**；HF 原生模型要不要转 GGUF / 加后端，T10 验证后再定，不提前承诺。
+    普通 chat 权重不能声明该能力（Transformers 的提示式包装不是原生校准，v1 不用）。
+  - 运行时在推理 worker 内直接取决策结果，连接标记是 `local`（IPC），**不新造协议、不对用户开 HTTP 端口**；
+    主进程的 `systemone` 适配器只按 provider 来源（远端 HTTP / 本地 IPC）分支。`llama-cpp-python` 是否暴露 decision 入口**未验证**
+    （2026-11-20 查其仓库未见），`xllamacpp` 文档提供 `handle_systemone()`；S5 的 T10 先做绑定 spike 再定。
+  - **暂不推荐模型（2026-11-20 定）**：Aris 还没在中文群聊门控样例上实测过任何开源决策模型，v1.0
+    **不预置推荐清单、不写默认模型**；用户可自行添加，页面标「未验证」。候选与 benchmark 等测过再补，
+    **不凭榜单写推荐**。本地延迟也未实测，`timeout_seconds` 仍默认 2 s，实测后再调。
+  - 没有可用本地模型时，本地 provider 不可选；已绑定的本地模型加载失败时按下面的 fallback 降级。
+- **问题类型映射**（Aris 内部统一）：`bool → predicate / noul`、`Enum → choice`、`IntEnum → score`；
+  适配器把各来源响应归一成 `{ value, probabilities, confidence, score }`；其余 schema 类型直接拒绝、不发请求。
+- **不生成文本、不调工具、不流式、不 fallback 到 LLM**：工具循环留在生成式主模型那边；**决策 fallback 不是 chat fallback**；输出概率分布 `state + questions → answers + probabilities`.
+- **模式与默认（2026-11-03 定，2026-11-20 改引用）**：`decision.mode = off | dedicated`，**默认 `off`**；
+  `decision.model = "provider/model"` 只列决策协议族（`systemone` / `openai_decisions`）与本地
+  `local/<model>` 下带决策能力的模型；废弃 `decision.provider_id`。决策**没有 fallback 链**，
+  与对话 fallback 完全隔离；模型缺失 / 无效时按配置错误停用决策并降级到概率 / 规则。
+  **不做 `main_llm` 模式**：用主模型逐条判断的成本太高，宁可降级到概率 / 规则。
+- **配置落点（2026-11-11 定）**：独立 `<data>/config/<cfid>/decision.toml`（**随档**），扁平键：
+  `mode` / `model` / `timeout_seconds` / `answer_threshold` / `confidence_threshold` /
+  `history_size` / `batch_window` / `batch_max` / `min_interval` / `max_per_minute`。
+  设置页单开「决策模型（实验）」tab（§3.3）：`mode` 常显，其余项 `condition` 于 `mode != off`。
+  与 `chat.toml` 分开——并进聊天会让那个 tab 从 6 项变 16 项，语义也混（采样 vs 门控）。
+  **按聊天的门控参数**（`gate` / `probability`）不在这里，在 `platforms.toml` 的 `[[chats]]`（§4.4）。
+- **v1 不做的成本 / 频率项（2026-11-11 定）**：每日主动消息总量上限、token / 费用预算
+  （经济成本归提供商侧）都不在 v1；输出预算以后再说。门控自身的节流参数已在上面，不重复。
+- **硬原则**：任何功能都**不得以「存在决策模型」为前提**；没有决策模型时按概率 / 规则降级，
+  **只外接一个 LLM 也要能用 95% 以上功能**。
+- **v1 适配面**：`dedicated` = **`systemone` 适配器** + **`openai_decisions` 适配器**；
+  `systemone` 走两种连接——远端 HTTP（`api_format = "systemone"`）与本地 IPC
+  （`local/<model>`，Aris 托管的本地决策模型）；SGLang `/v1/decisions` 字段形状不同，不进 v1。
+- **置信度不足**：`confidence < 0.7`（可配）时按概率 / 规则降级（不做主模型复核）。
+  参考实测：hosted Jev 约 200 ms/次、$20/百万次。
+- **文档来源**（实现前复查）：`docs.typesafe.ai/api`、`developers.openai.com/api/docs/guides/decisions`、
+  `huggingface.co/docs/transformers`（DecisionPipeline / serve）、llama.cpp server 的 `/v1/systemone` 文档；
+  AG2 的 decision 实现可作字段对照参考，但**以官方文档为准**，不臆测字段。
+- **门控频率（2026-11-01 定，2026-11-11 补边界）**：**不是每条消息都决策**。只在「没被唤醒、
+  但处于候选状态」的消息上调用，并且做节流：同一聊天两次决策最小间隔（默认 5 s）、
+  每聊天每分钟上限（默认 6 次）、只在白名单聊天里生效；已唤醒（@ / 回复 / 前缀）的消息直接进对话，不走决策。
+  节流是**成本保险**，不是行为约束——不做「回复后冷却」，见 §4.4。
+- **密集时攒批（2026-11-03 定，2026-11-11 定稿）**：消息密集时**不逐条判**，先攒一小批再一次性决策：
+  **最后一条之后静默 2 s** 就判（期间每来一条重新计时），或**攒满 8 条立刻判**，先到先判。
+  两个参数都可配；不再有「窗口内达到 N 条顺延一次」「最长等到 10 s」这类中间层
+  （10 s 那一档在生态里对应的是「回复延迟」，不是决策窗口；见下）。
+  判「说」→ 用整批消息唤醒主模型一次（仍走串行队列）；判「不说」→ 进入节流等待。
+  依据：AstrBot 核心只有 0.1 概率、不攒批；enhance_mode 纯计数（`model_stack_size = 8`、无时间窗口）；
+  angel_heart 用静默窗口（点名 1 s，新消息重计时）；group_chat 的 1~10 s 是**回复延迟**。
+- **fallback（必须）**：没配置决策提供商、调用失败、超时（默认 2 s）时——**降级到「概率回复」**；
+  概率也没配就降级到「仅触发」模式；降级只记日志，不弹错误、不阻塞消息处理。
+- **决策输入（2026-11-11 定，2026-11-13 补入库口径）**：**本聊天**的内存环形缓冲（最近 20 条，可配；
+  **重启即丢**；判「说」时随命中消息一并写入 `chat_messages`，判「不说」则不落库，见 §4.4）
+  + 当前来源标签 + 角色状态摘要（若有）；缓冲里把**本批消息标出来**。不读全局单会话的历史——
+  单会话里混着别的平台的对话，用它判断「这个群现在该不该接话」等于瞎猜。
+  缓冲在**白名单过滤 + 去重之后**记录，包含已唤醒的消息（否则决策模型看不到自己在回谁）。
+  输出 boolean 概率，按阈值（默认 0.5）判定；不做文本生成、不进对话历史。
+  参照：AstrBot 的 `group_chat_context`、enhance_mode 的按会话 300 条、angel_heart 的秘书模型，
+  都是按聊天各存一份内存缓冲。
+- **与入站待处理缓冲的区别**：这里的环形缓冲**只服务决策模型**（最近 N 条、只读、重启即丢）；
+  已准入消息的排队与合批走 §4.4 的入站待处理缓冲，两者生命周期不同，**不合并存储**，
+  只共用攒批器实现。
+
+### §4.5 联网搜索
+
+**现状（2026-11-06 核对）**：`behavior/search/` 已有引擎池（`bing` / `tavily` / `exa`）、归一化
+`Result`、`EngineFailure`（带 provider / status / retry-after）、429 冷却、单次查询内每个引擎
+只试一次；壳层 `tools/web_search.py` 统一渲染 markdown。实现细节见 `docs/forAiDoc/WEB-SEARCH.md`。
+
+**v1 要改的**：把「固定三引擎 + `prefer_engine` 单值」换成 §3.5 的能力注册表（有序 + 可增删）。
+
+| 字段 | 说明 |
+|---|---|
+| `id` | `bing` / `tavily` / `exa` / 用户新建的 `user-<slug>` |
+| `kind` | `builtin` / `api`（Tavily 兼容协议）/ `mcp`（插件来源 v1.1） |
+| `enabled` | 内置可禁用；`auto` 不可禁用 |
+| 协议参数 | `api`：`base_url` + `api_key_env`（**只写环境变量名**，密钥仍在 `secrets.toml`）；`mcp`：`server` + `tool` |
+| 可删除性 | 内置不可删；用户新建可删 |
+
+- **顺序即 fallback 顺序**；`auto` 固定第一条（不可拖动、不可删），语义仍是「按查询语言分流」。
+- **fallback 顺序页**：顶部输入框写顺序（`bing,tavily,exa,…`），下方列表可拖动，双向实时同步。
+- **失败语义**：429 → 按 `retry-after` 冷却（缺省 60 s），冷却中的引擎直接跳过、不算失败；
+  其它失败记 warning 后试下一个；**全失败返回错误 JSON**，不把异常抛给模型层。
+- **Exa 特例**：走 MCP（`mcp.toml` 的 `[servers.exa]`）；MCP 未连接时该条显示「不可用 + 原因」，
+  不参与 fallback，也不记成搜索失败。
+- **落点（2026-11-11 定：方案 A）**：引擎注册表单独一个 `<data>/config/search_engines.toml`
+  （`[[engines]]` 数组，**顺序 = 写盘顺序**），与 `providers.toml` 同性质——结构化、走专用「搜索顺序」页；
+  `search.toml` 继续只放扁平键（超时 / 条数 / 截断），留在通用设置页。`prefer_engine` 随注册表退役。
+- **批次**：随 **S7 统一连接**做（注册表 + 搜索顺序页）；见 §5.1、§6。
+- **管理入口**：搜索页（WebUI）改顺序 / 启停 / 新建；也可以直接编辑上面那个 toml。
+  **不为此单开 CLI 子命令**——改配置用编辑器就够（AGENTS §2）。
+- **不做**：引擎健康度定时自检（频率与成本都没定）、结果缓存、跨会话搜索历史。
+
+**规则（沿用）**：
+
+- 内置 **Bing**：不可删除（`auto` 固定第一条）、可禁用；
+- 内置 Tavily / Exa：**可删除**（2026-11-18 定）；Tavily 无 key 时走 keyless 通道；
+- 用户新建：只支持 **Tavily 兼容协议**的第三方端点 + MCP 来源；
+- 插件提供：随插件启用出现、禁用后消失，不可单独删除（v1.1）。
+
+### §4.3.1 思考链 / Reasoning
+
+**现状（代码已有）**：
+- `core/llm/message.py::Message` 已有 `reasoning_content: str | None`
+- `core/llm/config.py::ModelConfig` 已有 `thinking_default: bool | None` 与 `capabilities` 含 `reasoning`
+  （v1 把 `thinking_default` 改成**档位字符串 | None**）
+- `core/llm/engine.py` 已在流式收集 `reasoning` 并在完成时写进 `Message`
+- `core/llm/transport.py` 已解析 `reasoning_content`（OpenAI / DeepSeek 兼容）
+- `behavior/loop.py` 已在 `Message` 里存 `reasoning_content`
+- **缺**：messages 表无 `reasoning_content` / `reasoning_blocks` 两列、compact 时处理、WebChat 历史显示、
+  档位配置、按协议回传
+
+**落库（B1，2026-11-18 定）**：
+- messages 表新增两列，均 NULLABLE、仅 assistant 消息有值：
+  - `reasoning_content TEXT`：纯文本思考链。用途：历史界面显示 + DeepSeek / OpenRouter 的文本回传。
+  - `reasoning_blocks JSONB`：**原样回传载荷**，形如
+    `{"format": "...", "provider": "...", "model": "...", "blocks": [...]}`。
+    用于 Anthropic `thinking` 块（含 `signature`）、OpenAI Responses 的 reasoning item（含
+    `encrypted_content`）、OpenRouter `reasoning_details` 等**不可重写**的结构。
+  - DeepSeek 直连的 `reasoning_blocks` 为 NULL：它的回传载荷就是 `reasoning_content` 纯文本。
+- **不归一化 blocks**：`reasoning_blocks` 按提供方原样存、原样回，不做跨协议转换
+  （避免 Open WebUI 式有损往返）；`reasoning_content` 只是显示与纯文本回传的投影。
+  Anthropic / Responses 能从 blocks 提取文本时同步填 `reasoning_content`；纯 encrypted 提取不到就为 NULL。
+- **流式过程中不写**，只在完成事件（`finish_reason`）时一次性写入，避免中间态污染。
+- 工具调用轮次也可能带 reasoning（AstrBot 做法），一并落库。
+- **不参与检索 / 查找**：记忆抽取、知识库检索、`chat.history.read` 的消费方都只读 `content`。
+- 组装上下文时**默认不加载**思考链（省 token）；只有「本次请求实际保存过 reasoning 且该会话存在思考链记录」
+  才从 PG 按需取。显示走历史查询，不走请求组装。
+
+**Compact 处理（2026-11-18 定）**：
+- **思考链不参与摘要**：compact 时只摘要 `content`，`reasoning_content` / `reasoning_blocks` 直接丢弃
+  （不进摘要提示词、不写进 compact 行）。
+  依据：AstrBot 的 compressor 只收集非 system 消息做摘要、ThinkPart 不进摘要上下文。
+- 如需回溯某轮的思考过程，去 PG 按 `message_id` / `session_id` 取原始消息；compact 行不存思考链。
+
+**显示**：
+- WebChat 历史消息气泡：用户开「思考链」开关（§4.1 已定三项开关之一）时，若该消息有 `reasoning_content`，渲染可折叠的思考区块；关闭时完全不渲染。
+- 流式阶段：实时渲染 `reasoning` delta（类型 `reasoning`），不等完成事件，用户可即时看到思考过程。
+
+**档位配置（2026-11-18 定，不发明统一抽象）**：
+- **不映射档位**。各提供商的档位名 / 语义不同，映射表必然漂移；Aris 只做**原样透传**：
+  模型元信息存提供商原样的档位表，角色 / 模型配置填原样值，请求原样发给提供商。
+- **模型元信息**（`providers.toml` 允许列表的元信息，缺失时用户手填）：
+  - `thinking.efforts: list[str]` —— 该模型支持的档位原样列表（如 `["low","high","max"]`），UI 只展示这些；
+  - `thinking.off_supported: bool` —— 是否支持显式关闭（如 OpenAI 的 `none`、DeepSeek 的 `disabled`）。
+  - `thinking_default` 随之从 `bool | None` 改为**档位字符串 | None**（`None` = 不传、跟提供方默认）。
+- **角色级**（`character.toml`）：`thinking: str | None`，填该模型 `efforts` 里的值或 off 标记；
+  `None` = 不覆盖 → 用模型级 `thinking_default`。非思考模型（`capabilities` 无 `reasoning`）设了也忽略。
+- **请求级**（`core/llm/message.py::Message.thinking`）：从 `bool | None` 改为**档位字符串 | None**
+  （v1.0 未发布，breaking 可接受）。优先级：请求级 > 角色级 > 模型级 > 提供方默认。
+- **UI**：设置页 / WebChat 的思考控件按当前模型的 `efforts` 渲染下拉；`off_supported=false` 时
+  off 项置灰（如 Claude Opus 5 这类总是思考的模型，Polyant 的做法是锁定开、只留档位）。
+
+**回传（2026-11-20 定：响应驱动的协议续接）**：
+- **有则回传，无则不伪造**：
+  - `reasoning_content`（纯文本）：实际保存过的 assistant 消息原样回传；未保存过 reasoning 的 assistant 历史不补字段、不填空。
+  - `reasoning_blocks`（原始结构化状态，含签名 / 加密 / details）：同 `provider.id + base_url + model` 时原样回传；provider、model、base_url 任一变更即停用，不跨协议转换、不跨模型回传。
+- **不伪造**：
+  - 没有 reasoning 的普通 assistant 历史不补字段、不填 `" "` 或 `""`；
+  - 只有**由 Aris 自己合成的 tool-call 轮次**（如知识注入工具），才在已验证兼容的路径上按占位策略处理；不做全局自动补占位。
+- **原始结构只在同连接同模型下重放**：
+  - 同 `provider.id + base_url + model`：回传 `reasoning_blocks`；
+  - provider、model、base_url 任一变更：只回文本，不回原始 blocks。
+- **不设全局占位配置**：删除 `thinking_replay_missing`；OpenRouter 实测空串 `""` 会被拒，单空格 `" "` 可用，仅在极少数合成轮次按已验证策略单独处理，不提前铺开。
+- **跨模型 / 换连接**：只丢 `reasoning_blocks`，纯文本也不默认跨模型传；同 provider+model 且同连接时才可能保留文本。
+- **同模型重试 / 工具循环不丢**；切回原模型仍可回传 blocks。
+- **失败处理**：回传构造不做运行时探测；提供方拒绝按普通错误 / fallback 处理，不自动降级改请求。
+
+**OpenRouter 支持（2026-11-19 定）**：
+- v1 **不做官方预设**（用户手动新建连接、填 base_url / key 名 / 模型）；OpenRouter 按
+  OpenAI Chat Completions 兼容连接接入，`base_url = "https://openrouter.ai/api/v1"`，
+  `api_key_env = "OPENROUTER_API_KEY"`（值放 `secrets.toml`）。
+- 模型用 OpenRouter 的 slug 作为 provider 内的 `id` / `request_name`（如
+  `deepseek/deepseek-v4-pro`）；完整标识是 `openrouter/deepseek/deepseek-v4-pro`。
+  直连同名模型是 `deepseek/deepseek-v4-pro`，两者是不同模型条目；不做统一 id。
+- Chat 响应同时可能有 `reasoning`（纯文本）、`reasoning_details`（数组）和 `reasoning_content`（别名）；
+  S7 三者都解析：纯文本进 `reasoning_content`，数组原样进 `reasoning_blocks`
+  （`format="openrouter-chat"`）。
+- 回传按响应驱动策略：同 provider+model 有 `reasoning_details` 就原样回（顺序不可重排、
+  不可修改）；没有就回 `reasoning_content`（OpenRouter 官方别名，等价于 `reasoning`）；
+  两者都缺且实际保存过 reasoning 时填单空格 `" "`，无则不补字段。所有经 OpenRouter 的模型共用同一套，
+  **不按 slug 分支**。
+
+**提供商差异（2026-11-18 查官方文档，逐条核实）**：
+
+| 提供商 / 协议 | 请求参数 | 响应字段 | 官方来源 |
+|---|---|---|---|
+| **OpenAI Chat Completions** | `reasoning_effort: none \| minimal \| low \| medium \| high \| xhigh \| max`（默认 `medium`） | 响应无独立 reasoning 字段（reasoning 计入 output） | developers.openai.com/api/docs/api-reference/chat/create |
+| **OpenAI Responses** | `reasoning: {effort, context: auto \| current_turn \| all_turns}` | `reasoning` 对象（含 `summary` / `content`） | developers.openai.com/api/docs/api-reference/responses/create |
+| **DeepSeek Chat Completions** | `thinking: {type: enabled \| disabled}`（`extra_body`）+ `reasoning_effort: low \| high \| max`（默认 high） | `reasoning_content` | api-docs.deepseek.com/guides/thinking_mode |
+| **DeepSeek Responses / Anthropic 格式** | `reasoning: {effort: none \| low \| high \| max}` 或 `output_config: {effort: low \| high \| max}` | 同上 | 同上 |
+| **Anthropic Messages** | 旧 manual：`thinking: {type: enabled, budget_tokens: N}`（≥1024、< max_tokens；**4.7+ 已废弃会 400**）；新 adaptive：`thinking: {type: adaptive}` + `output_config: {effort}` | `thinking` 块（带 `signature`） | docs.anthropic.com/en/docs/build-with-claude/extended-thinking |
+| **OpenRouter Chat Completions** | `reasoning: {effort, max_tokens, enabled, exclude}`（统一参数；`include_reasoning` 为旧别名） | `reasoning`（string）+ `reasoning_details`（array）；`reasoning_content` 是 `reasoning` 的官方别名 | openrouter.ai/docs/guides/best-practices/reasoning-tokens |
+
+注意：
+- DeepSeek 官方有「请求档位 → 实际推理力度」映射表（minimal/low→low，medium/high/xhigh→high，max/ultra→max），
+  **映射在提供商侧完成，我们不背**；透传即可。
+- 思考模式下 DeepSeek 的 `temperature` / `presence_penalty` / `frequency_penalty` 无效（官方明示），
+  设置页对思考模型应提示或禁用这三项。
+- Anthropic 改 `budget_tokens` / 切换思考模式会使 prompt cache 失效（官方明示），频繁改档要记日志提示。
+- OpenRouter 的 `reasoning_details` 顺序不可重排、不可修改；`reasoning_content: ""` 会被拒
+  （400/500），非空占位 `" "` 可用（open-webui #34177）。
+- OpenRouter 的 DeepSeek 模型同样要求有 reasoning_content 即回传；不按是否带 tools 判断。
+  这是 OpenRouter 后端映射到 DeepSeek 官方约束，不是 OpenRouter 另加的规则。
+
+**能力表**：模型元信息里的 `capabilities` 含 `reasoning` → 设置页显示「支持思考」；用户可手动勾/改。
+
+**批次落点**：S6（消息模型定型 + messages 表加 `reasoning_content` / `reasoning_blocks` 两列）、
+S7（能力表 + 按协议回传 + 响应驱动协议续接 + 请求参数透传 + 档位配置 +
+OpenRouter 手动连接）、S8（WebChat 历史渲染）。
+
+**图片发送投影（2026-11-03 定，AstrBot 同思路）**
+
+- 消息里的图片**始终原样落库**（内容块 + `<data>/` 文件）；发送给模型只是**投影**，不改历史。
+- 投影规则按当前模型的 `图形理解` 能力：
+  - **支持** → 原生内容块发图；
+  - **不支持** → 若开了「图片转述」→ 先转成文字描述再发；否则换成占位文本（如 `[图片]`），界面提示「当前模型看不到图」。
+- **图片转述**（`multimodal.toml`，**随档**）：`image_caption.enabled`（**默认关**）、`provider` / `model`
+  （指定一个视觉模型，可与主模型同一个连接）、`prompt`（可改，默认中文描述）；
+  转述结果按**图片内容 hash 缓存**，同一张图只转一次；转述失败 → 退回占位 + 记日志，不阻断对话。
+- **发送前预处理**（照 AstrBot，默认值可配）：最长边 **1280**（不放大）、编码后**严格小于 512 KiB**、
+  自动修正方向、含透明通道用 PNG、GIF / 动图均匀抽 **9 帧拼 3×3**；重新编码时剥掉无用元数据。
+  原始文件不动，预处理只生成发送用的预览；**预览按需生成、按内容 hash 缓存**（不逐轮重算）。
+- **图片发送模式（2026-12-03 定）**：`multimodal.toml [image] send_original`（默认 `false`）——`false` = 发送预处理后的
+  预览；`true` = **原图直发**（跳过缩放 / 重编码 / 抽帧 / 剥元数据 / EXIF 转向，原字节直发，质量优先；
+  代价是更大的请求体与视觉 token）。转述输入跟随同一模式。多图原图可能超提供方请求体上限，
+  提供方报错走正常错误路径，**不做自动回落**（实测后再议请求级预算）。
+
+**全模态范围（2026-11-08 定）**
+
+- **v1 不做视频内容块、不做实时视频**；内容块保留 `type` 扩展位，v1.x 再评估。
+- **实时双工曾进 v1.0，2026-11-26 整体移出**（见 §4.28）；v1 的音频侧只做内容块，
+  **不做独立 STT / TTS**，也不做双工会话。
+- **音频做**：语音输入 / 输出作为内容块与能力适配的一部分，模型能直接收发音频就走内容块；
+  **v1 不做独立 STT / TTS 管线**（见本节开头）。
+  这也是「全模态」在 v1 的实际落点——**音频侧走内容块，视频侧不做**。
+
+### §4.2 LLM 连接与提供商重构
+
+**结论：provider = connection，只留一层。** 一个 provider 就是一条连接（`base_url` + 密钥 + 一组模型）。
+同一 `base_url` / 密钥要讲多种协议，就建多条 provider；不设「连接 + 模型实例」双层，也不自动派生。
+
+**协议族（`api_format`，配置在 provider 层）**
+
+| `api_format` | 用途 | 取模型列表 |
+|---|---|---|
+| `openai_chat` | OpenAI Chat Completions 及兼容实现 | `GET {base_url}/models` |
+| `openai_responses` | OpenAI Responses | 同上 |
+| `anthropic_messages` | Anthropic Messages | `GET {base_url}/models`（有则用） |
+| `systemone` | 决策模型 `/v1/systemone` | `GET {base_url}/models`（有则用） |
+| `openai_decisions` | OpenAI Decisions | 不拉取，手填 |
+| `openai_live` | GPT-Live 全双工（**v1.x**） | v1.0 不实现，加载器拒绝 |
+| `local` | Aris 托管的本地模型（`inference` 运行时投影，**不写进 `providers.toml`**） | 由本地模型目录提供 |
+
+- 协议族决定适配器，同一 provider 下的模型共用它。对话模型只能来自 `openai_chat` /
+  `openai_responses` / `anthropic_messages` / `local`；决策模型只能来自 `systemone` /
+  `openai_decisions` / `local`；**全双工 v1.0 不提供**（`openai_live` 与本地双工都在 v1.x）。
+- 不再有每模型 `formats`；不再有用户可见的 `transport` 开关（SDK / httpx 是内部实现细节，本地走 IPC）。
+- **不提供官方提供商预设，也不维护官方支持列表**：用户手动新建连接、填 `base_url` / 密钥环境变量名 /
+  模型。`api_format` 只描述协议，不描述厂商。
+
+**id 稳定与重命名**
+
+- provider id **创建后不可改**，作为模型引用的前缀；`name` 可改。
+- 模型 id **创建后不可改**，在 provider 内唯一；`name` / `request_name` / 元信息可改。
+  跨 provider 同名模型是不同模型。
+- v1 不做改名级联。删除 provider / 模型前检查引用，仍被引用就**拒绝删除**并列出引用位置
+  （`default_model`、`fallback_models`、会话切换、角色绑定、`decision.model`）；
+  用户先解除引用再删。
+
+**引用语法**
+
+- 统一写成 `provider/model`：第一个 `/` 之前是 provider id，其余全部是 model id
+  （model id 自身可以带 `/`，如 `openrouter/deepseek/deepseek-v4-pro`）。
+- 解析先按第一个 `/` 切分，再在对应 provider 内精确匹配 model id；**不按模型 id 全局搜索**。
+- `default_model`、`fallback_models[]`、会话切换、角色绑定、`decision.model`
+  全部使用这一语法。
+- `/models` 联网列表只用于展示与添加；加入允许列表后才可被引用。`provider_order` 只决定
+  提供商展示顺序与 `/models` 默认拉取对象，**不参与 fallback**。
+
+**配置形状**（完整 schema、引用检查与迁移步骤见 `docs/process/v1/S7-llm-connection.md`）
+
+```toml
+default_model = "deepseek/deepseek-flash"
+provider_order = ["deepseek"]
+fallback_models = ["openrouter/deepseek/deepseek-v4-pro"]
+
+[[providers.provider]]
+id = "deepseek"
+name = "DeepSeek"
+api_format = "openai_chat"
+base_url = "https://api.deepseek.com"
+api_key_env = "DEEPSEEK_API_KEY"
+timeout = 30
+
+  [[providers.provider.models]]
+  id = "deepseek-flash"
+  name = "DeepSeek Flash"
+  request_name = "deepseek-flash"
+  context_length = 1000000
+  capabilities = ["tools", "reasoning"]
+  thinking_default = false
+```
+
+- **默认模型必配**：缺失 / 无效 / 指向非对话模型 = 配置错误（启动清单、`aris doctor`、
+  `aris llm check` 都报错，对话功能不可用），不再静默取第一个。
+- **fallback 是顶层全局一条链**，执行顺序以 §3.9 为准（占位 → 同模型同提供方重试一次 →
+  全局链逐个尝试 → 停在占位）。删除每模型 `fallback_models`、`candidates_for()` 的跨提供方
+  语义、`race_fallback` / 重试次数用户配置。
+- 旧 `providers.toml` **不迁移**：加载器发现旧键（`default_provider_order` / `transport` /
+  `formats`）直接报配置错误，`aris llm check` 打印新格式示例；CHANGELOG 标破坏性变更。
+- **输出预算（2026-11-22 定）**：v1 只做全局 `chat.toml` 的 `max_tokens`（空 = 不传，用提供方默认）。
+  「某个模型单独设输出上限」**归属模型元信息**（与 `context_length` / 模态同级），v1 不实现覆盖逻辑，
+  v1.x 再加；**不做 `extra_body` 这类自由请求体**——跨协议 fallback 会让只对某一协议有意义的键
+  落到另一协议上，把「换个提供方就能跑」打折。
+
+**模型列表与能力测试**
+
+- 按 `api_format` 决定如何取 `/models`；返回里带上下文长度 / 模态等元信息就直接展示，
+  没有就给用户手动编辑（是否支持思考 / 工具 / 图形理解 / 语音）并允许手动增删。
+- **允许模型列表**（持久化）与**联网获取列表**（不持久化）分开；「+」把模型加入允许列表；
+  再次获取仍按允许列表过滤。fallback 只能从允许列表里选。
+- **模型列表只增不自动删**：`/models` 没返回、但实际可请求的模型必须能手动保留。
+- **能力测试**：单模型测 + 该提供商允许模型一键全测；探测文本（PONG）、图片（极小图）、
+  工具（假工具 ping）；实测到的上下文长度等真实值写回允许模型列表。
+- **取消 models.dev**：元信息由提供商接口直接提供；缺失显示「未知」并允许手填，不阻塞。
+
+**手动切换**（2026-11-01 定，参考 AstrBot `/provider`；随时可用）
+
+- WebChat：输入框底部下拉，只列**允许模型列表**，显示当前模型；切换**只影响当前会话**，
+  可一键设回全局默认；
+- 消息平台：`/#model` 列出允许模型列表（当前、序号、可达性 ✅/❌，每行 `provider/model`）
+  并 `/#model <序号>` 切换，同样会话级持久化。**不设 `/#provider`**：选模型就等于选提供方，
+  两套命令只会互相打架；提供方只作为展示字段。
+- 全局默认模型在设置页配置，新会话继承；只有管理员能切。
+
+**与决策模型 / 全双工的关系**
+
+- 决策模型与对话共用 provider 抽象，但**协议族与调用入口独立**：
+  `decision.model = "provider/model"`（废弃 `decision.provider_id`），不从 `default_model` /
+  `fallback_models` 里选，也没有自己的 fallback 链；失败降级到概率 / 规则（§4.12）。
+- **全双工 v1.0 不提供**：只保留 `full_duplex` 能力名与 `FullDuplexAdapter` 接口文档（§4.28）；
+  v1.0 不建适配器 / `full_duplex.toml` / 语音入口。
+- 本地 provider 固定 id `local`，由 `inference` 在装配时投影成内存 provider（不落
+  `providers.toml`）；`local/<model>` 可以进 `fallback_models`，加载 + 推理都计入本次请求总预算，
+  预算不够 / 加载失败 / busy 就跳下一条，不自动下载（§4.29）。
+
+- 提供商配置全局（不随档）；密钥只在 `secrets.toml`；`providers.toml` 只写 key 名。
+
+### §3.9 core 优化范围
+
+已定进 v1，只动三块，不做全量重写：
+
+1. **LLM 引擎拆分 + fallback 重写**：`core/llm/engine.py` 拆成「流式消费 / 故障处理 / 重试与降级」
+   三块，收出 provider 边界，并按下面的新口径**推翻现有三层**。
+2. **工具循环可控性**（2026-11-27 细化）：
+   - **工具执行中可中断**；每个工具在子线程跑，`should_stop` / abort + 超时都能中止等待；
+     **queued 不启动、active 被取消**；**已发生副作用不回滚**；**每个 `tool_call` 都补一条 `tool` 消息**
+     （见下方硬约束），合成 `cancelled` / `timeout` / `sibling_not_executed`。
+   - **每工具统一超时**：`chat.toml` `tool_timeout_s`（**默认 120**，`0` = 不限）；per-tool `timeout_s`
+     覆盖（`None` 跟随全局，`0` 不限）；超时**作为工具结果返回**，不整轮挂（AstrBot 同款）。
+   - **结果截断与错误归一**：统一返回 `ToolResult(ok, content, error_code, truncated)`；
+     截断 `max_result_chars`（per-tool；全局 `tool_result_max_chars` **默认 20000**，`0` = 不限；
+     `None` 跟随全局），超长截断 + `truncated=true` + 原始长度（不存文件，先不做 turn-wide 总预算）；
+     `error_code`：`not_registered / bad_arguments / tool_error / timeout / cancelled / sibling_not_executed`；
+     **出错不抛给模型，不整轮失败**（沿用宽容降级）；**单工具失败不发报错文案**（§4.27 C 不在范围）。
+   - （现在超时与异常都靠工具自己处理——改。）
+3. **工具循环并行调用**（2026-11-27 修订；2026-11-08 原口径见下）：模型一次返回多个 `tool_call` 时，
+   **默认串行**；**并行做成实验性** `chat.toml` `tool_call_concurrency`（Vercel `toolCallConcurrency`，
+   **默认 `1` = 串行**，`0` = 不限，`≥2` = 上限）；**`concurrency_safe` 可选、不写即不可并行**；
+   **写类默认串行、副作用顺序必须可预期**。
+
+**并行语义（实验性开启时，保底不变）**
+
+- 按模型**发出顺序**排程；**连续的 `concurrency_safe`（只读、不抢状态、不需要顺序）可重叠**，受 `tool_call_concurrency` 上限；
+- **`read_only=false` / 非 safe = 关卡**：前面全部结束 → 自己独占 → 后面才开始；写之间串行；
+- **结果恒按发出顺序回填**；**模型「写完再读」的顺序因此保住**（你的担心）；
+- **eager 不绕过关卡**；`concurrency_safe` 解析失败 fail-closed → 串行；
+- 记忆维护（compact / 事件抽取 / 两周记）本身**在 chat 串行队列里、不加锁**，不与工具并行（`MEMORY.md`）。
+
+> **与 2026-11-08 原口径差异（2026-11-27 改定）**：原「按并发安全标记决定并行、写串行」**并行默认开**；
+> 现改为**默认串行 + 并行实验性**。其余（写串行、顺序可预期）不变。仓库 §3.9 此条已被本条覆盖。
+
+**eager 执行（2026-11-27 定；不只是全双工）**
+
+- **eager = 检测到工具头开始监控参数流；一个**完整**工具调用输出完就立即执行，不等整轮流结束；同时继续检测下一个。**
+  **不是参数还没吐完就执行**；**截断 / 坏 JSON / 没收齐 → 不执行**（`max_tokens` 切断参数 → `bad_arguments` 不执行；
+  Anthropic `INVALID_JSON` / OpenCode `toolInputError` 同款）。
+- **`chat.toml` `eager`，四个模式，默认 `native`**（显示名中文；id slug）：
+
+| 显示名 | id | 协议有原生「单个 call 输出完」信号 | 协议没有 |
+|---|---|---|---|
+| **默认** | `wait` | 等整轮结束再执行 | 等整轮结束再执行 |
+| **原生**（**默认选这个**） | `native` | 用原生信号提前执行 | **不提前**，退回默认 |
+| **兼容** | `auto` | 用原生信号 | **自己判断 JSON 收齐**再提前执行 |
+| **强兼** | `manual` | 也自己判断 JSON 收齐 | 自己判断 JSON 收齐 |
+
+- **默认 `native`（2026-11-27 定）**：原生信号安全地减少延迟、**不额外增加错误**；「为减延迟而增加错误」得不偿失；
+  `auto`（兼容）仍可选。
+- **原生信号分协议**（适配层吐统一 `tool_call_ready`；做 `ToolCallAssembler`）：
+  Anthropic `content_block_stop`；OpenAI Responses `response.function_call_arguments.done`（+`output_item.done` 兜底，
+  有兼容实现漏发后者）；**OpenAI Chat Completions 无 per-call done** → `native` 下**不提前**；
+  `auto`/`manual` 下用 JSON-seal 启发式 + `finish_reason=tool_calls` 兜底；**`max_tokens`/`length` 截断不 finalize**；
+  provider 分片差异 contract 测试；**原生信号不可信时用 `manual`（强兼）**。
+- **eager 一旦一个 call 准入并开始执行 → 本轮不再 fallback / 不再同模型重试**（与「已执行工具后不切换」一致）；
+  provider 在 seal 后报错 → **本轮失败**（不切 fallback）；已 seal 未执行 → 合成 `cancelled`；
+  **provider 级重试一次 / fallback 只在首个 seal 之前**；**只读 eager 已执行无害但仍算已执行工具**。
+- **中断**同上；**不撤销已吐内容/已执行工具**；**不做持久/后台 eager**（durable execution 不保留，v1 不做）。
+- 全双工已移出 v1；执行器做成**独立模块**，v1.x 可复用；**工具结果投影到语音（不念 JSON）随语音 / 全双工 v1.x**。
+
+**`ToolSpec` 新增字段（2026-11-27 定；保守默认，老工具不改能跑；MCP hint 只用于并发/展示不作安全保证）**
+
+| 字段 | 默认 | 含义 |
+|---|---|---|
+| `concurrency_safe` | `False` | **可选**；能不能跟别的工具同时跑；**只读 + 幂等 + 不抢状态 + 不需要顺序**才 `true`；**不写 = 不可并行、只能串行**；fail-closed |
+| `read_only` | `False` | 会不会改东西；纯查不写 `true`（对应 MCP `readOnlyHint`）；`http_request` 算写；记忆读工具 `true`、记忆写工具 `false` |
+| `timeout_s` | `None` | 见上；`None` 跟随全局、`0` 不限 |
+| `max_result_chars` | `None` | 见上；`None` 跟随全局、`0` 不限 |
+
+**`http_request` 双层（2026-11-28 定 `#10`）**：
+- **`timeout_s`（整工具，我们 executor）** vs **`http_request_timeout_seconds`（HTTP 请求本身，`http_request`，20s，`<data>/config/search.toml`）**，**两层不同**；
+- **`max_result_chars`（executor 最终外层，20000）** vs **`http_request_max_chars`（工具内，4000，`<data>/config/search.toml`）+ `max_length`（模型每次读长度）+ `start_index` 续读 + 缓存全文**，**两层不同**；
+- **优先级 `min`，不叠加同层双截**：per-tool 覆盖 > 工具内部 > 全局 `tool_timeout_s=120` / `tool_result_max_chars=20000`；**`http_request_timeout_seconds=20 < tool_timeout_s=120`**，**`http_request_max_chars=4000 < tool_result_max_chars=20000`**；
+- **`0` = 不限，但需要说明**：**`timeout_s=0` / `tool_timeout_s=0` = 不限时**；**`max_result_chars=0` / `tool_result_max_chars=0` = 不截断**；
+  **`http_request_max_chars=0` = 工具内部不截断**；**`http_request_timeout_seconds=0` = 内层 HTTP 不限时**（仍受外层 `timeout_s`/`tool_timeout_s` 兜底）；
+  **`0` 不等于「输出为空 / 不输出」**；**`null`/不写 = 跟随下一层 / 全局，不是 `0`**；`max_length` 单独是模型每次读长度，不和 `http_request_max_chars` 混；**`start_index` 续读读 `http_request` 自己缓存的全文**；
+- **`http_request` 算写**（POST/PUT/PATCH/DELETE）→ `read_only=false`,`concurrency_safe=false`,**串行**。
+
+**不加**：`needs_confirmation`（v1 无人在环确认；autorun 门控另算）、`destructive` / `idempotent`（写默认悲观串行；MCP hint 仅展示留后）、
+`taskSupport`（不做服务端任务式；eager 是 client 侧）、`exclusive`（写关卡已覆盖）、`openWorldHint`（不影响执行留后）、per-call 谓词 `concurrencySafe(args)`（v1.x）。
+
+**统一返回** `ToolResult`；**没跑的也回一条「未执行」**；**结果按发出顺序回填**；协议序列化时 Anthropic `is_error` /
+`INVALID_JSON`、OpenAI tool message content 各自映射；对模型仍是文本 / JSON content。
+
+**实验性呈现**（§3.3）：`eager`（普通项，4 值，默认 `native`）+ `tool_call_concurrency`（**`experimental=true`**，默认 `1`）
+**分开两项**；**不支持 per-value 实验**；**`experimental` 整项**进「实验室」tab + 原 tab；`advanced` / `hidden` 另算。
+
+**fallback 口径（2026-11-08 定，推翻现有三层）**
+
+- **默认模型必须显式配置**：`providers.toml` 顶层 `default_model`；缺失 / 无效按**配置错误**处理
+  （启动清单与 `aris doctor` 报错，功能不可用），不再静默取第一个可用模型。
+- **全局一条 fallback 链**：`providers.toml` 顶层 `fallback_models = [...]`，有序；**没有**
+  每模型自带链，也**没有**「同模型换提供方」的自动横向链。**模型以 `provider/model_id` 标识**
+  （如 `deepseek/deepseek-v4-pro`、`openrouter/deepseek/deepseek-v4-pro`）：同一 provider 内 id
+  唯一，跨 provider 可同名但视为不同条目；fallback 链写完整标识，要跨线路就显式列两条。
+  （旧每模型 `fallback_models` 字段在 S7 退役。）
+- **请求流程**：
+  1. 用默认模型请求（会话显式切换过的模型，失败后同样走下面的链）；
+  2. 出错 → **立即按报错文案四态（§4.27 ⑬）发出占位**，消息平台与 WebChat 一致；
+  3. **同模型、同提供方重试一次**；
+  4. 仍失败 → 按全局 fallback 链逐个模型尝试，直到成功；
+  5. 链走完仍失败 / 根本没配链 → **停在占位，等下一次请求**；下一次仍从默认模型开始。
+- **不粘滞**：本次 fallback 成功不改变下一次请求的起点，也不在会话里记「降级中」。
+- **不做竞速**：删掉 `stream_deltas_race` 与降级后竞速恢复（AstrBot / opencode / AIRI 都不做）。
+- **已输出内容后不切换**：一旦流过真实内容或执行过工具，失败就直接进错误处理，不再重试 / 降级，
+  避免重复文本与重复工具副作用（三家一致）。
+- 占位**保留**：fallback 成功后的回答接在占位后面，WebChat 也不替换 / 撤回，保持与消息平台一致。
+- **契约已同步**：`docs/forAiDoc/LLM-PROVIDER-MGMT.md` 已按本口径改写；施工细节见
+  `docs/process/v1/S7-llm-connection.md`。
+
+**硬约束（中断）**：工具执行中途被中断时，**必须为每个已发出的 `tool_call` 补一条 `tool` 消息**
+（内容如「已中断」），再结束本轮；否则下一轮请求会因 `tool_call` 缺少对应 `tool` 结果被
+OpenAI 兼容提供方拒绝，DeepSeek 的工具调用约束同理（`reasoning_content` 回传 + `tool_call` 配对），
+不能只回滚 user 消息了事。
+
+---
+
+### §3.5 能力注册表与统一连接
+
+整套可扩展能力用同一套模型：
+
+```text
+能力域 = 注册表 + 条目
+条目   = { id, 来源(内置|API|MCP|插件), 协议类型, 配置字段, 启用态, 可删除性 }   # 插件来源 v1.1 才出现
+能力域 = { 是否有序（故障降级 / 优先级）, 顺序配置, 是否允许新建/删除 }
+```
+
+- 适用：搜索引擎、LLM 提供商、embedding；TTS / STT **不在 v1**（随语音批次再纳入），
+  **消息平台先不套用**（形态不同，单独设计）。
+- 顺序列表只表达**展示顺序与默认优先级**，**不做竞速、不参与故障降级**；LLM 的
+  `provider_order` 只用于提供商列表展示与 `/models` 默认拉取，降级链由 `providers.toml`
+  顶层 `fallback_models` 定义（§3.9）。顶部输入框 + 可拖动列表双向同步；新条目默认追加到末尾。
+- 统一连接页：LLM / MCP / 搜索 / embedding 的**对外连接**集中在一个页面配置（全局，不随档）；
+  TTS / STT 的连接分类随语音批次再加，v1 不留空分类。
+- 条目来源与可删除性规则见各功能域章节。
+

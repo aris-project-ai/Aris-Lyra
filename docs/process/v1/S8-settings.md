@@ -84,3 +84,48 @@ core 不装编排。webui 经总线 `call("system.restart")` 触发，不 import
 - 热生效（无 reload 提供方；机制留约定）。
 - WebUI en 文案（v1.x）。
 - 决策门控 / autorun（S11）。
+### §4.20 日志与可观测
+
+> 定方向：日志重点是**输出可读**，不是查询（查询与实时流由 `/logs` 页面承担，已存在）。
+
+**语言（2026-11-01 定）**
+
+- **日志消息直接写中文，不做 i18n**（与 AstrBot 一致：它的日志也只是中/英文字面量，只有 Dashboard UI 走 i18n）。
+- 理由：单一语言利于 grep、避免切语言后历史日志混杂、195 处调用点不用全改 key；
+  日志里保留**技术锚点**（错误码 / 路径 / 字段名），英文用户也能定位；真正的用户提示（CLI 帮助与错误）走 i18n。
+- 若将来要英文日志，走「msg_key + 参数」方案（文件英文、WebUI 按语言渲染），属 v1.x。
+
+**格式与输出**
+
+- 格式：`[HH:mm:ss.SSS] [WARN][vX.Y.Z] [模块:行号] 消息`；短级别 `DBUG / INFO / WARN / ERRO`；
+  版本标记只在 **≥ WARNING** 时带（便于用户报 bug 时对版本）。
+- 三档可读性：默认 WARNING、`-v` INFO（阶段 / 回合摘要）、`-vv` DEBUG（请求摘要、重试原因、耗时）；
+  运维类命令默认 INFO。
+- 启动阶段化输出：一步一行（播种 → 迁移 → 自启 PG → embedding 预热 → WebUI 监听），带耗时与结果。
+- 文件：沿用 `logs/YYYY-MM-DD/aris.log` + 10 MB 轮转 + 保留 30 天（可配）。
+
+**实时流与查询**
+
+- `/logs/stream` SSE 已存在；v1 只补：载荷加 `file` / `line` / `version`、内存环 200 → 500、
+  前端按级别过滤、显示「模块:行号」。
+- `/logs` 页面保留文件浏览 / 分页 / 下载。
+
+**质量与排障**
+
+- 噪音源压制：`httpx` / `httpcore` / `asyncio` / `aiosqlite` / `apscheduler` 等第三方 logger 压到 WARNING。
+- 上下文 id：contextvar 注入 `session/turn/call/plugin` 短 id，行尾 `sid=…`，不要求每个调用点手写。
+- 错误日志带**处置建议**：维护一张映射（401 → 查 `secrets.toml` 的哪个 key、连接拒绝 → `aris db start`、
+  端口占用 → 改 `serve.toml`、embedding 模型缺失 → 用到时（建知识库 / 启用记忆 / 选本地 embedding）才下载），并做敏感信息脱敏。
+- 插件日志：宿主转发时加 `[Plug:id]` 前缀；**每插件级别覆盖**随插件系统再做。
+- 重复告警做「首次 + 计数」收敛。
+- **对话正文可入日志，但受约束**（2026-11-18 改，取代 2026-11-01 的「正文永不入日志」）：
+  正文写在 `[chat]` 频道、**默认开、可整体关闭**；写入前脱敏（`sk-…` / `Bearer …` / `api_key=…`），
+  单条超长截断并标 `…[+N]`；图片 / 音频只写占位。**审计仍只记元数据、永不写内容**。
+  导出（`aris logs export`）默认剔除 `[chat]` 行。细节见 `docs/process/v1/S5-local-inference.md` §12。
+- 审计与日志分工：审计保留结构化调用流水（服务 / 耗时 / 成败），日志负责人读，两边不重复打印。
+- **审计不持久化（2026-11-08 定）**：只保留内存 `deque`，明确是**调试用**，重启即丢、不加表、不落盘、
+  不做清理策略；页面写清「只反映本进程」。WebUI 侧栏**默认隐藏**审计入口，
+  `webui.toml` 的 `show_audit = true` 才显示（`webui.show_audit` 进配置元数据）。
+
+**明确不做**：OpenTelemetry trace、有界控制台 sink、日志消息 i18n（v1）。
+

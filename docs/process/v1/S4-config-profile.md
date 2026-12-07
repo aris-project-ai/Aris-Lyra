@@ -1,6 +1,6 @@
 # S4 多配置档
 
-> 状态：进行中（2026-11-30 起；完成后标「已完成」，`v1.0.0` 大体完成、`S14` 前再移入 `docs/archive/`）
+> 状态：已完成（2026-12-02，发布 `alpha-v0.5.3`）
 > 契约：`docs/process/v1.0.0-plan.md` §3.2
 > 代码入口：`src/aris/infra/profile.py`（核心）、`infra/paths.py`、`infra/toml.py`、`cli.py` 的 `config profile`
 > 事实查看：`aris config profile list`、`aris config path`
@@ -85,3 +85,35 @@ docs/process/v1/S4-config-profile.md
 
 - S8：WebUI 配置档页（切换 / 新建 / 重命名 / 删除）+ 热生效与重启弹窗。
 - S10：角色与配置档的绑定关系（每个角色用哪一档）。
+### §3.2 多配置档（cfg profile）
+
+- 每档一个 **cfid**；目录 `<data>/config/<cfid>/`。
+- 默认档 cfid 固定为 **`normalconfig`**：**内容可改**，但 cfid 不变、不可删除。
+- 当前档由 **`<data>/config/active`** 文件决定：无后缀，一行 cfid。
+- 首次启动 / 缺失时播种到 `normalconfig`；现有 `<data>/config/*.toml` 在功能落地时迁移进默认档
+  （功能未上线前不动现有 `<data>/`）。
+- 设置页提供「恢复默认设置」（仅内容，不删档）。
+- **细节（2026-11-01 定）**：
+  - `active`：无后缀单行 cfid + 换行；缺失 → 播种 `normalconfig`；指向不存在的 cfid → 回退
+    `normalconfig` + warning；含非法字符 → error + 回退；
+  - **切换档**复用设置页那套：能热生效的立即生效，需要重启的走同一个「立即重启 / 稍后重启」弹窗；
+  - **监听地址与端口不随档**（2026-11-03 定）：`serve.toml` / `webui.toml` **整体全局**，留在
+    `<data>/config/` 根，不放进 `<data>/config/<cfid>/`。理由：从别人的备份恢复配置时，若端口随档，
+    恢复后 WebUI 链接会打不开；端口属于「这台机器怎么对外」，不是「角色怎么说话」。
+    不做新的 `network.toml`——少一份文件、少一处真相。
+  - 这里的端口指 **WebUI / serve 的监听端口**；便携 PG 集群端口仍运行期分配、不进配置（AGENTS §可迁移性）。
+  - **GUI 不得写死端口**：前端只认后端给出的地址（启动参数 / 环境变量 / 连接信息文件 / 现有地址重定向），
+    具体发现方式见 §4.15「后端地址发现」。
+  - **新建档 = 以种子默认值新建**（不复制当前档）；
+  - **删除**：`normalconfig` 不可删；当前档不可删（先切走）；**删前不自动备份，但要警告**；
+  - **重命名**：支持（校验 cfid 合法性，同步 `active`）；
+  - CLI：`aris config profile list|use|new|rename|rm`。
+- **随档**：`settings` / `modules` / `chat` / `search` / `decision` / `logging` / `audit` / `notify` /
+  `store` / `knowledge` / `multimodal` / `compact` / `tools` / `autorun` / `memory`。
+  新增文件（`compact.toml`、`tools.toml`、`multimodal.toml`、`memory.toml`、`autorun.toml`、
+  `decision.toml`）随对应批次落地，落地即归入这一档清单。
+- **全局（不随档）**：`serve.toml`、`webui.toml`、`secrets.toml`、`providers.toml`、`mcp.toml`、
+  `platforms.toml`，以及将来「统一连接」页管理的外部提供商配置（理由：换档不应换监听地址、外部连接与密钥；
+  统一连接一条配置多档共用；平台账号与白名单属于「这台机器连了谁」）。
+- **插件设置**：由插件自己提供与管理，不进核心配置档。
+

@@ -690,7 +690,7 @@ memory_identities (                    -- 平台身份 → 实体；当前发言
 - **事件的参与者只存 `memory_event_entities` 一处**：`memory_entries` 不再冗余 `participants` 列，避免实体合并后两处漂移。
 - **逐条原文不在记忆库（2026-11-13 定）**：会话历史归 `chat` 的 `chat_sessions` / `chat_messages`
   （见 `docs/process/v1.0.0-plan.md` §4.4），记忆库不再存逐条消息，也不再持有 `speaker` / `kind` /
-  `source` / `expects_reply` 这些逐条字段。
+  `source` 这些逐条字段。
 - **`memory_chunks`（原 `memory_messages`，2026-11-13 改名并改定位）**：语义块表，带 `source_ref`
   （`{kind: "chat_message", id}`，**只做溯源、不反查**）、块正文与 `embedding` / `embedding_model`；
   **按语义边界切块**：最小单位 = 消息、不切半条；话轮（user→assistant→tool→tool result）不拆；
