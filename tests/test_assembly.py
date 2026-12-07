@@ -35,7 +35,7 @@ class _StubEngine:
     def __init__(self) -> None:
         self.requests: list = []
 
-    def stream_deltas(self, request) -> Iterator[SimpleNamespace]:
+    def stream_deltas(self, request, *, error_text: str | None = None) -> Iterator[SimpleNamespace]:
         self.requests.append(request)
         yield SimpleNamespace(
             stall=False,

@@ -105,11 +105,13 @@ class AgentLoop:
         should_stop: ShouldStop | None = None,
         tools_enabled: bool = True,
         tool_context: ToolContext | None = None,
+        error_text: str | None = None,
     ) -> Iterator[LoopEvent]:
         """迭代执行循环，产出事件流。
 
         tool_context：本轮工具上下文（cid / turn_id / trigger）；调用方给出，
         loop 补全 conversation 后交给 registry，工具按需读取（不进 LLM）。
+        error_text：角色级报错文案（§4.27⑬ custom 态），透传给 engine。
         """
         work = list(messages)
         tools = self.registry.definitions() if tools_enabled else []
@@ -122,7 +124,7 @@ class AgentLoop:
                 temperature=self.temperature,
                 top_p=self.top_p,
             )
-            deltas = self.engine.stream_deltas(base_request)
+            deltas = self.engine.stream_deltas(base_request, error_text=error_text)
             content = ""
             reasoning = ""
             tool_calls: list = []

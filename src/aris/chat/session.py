@@ -270,7 +270,7 @@ class ChatSession:
         cid: str | None = None,
         system_prompt: str | None = None,
         data_dir: Path | None = None,
-        thinking: bool = False,
+        thinking: str | None = None,  # 思考档位（None = 跟随角色 / 模型默认；§4.3.1）
         tools_enabled: bool = True,
     ) -> None:
         """建一段会话。
@@ -307,7 +307,7 @@ class ChatSession:
         self.available_models = self.engine.providers.chat_models()
         self._default_model = self.engine.providers.default_model
         self.model_id = model_id or self._default_model
-        self.thinking = thinking  # 默认关闭思考模式（首字更快），--thinking 开启
+        self.thinking = thinking  # 显式档位优先；None = 角色级 > 模型级兜底
         self.tools_enabled = tools_enabled
         # 系统提示词：人设（工具启用时再拼工具提示与技能菜单）
         self._system_prompt = (
@@ -489,7 +489,8 @@ class ChatSession:
             self._build_request(),
             model_id=self.model_id,
             tools_enabled=self.tools_enabled,
-            thinking=self.thinking,
+            thinking=self._resolve_thinking(),
+            error_text=self._resolve_error_text(),
             should_stop=should_stop,
         ):
             if event.type == LoopEventType.DELTA:
@@ -552,6 +553,32 @@ class ChatSession:
         with _chat_log_path(self._log_dir).open("a", encoding="utf-8") as f:
             f.write(f"[{ts}] 用户: {user_text}\n")
             f.write(f"[{ts}] Aris: {reply}\n")
+
+    def _resolve_thinking(self) -> str | None:
+        """思考档位优先级：显式（构造参数 / 命令）> 角色级 > None（engine 用模型级）。
+
+        §4.3.1：档位字符串原样透传，不做映射；非 reasoning 模型由 engine 忽略。
+        """
+        if self.thinking is not None:
+            return self.thinking
+        try:
+            from ..core import call
+
+            role_level = call("character.thinking", self.cid)
+        except Exception as exc:  # noqa: BLE001 —— 角色级解析失败按不覆盖处理
+            logger.debug(f"角色级思考档位解析失败（{self.cid}）：{exc}")
+            return None
+        return role_level or None
+
+    def _resolve_error_text(self) -> str | None:
+        """角色级报错文案（custom 态用）；None = 回落全局 settings.llm_error_text。"""
+        try:
+            from ..core import call
+
+            return call("character.error_text", self.cid) or None
+        except Exception as exc:  # noqa: BLE001 —— 取不到角色文案就回落全局
+            logger.debug(f"角色级报错文案解析失败（{self.cid}）：{exc}")
+            return None
 
     def _build_request(self) -> list[Message]:
         """组装本轮请求副本：time_gap 行与时间感知注入只改副本，不写历史。"""

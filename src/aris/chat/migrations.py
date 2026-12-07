@@ -61,7 +61,6 @@ def _create_tables(conn: Any) -> None:
             speaker           text        NOT NULL DEFAULT '',
             sender_label      text        NOT NULL DEFAULT '',
             source            jsonb       NOT NULL DEFAULT '{{}}'::jsonb,
-            expects_reply     boolean     NOT NULL DEFAULT false,
             content           text        NOT NULL DEFAULT '',
             blocks            jsonb       NOT NULL DEFAULT '[]'::jsonb,
             tools             jsonb,
