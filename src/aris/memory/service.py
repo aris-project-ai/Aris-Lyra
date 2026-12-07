@@ -1,8 +1,13 @@
-"""memory 的总线服务实现体（骨架）。
+"""memory 的总线服务实现体。
 
-目前只有两个：`memory.status`（WebUI / `aris serve` 探针用）与 `memory.start`（serve 步骤）。
-库的打开 / 绑定 / 迁移随 T2 / T3 落地，这里先守住**「没有库是正常状态」**这条语义——
-`uninitialized` 不是关闭、不是错误，记忆工具不暴露，其余功能照常。
+目前提供的服务：
+
+- `memory.status` —— 模块开关 + 库数量 + 已绑定角色数（serve 探针 / WebUI 用）；
+- `memory.start` —— serve 步骤：只打开**已被角色绑定**的库（不遍历、不全量迁移）；
+- `memory.libraries` —— 列全部记忆库（lite + full），WebUI 库管理页用。
+
+守住**「没有库是正常状态」**这条语义：`uninitialized` 不是关闭、不是错误，
+记忆工具不暴露，其余功能照常（`MEMORY.md` §1.1）。
 """
 
 from __future__ import annotations
@@ -18,28 +23,79 @@ class MemoryService:
     def status(self) -> dict[str, Any]:
         """`memory.status`：模块开关 + 库数量 + 已绑定角色数。
 
-        **不连库、不遍历库目录**——探针要便宜（serve 的 `services` 步骤会调它）。
-        库列表由 T2 的 `library.list` 负责，那是另一条按需路径。
+        **不遍历全部库、不连 PG**——探针要便宜（serve 的 `services` 步骤会调它）。
+        库列表走 `memory.libraries`，那是另一条按需路径。
         """
         from ..infra.modules import module_enabled
 
         if not module_enabled("memory"):
             return {"enabled": False, "libraries": 0, "bound": 0}
-        return {"enabled": True, "libraries": 0, "bound": 0}
+        from .library import layout
+
+        libraries = len(layout.list_sqlite_files())
+        bound = self._bound_count()
+        return {"enabled": True, "libraries": libraries, "bound": bound}
+
+    def libraries(self) -> list[dict[str, Any]]:
+        """`memory.libraries`：全部记忆库（lite 扫目录、full 扫 schema）。
+
+        PG 不可用时只返回 lite 库并记 warning，**不报错**——
+        只用 lite 的用户不该因为没装 PG 就看到一片红。
+        """
+        from .library import discovery
+
+        conn = None
+        try:
+            from ..core import call
+
+            with call("store.connect") as borrowed:
+                conn = borrowed
+                metas = discovery.list_all_libraries(conn=conn)
+        except Exception as exc:  # noqa: BLE001 —— PG 不可用只影响 full 库可见性
+            logger.warning(f"列出 full 记忆库失败，只显示 lite：{exc}")
+            metas = discovery.list_all_libraries(conn=None)
+        return [self._meta_dict(meta) for meta in metas]
 
     def start(self) -> str:
         """`memory.start`：按角色绑定打开记忆库（幂等）。
 
         只打开**已被角色绑定**的库，不遍历全部库、不做全量迁移——避免启动期长事务
-        （MEMORY.md §10「迁移时机」）。库还没实现，故此处只做探测与报告。
+        （`MEMORY.md` §10「迁移时机」）。
         """
         info = self.status()
         if not info.get("enabled", True):
             return "已关闭"
         if not info.get("libraries"):
             return "尚无记忆库（创建角色时选择新建 / 复用）"
-        logger.debug("记忆模块启动完成")
-        return f"{info['libraries']} 个库"
+        logger.debug(f"记忆模块启动完成：{info['libraries']} 个库，{info['bound']} 个角色已绑定")
+        return f"{info['libraries']} 个库，{info['bound']} 个角色已绑定"
+
+    # ------------------------------------------------------------------ 内部
+
+    def _bound_count(self) -> int:
+        """有多少角色绑定了记忆库（读 `character.toml`，不查库）。"""
+        from ..core import call, has_service
+
+        if not has_service("character.list"):
+            return 0
+        try:
+            roles = call("character.list") or []
+        except Exception as exc:  # noqa: BLE001 —— 角色模块缺失不该让记忆探针失败
+            logger.debug(f"读取角色列表失败：{exc}")
+            return 0
+        return sum(1 for role in roles if role.get("library_id"))
+
+    @staticmethod
+    def _meta_dict(meta: Any) -> dict[str, Any]:
+        return {
+            "library_id": meta.library_id,
+            "name": meta.name,
+            "backend": meta.backend,
+            "label": meta.label(),
+            "embedding_model": meta.embedding_model,
+            "embedding_dim": meta.embedding_dim,
+            "created_at": meta.created_at.isoformat() if meta.created_at else None,
+        }
 
 
 __all__ = ["MemoryService"]

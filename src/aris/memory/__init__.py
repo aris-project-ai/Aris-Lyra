@@ -44,6 +44,7 @@ def register() -> None:
     service = MemoryService()
     provide("memory.status", service.status)
     provide("memory.start", service.start)
+    provide("memory.libraries", service.libraries)
     logger.debug("模块已装配：memory")
 
 

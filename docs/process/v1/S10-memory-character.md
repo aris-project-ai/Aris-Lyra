@@ -117,8 +117,9 @@
 |---|---|---|---|
 | T1 ✅ | **模块登记**：`ModuleSpec` + `ModulesConfig.memory` + `assemble()` + serve 步骤 + `<data>/memory/` + `REQUIRED_SERVICES` | `infra/modules.py`、`serve/` | A |
 | T1b ✅ | **配置三处登记**：`PROFILE_FILES` + `seed/config/` + `config_registry.load_all()`；`memory.toml` / `compact.toml` 键全带 `advanced` 标记 | `infra/profile.py`、`config_registry.py`、seed | A |
-| T2 | **库元信息**：`memory_library` 单行自描述、`mem_<id12>` / `libraries/<id>.sqlite` 推导、列库、复制库、`uninitialized` 探测 | `library/` | A |
-| T3 | **双套 DDL + 逐库迁移器**：`memory_migrations` 逐库记录，执行器对 full 切 schema、对 lite 连文件 | `migrations.py`、`library/upgrade.py` | A（真 PG） |
+| T2 ✅ | **库元信息**：`memory_library` 单行自描述、`mem_<id12>` / `libraries/<id>.sqlite` 推导、列库、`uninitialized` 探测 | `library/layout.py`、`meta.py`、`discovery.py` | A |
+| T2b ✅ | **`store/vector.py` 支持 schema 限定**（§7.1 的必修项）：`qualified()` + 各函数加可选 `schema`，schema 与表名各自校验 | `store/vector.py` | A |
+| T3 ✅ | **双套 DDL + 逐库迁移器**：`memory_migrations` 逐库记录，执行器对 full 切 schema、对 lite 连文件 | `migrations.py`、`library/upgrade.py` | A（真 PG） |
 | T4 | **衰减纯函数**：`w_eff` 连续曲线、三档预设、晋升判定、tie-break、`similarity_floor` 偏移 | `decay.py` | A |
 | T5 | **full 后端**：entries / entities / facts / event_entities / hits / identities / chunks 读写 | `backends/full.py` | A（真 PG） |
 | T6 | **lite 后端**：SQLite 方言 + FTS5 trigram + 短词回退 LIKE | `backends/lite.py` | A |
@@ -240,6 +241,10 @@ mem_abc123.memory_entries -> VectorError          ❌
 - **不加锁**：单进程 + 串行队列；两周记与随机回忆共用轮末窗口，两周记优先。
 - **降级必须记日志**：取数失败跳过注入继续聊，绝不阻断对话。
 - **不要提前做 S11**：决策门控、autorun、WebChat 渲染不在本批。
+- **SQLite 与 psycopg 的接口差异必须逐项处理，不能共用一套写法**（2026-12-08 踩过三次）：
+  DDL 类型（SQLite 不认 `uuid` / `timestamptz` / `now()`，时间一律 ISO8601 TEXT 由应用层写）、
+  游标（`with conn.cursor()` 在 sqlite3 上抛 `TypeError`）、事务（sqlite3 连接没有 `transaction()`）。
+  **每写一处 DDL / 查询都要问一句「两边都成立吗」**。
 - **搬文档要校验代码围栏配对**（2026-12-08 踩过）：按章节切分时，``` 块可能被拆到两处，
   「非空行零丢失」的比对**发现不了**——它只查行在不在，不查围栏是否闭合。切完必须跑一遍围栏计数
   （偶数）并确认没有 `###` 标题落进代码块里。
