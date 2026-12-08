@@ -91,7 +91,7 @@ def _table(ctx: MigrationContext, name: str) -> str:
     所有 DDL 必须经过这个函数——直接写裸表名就是那个「全挤进 public」的 bug。
     """
     if ctx.schema:
-        from ..store.vector import qualified
+        from ..core.sql import qualified
 
         return qualified(name, ctx.schema)
     return name
@@ -659,7 +659,80 @@ def _v006_chunks(conn: Any, ctx: MigrationContext) -> None:
     )
 
 
-# ---------------------------------------------------------------- 登记表
+# ---------------------------------------------------------------- 007 lite 全文索引
+
+
+def _v007_lite_fts(conn: Any, ctx: MigrationContext) -> None:
+    """lite 专属：`memory_chunks` 的 FTS5 全文索引。
+
+    **只在 lite 建**：full 走 `pg_trgm` / tsvector，不需要 FTS5。
+
+    用 `trigram` 分词器：中文没有空格，标准分词器整段当一个词，查不到子串；
+    trigram 按 3 字符切分，能命中任意 3 字及以上的子串（契约 §13）。
+
+    **短词回退由代码负责**（`LiteBackend._search_chunks_like`）：trigram 对 1~2 字无效。
+    """
+    if _is_full(ctx):
+        return  # full 不需要 FTS5
+    chunks = _table(ctx, "memory_chunks")
+    fts = _table(ctx, "memory_chunks_fts")
+    conn.execute(
+        f"""
+        CREATE VIRTUAL TABLE IF NOT EXISTS {fts} USING fts5(
+            chunk_id UNINDEXED,
+            content,
+            tokenize = 'trigram'
+        )
+        """
+    )
+    # 同步触发器：块表是写入的唯一入口，用它维护索引比应用层双写可靠
+    conn.execute(
+        f"""
+        CREATE TRIGGER IF NOT EXISTS memory_chunks_ai AFTER INSERT ON {chunks} BEGIN
+            INSERT INTO {fts} (chunk_id, content) VALUES (new.chunk_id, new.content);
+        END
+        """
+    )
+    conn.execute(
+        f"""
+        CREATE TRIGGER IF NOT EXISTS memory_chunks_ad AFTER DELETE ON {chunks} BEGIN
+            DELETE FROM {fts} WHERE chunk_id = old.chunk_id;
+        END
+        """
+    )
+    conn.execute(
+        f"""
+        CREATE TRIGGER IF NOT EXISTS memory_chunks_au AFTER UPDATE OF content ON {chunks} BEGIN
+            DELETE FROM {fts} WHERE chunk_id = old.chunk_id;
+            INSERT INTO {fts} (chunk_id, content) VALUES (new.chunk_id, new.content);
+        END
+        """
+    )
+
+
+# ---------------------------------------------------------------- 008 中文全文索引（full）
+
+
+def _v008_chunks_tsv(conn: Any, ctx: MigrationContext) -> None:
+    """full 专属：`memory_chunks.content_tsv` + GIN 索引，用于中文关键词检索。
+
+    **为什么不用 `pg_trgm`**：它默认只对字母数字生成 trigram，中文完全无效
+    （2026-12-09 实测 `show_trgm('季度预算')` 返回空数组、`similarity` 恒 0）。
+
+    **为什么不用 PG 侧分词扩展**（zhparser / pg_jieba / pg_bigm）：
+    需要用户机器装 PG 扩展，违反「运行时不改代码」；conda-forge 也未必有。
+    改为**应用层 jieba 分词 + 存 tsvector**：零扩展依赖，分词质量可控。
+
+    列是普通 `tsvector`（不是生成列）：内容由应用层写入时算好，
+    PG 不需要知道中文怎么分词。
+    """
+    if not _is_full(ctx):
+        return  # lite 用 FTS5 trigram，不需要这列
+    chunks = _table(ctx, "memory_chunks")
+    conn.execute(f"ALTER TABLE {chunks} ADD COLUMN IF NOT EXISTS content_tsv tsvector")
+    conn.execute(
+        f"CREATE INDEX IF NOT EXISTS memory_chunks_tsv ON {chunks} USING gin (content_tsv)"
+    )
 
 
 MIGRATIONS: tuple[MemoryMigration, ...] = (
@@ -669,6 +742,8 @@ MIGRATIONS: tuple[MemoryMigration, ...] = (
     MemoryMigration(4, "facts", _v004_facts),
     MemoryMigration(5, "hits_sessions", _v005_hits_sessions),
     MemoryMigration(6, "chunks", _v006_chunks),
+    MemoryMigration(7, "lite_fts", _v007_lite_fts),
+    MemoryMigration(8, "chunks_tsv", _v008_chunks_tsv),
 )
 
 # 最新结构版本（= MAX(version)；不另存一份 schema_version，避免两个真相）

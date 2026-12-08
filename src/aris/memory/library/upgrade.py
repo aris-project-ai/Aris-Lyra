@@ -41,7 +41,7 @@ def _table(context: MigrationContext, name: str) -> str:
     迁移执行器**自己的**跟踪表也必须走这里——否则会把版本记录写进 `public`。
     """
     if context.schema:
-        from ...store.vector import qualified
+        from ...core.sql import qualified
 
         return qualified(name, context.schema)
     return name

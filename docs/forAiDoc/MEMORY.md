@@ -358,6 +358,20 @@ w_eff = weight × 0.5^(Δt / H)
 
 - 可按查询意图调路线权重（问「关系」时图谱 +0.2）；同一记忆多路命中给交叉奖励。
 
+**中文关键词检索（2026-12-09 定）**
+
+- **不用 `pg_trgm`**：它默认只为字母数字生成 trigram，**中文完全无效**——实测 `show_trgm('季度预算')`
+  返回空数组，`similarity()` 恒为 0。
+- **不用 PG 侧分词扩展**（zhparser / pg_jieba / pg_bigm）：需要用户机器装 PG 扩展，
+  违反「运行时不改代码」；conda-forge 也未必提供。
+- **full 走「应用层 jieba 分词 + `tsvector`」**：写入时把块正文切成词存进 `content_tsv`，
+  查询时同样切词拼 `to_tsquery`（词之间 **AND**），走 GIN 索引。PG 用 `simple` 配置——
+  分词已经在应用层做完，PG 不该再做一次。
+- **lite 仍用 FTS5 + trigram**：它是给低配设备的，不该多一个 jieba 词典依赖。
+  代价是**只能命中连续 3 字子串**（「季度的预算」查不到「季度预算」），这是**有意接受的降级**。
+  短词（<3 字）回退 `LIKE`。
+- **两通路互补**：向量管「同义不同词」（看医生 ↔ 牙医），关键词管「精确字面」（专有名词、代号）。
+
 ### 7.2 工具（读 / 写 / 笔记）
 
 **只加标注，不改功能。** 每个工具标 **`read_only`** + **`concurrency_safe`**：
@@ -399,7 +413,7 @@ w_eff = weight × 0.5^(Δt / H)
 
 ### 7.3 总结类产物的取用
 
-- 两周记 / compact 摘要不向量化，两条通路：**按时间直取** + **关键词匹配**（`pg_trgm` 或 tsvector，不用裸 ILIKE）。
+- 两周记 / compact 摘要不向量化，两条通路：**按时间直取** + **关键词匹配**（见 §7.1「中文关键词检索」，不用裸 ILIKE）。
 
 ### 7.4 角色笔记（常驻工具）
 
@@ -753,7 +767,9 @@ memory_identities (                    -- 平台身份 → 实体；当前发言
 ## 13. memory-lite
 
 - 同一套逻辑 schema 与工具面，SQLite 后端：时间 ISO8601 TEXT、JSON TEXT、**无向量列**。
-- 检索：**FTS5 + trigram**（中文 3 字切分，短词回退 LIKE）+ BM25 + 权重 + 时间；`memory_search` 语义不变（`refined` 查事件/总结/两周记，`raw` 查原文块）；`memory_recall` 同样加权随机。
+- 检索：**FTS5 + trigram**（中文 3 字滑窗切分，短词回退 LIKE）+ BM25 + 权重 + 时间；`memory_search` 语义不变（`refined` 查事件/总结/两周记，`raw` 查原文块）；`memory_recall` 同样加权随机。
+  **只命中连续子串**：trigram 按 3 字符滑窗切，「季度预算」在「季度的预算」里不连续就查不到——
+  与 full 的 jieba 分词有实质差距，**这是 lite 有意接受的降级**（低配设备不该为检索质量多背一个词典依赖）。
 - 衰减在 Python 侧按同一公式算，不依赖 SQLite 的 `pow()`（有些发行版没编译 math 扩展）；
   候选集本来就小，代价值得。
 - pragma：WAL、`synchronous=NORMAL`、合理 `cache_size`、`temp_store=MEMORY`；启动轻量 `ANALYZE`。

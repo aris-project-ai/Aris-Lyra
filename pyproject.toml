@@ -38,6 +38,7 @@ dependencies = [
     "msgpack>=1.1",
     "pillow>=13.0.0",
     "matrix-nio",
+    "jieba",
 ]
 
 [project.scripts]

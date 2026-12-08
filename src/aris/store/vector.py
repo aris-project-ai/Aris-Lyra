@@ -15,8 +15,8 @@ from typing import Any
 
 from loguru import logger
 
-# 合法标识符（表名 / 列名 / 索引名）
-_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# 标识符校验归 core.sql（跨模块共用的纯工具）；这里只做 re-export 保持调用方不变
+from ..core.sql import IdentifierError, qualified, quote_ident
 
 # 距离算子：pgvector 的 <-> L2、<=> cosine、<#> 内积（返回负内积）
 _OPS = {"cosine": "<=>", "l2": "<->", "inner_product": "<#>"}
@@ -39,8 +39,9 @@ DEFAULT_EF_CONSTRUCTION = 64
 DEFAULT_EF_SEARCH = 40
 
 
-class VectorError(ValueError):
-    """向量 helper 的参数/使用错误（非法标识符、未知算子、维度不符等）。"""
+# 标识符校验归 `core.sql`，那里抛 `IdentifierError`。这里**直接别名**而不是新类：
+# `except VectorError` 等价于 `except IdentifierError`，老的调用方一行都不用改。
+VectorError = IdentifierError
 
 
 __all__ = [
@@ -58,29 +59,6 @@ __all__ = [
     "to_vector_literal",
     "upsert",
 ]
-
-
-def quote_ident(name: str) -> str:
-    """校验并引用标识符；非法名直接报错（不静默转义）。"""
-    if not isinstance(name, str) or not _IDENTIFIER.match(name):
-        raise VectorError(f"非法标识符: {name!r}（只允许字母/数字/下划线，且不以数字开头）")
-    return f'"{name}"'
-
-
-def qualified(table: str, schema: str | None = None) -> str:
-    """把「表名 + 可选 schema」拼成合法的表引用（**schema 与表名各自校验**）。
-
-    为什么要 schema 而不是 `SET search_path`（实测过，见
-    `docs/process/v1/S10-memory-character.md` §7.1）：**连接池不重置 search_path**
-    （`psycopg_pool` 的 `_reset` 是可选回调，我们建池时没传），`SET` 完会留在连接上
-    被下一个人继承——A 角色的查询能读到 B 角色的数据。PostgreSQL 官方文档也把
-    「把 schema 加进 search_path」列为信任边界问题。
-
-    代价实测 99.6 µs/次（约 7%），远小于一次对话的耗时。
-    """
-    if schema is None:
-        return quote_ident(table)
-    return f"{quote_ident(schema)}.{quote_ident(table)}"
 
 
 def to_vector_literal(values: Sequence[float]) -> str:

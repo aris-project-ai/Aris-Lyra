@@ -182,7 +182,7 @@ class MemoryBackend(ABC):
         """按 id 取一条（已删除的也返回，调用方自己看 `deleted_at`）。"""
 
     @abstractmethod
-    def patch_entry(self, cid: str, entry_id: str, **fields: Any) -> bool:
+    def patch_entry(self, cid: str, entry_id: str, /, **fields: Any) -> bool:
         """只改给定字段（`preset` / `weight` / `visibility` / `pinned_at` / `stale` 等）。
 
         返回是否命中。**不接受改 `entry_id` / `cid`**（那会破坏分区）。

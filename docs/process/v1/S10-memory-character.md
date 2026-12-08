@@ -121,8 +121,8 @@
 | T2b ✅ | **`store/vector.py` 支持 schema 限定**（§7.1 的必修项）：`qualified()` + 各函数加可选 `schema`，schema 与表名各自校验 | `store/vector.py` | A |
 | T3 ✅ | **双套 DDL + 逐库迁移器**：`memory_migrations` 逐库记录，执行器对 full 切 schema、对 lite 连文件 | `migrations.py`、`library/upgrade.py` | A（真 PG） |
 | T4 ✅ | **衰减纯函数**：`w_eff` 连续曲线、三档预设、晋升判定、tie-break、`similarity_floor` 偏移 | `decay.py` + `inference.embed.identity` 暴露地板 | A |
-| T5 | **full 后端**：entries / entities / facts / event_entities / hits / identities / chunks 读写 | `backends/full.py` | A（真 PG） |
-| T6 | **lite 后端**：SQLite 方言 + FTS5 trigram + 短词回退 LIKE | `backends/lite.py` | A |
+| T5 ✅ | **full 后端**：entries / entities / facts / event_entities / hits / identities / chunks 读写 | `backends/full.py` + `core/sql.py` + `memory/tokenize.py` | A（真 PG） |
+| T6 ✅ | **lite 后端**：SQLite 方言 + FTS5 trigram + 短词回退 LIKE | `backends/lite.py` + `backends/dialect.py` | A |
 | T7 | **检索五步** | `recall/retrieve.py` | A |
 | T8 | **注入四块** + `memory.inject_context` + chat 接线（只进请求副本） | `recall/inject.py`、`chat/session.py` | A+B |
 | T8b | **`chat.history.read`**（S6 欠账）：分页读原文，chat 在 `register()` provide | `chat/history.py` | A |
@@ -254,6 +254,28 @@ mem_abc123.memory_entries -> VectorError          ❌
 `S4-config-profile.md` §8 写了「S10：角色与配置档的绑定关系」。**本批不实现**：
 配置档是**机器维度**的（这台机器怎么对外、连了谁），角色绑的是**记忆库与模型**。
 一个角色换配置档没有语义——真要换，是整台机器换档。该条建议在文档同步时改成指针。
+
+### 7.4.1 `pg_trgm` 对中文完全无效（2026-12-09 实测，已换方案）
+
+契约原文写「关键词匹配（`pg_trgm` 或 tsvector）」。**实测证明前者不能用于中文**：
+
+```sql
+SELECT show_trgm('季度预算');   -- 返回空数组 {}（trigram 只对字母数字生成）
+SELECT similarity('季度预算', '我们今天讨论了这个季度的预算安排');  -- 恒为 0
+```
+
+**改用**：
+
+- **full**：应用层 **jieba 分词** → 存 `memory_chunks.content_tsv tsvector` → GIN 索引 →
+  查询时同样切词拼 `to_tsquery`（词间 AND），PG 用 `simple` 配置（分词已在应用层做完）。
+- **lite**：仍是 FTS5 + trigram（低配设备不该多背一个词典依赖），
+  **只能命中连续 3 字子串**——有意接受的降级。
+
+**为什么不用 PG 侧分词扩展**（zhparser / pg_jieba / pg_bigm）：要用户机器装 PG 扩展，
+违反「运行时不改代码」（`AGENTS.md` §1）。
+
+**顺带**：`core/sql.py` 承接了标识符校验（原在 `store/vector.py`）。
+它是零依赖纯函数，放 `store` 会让业务模块为拼一个表名而跨模块 import（被 import 守门挡住）。
 
 ### 7.5 记忆系统的设计约定（2026-12-08 定，已落地）
 
