@@ -90,13 +90,47 @@ type Component = Archive | CondaPackage | Model
 # ---------------------------------------------------------------------------
 # 清单本体
 #
-# PostgreSQL / pgvector 版本绑死：pgvector 0.8.6 要求 libpq >= 18.6，
-# 而 PG 17 最高只能配 0.8.1。S5 会把这一对升到 18.6 / 0.8.6 并重建 <data>/pgdata，
-# 在那之前保持 17 / 0.8.1（与现有开发库一致，避免无谓重建）。
+# **PostgreSQL 19 + pgvector 0.8.7（2026-12-08 定）**。
+#
+# 为什么是这两个数字：
+#
+# - conda-forge 上 pgvector 最高只到 0.8.6，而 0.8.6 的 libpq 约束是
+#   `>=18.6,<19.0a0`——**明确排除 PG 19**。想在 19 上用 pgvector，只能自己编译。
+# - 0.8.7 相对 0.8.6 修的是 IVFFlat 的 buffer overflow；我们用 HNSW，碰不到，
+#   但既然要自编译，直接用最新版没有额外代价。
+#
+# 当前状态（重要）：
+#
+# - `PGVECTOR.version = "0.8.7"` **conda-forge 上还不存在**。本地是手工 `make install`
+#   到 `<data>/pg` 的（`PG_CONFIG=data/pg/bin/pg_config make CC=gcc with_llvm=no`）。
+# - `ensure_pg_env()` 见到 `<prefix>/bin/postgres` 存在就跳过 conda 安装，所以本地能跑；
+#   **但全新机器 bootstap 会在这一步失败**（conda 解不出 pgvector=0.8.7）。
+# - **v1.0.0 正式发布前必须确认 conda-forge 已发布 pgvector 0.8.7**，否则新用户装不起来。
+#   等它发布后这里不用改代码，重新 `aris db init` 即可。
+# - 自编译需要的 `postgresql-devel`（头文件）在 conda-forge 上有 19 版，已装进 `<data>/pg`。
+#
+# 编译踩过的两个坑（换机重装时还会遇到）：
+#
+# 1. PGXS 里写死了 conda 的交叉编译器名 `x86_64-conda-linux-gnu-cc`，系统上没有；
+#    必须显式 `make CC=gcc`。
+# 2. 系统 glibc 删了 `xlocale.h`，而 PG 的 `c.h` 还在 include 它；
+#    需要一个只含 `#include <locale.h>` 的 shim 目录，用 `CFLAGS=-I<shim>` 传进去。
+#    另外要 `with_llvm=no`（conda 包的 PG 带 JIT bitcode 目标，但没带 clang）。
 # ---------------------------------------------------------------------------
 
-POSTGRESQL = CondaPackage(id="postgresql", version="17", channel="conda-forge")
-PGVECTOR = CondaPackage(id="pgvector", version="0.8.1", channel="conda-forge")
+POSTGRESQL = CondaPackage(id="postgresql", version="19", channel="conda-forge")
+# 服务端头文件（编译扩展必需）。conda 的 postgresql 包从 19 起拆分了，
+# 头文件搬到 postgresql-devel；不加这个，`make` 会报 `postgres.h: No such file`。
+PG_DEVEL = CondaPackage(id="postgresql-devel", version="19", channel="conda-forge")
+# pgvector 不进 conda 依赖，由 bootstrap.install_pgvector_from_source() 源码编译。
+# 分发决策见 `docs/process/v1/S13-packaging.md` §4.1（2026-12-08 定）：
+# **优先等 conda-forge 发布对应版本（改回纯 CondaPackage），到 S13 开工时还没有**
+# **就由我们自己构建各平台产物、作为 Archive 组件分发**（与 micromamba 同一套 sha256 校验）。
+# 现在这套源码编译是开发期的过渡路径，**不是给普通用户的方案**——用户机器不该要 gcc。
+#
+# 宗旨（开发者 2026-12-08）：**运行时不改代码**。用户拿到包就能跑，
+# 不该出现「你自己改个版本号 / 自己编译一下」这种要求。
+PGVECTOR = CondaPackage(id="pgvector", version="0.8.7", channel="conda-forge")
 
 _MICROMAMBA_VERSION = "2.9.0-0"
 _MICROMAMBA_BASE = (
@@ -122,7 +156,7 @@ BEKKO_A25M = Model(
     license="MIT",
 )
 
-COMPONENTS: tuple[Component, ...] = (MICROMAMBA, POSTGRESQL, PGVECTOR, BEKKO_A25M)
+COMPONENTS: tuple[Component, ...] = (MICROMAMBA, POSTGRESQL, PG_DEVEL, PGVECTOR, BEKKO_A25M)
 
 
 # ---------------------------------------------------------------------------
@@ -224,6 +258,7 @@ __all__ = [
     "COMPONENTS",
     "MICROMAMBA",
     "PGVECTOR",
+    "PG_DEVEL",
     "POSTGRESQL",
     "SUPPORTED_PLATFORMS",
     "Archive",

@@ -27,6 +27,7 @@ from loguru import logger
 
 from ..infra.components import (
     MICROMAMBA,
+    PG_DEVEL,
     PGVECTOR,
     POSTGRESQL,
     platform_key,
@@ -66,10 +67,13 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _run(cmd: list[str], *, env: dict[str, str] | None = None) -> str:
-    """执行外部命令；失败抛 :class:`BootstrapError`（带 stderr 末尾几行）。"""
+def _run(cmd: list[str], *, env: dict[str, str] | None = None, cwd: Path | None = None) -> str:
+    """执行外部命令；失败抛 :class:`BootstrapError`（带 stderr 末尾几行）。
+
+    `cwd` 只在源码编译（pgvector）时需要——`make` 必须在源码目录里跑。
+    """
     logger.debug(f"执行: {' '.join(cmd)}")
-    proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    proc = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, text=True)
     if proc.returncode != 0:
         lines = (proc.stderr or proc.stdout or "").strip().splitlines()
         tail = " / ".join(lines[-3:]) if lines else f"退出码 {proc.returncode}"
@@ -123,17 +127,22 @@ def ensure_micromamba(env: PgEnv) -> Path:
     return dest
 
 
-def ensure_pg_env(env: PgEnv, mamba: Path) -> None:
-    """确保 conda 环境内已装 postgresql + pgvector（已装则跳过）。"""
-    if (env.prefix / "bin" / "postgres").exists():
-        return
-    logger.info(
-        f"安装 PostgreSQL {POSTGRESQL.version} + pgvector {PGVECTOR.version} "
-        f"到 {env.prefix}（首次约 40MB）..."
-    )
-    # 根前缀、包缓存、libmamba 元数据缓存全部收在 data/ 下：
-    # 不污染用户主目录，清理时随 data/ 一起走。
-    # micromamba 仍会写 ~/.conda/environments.txt 与 ~/.mambarc，故把 HOME 也指到 data/。
+def _pgvector_installed(prefix: Path) -> bool:
+    """该环境里有没有装好的 pgvector 扩展（以 `vector.control` 为准）。
+
+    用于「源码编译」路径：扩展由 `make install` 直接放进环境，此时不该再让
+    conda 去解一个可能不存在的包。
+    """
+    return (prefix / "share" / "extension" / "vector.control").is_file()
+
+
+def _conda_install(env: PgEnv, mamba: Path, *, packages: list[str]) -> None:
+    """在 `env.prefix` 里装 conda 包（create 或 install 由环境是否存在决定）。
+
+    根前缀、包缓存、libmamba 元数据缓存全部收在 `data/` 下：不污染用户主目录，
+    清理时随 `data/` 一起走。micromamba 仍会写 `~/.conda/environments.txt` 与
+    `~/.mambarc`，故把 `HOME` 也指到 `data/`。
+    """
     root = env.prefix.parent
     mamba_env = {
         **env.tool_env(),
@@ -142,20 +151,128 @@ def ensure_pg_env(env: PgEnv, mamba: Path) -> None:
         "XDG_CACHE_HOME": str(root / ".cache"),
         "HOME": str(root / ".home"),
     }
+    exists = (env.prefix / "bin" / "postgres").exists()
     _run(
         [
             str(mamba),
-            "create",
+            "install" if exists else "create",
             "-y",
             "-p",
             str(env.prefix),
             "-c",
             POSTGRESQL.channel,
-            f"{POSTGRESQL.id}={POSTGRESQL.version}",
-            f"{PGVECTOR.id}={PGVECTOR.version}",
+            *packages,
         ],
         env=mamba_env,
     )
+
+
+def ensure_pg_env(env: PgEnv, mamba: Path) -> None:
+    """确保 conda 环境内已装 postgresql + pgvector（已装则跳过）。
+
+    **pgvector 不进 conda 依赖**（2026-12-08 定）：上游渠道的它落后于发行版，
+    而它的版本必须跟 PG 主版本配套。改成「conda 只装 PG + 服务端头文件，
+    pgvector 由本函数从源码 `make install` 进同一个环境」——两条路径都归这里管，
+    版本不一致时一眼能看出来。
+
+    三种情况：
+
+    1. `bin/postgres` 与 `vector.control` 都在 → 直接返回；
+    2. `bin/postgres` 在但扩展不在 → 只补编译安装；
+    3. 都没有 → conda 装 PG，再编译安装扩展。
+    """
+    has_pg = (env.prefix / "bin" / "postgres").exists()
+    if has_pg and _pgvector_installed(env.prefix):
+        return
+    if not has_pg:
+        logger.info(f"安装 PostgreSQL {POSTGRESQL.version} 到 {env.prefix}（首次约 40MB）...")
+        _conda_install(
+            env,
+            mamba,
+            packages=[f"{POSTGRESQL.id}={POSTGRESQL.version}", f"{PG_DEVEL.id}={PG_DEVEL.version}"],
+        )
+        if not (env.prefix / "bin" / "postgres").exists():
+            raise BootstrapError(f"conda 安装 PostgreSQL 后仍找不到 {env.prefix}/bin/postgres")
+    install_pgvector_from_source(env)
+    if not _pgvector_installed(env.prefix):
+        raise BootstrapError(f"pgvector {PGVECTOR.version} 编译安装后仍找不到 vector.control")
+    # 先只装 PostgreSQL：pgvector 由 _conda_install 单独处理——
+
+
+def _pgvector_extension_version(prefix: Path) -> str | None:
+    """环境里已装的 pgvector 扩展版本（读 `vector.control`，不启动数据库）。"""
+    control = prefix / "share" / "extension" / "vector.control"
+    if not control.is_file():
+        return None
+    for line in control.read_text(encoding="utf-8").splitlines():
+        if line.startswith("default_version"):
+            return line.split("=", 1)[1].strip().strip("'\"")
+    return None
+
+
+def install_pgvector_from_source(env: PgEnv) -> None:
+    """从源码编译并安装 pgvector 到 `env.prefix`（幂等：已装同版本则跳过）。
+
+    **为什么不用二进制包**：上游仓库的 pgvector 发布早于二进制渠道（0.8.7 尚未打包），
+    而它的版本必须与 PG 主版本配套（0.8.6 的 libpq 约束 `<19.0a0` 直接排除 PG 19）。
+    自己编译只依赖 PG 的 `pg_config` 与系统编译器，不受 conda 发布节奏牵制。
+
+    **这是过渡方案**（2026-12-08 记录）：需要用户机器有 gcc/make，对普通用户不友好。
+    长期应改成「我们自己构建好各平台产物、作为 Archive 组件分发」——
+    与 micromamba 同一套 sha256 校验，用户无需编译器。见 components.py 的 TODO。
+
+    两个已知坑（换机重装还会遇到）：
+
+    1. PGXS 里写死了 conda 的交叉编译器名 `x86_64-conda-linux-gnu-cc`，本机没有
+       → 必须显式 `make CC=gcc`；
+    2. 系统 glibc 删了 `xlocale.h`，而 PG 的 `c.h` 还在 include 它
+       → 造一个只含 `#include <locale.h>` 的 shim 目录，用 `CFLAGS=-I<shim>` 传入；
+       同时 `with_llvm=no`（conda 的 PG 带 JIT bitcode 目标，但没带 clang）。
+    """
+    if _pgvector_extension_version(env.prefix) == PGVECTOR.version:
+        return
+    git = shutil.which("git")
+    make = shutil.which("make")
+    cc = shutil.which("gcc") or shutil.which("cc")
+    if not (git and make and cc):
+        missing = "、".join(
+            name for name, found in (("git", git), ("make", make), ("gcc", cc)) if not found
+        )
+        raise BootstrapError(
+            f"编译 pgvector {PGVECTOR.version} 需要 git / make / gcc，当前缺：{missing}。"
+            " 装好后重跑，或把 src/aris/infra/components.py 的 PGVECTOR.version "
+            "降到二进制渠道上已有的版本。"
+        )
+    build_root = env.prefix.parent / ".build"
+    build_root.mkdir(parents=True, exist_ok=True)
+    src_dir = build_root / f"pgvector-{PGVECTOR.version}"
+    logger.info(f"编译 pgvector {PGVECTOR.version}（源码构建，约 30 秒）...")
+    if not src_dir.is_dir():
+        _run(
+            [
+                str(git),
+                "clone",
+                "--depth",
+                "1",
+                "--branch",
+                f"v{PGVECTOR.version}",
+                "https://github.com/pgvector/pgvector",
+                str(src_dir),
+            ],
+            env=env.tool_env(),
+        )
+    shim = build_root / "compat"
+    shim.mkdir(exist_ok=True)
+    (shim / "xlocale.h").write_text("#include <locale.h>\n", encoding="utf-8")
+    make_env = {**env.tool_env(), "PG_CONFIG": str(env.prefix / "bin" / "pg_config")}
+    flags = f"-I{shim}"
+    _run([str(make), f"CC={cc}", f"CFLAGS={flags}", "with_llvm=no"], env=make_env, cwd=src_dir)
+    _run(
+        [str(make), f"CC={cc}", f"CFLAGS={flags}", "with_llvm=no", "install"],
+        env=make_env,
+        cwd=src_dir,
+    )
+    logger.success(f"pgvector {PGVECTOR.version} 已编译安装到 {env.prefix}")
 
 
 def ensure_cluster(env: PgEnv) -> None:

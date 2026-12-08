@@ -19,8 +19,12 @@ from loguru import logger
 
 from .conf import get_inference_config
 
-# 未加载模型时用于「建表前先问维度」的回退值：与 Granite R2 的默认维度一致
-FALLBACK_DIMENSION = 384
+# **不设维度回退值**（2026-12-08 明确）：embedding 维度是**模型身份的一部分**，
+# 不是项目常量。写死一个「兜底 384」会让换模型时静默建出错误的表宽，
+# 而错误要到第一次写入向量才暴露。
+#
+# 推导顺序：已加载的 worker → 配置指定的模型 → 已下载的模型 → 推荐清单默认项。
+# **全都拿不到就报错**——「不知道为什么没模型」要当场说清楚，不能猜一个数字继续跑。
 
 
 class EmbeddingError(RuntimeError):
@@ -66,7 +70,11 @@ class EmbeddingService:
         return self._declared_dimension()
 
     def _declared_dimension(self) -> int:
-        """不加载模型地推导维度：配置 → 已下载模型 → 推荐清单 → 回退。"""
+        """不加载模型地推导维度：配置 → 已下载模型 → 推荐清单。
+
+        **拿不到就报错，不猜**：维度决定建表时的 `vector(N)`，猜错会建出错误的表，
+        而错误要到第一次写入向量才暴露——那时已经很难定位了。
+        """
         from .catalog import models, recommended
 
         cfg = get_inference_config()
@@ -80,7 +88,16 @@ class EmbeddingService:
             dimension = int(meta.get("dimension", 0) or 0)
             if dimension:
                 return dimension
-        return int(recommended.default_embedding().dimension or FALLBACK_DIMENSION)
+        fallback = recommended.default_embedding()
+        dimension = int(fallback.dimension or 0)
+        if dimension:
+            return dimension
+        raise EmbeddingError(
+            "拿不到 embedding 维度：没有已加载的模型、没有配置默认模型、也没有已下载的模型。"
+            "请先 `aris llm` / 本地模型页添加并下载一个 embedding 模型——"
+            "维度是模型的身份，不能猜。",
+            code="model.dimension_unknown",
+        )
 
     # ------------------------------------------------------------------
     # 生命周期
@@ -348,7 +365,6 @@ def close() -> None:
 
 
 __all__ = [
-    "FALLBACK_DIMENSION",
     "EmbeddingError",
     "EmbeddingService",
     "close",

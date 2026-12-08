@@ -34,7 +34,10 @@ def _engine(
     *,
     mode: str = "custom",
     text: str = GLOBAL_TEXT,
-    stall: float = 5.0,
+    # 首字占位阈值默认给**很大**：这些用例测的是「失败后发什么文案」，
+    # 占位一旦抢先触发就再也不会补报错文案（engine 保证一轮最多一条），
+    # 测试就变成看机器快慢了。要测占位本身的用例显式传小值（见 test_stall_*）。
+    stall: float = 3600.0,
     timeout: float = 5.0,
     provider_timeout: float = 2.0,
 ) -> LLMEngine:

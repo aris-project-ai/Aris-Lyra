@@ -174,8 +174,10 @@ def seed_config() -> list[str]:
 
 # ---------- data/ 分层（可迁移性 D14） ----------
 #
-# 换机 = 新机 git clone → 把原机 data/ 全量拷过来 → uv run aris serve 直接起。
-# 为了让「拷过来就能起」成立：必须带的目录启动时幂等创建；可重建的东西丢了自动重获取。
+# 换机 = 新机 git clone → 用备份恢复（`aris backup restore` 或 WebUI 备份页）→ uv run aris serve。
+# 手工拷 data/ 目录也能起（同一套分层约束），但**备份才是正式路径**：
+# manifest 带版本与校验、能回滚、能跨版本判定兼容性，裸拷贝这些都做不到。
+# 必须带的目录启动时幂等创建；可重建的东西丢了自动重获取。
 
 # 启动时幂等创建的目录（相对 data_dir）；其余由各模块首次使用时自建
 REQUIRED_DIRS: tuple[str, ...] = ("characters", "skills", "autorun")

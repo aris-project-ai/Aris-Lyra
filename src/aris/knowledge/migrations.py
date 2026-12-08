@@ -3,10 +3,10 @@
 表结构定案见 docs/forAiDoc/KNOWLEDGE-BASE.md 5.2：
 
 - 两张表：`knowledge_docs`（文档级，记 hash / mtime / 状态）+
-  `knowledge_chunks`（块级，含 384 维向量）；
+  `knowledge_chunks`（块级，含向量列）；
 - 增量策略是 **content hash 幂等 + 软删重建**，故删除一律走 `deleted_at`；
-- **向量维度取自 provider**（C1：本地 Bekko 384），建表时写死进 `vector(n)`；
-  换维度 = 重建该表 + 重摄入（业务侧有维度校验兜底）；
+- **向量维度取自当前 embedding 模型**（`inference.embed.dimension`），建表时写进 `vector(N)`；
+  **代码里不写死任何维度**——维度是模型的身份，不是项目常量（换模型 = 重建该表 + 重摄入）；
 - `knowledge_chunks` **冗余 source_path / title**：检索只查这一张表即可返回
   可引用信息，不必 join（引用标识是知识库的存在意义，D3 定案）。
 """

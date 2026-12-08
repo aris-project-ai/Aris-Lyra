@@ -12,6 +12,33 @@ from aris.infra.settings import get_settings
 from ._common import _MIN_PYTHON
 
 
+def _report_pgvector(env: object) -> None:
+    """报告已装的 pgvector 版本，并与清单比对。
+
+    为什么要单独报：pgvector 现在是**源码编译**安装的（conda-forge 落后于上游），
+    它的版本必须与 PG 主版本配套。装错版本的表现是建 vector 列时才报错，
+    到那时已经很难定位——所以在自检里直接说清楚。
+    """
+    from aris.infra.components import PGVECTOR
+
+    prefix = getattr(env, "prefix", None)
+    if prefix is None:
+        return
+    control = prefix / "share" / "extension" / "vector.control"
+    if not control.is_file():
+        print(t("cli.doctor.pg.vector_missing", expected=PGVECTOR.version))
+        return
+    installed = ""
+    for line in control.read_text(encoding="utf-8").splitlines():
+        if line.startswith("default_version"):
+            installed = line.split("=", 1)[1].strip().strip("'\"")
+            break
+    if installed and installed != PGVECTOR.version:
+        print(t("cli.doctor.pg.vector_mismatch", installed=installed, expected=PGVECTOR.version))
+    else:
+        print(t("cli.doctor.pg.vector_ok", installed=installed or "unknown"))
+
+
 def _cmd_doctor(args: argparse.Namespace) -> int:
     """环境自检：Python 版本、C 扩展可用性、配置与数据目录（结果走 t()）。"""
     ok = True
@@ -79,6 +106,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
                 )
             else:
                 print(t("cli.doctor.pg.ok", installed=installed))
+        _report_pgvector(env)
 
     # 模块状态：与 `aris serve` 共用同一份探针（不再各写一套自检）
     from aris.serve import probe_all

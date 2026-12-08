@@ -62,6 +62,40 @@
 - 不打包：`.venv/`、`<data>/`、`tests/`、`docs/`、`gui/` 源码、`packaging/`。
 - 运行时环境与用户数据都在 `<data>/`（默认位置由 `infra/paths.py` 决定），包本身**不写**用户目录。
 
+## 4.1 外部组件的分发（PG / pgvector / micromamba）
+
+> 2026-12-08 记录：这是**发布前必须定**的一件事，不是细节。
+
+**现状**：`infra/components.py` 里 `postgresql` / `postgresql-devel` 走 conda-forge 二进制，
+而 **pgvector 由 `bootstrap.install_pgvector_from_source()` 从源码编译**（conda-forge 的 pgvector
+落后于上游：0.8.6 的 libpq 约束 `<19.0a0` 直接排除 PG 19）。
+
+**问题**：源码编译要求用户机器有 `git` / `make` / `gcc`——**对普通用户不可接受**。
+打包出的发行包不该假设用户会装编译器。
+
+**三个候选，S13 开工时定**：
+
+| 方案 | 做法 | 代价 |
+|---|---|---|
+| **A. 我们构建、作为 `Archive` 分发** | 各平台编好 `vector.so` + `vector--*.sql` + `vector.control`，打 tar.gz 挂 Release，走与 micromamba 同一套 sha256 校验 | 要自己维护构建产物（每个 PG 主版本 × 每个架构一份）；用户零依赖 |
+| **B. 等 conda-forge 发布对应版本** | 把 pgvector 改回 `CondaPackage` | 不确定什么时候有；可能卡发布 |
+| **C. 要求系统装 gcc** | 保持现状 | 对普通用户不可接受 |
+
+**决策规则（2026-12-08 定）**：**优先 B**——S13 开工时先查 conda-forge；
+**到那时还没有就上 A**。C 只在开发树里保留（`aris db init` 的兜底路径）。
+
+**选 A 时的落地要点**：
+
+- 产物命名带 PG 主版本与架构：`pgvector-0.8.7-pg19-linux-64.tar.gz`；
+- 组件清单里每个 `(PG 主版本, 平台)` 组合一条，`sha256` 逐条给；
+- 升级 PG 主版本时**必须同步发布对应 pgvector 产物**，否则用户装完起不来；
+- CI 里加一步「产物可用性检查」：下载 → 解包 → `CREATE EXTENSION vector` → 查 `extversion`。
+
+**为何不能忽略**：`aris db init` 是**首次启动的必经步骤**（便携 PG 由它获取）。
+这一步失败 = 项目完全跑不起来。所以它不是打包细节，而是可用性底线。
+
+---
+
 ## 5. 首启流程（`/usr/bin/arisp`）
 
 ```sh
