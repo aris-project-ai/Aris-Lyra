@@ -255,6 +255,87 @@ mem_abc123.memory_entries -> VectorError          ❌
 配置档是**机器维度**的（这台机器怎么对外、连了谁），角色绑的是**记忆库与模型**。
 一个角色换配置档没有语义——真要换，是整台机器换档。该条建议在文档同步时改成指针。
 
+### 7.5 记忆系统的设计约定（2026-12-08 定，已落地）
+
+> 这些是施工中定下的**实现级约定**，契约（`MEMORY.md`）没写到那么细。
+> 长期规则在 `AGENTS.md`，v1 过渡约定在 `v1.0.0-plan.md` §3.10；这里只记记忆模块自己的。
+
+**① 维度绝不硬编码**
+
+- 已删 `inference.embed.FALLBACK_DIMENSION`：**拿不到维度就报错**，不猜。
+- 维度从 `inference.embed.dimension` 来，最终来自模型 artifact 的 `embedding.json`。
+- `MigrationContext.embedding_dim` 是参数，`vector(N)` 的 N 由它决定。
+- 守门测试（`test_memory_dimension.py`）：384 / 768 / 1024 / 1536 四种维度各自建表宽度正确、
+  两库不同维度并存、长度不符必须被数据库拒绝、lite 无向量列、记忆模块禁止维度常量。
+  **这类检查靠行为，不靠静态扫描**——确有合法的模型适配写法会写具体数字。
+
+**② 时区三列（`timestamptz` 只存 UTC）**
+
+PG 的 `timestamptz` **不存时区**，只在插入时转成 UTC。想在回算时还原「对方当时的本地时间」，
+必须另存：`occurred_from`（UTC）+ `occurred_from_tz`（IANA 名）+ `occurred_from_off`（当时偏移秒），
+`occurred_to` 同上。**存 IANA 名而不只存偏移**：偏移随夏令时变，只存偏移永远不知道那是哪座城市。
+lite 用 ISO8601 TEXT（自带偏移），只额外存 `_tz`。
+
+**③ 发言人只认结构化字段**
+
+- 身份来自消息信封：`chat_messages.speaker` + `sender_label`，经 `memory_identities` 解析。
+- **绝不解码段头文字**（`[Matrix 群 | 小明]`）——那些在 `content` 里，可以伪造，只能展示。
+- `memory_identities` 主键是 `(cid, platform, user_id)`，**昵称不是标识**：
+  有人把昵称改成别人的名字，不能因此合并成同一个人。
+
+**④ 解析不到发言人不兜底**
+
+契约原文写「解析不到就按 `last_seen` 兜底」——**这条不实现**：
+那会**把 A 的话记到 B 头上**，比忘记更糟。正确做法是新建一个只带平台身份的实体
+（`name` 用 `sender_label`，无昵称时用 `用户_<id 后 6 位>`），下次自然能解析到。
+
+**⑤ 合并实体的展示形态**
+
+合并后同一个实体会有多段来源文本，必须能分清出处。渲染时：
+
+- **单平台实体**：照常显示，不加说明（不制造噪音）；
+- **多平台实体**：每段前加一行 `—— 来自 <平台>（昵称「X」，<起始日期> 起）`；
+- 事实冲突时**两段都保留**并标来源，不自动合并、不覆盖；
+- 印象（自由段）合并后仍须 ≤150 字，**由用户或模型重写，不机械拼接**；
+- `is_owner` 合并时**保留**（同 `cid` 至多一个，不会冲突）。
+
+数据来源：`memory_identities` 已有 `platform` / `nickname` / `nickname_history` / `first_seen`，
+**不新增字段**。
+
+**⑥ 人物卡是视图，不存表**
+
+- `memory_entities` 只存**身份** + `importance` / `impression` / `is_owner` / `pinned_at` 这些字段；
+- **「有没有卡」由查询现算**（有事实 或 有直接对话），不存 `has_card`；
+- **槽位段是 `memory_facts` 的投影**，不存副本；
+- 好处：删掉最后一条事实后卡自然消失，不会漂移；合并实体时也不会出现「合并了一半」的脏状态。
+
+**⑦ `attrs` 字段已删除**
+
+原 `memory_entities.attrs`（jsonb）全仓**零使用、无任何文档定义**，是死字段。
+2026-12-08 删除。用户想写的结构化备注：短文本用 `impression`（自由段），
+需要长期结构化的走 `memory_facts`（那才是「记一条 claim」的正道）。
+
+**⑧ 切块参数可配**
+
+`memory_chunks` 的切块信号（默认「30 条」或「约 4k token」）进 `memory.toml` 并标 `advanced`——
+它们影响检索粒度，不同使用习惯下最优值不同。**回退到最近安全边界的规则不变**
+（最小单位 = 消息、不切半条；话轮不拆；超长单条单独成块）。
+
+**⑨ 谓词校验宽容**
+
+`memory_facts.predicate` 写成 `StrEnum`（5 个单值 + 5 个多值，见契约 §5.2）。
+模型返回未定义谓词时：**丢弃该条事实 + 记 warning**，不整轮失败（宽容降级，但不静默）。
+
+**⑩ HNSW 索引建表时建**
+
+`memory_entries` / `memory_chunks` 的 HNSW 在建表时就建（`IF NOT EXISTS`）。
+空表建索引没有坏处；等数据攒够再建会长时间锁表。
+
+**⑪ lite 也用部分唯一索引**
+
+`memory_entities (cid) WHERE is_owner` 前端两套方言**同写法**——已实测 SQLite 3.53.1 支持
+partial index。「主人至多一个」由数据库保证，不靠应用层检查。
+
 ## 8. 验证（DoD）
 
 | # | 验收 | 判定 |

@@ -9,6 +9,9 @@
 - 拿不到维度时**报错**，不许猜一个默认值。
 
 任何把维度写死成常量的实现都会挂在这些断言上。
+
+**本文件不使用 `SET search_path`**：表名一律由迁移执行器用 schema 限定拼出来。
+测试替实现设 `search_path` 会让「表建错地方」这种缺陷看起来是好的（2026-12-08 踩过）。
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ import uuid
 import pytest
 
 from aris.memory.library import layout, upgrade
-from aris.memory.library.meta import BACKEND_FULL
+from aris.memory.library.meta import BACKEND_FULL, BACKEND_LITE
 from aris.memory.migrations import MigrationContext
 
 
@@ -36,13 +39,17 @@ requires_pg = pytest.mark.skipif(
 )
 
 
+def _ctx(schema: str, dim: int) -> MigrationContext:
+    return MigrationContext(backend=BACKEND_FULL, embedding_dim=dim, schema=schema)
+
+
 # ---------------------------------------------------------------- 静态约束
 
 
 def test_no_dimension_constant_in_memory_module() -> None:
-    """记忆模块的**代码**里不许出现维度字面量（注释与文档字符串除外）。
+    """记忆模块的**代码**里不许出现维度常量（注释与文档字符串除外）。
 
-    这是弱一点的守卫：只扫模块级常量赋值与函数默认参数，不做全量字面量扫描
+    这是弱一点的守卫：只扫模块级常量赋值，不做全量字面量扫描
     （全量扫会误伤 `vector(384)` 这种测试夹具）。真正的保证是下面那些行为测试。
     """
     import pathlib
@@ -76,16 +83,12 @@ def test_table_width_follows_requested_dimension(dim: int) -> None:
     from aris.store.vector import table_dimension
 
     conn = connect()
-    library_id = str(uuid.uuid4())
-    schema = layout.schema_name(library_id)
+    schema = layout.schema_name(str(uuid.uuid4()))
     try:
         conn.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
         conn.commit()
-        with conn.cursor() as cur:
-            cur.execute(f'SET search_path TO "{schema}", public')
-        upgrade.run(conn, MigrationContext(backend=BACKEND_FULL, embedding_dim=dim))
+        upgrade.run(conn, _ctx(schema, dim))
         assert table_dimension(conn, "memory_entries", schema=schema) == dim
-        conn.execute("RESET search_path")
     finally:
         conn.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
         conn.commit()
@@ -105,11 +108,8 @@ def test_two_libraries_can_have_different_dimensions() -> None:
             schema = layout.schema_name(str(uuid.uuid4()))
             conn.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
             conn.commit()
-            with conn.cursor() as cur:
-                cur.execute(f'SET search_path TO "{schema}", public')
-            upgrade.run(conn, MigrationContext(backend=BACKEND_FULL, embedding_dim=dim))
+            upgrade.run(conn, _ctx(schema, dim))
             assert table_dimension(conn, "memory_entries", schema=schema) == dim
-            conn.execute("RESET search_path")
             made.append(schema)
         # 两个 schema 同时存在，宽度各自正确
         assert table_dimension(conn, "memory_entries", schema=made[0]) == 384
@@ -131,21 +131,19 @@ def test_mismatched_vector_length_is_rejected() -> None:
     try:
         conn.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
         conn.commit()
-        with conn.cursor() as cur:
-            cur.execute(f'SET search_path TO "{schema}", public')
-        upgrade.run(conn, MigrationContext(backend=BACKEND_FULL, embedding_dim=384))
-        # 塞一个 768 维向量进去：必须报错
+        upgrade.run(conn, _ctx(schema, 384))
+        # 塞一个 768 维向量进去：必须报错。表名带 schema，不依赖 search_path。
         with pytest.raises(Exception) as excinfo:
             conn.execute(
-                "INSERT INTO memory_entries (cid, preset, kind, content, occurred_from,"
-                " schema_version, embedding) VALUES (%s, %s, %s, %s, now(), %s,"
+                f'INSERT INTO "{schema}".memory_entries'
+                " (cid, preset, kind, content, occurred_from, schema_version, embedding)"
+                " VALUES (%s, %s, %s, %s, now(), %s,"
                 " array_fill(0.1::real, ARRAY[768])::vector)",
                 ("c", "mid", "event", "x", "v1"),
             )
         conn.rollback()
         assert "dimension" in str(excinfo.value).lower()
     finally:
-        conn.execute("RESET search_path")
         conn.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
         conn.commit()
         conn.close()
@@ -158,21 +156,19 @@ def test_library_meta_does_not_assume_any_dimension() -> None:
     """`LibraryMeta.embedding_dim` 可缺省（lite 就是 None），不预设 384。"""
     from aris.memory.library.meta import LibraryMeta
 
-    lite = LibraryMeta(library_id=str(uuid.uuid4()), name="x", backend="lite")
+    lite = LibraryMeta(library_id=str(uuid.uuid4()), name="x", backend=BACKEND_LITE)
     assert lite.embedding_dim is None
     assert lite.identity() is None
 
 
 def test_lite_backend_never_writes_a_vector_column() -> None:
-    """lite 没有向量列——所以它**根本不该**关心维度。"""
+    """lite 没有向量列——所以它**根本不该**关心维度（喂什么维度都不影响表结构）。"""
     import sqlite3
     import tempfile
     from pathlib import Path
 
-    from aris.memory.migrations import MigrationContext
-
     conn = sqlite3.connect(Path(tempfile.mkdtemp()) / "t.sqlite")
-    upgrade.run(conn, MigrationContext(backend="lite", embedding_dim=1536))
+    upgrade.run(conn, MigrationContext(backend=BACKEND_LITE, embedding_dim=1536))
     columns = {row[1] for row in conn.execute("PRAGMA table_info(memory_entries)")}
     assert "embedding" not in columns
     conn.close()

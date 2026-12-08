@@ -185,14 +185,16 @@ w_eff = weight × 0.5^(Δt / H)
 
 | 表 | 内容 |
 |---|---|
-| `memory_entities` | `cid`、`type`（person/place/thing/org/world）、`name`、`aliases`、`attrs`、**`is_owner`**、`impression`、`first_seen`、`last_seen` |
+| `memory_entities` | `cid`、`type`（person/place/thing/org/world）、`name`、`aliases`、**`is_owner`**、`impression`、`importance`、`first_seen`、`last_seen` |
 | `memory_facts` | 一条 claim：主体、谓词、对象（实体或字面量）、置信度、来源、有效期、状态 |
 | `memory_event_entities` | 事件 ↔ 实体，角色：主体 / 对象 / 地点 |
 
 - **不再有 `relations` 表**：关系就是「对象是实体的 fact」，同一条信息只存一处；
   图遍历 = `memory_facts WHERE object_entity_id IS NOT NULL`。
 - **`memory_entities.is_owner`**：这个角色**属于谁**——**至多一个、可以没有**，由用户手动设，抽取模型不产生。
-  它**不代表当前发言人**：当前发言人每轮从消息信封 `speaker` 解析成实体（§14），解析不到就按 `last_seen` 兜底。
+  它**不代表当前发言人**：当前发言人每轮从消息信封 `speaker` 经 `memory_identities` 解析成实体（§14）。
+  **解析不到就新建一个只带平台身份的实体，不按 `last_seen` 兜底**——兜底会把 A 的话记到 B 头上，
+  比忘记更糟；新建实体是「我认识了这个 id」，下次自然能解析到。
   唯一性由数据库保证：`CREATE UNIQUE INDEX … ON memory_entities (cid) WHERE is_owner`。
 - **双时态**（Graphiti 式）：`valid_from` / `valid_to` 是**世界时间**（这事在现实里何时成立 / 失效），
   `created_at` / `superseded_at` 是**系统时间**（我们何时记下、何时不再相信）。
@@ -620,7 +622,6 @@ memory_entities (
     type text NOT NULL,                -- person | place | thing | org | world
     name text NOT NULL,
     aliases jsonb NOT NULL DEFAULT '[]',
-    attrs jsonb NOT NULL DEFAULT '{}',
     is_owner boolean NOT NULL DEFAULT false,  -- 至多一个（部分唯一索引）；不是「当前发言人」
     impression text,                   -- 自由段「我的印象」，≤150 字
     importance integer NOT NULL DEFAULT 50,   -- 0~100；人物卡排序与注入用（仅 person 有意义）

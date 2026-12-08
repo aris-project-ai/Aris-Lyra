@@ -110,9 +110,10 @@ def test_qualified_paths_are_injected_safely() -> None:
 def test_lite_migrations_apply_in_order(tmp_path) -> None:
     lid = _new_id()
     conn = _lite_conn(tmp_path, lid)
-    applied = upgrade.run(conn, MigrationContext(backend=BACKEND_LITE, embedding_dim=0))
+    ctx = MigrationContext(backend=BACKEND_LITE, embedding_dim=0)
+    applied = upgrade.run(conn, ctx)
     assert applied == [m.id for m in MIGRATIONS]
-    assert upgrade.current_version(conn, BACKEND_LITE) == LATEST_VERSION
+    assert upgrade.current_version(conn, ctx) == LATEST_VERSION
 
 
 def test_migrations_are_idempotent(tmp_path) -> None:
@@ -121,7 +122,7 @@ def test_migrations_are_idempotent(tmp_path) -> None:
     ctx = MigrationContext(backend=BACKEND_LITE, embedding_dim=0)
     upgrade.run(conn, ctx)
     assert upgrade.run(conn, ctx) == []
-    assert not upgrade.needs_upgrade(conn, BACKEND_LITE)
+    assert not upgrade.needs_upgrade(conn, ctx)
 
 
 def test_lite_ddl_has_no_pg_only_types(tmp_path) -> None:
