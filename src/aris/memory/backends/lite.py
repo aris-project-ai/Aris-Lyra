@@ -456,8 +456,107 @@ class LiteBackend(MemoryBackend):
             )
         return ids
 
+    def search_entries_by_vector(
+        self,
+        cid: str,
+        vector: list[float],
+        *,
+        kinds: tuple[str, ...] | None = None,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[tuple[EntryRow, float]]:
+        """lite 没有向量列，entries 向量检索同样抛 `NotImplementedError`（检索层退回关键词）。"""
+        raise NotImplementedError("lite 后端没有向量检索；请走关键词通路")
+
+    def search_entries_by_keyword(
+        self,
+        cid: str,
+        query: str,
+        *,
+        kinds: tuple[str, ...] | None = None,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[tuple[EntryRow, float]]:
+        """条目关键词检索：FTS5 trigram（迁移 009 建的 entries FTS），短词回退 LIKE。"""
+        cleaned = query.strip()
+        if not cleaned:
+            return []
+        if len(cleaned) < TRIGRAM_MIN_CHARS:
+            return self._search_entries_like(
+                cid, cleaned, kinds=kinds, limit=limit, since=since, until=until
+            )
+        try:
+            sql = [
+                "SELECT e.*, bm25(memory_entries_fts) AS score"
+                " FROM memory_entries_fts f"
+                " JOIN memory_entries e ON e.entry_id = f.entry_id"
+                " WHERE memory_entries_fts MATCH ? AND e.cid = ? AND e.deleted_at IS NULL"
+            ]
+            params: list[Any] = [f'"{cleaned}"', cid]
+            if kinds:
+                sql.append(f"AND e.kind IN ({_marks(len(kinds))})")
+                params.extend(kinds)
+            if since is not None:
+                sql.append("AND e.occurred_from >= ?")
+                params.append(dialect.to_iso(since))
+            if until is not None:
+                sql.append("AND e.occurred_from < ?")
+                params.append(dialect.to_iso(until))
+            sql.append("ORDER BY score LIMIT ?")
+            params.append(int(limit))
+            rows = self._conn.execute(" ".join(sql), params).fetchall()
+        except sqlite3.OperationalError as exc:
+            logger.warning(f"entries FTS5 检索失败，退回 LIKE（{exc}）")
+            return self._search_entries_like(
+                cid, cleaned, kinds=kinds, limit=limit, since=since, until=until
+            )
+        return [
+            (
+                entry_from_row({k: v for k, v in dict(r).items() if k != "score"}),
+                abs(float(r["score"])),
+            )
+            for r in rows
+        ]
+
+    def _search_entries_like(
+        self,
+        cid: str,
+        query: str,
+        *,
+        kinds: tuple[str, ...] | None = None,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[tuple[EntryRow, float]]:
+        """entries 短词回退：LIKE 子串扫（与 chunks 同口径，只在 cid 收窄后用）。"""
+        sql = [
+            "SELECT * FROM memory_entries WHERE cid = ? AND deleted_at IS NULL AND content LIKE ?"
+        ]
+        params: list[Any] = [cid, f"%{query}%"]
+        if kinds:
+            sql.append(f"AND kind IN ({_marks(len(kinds))})")
+            params.extend(kinds)
+        if since is not None:
+            sql.append("AND occurred_from >= ?")
+            params.append(dialect.to_iso(since))
+        if until is not None:
+            sql.append("AND occurred_from < ?")
+            params.append(dialect.to_iso(until))
+        sql.append("ORDER BY occurred_from DESC LIMIT ?")
+        params.append(int(limit))
+        rows = self._conn.execute(" ".join(sql), params).fetchall()
+        return [(entry_from_row(dict(r)), float(dict(r)["content"].count(query))) for r in rows]
+
     def search_chunks_by_vector(
-        self, cid: str, vector: list[float], *, limit: int = 10
+        self,
+        cid: str,
+        vector: list[float],
+        *,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
     ) -> list[tuple[ChunkRow, float]]:
         """lite **没有向量检索**（契约 §13）。
 
@@ -467,7 +566,13 @@ class LiteBackend(MemoryBackend):
         raise NotImplementedError("lite 后端没有向量检索；请走关键词通路")
 
     def search_chunks_by_keyword(
-        self, cid: str, query: str, *, limit: int = 10
+        self,
+        cid: str,
+        query: str,
+        *,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
     ) -> list[tuple[ChunkRow, float]]:
         """关键词检索：FTS5 + trigram，**短词（<3 字）回退 LIKE**。
 
@@ -479,20 +584,28 @@ class LiteBackend(MemoryBackend):
         if not cleaned:
             return []
         if len(cleaned) < TRIGRAM_MIN_CHARS:
-            return self._search_chunks_like(cid, cleaned, limit=limit)
+            return self._search_chunks_like(cid, cleaned, limit=limit, since=since, until=until)
         try:
-            rows = self._conn.execute(
+            sql = [
                 "SELECT c.*, bm25(memory_chunks_fts) AS score"
                 " FROM memory_chunks_fts f"
                 " JOIN memory_chunks c ON c.chunk_id = f.chunk_id"
                 " WHERE memory_chunks_fts MATCH ? AND c.cid = ? AND c.deleted_at IS NULL"
-                " ORDER BY score LIMIT ?",
-                (f'"{cleaned}"', cid, int(limit)),
-            ).fetchall()
+            ]
+            params: list[Any] = [f'"{cleaned}"', cid]
+            if since is not None:
+                sql.append("AND COALESCE(c.message_to, c.message_from) >= ?")
+                params.append(dialect.to_iso(since))
+            if until is not None:
+                sql.append("AND c.message_from < ?")
+                params.append(dialect.to_iso(until))
+            sql.append("ORDER BY score LIMIT ?")
+            params.append(int(limit))
+            rows = self._conn.execute(" ".join(sql), params).fetchall()
         except sqlite3.OperationalError as exc:
             # FTS 表可能不存在（旧库 / 迁移失败）：退回 LIKE，不让检索整体挂掉
             logger.warning(f"FTS5 检索失败，退回 LIKE（{exc}）")
-            return self._search_chunks_like(cid, cleaned, limit=limit)
+            return self._search_chunks_like(cid, cleaned, limit=limit, since=since, until=until)
         return [
             (
                 chunk_from_row({k: v for k, v in dict(r).items() if k != "score"}),
@@ -502,15 +615,28 @@ class LiteBackend(MemoryBackend):
         ]
 
     def _search_chunks_like(
-        self, cid: str, query: str, *, limit: int = 10
+        self,
+        cid: str,
+        query: str,
+        *,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
     ) -> list[tuple[ChunkRow, float]]:
         """短词回退：`LIKE` 子串扫。**只在候选集已被 cid 收窄时用**。"""
-        rows = self._conn.execute(
-            "SELECT * FROM memory_chunks"
-            " WHERE cid = ? AND deleted_at IS NULL AND content LIKE ?"
-            " ORDER BY message_from DESC LIMIT ?",
-            (cid, f"%{query}%", int(limit)),
-        ).fetchall()
+        sql = [
+            "SELECT * FROM memory_chunks WHERE cid = ? AND deleted_at IS NULL AND content LIKE ?"
+        ]
+        params: list[Any] = [cid, f"%{query}%"]
+        if since is not None:
+            sql.append("AND COALESCE(message_to, message_from) >= ?")
+            params.append(dialect.to_iso(since))
+        if until is not None:
+            sql.append("AND message_from < ?")
+            params.append(dialect.to_iso(until))
+        sql.append("ORDER BY message_from DESC LIMIT ?")
+        params.append(int(limit))
+        rows = self._conn.execute(" ".join(sql), params).fetchall()
         # LIKE 没有分数概念：按出现次数给个粗略排序值，够上层融合用
         return [(chunk_from_row(dict(r)), float(dict(r)["content"].count(query))) for r in rows]
 

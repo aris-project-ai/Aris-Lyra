@@ -36,6 +36,7 @@ from .base import (
     MemoryBackend,
 )
 from .shared import (
+    _vector_literal,
     chunk_from_row,
     conversation_from_row,
     entity_from_row,
@@ -82,10 +83,10 @@ class FullBackend(MemoryBackend):
                 f"INSERT INTO {table} (entry_id, cid, preset, kind, importance, mood,"
                 " content, brief, occurred_from, occurred_from_tz, occurred_from_off,"
                 " occurred_to, occurred_to_tz, occurred_to_off, weight, hit_count,"
-                " last_reinforced_at, embedding, embedding_model, session_id, source_ref,"
-                " schema_version, pinned_at, visibility, stale, meta)"
+                " last_reinforced_at, embedding, embedding_model, content_tsv, session_id,"
+                " source_ref, schema_version, pinned_at, visibility, stale, meta)"
                 " VALUES (COALESCE(%s::uuid, gen_random_uuid()), %s, %s, %s, %s, %s,"
-                " %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s, %s,"
+                " %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s, %s::tsvector, %s,"
                 " %s::jsonb, %s, %s, %s, %s, %s::jsonb) RETURNING entry_id",
                 (
                     entry.entry_id or None,
@@ -105,8 +106,10 @@ class FullBackend(MemoryBackend):
                     entry.weight,
                     entry.hit_count,
                     entry.last_reinforced_at or entry.occurred_from,
-                    None,  # 向量写入走 upsert_embedding（分块向量化后才有）
-                    None,
+                    _vector_literal(entry.embedding) if entry.embedding else None,
+                    entry.embedding_model if hasattr(entry, "embedding_model") else None,
+                    # 中文分词在应用层做（PG 不知道中文怎么切词），与 chunks 口径一致
+                    tokenize.to_tsvector_text(entry.content) or None,
                     entry.session_id,
                     _jsonb(entry.source_ref),
                     entry.schema_version,
@@ -441,9 +444,9 @@ class FullBackend(MemoryBackend):
             row = self._conn.execute(
                 f"INSERT INTO {self._t('memory_chunks')}"
                 " (chunk_id, cid, session_id, content, content_tsv, source_ref,"
-                " message_from, message_to, message_count, embedding_model)"
+                " message_from, message_to, message_count, embedding_model, embedding)"
                 " VALUES (COALESCE(%s::uuid, gen_random_uuid()), %s, %s, %s,"
-                " %s::tsvector, %s::jsonb, %s, %s, %s, %s) RETURNING chunk_id",
+                " %s::tsvector, %s::jsonb, %s, %s, %s, %s, %s::vector) RETURNING chunk_id",
                 (
                     chunk.chunk_id or None,
                     chunk.cid,
@@ -456,33 +459,132 @@ class FullBackend(MemoryBackend):
                     chunk.message_to,
                     chunk.message_count,
                     chunk.embedding_model,
+                    _vector_literal(chunk.embedding) if chunk.embedding else None,
                 ),
             ).fetchone()
             ids.append(str(row[0]))
         return ids
 
+    def search_entries_by_vector(
+        self,
+        cid: str,
+        vector: list[float],
+        *,
+        kinds: tuple[str, ...] | None = None,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[tuple[EntryRow, float]]:
+        """事件向量近邻检索，返回 `(条目, 距离)` 升序（cosine 距离）。"""
+        from ...core import call
+
+        where = "cid = %s AND deleted_at IS NULL AND embedding IS NOT NULL"
+        params: list[Any] = [cid]
+        if kinds:
+            where += " AND kind = ANY(%s)"
+            params.append(list(kinds))
+        if since is not None:
+            where += " AND occurred_from >= %s"
+            params.append(since)
+        if until is not None:
+            where += " AND occurred_from < %s"
+            params.append(until)
+        rows = call(
+            "store.vector.search",
+            "memory_entries",
+            vector,
+            limit=limit,
+            schema=self.schema,
+            where=where,
+            params=tuple(params),
+        )
+        return [(entry_from_row(dict(row)), float(row["distance"])) for row in rows or []]
+
+    def search_entries_by_keyword(
+        self,
+        cid: str,
+        query: str,
+        *,
+        kinds: tuple[str, ...] | None = None,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[tuple[EntryRow, float]]:
+        """条目关键词检索：jieba 分词 + tsvector（总结 / 两周记走这条）。"""
+        tsquery = tokenize.to_tsquery_text(query)
+        if not tsquery:
+            return []
+        sql = [
+            f"SELECT *, ts_rank(content_tsv, q) AS score"
+            f" FROM {self._t('memory_entries')}, to_tsquery('simple', %s) AS q"
+            " WHERE cid = %s AND deleted_at IS NULL AND content_tsv @@ q"
+        ]
+        params: list[Any] = [tsquery, cid]
+        if kinds:
+            sql.append("AND kind = ANY(%s)")
+            params.append(list(kinds))
+        if since is not None:
+            sql.append("AND occurred_from >= %s")
+            params.append(since)
+        if until is not None:
+            sql.append("AND occurred_from < %s")
+            params.append(until)
+        sql.append("ORDER BY score DESC LIMIT %s")
+        params.append(int(limit))
+        with self._conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(" ".join(sql), params)
+            rows = cur.fetchall()
+        return [
+            (
+                entry_from_row({k: v for k, v in dict(row).items() if k != "score"}),
+                float(row["score"]),
+            )
+            for row in rows
+        ]
+
     def search_chunks_by_vector(
-        self, cid: str, vector: list[float], *, limit: int = 10
+        self,
+        cid: str,
+        vector: list[float],
+        *,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
     ) -> list[tuple[ChunkRow, float]]:
         """向量近邻检索（HNSW），返回 `(块, 距离)` 升序。
 
         走 `store.vector.search`（通用 helper，不含业务语义），表名带 schema。
+        时间按消息范围重叠过滤（块是一段对话，跨边界也算命中时段）。
         """
         from ...core import call
 
+        where = "cid = %s AND deleted_at IS NULL AND embedding IS NOT NULL"
+        params: list[Any] = [cid]
+        if since is not None:
+            where += " AND COALESCE(message_to, message_from) >= %s"
+            params.append(since)
+        if until is not None:
+            where += " AND message_from < %s"
+            params.append(until)
         rows = call(
             "store.vector.search",
             "memory_chunks",
             vector,
             limit=limit,
             schema=self.schema,
-            where="cid = %s AND deleted_at IS NULL",
-            params=(cid,),
+            where=where,
+            params=tuple(params),
         )
         return [(chunk_from_row(dict(row)), float(row["distance"])) for row in rows or []]
 
     def search_chunks_by_keyword(
-        self, cid: str, query: str, *, limit: int = 10
+        self,
+        cid: str,
+        query: str,
+        *,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
     ) -> list[tuple[ChunkRow, float]]:
         """关键词检索：**应用层 jieba 分词 + tsvector**（中文）。
 
@@ -496,15 +598,23 @@ class FullBackend(MemoryBackend):
         tsquery = tokenize.to_tsquery_text(query)
         if not tsquery:
             return []
+        sql = [
+            f"SELECT *, ts_rank(content_tsv, q) AS score"
+            f" FROM {self._t('memory_chunks')}, to_tsquery('simple', %s) AS q"
+            " WHERE cid = %s AND deleted_at IS NULL"
+            " AND content_tsv @@ q"
+        ]
+        params: list[Any] = [tsquery, cid]
+        if since is not None:
+            sql.append("AND COALESCE(message_to, message_from) >= %s")
+            params.append(since)
+        if until is not None:
+            sql.append("AND message_from < %s")
+            params.append(until)
+        sql.append("ORDER BY score DESC LIMIT %s")
+        params.append(int(limit))
         with self._conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                f"SELECT *, ts_rank(content_tsv, q) AS score"
-                f" FROM {self._t('memory_chunks')}, to_tsquery('simple', %s) AS q"
-                " WHERE cid = %s AND deleted_at IS NULL"
-                " AND content_tsv @@ q"
-                " ORDER BY score DESC LIMIT %s",
-                (tsquery, cid, int(limit)),
-            )
+            cur.execute(" ".join(sql), params)
             rows = cur.fetchall()
         return [
             (

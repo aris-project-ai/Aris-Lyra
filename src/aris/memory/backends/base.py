@@ -56,6 +56,7 @@ class EntryRow:
     meta: dict[str, Any] = field(default_factory=dict)
     created_at: datetime | None = None
     deleted_at: datetime | None = None
+    embedding: tuple[float, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -123,6 +124,7 @@ class ChunkRow:
     message_count: int = 0
     embedding_model: str | None = None
     created_at: datetime | None = None
+    embedding: tuple[float, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -279,14 +281,52 @@ class MemoryBackend(ABC):
         """批量插入语义块，返回各自 `chunk_id`。"""
 
     @abstractmethod
+    def search_entries_by_vector(
+        self,
+        cid: str,
+        vector: list[float],
+        *,
+        kinds: tuple[str, ...] | None = None,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[tuple[EntryRow, float]]:
+        """事件向量近邻检索，返回 `(条目, 距离)`。**lite 实现应抛 NotImplementedError**。"""
+
+    @abstractmethod
+    def search_entries_by_keyword(
+        self,
+        cid: str,
+        query: str,
+        *,
+        kinds: tuple[str, ...] | None = None,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[tuple[EntryRow, float]]:
+        """条目关键词检索，返回 `(条目, 分数)`（full jieba+tsvector，lite FTS5）。"""
+
+    @abstractmethod
     def search_chunks_by_vector(
-        self, cid: str, vector: list[float], *, limit: int = 10
+        self,
+        cid: str,
+        vector: list[float],
+        *,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
     ) -> list[tuple[ChunkRow, float]]:
         """向量近邻检索，返回 `(块, 距离)` 升序。**lite 实现应抛 NotImplementedError**。"""
 
     @abstractmethod
     def search_chunks_by_keyword(
-        self, cid: str, query: str, *, limit: int = 10
+        self,
+        cid: str,
+        query: str,
+        *,
+        limit: int = 10,
+        since: datetime | None = None,
+        until: datetime | None = None,
     ) -> list[tuple[ChunkRow, float]]:
         """关键词检索，返回 `(块, 分数)`。
 
