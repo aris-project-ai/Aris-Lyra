@@ -32,6 +32,22 @@ def _json(value: Any, default: Any = None) -> Any:
     return from_json(str(value), default)
 
 
+def _vector_literal(values: tuple[float, ...] | list[float]) -> str:
+    """向量 → pgvector 字面量（不依赖 store 包，memory 自己拼）。"""
+    return "[" + ",".join(f"{float(v):.8g}" for v in values) + "]"
+
+
+def _embedding(value: Any) -> tuple[float, ...] | None:
+    """库里的 embedding 列 → tuple[float, ...]；空或缺向量时返回 None。"""
+    if value is None:
+        return None
+    try:
+        vals = tuple(float(v) for v in value)  # type: ignore[arg-type]
+    except TypeError, ValueError:
+        return None
+    return vals or None
+
+
 def _offset_of(value: Any) -> int | None:
     """从一个时间值里取 UTC 偏移（秒）。
 
@@ -75,6 +91,7 @@ def entry_from_row(row: dict[str, Any]) -> EntryRow:
         meta=_json(row.get("meta"), {}),
         created_at=_moment(row.get("created_at")),
         deleted_at=_moment(row.get("deleted_at")),
+        embedding=_embedding(row.get("embedding")),
     )
 
 
@@ -132,6 +149,7 @@ def chunk_from_row(row: dict[str, Any]) -> ChunkRow:
         message_count=int(row.get("message_count") or 0),
         embedding_model=row.get("embedding_model"),
         created_at=_moment(row.get("created_at")),
+        embedding=_embedding(row.get("embedding")),
     )
 
 

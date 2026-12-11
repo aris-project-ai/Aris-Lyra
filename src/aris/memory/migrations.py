@@ -735,6 +735,80 @@ def _v008_chunks_tsv(conn: Any, ctx: MigrationContext) -> None:
     )
 
 
+# ---------------------------------------------------------------- 009 检索索引
+
+
+def _v009_retrieval_indexes(conn: Any, ctx: MigrationContext) -> None:
+    """full: entries.content_tsv + GIN、entries/chunks HNSW；lite: entries FTS5 trigram。
+
+    refined 检索需要事件向量与总结 / 两周记关键词，但 007 只给 chunks 建了 FTS、
+    008 只给 chunks 加了 tsvector，entries 没有关键词索引，HNSW 也从未建过
+    （S10 §7.5⑩ 要求建表时建）。
+
+    full 的 `content_tsv` 由应用层 jieba 写入（`tokenize.to_tsvector_text`）：
+    本迁移只留空列、建 GIN 与 HNSW；已有 entries 的回填由后端写入路径保证，
+    不用 PG 的 `to_tsvector('simple', ...)` 冒充 jieba 结果。
+
+    HNSW 是部分索引（`WHERE embedding IS NOT NULL`）：向量为空的行不进图，
+    否则空向量会让索引构建慢且无意义；向量搜索本来就不该返回空向量行。
+    MMR 需要候选向量时由搜索路径单独 SELECT `embedding`，不靠索引。
+    """
+    entries = _table(ctx, "memory_entries")
+    chunks = _table(ctx, "memory_chunks")
+    if _is_full(ctx):
+        conn.execute(f"ALTER TABLE {entries} ADD COLUMN IF NOT EXISTS content_tsv tsvector")
+        conn.execute(
+            f"CREATE INDEX IF NOT EXISTS memory_entries_tsv ON {entries} USING gin (content_tsv)"
+        )
+        conn.execute(
+            f"CREATE INDEX IF NOT EXISTS memory_entries_hnsw ON {entries} "
+            f"USING hnsw (embedding vector_cosine_ops) WHERE embedding IS NOT NULL"
+        )
+        conn.execute(
+            f"CREATE INDEX IF NOT EXISTS memory_chunks_hnsw ON {chunks} "
+            f"USING hnsw (embedding vector_cosine_ops) WHERE embedding IS NOT NULL"
+        )
+        return
+    fts = _table(ctx, "memory_entries_fts")
+    conn.execute(
+        f"""
+        CREATE VIRTUAL TABLE IF NOT EXISTS {fts} USING fts5(
+            entry_id UNINDEXED,
+            content,
+            tokenize = 'trigram'
+        )
+        """
+    )
+    conn.execute(
+        f"""
+        CREATE TRIGGER IF NOT EXISTS memory_entries_ai AFTER INSERT ON {entries} BEGIN
+            INSERT INTO {fts} (entry_id, content) VALUES (new.entry_id, new.content);
+        END
+        """
+    )
+    conn.execute(
+        f"""
+        CREATE TRIGGER IF NOT EXISTS memory_entries_ad AFTER DELETE ON {entries} BEGIN
+            DELETE FROM {fts} WHERE entry_id = old.entry_id;
+        END
+        """
+    )
+    conn.execute(
+        f"""
+        CREATE TRIGGER IF NOT EXISTS memory_entries_au AFTER UPDATE OF content ON {entries} BEGIN
+            DELETE FROM {fts} WHERE entry_id = old.entry_id;
+            INSERT INTO {fts} (entry_id, content) VALUES (new.entry_id, new.content);
+        END
+        """
+    )
+    # 已有条目回填：触发器只管之后写入，旧行若无 FTS 就搜不到。
+    conn.execute(
+        f"INSERT INTO {fts} (entry_id, content) "
+        f"SELECT entry_id, content FROM {entries} "
+        f"WHERE deleted_at IS NULL AND entry_id NOT IN (SELECT entry_id FROM {fts})"
+    )
+
+
 MIGRATIONS: tuple[MemoryMigration, ...] = (
     MemoryMigration(1, "library", _v001_library),
     MemoryMigration(2, "entries", _v002_entries),
@@ -744,6 +818,7 @@ MIGRATIONS: tuple[MemoryMigration, ...] = (
     MemoryMigration(6, "chunks", _v006_chunks),
     MemoryMigration(7, "lite_fts", _v007_lite_fts),
     MemoryMigration(8, "chunks_tsv", _v008_chunks_tsv),
+    MemoryMigration(9, "retrieval_indexes", _v009_retrieval_indexes),
 )
 
 # 最新结构版本（= MAX(version)；不另存一份 schema_version，避免两个真相）
