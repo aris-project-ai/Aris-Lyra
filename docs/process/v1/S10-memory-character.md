@@ -123,7 +123,7 @@
 | T4 ✅ | **衰减纯函数**：`w_eff` 连续曲线、三档预设、晋升判定、tie-break、`similarity_floor` 偏移 | `decay.py` + `inference.embed.identity` 暴露地板 | A |
 | T5 ✅ | **full 后端**：entries / entities / facts / event_entities / hits / identities / chunks 读写 | `backends/full.py` + `core/sql.py` + `memory/tokenize.py` | A（真 PG） |
 | T6 ✅ | **lite 后端**：SQLite 方言 + FTS5 trigram + 短词回退 LIKE | `backends/lite.py` + `backends/dialect.py` | A |
-| T7 | **检索五步** | `recall/retrieve.py` | A |
+| T7 ✅ | **检索五步** | `recall/retrieve.py` | A |
 | T8 | **注入四块** + `memory.inject_context` + chat 接线（只进请求副本） | `recall/inject.py`、`chat/session.py` | A+B |
 | T8b | **`chat.history.read`**（S6 欠账）：分页读原文，chat 在 `register()` provide | `chat/history.py` | A |
 | T9 | **事件抽取**：`AgentLoop` 维护调用、`maintenance` 标记、`extract_key` 幂等、60 条上限 | `maintain/extract.py` | A+C |
