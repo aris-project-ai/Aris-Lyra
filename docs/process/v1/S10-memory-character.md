@@ -144,6 +144,8 @@
 **依赖顺序**：T1 → T1b → T2 → T3 → T4（纯函数先钉死曲线）→ T5/T6 → T7 → T8/T8b → T9 → T10 → T11
 → T12 → T13 → T14 → T15 → T16 → T16b → T17 → T18 → T19 → T20。
 
+**T7 前置补账**：refined entries 的关键词 / 向量候选、HNSW 与 lite entries FTS 是检索五步的前置；T7 先补逐库迁移与后端只读检索方法，检索语义以 `MEMORY.md` §7 为准。
+
 ## 6. 目录结构
 
 ```text

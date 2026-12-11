@@ -150,9 +150,9 @@ w_eff = weight × 0.5^(Δt / H)
 
 ### 4.3 命中
 
-- 命中 = **真实检索把它返回给模型**（`memory_search`）；**注入不算、WebUI 浏览不算**。
+- 命中 = **真实检索把 refined 记忆条目返回给模型**（`memory_search(scope="refined")`）；**注入不算、WebUI 浏览不算**；`scope="raw"` 返回的是原文块，不算记忆命中。
 - **命中只续命**：`hit_count += 1`、`last_reinforced_at = now()`；**不改 `weight`**。
-- **6h 兜底检索 / `memory_recall` / 两周记会话里的 `memory_search`、`memory_browse`、`memory_open` 不算命中**：不写库、不重置时钟、不计晋升；它们只是把内容塞进上下文或给维护会话看。
+- **不算命中的检索**：6h 兜底检索、`memory_recall`、两周记会话里的 `memory_search` / `memory_browse` / `memory_open`，以及 raw 原文档案检索（含 `scope="raw"` 的向量 / 关键词命中）——都不写库、不重置时钟、不计晋升；它们只是把内容塞进上下文或给维护会话看。
 - 同一轮同一条只算一次。
 - **每次命中写一行 `memory_hits`**（`entry_id` + `hit_on` 自然日 + `hit_at`）：晋升按 30 天内
   `COUNT(DISTINCT hit_on)` 判定；`memory_entries.hit_count` 仍逐次累加（统计用）。
@@ -168,9 +168,10 @@ w_eff = weight × 0.5^(Δt / H)
 - **可见性** `normal | private | sealed | hidden`（只由用户在 WebUI/CLI 改，默认 `normal`；不给模型开工具，避免它自己藏记忆）：
   - `normal`：默认；注入 + 检索 + 列表都可见；
   - `private`：不进自动注入，仍可被检索（想主动想起时才取），列表可见；
-  - `sealed`：不注入不检索，仅 WebUI/CLI 可见；
-  - `hidden`：软隐藏，不注入不检索，WebUI 列表默认折叠（可切换显示），数据保留、可恢复。
-- **可见性只管注入与检索，不管回复发到哪**：回复目标由发送工具决定，注入阶段不看目标渠道，也不按来源渠道过滤（§19.2）。
+  - `sealed`：不注入、不进 refined 记忆检索，仅 WebUI/CLI 可见；
+  - `hidden`：软隐藏，不注入、不进 refined 记忆检索，WebUI 列表默认折叠（可切换显示），数据保留、可恢复。
+- **可见性只管注入与 refined 记忆检索，不管回复发到哪**：回复目标由发送工具决定，注入阶段不看目标渠道，也不按来源渠道过滤（§19.2）。
+- **可见性是提炼记忆条目的状态，不是原文块属性**：`sealed/hidden/private` 属于 `memory_entries.visibility`，不传播到 `memory_chunks`；raw 是显式原文档案检索，可见性维度只按角色分区与删除状态取块、不自动注入，不继承提炼条目的 sealed/hidden。
 - **硬删除**才真删行，只删提炼物、不动原文。
 - 改权重、标重要、钉住、可见性、隐藏/恢复，WebUI 与 CLI 都能做。
 - **人物卡（§5.4）也归用户管**：印象、重要度、固定位、槽位事实都能改；
@@ -352,9 +353,9 @@ w_eff = weight × 0.5^(Δt / H)
 1. **候选**（按 scope 分）：`refined` 走 事件向量 topK×3 + 总结/两周记关键词 topK×3（查询命中实体时加图路：实体 → 事实 / 事件）；`raw` 走 原文块向量 topK×3 + 关键词 topK×3；
 2. **融合**：RRF（`Σ 1/(60 + rank)`），免分数归一化；
 3. **重排**：`final = 0.7×rel + 0.3×norm(w_eff)`（权重进配置）；`w_eff` 已同时含重要度与新鲜度，
-  不再单独加 `importance` / `recency`（同一信号计三次会喧宾夺主）；`norm` = 候选集内 `w_eff / max(w_eff)`；
-4. **去重**：MMR（λ=0.7），避免一次返回五条同义；
-5. 返回每条带 `id` / `kind` / 时间 / 权重 / 来源，并同时给 `sim` 与 `w_eff`；中间分记调试页。
+  不再单独加 `importance` / `recency`（同一信号计三次会喧宾夺主）；`norm` = 候选集内 `w_eff / max(w_eff)`。raw 原文块没有 `weight` / `w_eff`，raw 通路不套记忆衰减项，按相关度 / RRF 分数与消息时间排序；
+4. **去重**：MMR（λ=0.7），避免一次返回五条同义；full 优先用候选向量相似度，缺向量时回退 trigram / 词项集合的 Jaccard 或 Dice，lite 无向量时同样用词面相似度（接受同义不同字不敏感的降级），不跳过 MMR；
+5. 返回每条带 `id` / `kind` / 时间 / 来源，并给 `sim`；refined 条目同时给 `w_eff`，raw 原文块不给 `w_eff`（或给 `None`）；中间分记调试页。
 
 - 可按查询意图调路线权重（问「关系」时图谱 +0.2）；同一记忆多路命中给交叉奖励。
 
@@ -364,7 +365,7 @@ w_eff = weight × 0.5^(Δt / H)
   返回空数组，`similarity()` 恒为 0。
 - **不用 PG 侧分词扩展**（zhparser / pg_jieba / pg_bigm）：需要用户机器装 PG 扩展，
   违反「运行时不改代码」；conda-forge 也未必提供。
-- **full 走「应用层 jieba 分词 + `tsvector`」**：写入时把块正文切成词存进 `content_tsv`，
+- **full 走「应用层 jieba 分词 + `tsvector`」**：写入时把需要关键词检索的正文（raw 原文块、总结 / 两周记条目）切成词存进 `content_tsv`，
   查询时同样切词拼 `to_tsquery`（词之间 **AND**），走 GIN 索引。PG 用 `simple` 配置——
   分词已经在应用层做完，PG 不该再做一次。
 - **lite 仍用 FTS5 + trigram**：它是给低配设备的，不该多一个 jieba 词典依赖。
@@ -385,7 +386,7 @@ w_eff = weight × 0.5^(Δt / H)
   **不与工具并行**；**`MEMORY` 维护本身在 chat 串行队列**；**已执行不回滚**。**`concurrency_safe` 不写即不可并行**。
 
 **记忆读**
-- `memory_search(query, scope="refined"|"raw", limit=5, time_from=null, time_to=null)`：查，命中计 hit。
+- `memory_search(query, scope="refined"|"raw", limit=5, time_from=null, time_to=null)`：查；refined 与 raw 的命中 / 不计命中口径见 §4.3。
   - `time_from` / `time_to` 可选，按 `occurred_from` / `occurred_to` 过滤（工具描述里承诺的「查某段时间」靠它兑现）；
   - `refined`：事件走向量 + 权重微调；总结/两周记走关键词 + 时间；
   - `raw`：查原文块，带时间与来源；
@@ -767,7 +768,7 @@ memory_identities (                    -- 平台身份 → 实体；当前发言
 ## 13. memory-lite
 
 - 同一套逻辑 schema 与工具面，SQLite 后端：时间 ISO8601 TEXT、JSON TEXT、**无向量列**。
-- 检索：**FTS5 + trigram**（中文 3 字滑窗切分，短词回退 LIKE）+ BM25 + 权重 + 时间；`memory_search` 语义不变（`refined` 查事件/总结/两周记，`raw` 查原文块）；`memory_recall` 同样加权随机。
+- 检索：**FTS5 + trigram**（中文 3 字滑窗切分，短词回退 LIKE）+ BM25；排序、权重与 raw 口径见 §7.1；`memory_search` 语义不变（`refined` 查事件/总结/两周记，`raw` 查原文块）；`memory_recall` 同样加权随机。
   **只命中连续子串**：trigram 按 3 字符滑窗切，「季度预算」在「季度的预算」里不连续就查不到——
   与 full 的 jieba 分词有实质差距，**这是 lite 有意接受的降级**（低配设备不该为检索质量多背一个词典依赖）。
 - 衰减在 Python 侧按同一公式算，不依赖 SQLite 的 `pow()`（有些发行版没编译 math 扩展）；
@@ -848,5 +849,5 @@ memory_identities (                    -- 平台身份 → 实体；当前发言
 ## 19. 实现默认（v1.0）
 
 1. **记忆库的物理隔离**：full 用 **PG schema 每库一个**（库内表名一致，`cid` 仍在行上），lite 用 **每库一个 SQLite 文件**；库 id 在角色配置里绑定。
-2. **可见性只按 `visibility` 走**：`private` = **不进注入、仍可检索**；`sealed` = 不注入不检索；`hidden` = 软隐藏；与「回复发到哪」无关——**回复目标由发送工具决定**，注入阶段不做目标过滤、也不自动判定来源。
+2. **可见性只按 `visibility` 走**：默认值、注入 / 检索与 raw 边界见 §4.4；与「回复发到哪」无关——**回复目标由发送工具决定**，注入阶段不做目标过滤、也不自动判定来源。
 3. **记忆库切换**：新建库 = 建 schema/文件 + 初始化为空；切换 = 改角色绑定 + 热重载记忆模块；**允许换 embedding 模型**（§12.1），但必须走影子表全量重建 + 原子切换，禁止原地改维度或混用；lite 库不涉及。`uninitialized` 状态下记忆工具不暴露给模型。
