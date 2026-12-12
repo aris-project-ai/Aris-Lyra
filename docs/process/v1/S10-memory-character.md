@@ -146,7 +146,7 @@
 
 **T7 前置补账**：refined entries 的关键词 / 向量候选、HNSW 与 lite entries FTS 是检索五步的前置；T7 先补逐库迁移与后端只读检索方法，检索语义以 `MEMORY.md` §7 为准。
 
-**T8 前置补账**：`library/registry.py`（按库打开后端）与 `inject.owner_label` 配置登记是注入服务的开工前置，先在 T8 补齐；cid→library 绑定读取随角色系统在 T16 补全前，注入按 library_id 取库、取不到即降级。人物块的选卡与槽位投影渲染（读取侧）归 T8 一次做完，事实写入与消歧归 T12，前后不回改同一文件。
+**T8 前置补账**：`library/registry.py`（按库打开后端）与 `inject.owner_label` 配置登记是注入服务的开工前置，先在 T8 补齐；cid→library 绑定读取随角色系统在 T16 补全前，注入按 library_id 取库、取不到即降级。人物块的选卡与槽位投影渲染（读取侧）归 T8 一次做完，事实写入与消歧归 T12，前后不回改同一文件。关键块内钉住条目排在靠 `w_eff` 进来的条目前面（钉住段内按 `pinned_at` 排序），每条带绝对时间前缀 `[YYYY-MM-DD HH:MM]`（`occurred_from` 换算，时区三列齐全时按条目自身时区、缺失时按本地时区）；关键/近期块显示文本用 `brief`（空时回退 `content`），超长硬截断到上限并加 `…`。
 
 ## 6. 目录结构
 
