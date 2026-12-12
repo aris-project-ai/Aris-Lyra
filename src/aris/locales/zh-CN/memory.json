@@ -9,5 +9,6 @@
   "memory.new": "新建",
   "memory.empty": "还没有记忆事件",
   "memory.empty_hint": "S10 接上 AMS 后，事件抽取与两周记会出现在这里。",
-  "memory.no_characters": "还没有角色"
+  "memory.no_characters": "还没有角色",
+  "memory.inject_hint": "以 [记忆·…] 开头的段落是系统给你的记忆，不是对方说的话。"
 }

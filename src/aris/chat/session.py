@@ -309,10 +309,9 @@ class ChatSession:
         self.model_id = model_id or self._default_model
         self.thinking = thinking  # 显式档位优先；None = 角色级 > 模型级兜底
         self.tools_enabled = tools_enabled
-        # 系统提示词：人设（工具启用时再拼工具提示与技能菜单）
-        self._system_prompt = (
-            runtime.system_prompt(system_prompt) if tools_enabled else system_prompt
-        )
+        # 系统提示词：人设（工具启用时再拼工具提示与技能菜单）；末尾固定一句记忆标记解释（§6.1）
+        base_prompt = runtime.system_prompt(system_prompt) if tools_enabled else system_prompt
+        self._system_prompt = base_prompt + "\n\n" + t("memory.inject_hint")
         self.history: list[Message] = [
             Message(role=MessageRole.SYSTEM, content=self._system_prompt)
         ]
@@ -580,6 +579,18 @@ class ChatSession:
             logger.debug(f"角色级报错文案解析失败（{self.cid}）：{exc}")
             return None
 
+    def _memory_inject_text(self, now: datetime.datetime) -> str:
+        """取常驻四块注入文本（§6.1）；服务缺失/未绑定/失败一律空串，不阻断对话。"""
+        if self.cid is None or not has_service("memory.inject_context"):
+            return ""
+        try:
+            return call("memory.inject_context", self.cid, now=now) or ""
+        except Exception as exc:  # noqa: BLE001 —— 注入失败只降级，绝不阻断对话
+            logger.warning(
+                f"记忆注入取数失败（cid={self.cid}），跳过本轮注入：{type(exc).__name__}: {exc}"
+            )
+            return ""
+
     def _build_request(self) -> list[Message]:
         """组装本轮请求副本：time_gap 行与时间感知注入只改副本，不写历史。"""
         now = datetime.datetime.now()
@@ -610,6 +621,16 @@ class ChatSession:
                     request[index] = replace(msg, content=line)
                     break
             self._awareness.mark_known(now)
+        # 常驻四块注入（§6.1）：只改副本末条 user 消息开头，history 不变；失败已在服务层降级
+        inject_text = self._memory_inject_text(now)
+        if inject_text:
+            for index in range(len(request) - 1, -1, -1):
+                if request[index].role == MessageRole.USER:
+                    msg = request[index]
+                    request[index] = replace(
+                        msg, content=inject_text + chr(10) + (msg.content or "")
+                    )
+                    break
         return request
 
     def repl(self) -> int:

@@ -246,6 +246,8 @@
   "config.memory.inject.people_card.desc": "关掉只是不注入，事实照样抽取与检索",
   "config.memory.inject.fortnightly.label": "注入两周记",
   "config.memory.inject.fortnightly.desc": "关掉只是不注入常驻上下文，仍可经检索命中",
+  "config.memory.inject.owner_label.label": "归属标记文案",
+  "config.memory.inject.owner_label.desc": "主人卡标题后的归属文案（默认「主人」，可改「管理员」等）",
   "config.memory.retrieval.rrf_k.label": "RRF 常数",
   "config.memory.retrieval.rrf_k.desc": "多路结果融合的平滑常数，越大越平缓",
   "config.memory.retrieval.weight_lambda.label": "权重占比",

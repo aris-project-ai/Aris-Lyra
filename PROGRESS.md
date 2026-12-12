@@ -31,8 +31,8 @@
   「本地端点连不上」的硬缺陷。
 - **路径写法统一**：53 处文档字符串 / 注释的 `data/xxx` → `<data>/xxx`；代码里本就无硬编码路径。
 
-**质量基线**：`bash scripts/check.sh` 全绿 —— 1110 passed / 54 skipped / 5 deselected（live 默认排除），
-ruff + mypy 全绿；S10 已推进到 T7（检索五步落地），`aris serve --dry-run` 仍需单独验收。
+**质量基线**：`bash scripts/check.sh` 全绿 —— 1126 passed / 54 skipped / 5 deselected（live 默认排除），
+ruff + mypy 全绿；S10 已推进到 T8（注入四块落地），`aris serve --dry-run` 仍需单独验收。
 
 **v1.0「跨越」开发周期已启动**，**开工前准备已收口**：模块特有细节、用户可设置项、开发者输入定案，
 S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0-plan.md` §5）。
@@ -56,8 +56,8 @@ S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0
 图片预处理与发送投影（send_original 两态 / 转述缓存 / assistant 图块不进请求）。
 发布 `alpha-v0.6.1`（待推送）。文档 `docs/process/v1/S6-message-content-model.md`。
 填缝车道：单实例文件锁、知识库摄入改造、CLI 拆分。
-**`S10` 进行中（T1–T7 已落地）**：T1 模块登记 / T1b 配置 / T2 库元信息 / T3 逐库迁移 / T4 衰减
-纯函数 / T5 full 后端 / T6 lite 后端 / T7 检索五步（含 migration 009 的 entries 检索支撑）。
+**`S10` 进行中（T1–T8 已落地）**：T1 模块登记 / T1b 配置 / T2 库元信息 / T3 逐库迁移 / T4 衰减
+纯函数 / T5 full 后端 / T6 lite 后端 / T7 检索五步（含 migration 009 的 entries 检索支撑）/ T8 注入四块（含人物块选卡与槽位投影渲染、按库打开后端、只进请求副本）。
 文档 `docs/process/v1/S10-memory-character.md`，契约以 `MEMORY.md` 为准。
 **在手 / 待商议**：见 `todolist.md`；**文档整顿 `open1/open2` done + `v1plan split` + `§5.4/§7` + no-increment + link/check**；`MEMORY`/`S5`/`S9`/`S10`/`WebUI` 等功能 `Sx`、`S14` 另定；不在 `PROGRESS` 复制 `todolist`.
 
@@ -76,7 +76,7 @@ S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0
 - **CLI 拆分**：**`aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块**；`parser`/`main`/`commands/*`；**`--version`(唯一源)+`--help`**；`aris.cli:main`；S1 后纯搬运；**契约已定、未实现**。
 - **发版改革**（≈ AstrBot 量级，不抄 Ruff 基础设施级；`docs/dev-flow.md` §6 + `AGENTS` §8/§9）：**release.sh→人工润色 CHANGELOG→release PR→auto-merge→tag→main→develop PR→合并→同步回 fork→git pull upstream/git pull→push**；**人工润色固定一步**；`release-check`；`fetch-depth:0` 按需；**不加** prepare workflow/release-gate/build-before-tag/dry-run workflow/nightly/第三方/签名分离/双语/日历版本；**版本号**：纯数字 `X.Y.Z(.W)`+三渠道 tag+号码全线唯一+「跨越」+`bump-version.sh`+AI 不发版不 push+`__version__` 唯一源+**迁移兼容性 v1.0.0 后**；**版本号规则另议**。
 - **WebChat**（§4.1 + `todolist` 50）：Jinja SSR 不改；**No sessions**（拟人+单一会话不回溯）；**非气泡自己右/Aris 左**；**`Do something` 工具组+错误红标题**；**`thinking.efforts` 角色级**；**输入区 `+`+输入框+`Model`+`context percentage`+Model 浮层**；**Send/Stop(优雅/强制)**；**QueueDock 待发条（不限/只自己/Delete+立即停止当前输出并发送，编辑 v1.x，不是 steer）**；**WebChat 不改其它设置**；**抄 DeepSeek Harness=只抄界面不抄架构**；**空态/错误态/加载/SSE 已收敛不等图**；**S11 渲染**；**同一 `chat.submit`**；**开发者草图已给 + root 截图已移 `docs/process/assets/webui-2026-11-28/`**。
-- **记忆 / AMS**（`MEMORY.md`，**当前契约**；`memory/` 已有 T1–T7，S10）：**`Memorate`**；**不加锁 + 串行队列**；compact + 事件抽取 + **两周记（fortnightly journal）**；**`memory_write_events` 仅事件抽取**；**两周记只读 + `memory_write_fortnightly_journal`(只在该会话，必须调用，没调用提醒，读了但没写 vs 调用失败分开，**多次=完全覆盖**，不是事件/新事实，主进程一事务 `kind=fortnightly_journal`)**；**v1 不开放模型主动写事件/新事实**；**记忆写工具串行**；记忆键 `advanced`；**AI 改 `MEMORY.md` 需开发者批准**。
+- **记忆 / AMS**（`MEMORY.md`，**当前契约**；`memory/` 已有 T1–T8，S10）：**`Memorate`**；**不加锁 + 串行队列**；compact + 事件抽取 + **两周记（fortnightly journal）**；**`memory_write_events` 仅事件抽取**；**两周记只读 + `memory_write_fortnightly_journal`(只在该会话，必须调用，没调用提醒，读了但没写 vs 调用失败分开，**多次=完全覆盖**，不是事件/新事实，主进程一事务 `kind=fortnightly_journal`)**；**v1 不开放模型主动写事件/新事实**；**记忆写工具串行**；记忆键 `advanced`；**AI 改 `MEMORY.md` 需开发者批准**。
 - **全双工**：**v1.0 不做**；只留 `full_duplex` 能力名 + `FullDuplexAdapter` 文档；`openai_live` 加载器拒绝；§4.28 v1.x；**v1.0 不做 STT/TTS**（Edge TTS v1.x 语音批次；STT 待选型 v1.x）。
 - **本地模型体系 `inference` + embedding**（`S5-local-inference.md` + §4.29 + `EMBEDDING.md`）：**`inference` 不是只为 embedding**（chat + embedding + decision + worker + `inference.backends` + `inference.embed` + `local/<model>` + `<data>/models`/`<data>/runtime`）；**`store/embedding` Bekko provider 退役→`inference`**；**当前 Bekko，将要被 Granite R2 取代，不锁死单一模型；不定死 384；`S1`/`S5` 对齐**。**开工前必读 `S5`**。**`v1.0.0-plan` 拆分并入文档整顿**。
 - **决策模型不是 LLM**：单独 `decision provider`；`systemone/openai_decisions/local decision`；不是 `openai_chat`/`openai_responses`/`anthropic_messages`；不是 `default_model`/chat fallback/`llm_error`/`thinking`/`openai_live`；不调工具不流式不生成文本；no fallback to LLM；**§4.12 `S5` `S7` `S11`**；不以存在决策模型为前提。

@@ -9,5 +9,6 @@
   "memory.new": "New",
   "memory.empty": "No memory events yet",
   "memory.empty_hint": "Once S10 wires AMS, event extraction and fortnightly journals show up here.",
-  "memory.no_characters": "No characters yet"
+  "memory.no_characters": "No characters yet",
+  "memory.inject_hint": "Paragraphs starting with [Memory·…] are memories given by the system, not words from the other person."
 }

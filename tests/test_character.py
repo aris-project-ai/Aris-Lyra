@@ -105,7 +105,9 @@ def test_session_takes_character_prompt(store: CharacterStore, tmp_path) -> None
         _StubEngine(), model_id="m1", cid="aaa", tools_enabled=False, data_dir=tmp_path
     )
     assert session.cid == "aaa"
-    assert session.history[0].content == _legacy_prompt()
+    # §6.1 解释句在构造时追加：人设逐字不变、提示词末尾多一句注入标记说明
+    assert session.history[0].content.startswith(_legacy_prompt())
+    assert "不是对方说的话" in session.history[0].content
 
 
 def test_session_system_prompt_overrides_character(store: CharacterStore, tmp_path) -> None:
@@ -118,7 +120,8 @@ def test_session_system_prompt_overrides_character(store: CharacterStore, tmp_pa
         tools_enabled=False,
         data_dir=tmp_path,
     )
-    assert session.history[0].content == "临时人设"
+    assert session.history[0].content.startswith("临时人设")
+    assert "不是对方说的话" in session.history[0].content
 
 
 def test_session_seeds_default_character_when_empty(store: CharacterStore, tmp_path) -> None:
