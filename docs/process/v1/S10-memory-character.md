@@ -92,7 +92,7 @@
 | §2 四类产物 | T2 表结构 / T5 full 后端 |
 | §3 事件 | T9 事件抽取 / T4 权重 |
 | §4 权重与衰减 | **T4**（连续曲线，纯函数） |
-| §5 事实层与人物 | T12 事实层与人物卡 |
+| §5 事实层与人物 | T12 消歧与写入 / T8 人物块渲染 |
 | §6 注入 | T8 注入四块 |
 | §7 检索 | T7 检索五步 / T13 笔记 |
 | §8 compact 与维护调用 | T10 阈值行为 |
@@ -124,16 +124,16 @@
 | T5 ✅ | **full 后端**：entries / entities / facts / event_entities / hits / identities / chunks 读写 | `backends/full.py` + `core/sql.py` + `memory/tokenize.py` | A（真 PG） |
 | T6 ✅ | **lite 后端**：SQLite 方言 + FTS5 trigram + 短词回退 LIKE | `backends/lite.py` + `backends/dialect.py` | A |
 | T7 ✅ | **检索五步** | `recall/retrieve.py` | A |
-| T8 | **注入四块** + `memory.inject_context` + chat 接线（只进请求副本） | `recall/inject.py`、`chat/session.py` | A+B |
+| T8 | **注入四块**（含人物块选卡与槽位投影渲染的读取侧）+ `library/registry.py`（按库打开后端）+ `memory.inject_context` + chat 接线（只进请求副本，拼在末条 user 消息开头）+ `inject.owner_label` 配置登记 | `recall/inject.py`、`library/registry.py`、`chat/session.py`、`conf.py` + seed | A+B |
 | T8b | **`chat.history.read`**（S6 欠账）：分页读原文，chat 在 `register()` provide | `chat/history.py` | A |
 | T9 | **事件抽取**：`AgentLoop` 维护调用、`maintenance` 标记、`extract_key` 幂等、60 条上限 | `maintain/extract.py` | A+C |
 | T10 | **阈值行为（compact）**：两档阈值判定、事件抽取 → 摘要滚动合并、双写、`/#new` 入口接通 | `maintain/compact.py` | A+C |
 | T11 | **两周记**：轮末 / 串行队列 / 只读工具 + 唯一写工具 / 必须调用 / 多次=完全覆盖 | `maintain/fortnightly.py` | A+C |
-| T12 | **事实层与人物卡**：实体消歧（**两条路径：有决策模型用布尔判定，没有就归一化 + 向量相似度「地板 + 偏移」**）、卡投影、重要度、主人保底、`memory_find_person` 等工具 | `facts/` | A |
+| T12 | **事实层与人物卡写入侧**：实体消歧（**两条路径：有决策模型用布尔判定，没有就归一化 + 向量相似度「地板 + 偏移」**）、事实写入与更正、重要度写入、`memory_find_person` 等工具；人物块的选卡与槽位投影渲染在 T8 | `facts/` | A |
 | T13 | **角色笔记**：`notes.sqlite` + 4 个工具；删 `behavior/skills/note/` | `notes.py` | A |
 | T14 | **大会话聚类**：1D 最大间隔切分 + `memory_conversations` 按需重算 | `timeline.py` | A |
-| T15 | **工具面收编**：`memory.ai_tools`、`read_only` / `concurrency_safe` 逐条标注、写串行 | `tools.py` | A |
-| T16 | **角色系统**：`prompt.md`、cid 校验、创建/软删除/恢复、平台绑定、每角色模型 | `character/` | A+B |
+| T15 | **工具面收编**：`memory.ai_tools`、`read_only` / `concurrency_safe` 逐条标注、写串行；§6.2 兜底主动检索（`fallback_hours`、拼末条 user 末尾、`[记忆·按需检索]`）与「上次记忆检索时刻」状态、§6.2 系统提示引导句 | `tools.py` | A |
+| T16 | **角色系统**：`prompt.md`、cid 校验、创建/软删除/恢复、平台绑定、每角色模型；补全 `library/registry.py` 的 cid→library 绑定读取（`character.toml` 的 `library_id`） | `character/` | A+B |
 | T16b | **换 embedding 影子表重建 + 互转** | `library/`、CLI | A+B |
 | T17 | **CLI**：`aris memory …` / `aris character …`（能力 ≥ 前端） | `cli/commands/` | B |
 | T18 | **WebUI**：`/memory`（人物/统计/More）+ `/history`（两视图） | `webui/` | B |
@@ -145,6 +145,8 @@
 → T12 → T13 → T14 → T15 → T16 → T16b → T17 → T18 → T19 → T20。
 
 **T7 前置补账**：refined entries 的关键词 / 向量候选、HNSW 与 lite entries FTS 是检索五步的前置；T7 先补逐库迁移与后端只读检索方法，检索语义以 `MEMORY.md` §7 为准。
+
+**T8 前置补账**：`library/registry.py`（按库打开后端）与 `inject.owner_label` 配置登记是注入服务的开工前置，先在 T8 补齐；cid→library 绑定读取随角色系统在 T16 补全前，注入按 library_id 取库、取不到即降级。人物块的选卡与槽位投影渲染（读取侧）归 T8 一次做完，事实写入与消歧归 T12，前后不回改同一文件。
 
 ## 6. 目录结构
 
@@ -170,11 +172,10 @@ src/aris/memory/
 
   recall/              ③ 读路径
     retrieve.py        候选 → RRF → 重排 → MMR → 去重
-    inject.py          常驻四块 + [记忆·…] 标记 + 降级
+    inject.py          常驻四块（含人物块选卡与槽位投影渲染）+ [记忆·…] 标记 + 降级
 
-  facts/               ④ 事实层
+  facts/               ④ 事实层（写入侧）
     entities.py        归一化 / blocking / 判定 / 合并
-    cards.py           人物卡投影与选卡
     identities.py      平台身份 → 实体
 
   maintain/            ⑤ 写路径（全在 chat 串行队列）
