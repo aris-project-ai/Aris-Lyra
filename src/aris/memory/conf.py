@@ -42,6 +42,7 @@ class InjectConfig:
     people_block_max_chars: Annotated[int, Item(advanced=True, min=0)] = 900
     people_card: Annotated[bool, Item(advanced=True)] = True
     fortnightly: Annotated[bool, Item(advanced=True)] = True
+    owner_label: Annotated[str, Item(advanced=True)] = "主人"  # 归属卡标题文案（§6.1）
 
 
 @dataclass

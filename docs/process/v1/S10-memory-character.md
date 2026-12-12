@@ -124,7 +124,7 @@
 | T5 ✅ | **full 后端**：entries / entities / facts / event_entities / hits / identities / chunks 读写 | `backends/full.py` + `core/sql.py` + `memory/tokenize.py` | A（真 PG） |
 | T6 ✅ | **lite 后端**：SQLite 方言 + FTS5 trigram + 短词回退 LIKE | `backends/lite.py` + `backends/dialect.py` | A |
 | T7 ✅ | **检索五步** | `recall/retrieve.py` | A |
-| T8 | **注入四块**（含人物块选卡与槽位投影渲染的读取侧）+ `library/registry.py`（按库打开后端）+ `memory.inject_context` + chat 接线（只进请求副本，拼在末条 user 消息开头）+ `inject.owner_label` 配置登记 | `recall/inject.py`、`library/registry.py`、`chat/session.py`、`conf.py` + seed | A+B |
+| T8 ✅ | **注入四块**（含人物块选卡与槽位投影渲染的读取侧）+ `library/registry.py`（按库打开后端）+ `memory.inject_context` + chat 接线（只进请求副本，拼在末条 user 消息开头）+ `inject.owner_label` 配置登记 | `recall/inject.py`、`library/registry.py`、`chat/session.py`、`conf.py` + seed | A+B |
 | T8b | **`chat.history.read`**（S6 欠账）：分页读原文，chat 在 `register()` provide | `chat/history.py` | A |
 | T9 | **事件抽取**：`AgentLoop` 维护调用、`maintenance` 标记、`extract_key` 幂等、60 条上限 | `maintain/extract.py` | A+C |
 | T10 | **阈值行为（compact）**：两档阈值判定、事件抽取 → 摘要滚动合并、双写、`/#new` 入口接通 | `maintain/compact.py` | A+C |

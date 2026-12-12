@@ -26,6 +26,7 @@ people_max = 6               # 人物卡张数上限
 people_block_max_chars = 900 # 人物块总字数上限
 people_card = true           # 人物卡总开关（关掉只是不注入，事实照样抽取）
 fortnightly = true           # 两周记注入子开关（总开关见 [fortnightly] enabled）
+owner_label = "主人"          # 归属卡标题文案（可改管理员等）
 
 # --- 检索 ---
 [retrieval]

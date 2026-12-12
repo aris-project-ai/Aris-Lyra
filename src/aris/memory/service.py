@@ -5,6 +5,7 @@
 - `memory.status` —— 模块开关 + 库数量 + 已绑定角色数（serve 探针 / WebUI 用）；
 - `memory.start` —— serve 步骤：只打开**已被角色绑定**的库（不遍历、不全量迁移）；
 - `memory.libraries` —— 列全部记忆库（lite + full），WebUI 库管理页用。
+- `memory.inject_context` —— 常驻四块注入文本（chat 每轮取，失败降级空串）；
 
 守住**「没有库是正常状态」**这条语义：`uninitialized` 不是关闭、不是错误，
 记忆工具不暴露，其余功能照常（`MEMORY.md` §1.1）。
@@ -69,6 +70,40 @@ class MemoryService:
             return "尚无记忆库（创建角色时选择新建 / 复用）"
         logger.debug(f"记忆模块启动完成：{info['libraries']} 个库，{info['bound']} 个角色已绑定")
         return f"{info['libraries']} 个库，{info['bound']} 个角色已绑定"
+
+    def inject_context(
+        self,
+        cid: str,
+        *,
+        library_id: str | None = None,
+        speaker_entity_id: str | None = None,
+        now: Any = None,
+    ) -> str:
+        """`memory.inject_context`：常驻四块注入文本；任何失败 → 空串 + warning。
+
+        cid→library 绑定读取随角色系统（T16）补齐；当前按 `library_id` 直接取库，
+        没传或取不到即降级空串。绝不抛错阻断对话（§6.1 降级口径）。
+        """
+        if not library_id:
+            logger.debug(f"注入跳过：cid={cid} 未绑定记忆库（T16 前按 library_id 直取）")
+            return ""
+        try:
+            from ..core import call
+            from .conf import get_memory_config
+            from .library.registry import open_library
+            from .recall.inject import build_inject_text
+
+            cfg = get_memory_config()
+            with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
+                if backend is None:
+                    logger.debug(f"注入跳过：记忆库 {library_id} 不存在或未初始化")
+                    return ""
+                return build_inject_text(
+                    backend, cid, cfg, now=now, speaker_entity_id=speaker_entity_id
+                )
+        except Exception as exc:  # noqa: BLE001 —— 注入失败只降级，绝不阻断对话
+            logger.warning(f"记忆注入失败（cid={cid}），跳过本轮注入：{type(exc).__name__}: {exc}")
+            return ""
 
     # ------------------------------------------------------------------ 内部
 
