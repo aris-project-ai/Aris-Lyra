@@ -220,17 +220,18 @@ class LiteBackend(MemoryBackend):
         stamp = dialect.to_iso(hit_at)
         written = 0
         for entry_id in entry_ids:
-            self._conn.execute(
+            cur = self._conn.execute(
                 "INSERT OR IGNORE INTO memory_hits (entry_id, cid, hit_on, hit_at)"
                 " VALUES (?, ?, ?, ?)",
                 (entry_id, cid, day, stamp),
             )
-            cur = self._conn.execute(
+            if (cur.rowcount or 0) > 0:
+                written += 1
+            self._conn.execute(
                 "UPDATE memory_entries SET hit_count = hit_count + 1, last_reinforced_at = ?"
                 " WHERE cid = ? AND entry_id = ?",
                 (stamp, cid, entry_id),
             )
-            written += 1 if (cur.rowcount or 0) > 0 else 0
         return written
 
     def distinct_hit_days(

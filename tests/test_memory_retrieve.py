@@ -109,6 +109,25 @@ def test_refined_private_is_retrievable(lite_db) -> None:
     assert items[0].kind == "compact"
 
 
+def test_refined_fortnightly_switch_gates_keyword_route(lite_db) -> None:
+    """两周记总开关关掉时，refined 通路不再命中两周记（MEMORY §6.1 / §9.3）。"""
+    lite_db.insert_entries([_entry(kind="fortnightly_journal", content="季度预算安排已经落定")])
+    lite_db._conn.commit()
+    assert retrieve(lite_db, "c1", "预算安排", scope="refined", now=NOW)
+    assert (
+        retrieve(lite_db, "c1", "预算安排", scope="refined", now=NOW, fortnightly_enabled=False)
+        == []
+    )
+
+
+def test_naive_now_is_accepted(lite_db) -> None:
+    """调用方给 naive now（chat 就是这样）时按本地时区解释，不和库里的 aware 时间相减报错。"""
+    lite_db.insert_entries([_entry(kind="compact", content="季度预算总结")])
+    lite_db._conn.commit()
+    items = retrieve(lite_db, "c1", "季度预算总结", scope="refined", now=datetime.now())
+    assert len(items) == 1
+
+
 def test_refined_time_filter(lite_db) -> None:
     """time_from/time_to 按 occurred_from 过滤（工具承诺的「查某段时间」）。"""
     lite_db.insert_entries(

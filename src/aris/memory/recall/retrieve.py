@@ -31,6 +31,7 @@ from ..decay import effective_for_preset, is_retrievable
 _REFINED_VISIBILITY = ("normal", "private")
 # refined 关键词通路只查总结类产物（事件走向量，不重复查关键词）。
 _SUMMARY_KINDS = ("compact", "digest", "fortnightly_journal")
+_FORTNIGHTLY_KIND = "fortnightly_journal"
 # refined 向量通路只查事件（唯一逐条向量化的提炼物）。
 _EVENT_KINDS = ("event",)
 
@@ -105,9 +106,18 @@ def _text_similarity(a: _Candidate, b: _Candidate) -> float:
     return _jaccard(_trigrams(a.text), _trigrams(b.text))
 
 
+def _aware(moment: datetime, *, assume_utc: bool = False) -> datetime:
+    """naive → aware（now 按本地时区、库里的时刻按 UTC），避免相减抛 TypeError。"""
+    if moment.tzinfo is not None:
+        return moment
+    if assume_utc:
+        return moment.replace(tzinfo=UTC)
+    return moment.astimezone()
+
+
 def _entry_w_eff(entry: EntryRow, now: datetime) -> float:
     """条目的有效权重：pinned 按基准值算（不衰减由注入层保证，这里只给重排分）。"""
-    last = entry.last_reinforced_at or entry.occurred_from
+    last = _aware(entry.last_reinforced_at or entry.occurred_from, assume_utc=True)
     try:
         return effective_for_preset(
             entry.preset, now=now, last_reinforced_at=last, weight=entry.weight
@@ -267,18 +277,21 @@ def retrieve(
     since: datetime | None = None,
     until: datetime | None = None,
     retrieval: RetrievalConfig | None = None,
+    fortnightly_enabled: bool = True,
 ) -> list[RetrievedItem]:
     """检索五步入口：候选 → RRF → 重排 → MMR → 返回（只读）。
 
     - `refined`：事件向量 + 总结 / 两周记关键词；图路候选归 T12，本函数只预留口。
     - `raw`：原文块向量 + 关键词；时间按消息范围重叠，排序不套 w_eff。
     - lite 无向量时自动退回关键词；缺 query_vector 或向量通路为空都同样降级。
+    - `fortnightly_enabled=False`（两周记总开关关掉）时 refined 关键词通路不再查两周记
+      （`MEMORY.md` §6.1 / §9.3：关了就不该还能搜到）。
     """
     if scope not in ("refined", "raw"):
         raise ValueError(f"未知 scope {scope!r}（可选：refined / raw）")
     if limit <= 0:
         return []
-    when = now or datetime.now(UTC)
+    when = datetime.now(UTC) if now is None else _aware(now)
     cfg = retrieval or RetrievalConfig()
     candidate_limit = max(30, limit * 3, cfg.rrf_k)
     routes: list[tuple[str, list[_Candidate]]] = []
@@ -293,6 +306,7 @@ def retrieve(
             until=until,
             cfg=cfg,
             candidate_limit=candidate_limit,
+            fortnightly_enabled=fortnightly_enabled,
         )
     else:
         routes = _raw_routes(
@@ -328,9 +342,15 @@ def _refined_routes(
     until: datetime | None,
     cfg: RetrievalConfig,
     candidate_limit: int,
+    fortnightly_enabled: bool = True,
 ) -> list[tuple[str, list[_Candidate]]]:
     """refined 候选：事件向量 + 总结关键词（图路留口，T12 接）。"""
     routes: list[tuple[str, list[_Candidate]]] = []
+    summary_kinds = (
+        _SUMMARY_KINDS
+        if fortnightly_enabled
+        else tuple(k for k in _SUMMARY_KINDS if k != _FORTNIGHTLY_KIND)
+    )
     # 事件向量通路（lite 抛 NotImplementedError 属于预期降级，不算错误）
     if query_vector:
         try:
@@ -355,7 +375,7 @@ def _refined_routes(
     # 总结 / 两周记关键词通路（时间直取也走这条：since/until 已在后端过滤）
     try:
         kw_hits = backend.search_entries_by_keyword(
-            cid, query, kinds=_SUMMARY_KINDS, limit=candidate_limit, since=since, until=until
+            cid, query, kinds=summary_kinds, limit=candidate_limit, since=since, until=until
         )
     except Exception as exc:  # noqa: BLE001 —— 关键词通路失败不拖垮整次检索，只降级
         logger.warning(f"refined 关键词通路失败，降级为仅向量：{exc}")

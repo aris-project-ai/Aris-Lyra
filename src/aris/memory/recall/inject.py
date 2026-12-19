@@ -15,7 +15,8 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from loguru import logger
 
@@ -50,9 +51,22 @@ _KIND_FORTNIGHTLY = "fortnightly_journal"
 # ------------------------------------------------------------------ 小工具
 
 
+def _aware(moment: datetime, *, assume_utc: bool = False) -> datetime:
+    """把可能 naive 的时间变成 aware，避免 naive/aware 相减直接抛 TypeError。
+
+    - `now` 来自 chat（`datetime.now()`）是 naive 本地时间 → 按本地时区解释；
+    - 库里读出的条目时刻若缺偏移（旧数据），按 UTC 解释（与 lite 方言的约定一致）。
+    """
+    if moment.tzinfo is not None:
+        return moment
+    if assume_utc:
+        return moment.replace(tzinfo=UTC)
+    return moment.astimezone()
+
+
 def _entry_w_eff(entry: EntryRow, now: datetime) -> float:
     """条目的有效权重；未知预设按基准值计并记 warning（与检索层同口径）。"""
-    last = entry.last_reinforced_at or entry.occurred_from
+    last = _aware(entry.last_reinforced_at or entry.occurred_from, assume_utc=True)
     try:
         return effective_for_preset(
             entry.preset, now=now, last_reinforced_at=last, weight=entry.weight
@@ -80,16 +94,25 @@ def _display_text(entry: EntryRow) -> str:
 
 
 def _time_prefix(entry: EntryRow) -> str:
-    """绝对时间前缀 `[YYYY-MM-DD HH:MM]`（条目发生时刻的墙上时间）。
+    """绝对时间前缀 `[YYYY-MM-DD HH:MM]`（条目发生时刻的**墙上时间**）。
 
-    后端已把时刻转成带正确偏移的 aware datetime（lite 靠 ISO8601 自带偏移、
-    full 靠 `_off` 列回填），这里直接格式化其墙上时间，不能再按 `_off` 二次换算
-    （lite 存的是 UTC 墙上时间 +00:00，偏移已在 `_offset_of` 推导里取走）。
-    只有 naive 时刻（无偏移来源）才按 UTC 解释。
+    `timestamptz` 只存 UTC，所以本地墙上时间要靠另存的时区信息还原
+    （`MEMORY.md` §10 / S10 §7.5②）：有 IANA 名用它（能跨夏令时），否则用当时的偏移，
+    两者都没有才退回进程本地时区。lite 的 ISO8601 自带偏移，这里只是幂等换算。
     """
-    moment = entry.occurred_from
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
+    moment = _aware(entry.occurred_from, assume_utc=True)
+    converted = False
+    if entry.occurred_from_tz:
+        try:
+            moment = moment.astimezone(ZoneInfo(entry.occurred_from_tz))
+            converted = True
+        except Exception as exc:  # noqa: BLE001 —— 坏时区名不该让注入失败
+            logger.warning(f"条目 {entry.entry_id} 的时区名无效（{entry.occurred_from_tz}）：{exc}")
+    if not converted and entry.occurred_from_off is not None:
+        moment = moment.astimezone(timezone(timedelta(seconds=entry.occurred_from_off)))
+        converted = True
+    if not converted:
+        moment = moment.astimezone()
     return moment.strftime("[%Y-%m-%d %H:%M]")
 
 
@@ -99,9 +122,8 @@ def _entry_line(entry: EntryRow, limit: int) -> str:
 
 def _fact_sort_key(fact: FactRow) -> tuple[float, int]:
     """槽位取舍：最新最可信优先（先看确认时间，再看置信度）。"""
-    reinforced = fact.last_reinforced_at or fact.valid_from
-    stamp = reinforced.timestamp() if reinforced.tzinfo is not None else 0.0
-    return (stamp, int((fact.confidence or 0.0) * 100))
+    reinforced = _aware(fact.last_reinforced_at or fact.valid_from, assume_utc=True)
+    return (reinforced.timestamp(), int((fact.confidence or 0.0) * 100))
 
 
 def _slot_value(fact: FactRow, entities_by_id: dict[str, EntityRow]) -> str:
@@ -170,18 +192,14 @@ def _recent_block(
     window = [
         e
         for e in entries
-        if e.occurred_from >= since and e.entry_id not in key_ids and e.pinned_at is None
+        if _aware(e.occurred_from, assume_utc=True) >= since and e.entry_id not in key_ids
     ]
-    window.sort(key=lambda e: e.occurred_from, reverse=True)
+    window.sort(key=lambda e: _aware(e.occurred_from, assume_utc=True), reverse=True)
     if not window:
         fallback = [
-            e
-            for e in entries
-            if e.entry_id not in key_ids
-            and e.pinned_at is None
-            and is_retrievable(_entry_w_eff(e, now))
+            e for e in entries if e.entry_id not in key_ids and is_retrievable(_entry_w_eff(e, now))
         ]
-        fallback.sort(key=lambda e: e.occurred_from, reverse=True)
+        fallback.sort(key=lambda e: _aware(e.occurred_from, assume_utc=True), reverse=True)
         window = fallback[: cfg.event_fallback_count]
     return [_entry_line(e, 60) for e in window[: cfg.event_max]]
 
@@ -316,7 +334,8 @@ def _people_block(
     )
     for entity in pinned_cards[:3]:
         _take(entity)
-    for entity in entities:
+    # 剩余名额只从重要度前 3 的候选里补（契约 §6.1）；list_entities 已按重要度降序
+    for entity in entities[:3]:
         _take(entity)
         if len(ordered) >= cfg.people_max:
             break
@@ -356,8 +375,12 @@ def build_inject_text(
     now: datetime | None = None,
     speaker_entity_id: str | None = None,
 ) -> str:
-    """组装常驻四块文本（空块跳过；全空返回空串）。只读不写。"""
-    moment = now or datetime.now(UTC)
+    """组装常驻四块文本（空块跳过；全空返回空串）。只读不写。
+
+    `now` 允许 naive（chat 传的是 `datetime.now()`）：naive 按本地时区解释，
+    统一在这里变成 aware，避免与库里 aware 的时间相减抛 TypeError。
+    """
+    moment = datetime.now(UTC) if now is None else _aware(now)
     inject = cfg.inject
     entries = backend.fetch_entries(
         cid,

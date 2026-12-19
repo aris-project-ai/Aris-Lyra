@@ -107,7 +107,7 @@ class FullBackend(MemoryBackend):
                     entry.hit_count,
                     entry.last_reinforced_at or entry.occurred_from,
                     _vector_literal(entry.embedding) if entry.embedding else None,
-                    entry.embedding_model if hasattr(entry, "embedding_model") else None,
+                    entry.embedding_model,
                     # 中文分词在应用层做（PG 不知道中文怎么切词），与 chunks 口径一致
                     tokenize.to_tsvector_text(entry.content) or None,
                     entry.session_id,

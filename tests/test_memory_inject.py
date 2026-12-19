@@ -99,10 +99,17 @@ def test_key_block_pinned_first_and_quota(lite_db) -> None:
     lite_db._conn.commit()
     text = build_inject_text(lite_db, CID, _cfg(), now=NOW)
     assert text.index("钉住新") < text.index("钉住旧") < text.index("普通关键条")
-    assert (
-        "[2026-12-08 12:00]" in text
-    )  # 前缀取条目墙上时间（lite 直读 UTC；full 由 _off 回填后同样直读）
+    # 前缀按条目自身的时区换算墙上时间：12:00 UTC + Asia/Shanghai(UTC+8) = 20:00
+    assert "[2026-12-08 20:00]" in text
     assert "[记忆·近期]" not in text or "钉住" not in text.split("[记忆·近期]")[1]
+
+
+def test_naive_now_does_not_break_injection(lite_db) -> None:
+    """chat 传的是 naive `datetime.now()`：注入层必须自行转 aware，不能静默失败（回归）。"""
+    lite_db.insert_entries([_entry(brief="摘要")])
+    lite_db._conn.commit()
+    text = build_inject_text(lite_db, CID, _cfg(), now=datetime.now())
+    assert "摘要" in text
 
 
 def test_key_block_quota_and_below_threshold_excluded(lite_db) -> None:

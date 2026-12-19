@@ -82,12 +82,14 @@ def probe_full(conn: Any, schema: str) -> LibraryMeta | None:
     """
     from psycopg.rows import dict_row
 
+    from ...core.sql import qualified
+
     tables = _full_core_tables(conn, schema)
     if not set(CORE_TABLES) <= tables:
         return None
     try:
         with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(f"SELECT * FROM {schema}.{TABLE} LIMIT 1")
+            cur.execute(f"SELECT * FROM {qualified(TABLE, schema)} LIMIT 1")
             row = cur.fetchone()
     except Exception as exc:  # noqa: BLE001 —— 库坏了不该炸掉调用方
         logger.warning(f"读取记忆库元信息失败（schema={schema}）：{exc}")

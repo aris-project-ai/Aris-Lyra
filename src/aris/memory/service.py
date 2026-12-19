@@ -24,8 +24,9 @@ class MemoryService:
     def status(self) -> dict[str, Any]:
         """`memory.status`：模块开关 + 库数量 + 已绑定角色数。
 
-        **不遍历全部库、不连 PG**——探针要便宜（serve 的 `services` 步骤会调它）。
-        库列表走 `memory.libraries`，那是另一条按需路径。
+        lite 库扫目录即可；full 库要连 PG 才能数，所以**尽力而为**：store 可用就补上，
+        不可用就只报 lite 并记 debug（探针不因 PG 没起而失败）。
+        完整库列表走 `memory.libraries`，那是另一条按需路径。
         """
         from ..infra.modules import module_enabled
 
@@ -34,6 +35,7 @@ class MemoryService:
         from .library import layout
 
         libraries = len(layout.list_sqlite_files())
+        libraries += self._full_library_count()
         bound = self._bound_count()
         return {"enabled": True, "libraries": libraries, "bound": bound}
 
@@ -58,10 +60,10 @@ class MemoryService:
         return [self._meta_dict(meta) for meta in metas]
 
     def start(self) -> str:
-        """`memory.start`：按角色绑定打开记忆库（幂等）。
+        """`memory.start`：报告记忆库与绑定概况（幂等）。
 
-        只打开**已被角色绑定**的库，不遍历全部库、不做全量迁移——避免启动期长事务
-        （`MEMORY.md` §10「迁移时机」）。
+        库在**首次使用时按需打开**（`library/registry.py`），启动阶段不遍历、不做全量迁移，
+        避免启动期长事务（`MEMORY.md` §10「迁移时机」）；cid→库的绑定读取随角色系统（T16）。
         """
         info = self.status()
         if not info.get("enabled", True):
@@ -106,6 +108,21 @@ class MemoryService:
             return ""
 
     # ------------------------------------------------------------------ 内部
+
+    def _full_library_count(self) -> int:
+        """数 PG 里的 full 记忆库；store 不可用 / PG 没起时返回 0（只记 debug）。"""
+        from ..core import call, has_service
+
+        if not has_service("store.connect"):
+            return 0
+        try:
+            from .library import discovery
+
+            with call("store.connect") as conn:
+                return len(discovery.list_full_libraries(conn))
+        except Exception as exc:  # noqa: BLE001 —— 探针不因 PG 不可用而失败
+            logger.debug(f"统计 full 记忆库失败（PG 不可用？）：{exc}")
+            return 0
 
     def _bound_count(self) -> int:
         """有多少角色绑定了记忆库（读 `character.toml`，不查库）。"""

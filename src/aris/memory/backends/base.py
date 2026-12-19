@@ -57,6 +57,7 @@ class EntryRow:
     created_at: datetime | None = None
     deleted_at: datetime | None = None
     embedding: tuple[float, ...] | None = None
+    embedding_model: str | None = None
 
 
 @dataclass(frozen=True)
