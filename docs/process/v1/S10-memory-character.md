@@ -361,6 +361,14 @@ lite 用 ISO8601 TEXT（自带偏移），只额外存 `_tz`。
 `memory_entities (cid) WHERE is_owner` 前端两套方言**同写法**——已实测 SQLite 3.53.1 支持
 partial index。「主人至多一个」由数据库保证，不靠应用层检查。
 
+### 7.6 审计遗留（2026-12-20 对 T1–T8 的逐条对照）
+
+- **后端名字归一化口径统一**：full 的 `find_entities_by_name` 只做小写，lite 还去首尾标点与空白；
+  契约 §5.3 第一步要求「去首尾标点 / 空白 + ASCII 小写」。真正的消歧层在 T12（`facts/entities.py`），
+  统一口径随 T12 落地，不在两个后端各写一份。
+- **`memory_entries.kind` 的 CHECK 未含预留的 `summary`**：契约 §10 说 summary 预留给大会话总结，
+  v1.0 不产出；将来做大会话总结时按「迁移不可改写」新增一条迁移放宽 CHECK。
+
 ## 8. 验证（DoD）
 
 | # | 验收 | 判定 |
