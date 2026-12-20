@@ -61,7 +61,7 @@
 | **原始对话** | 逐条 `角色: 内容`，与正常历史同格式 | 不主动进；工具可查 | 是（按语义块，切块规则见 §10） |
 | **事件** | `content`（2~4 句）+ `brief`（一句话）+ 可选 `mood` | 进（关键 + 近期） | 是（唯一逐条向量化的提炼物） |
 | **事实** | 一条 claim：主体 / 谓词 / 对象 + 置信度 / 来源 / 有效期 | 进（人物卡槽位段） | 否（按主体 + 谓词直取） |
-| **两周记** | 聚合叙事（原料 = compact 摘要 + 事件） | 进（最近 1 篇） | 否 |
+| **两周记** | 聚合叙事（原料 = 事件 + 原文，经只读工具） | 进（最近 1 篇） | 否 |
 
 - 总结类产物与事实一律不向量化：整段叙事切块后检索回来是残缺片段；两周记靠**时间直取 + 关键词**，事实靠**主体 + 谓词**直取。
 - 另有**角色笔记**（§7.4）：角色自己写的，不参与权重 / 衰减 / 晋升 / 向量化，v1 不自动注入。
@@ -156,7 +156,7 @@ w_eff = weight × 0.5^(Δt / H)
 - 同一轮同一条只算一次。
 - **每次命中写一行 `memory_hits`**（`entry_id` + `hit_on` 自然日 + `hit_at`）：晋升按 30 天内
   `COUNT(DISTINCT hit_on)` 判定；`memory_entries.hit_count` 仍逐次累加（统计用）。
-- **只有 `kind=event` 参与晋升**：compact / digest 被检索到也写命中记录，但不计入任何事件的晋升。
+- **只有 `kind=event` 参与晋升**：两周记被检索到也写命中记录，但不计入任何事件的晋升。
 - **晋升**：**30 天滚动窗口**内 ≥5 个不同自然日的真实命中 → 中期 → 长期（`weight` 抬到 256、H 变 73）。晋升**止步于长期**；「重要」只能由模型标注或用户手动给。
 
 ### 4.4 用户干预
@@ -452,9 +452,8 @@ character_notes (
 - **上下文大小三手**：provider `usage` 实测（流式开 `include_usage`）→ 调用前 tokenizer/字符预估 + 预留输出 → 被拒超长按 85/70/50/35% 逐级缩。
 - **输入只有真实历史**：system prompt 与注入的记忆块都不参与压缩。
 - **产物**：摘要 + 保留尾部原文（默认 **6 条**，可配 0~20；按**对话消息**计，`history` 只含 system / user / assistant，工具中间轮不进 history）。
-  摘要写成 `chat_messages` 里一条 `kind=compact` 的行（自带 `covers_upto_seq`，见 `v1.0.0-plan` §4.4），
-  同时作为 `memory_entries.kind=compact` 落记忆库供检索、不向量化——两处同名不同物：前者是会话历史里的摘要节点，
-  后者是记忆库的提炼物。
+  摘要只写成 `chat_messages` 里一条 `kind=compact` 的行（自带 `covers_upto_seq`，见 `v1.0.0-plan` §4.4）。
+  **记忆库不存总结**（2026-12-20 定）：记忆产物已有事件与两周记，多存一份摘要只增维护成本与误解。
 - **重组顺序**：system + 记忆块 +〔摘要 + compact 前最后 N 条原文〕+ 后续消息；摘要是**一条 `user` 消息**，开头 `[记忆·对话摘要]`，不另加 assistant 确认（同角色连续不是协议限制，见 `docs/process/v1.0.0-plan.md` §4.4；概率回复下 `user` 连发本就是常态）。
 - **摘要结构**：**要素化，不写第一人称叙述**（§9.2「叙事给人看，要素给模型用」）：五节 = §9.2 的统一要素，条目式，用名字 + 绝对时间，不写「我 / 你 / 用户 / 对方」，没内容写「（无）」；不提压缩过程、不写文件路径。具体提示词随实现进代码常量，不在文档里维护。
 - **不设长度上限**：靠写法约束（短句、单行条目、不写大段、不嵌套、不写前言），不做事后截断、不做模板校验；撞输出上限或缺小节都接受并记 warning，**只有空输出算失败**。
@@ -606,7 +605,7 @@ memory_entries (
     entry_id uuid PRIMARY KEY,
     cid text NOT NULL,                 -- 角色分区
     preset text NOT NULL,              -- 预设 id：core / mid / long（显示名：重要 / 中期 / 长期）
-    kind text NOT NULL,                -- event | compact | digest（summary 预留给大会话总结，v1 不产出）
+    kind text NOT NULL,                -- event | fortnightly_journal（summary 预留给大会话总结，v1 不产出）
     importance real,                   -- 抽取原始分 0~1（只用于定预设、审计、重新分层；不参与运行期排序）
     mood text,                         -- 事件情绪基调，可空；七档预设或角色自拟短词（≤12 字）
     content text NOT NULL,
@@ -623,7 +622,7 @@ memory_entries (
     schema_version text NOT NULL,
     pinned_at timestamptz,
     visibility text NOT NULL DEFAULT 'normal',  -- normal | private | sealed | hidden
-    stale boolean NOT NULL DEFAULT false,  -- 派生它的来源被删时置 true（仅 digest 有意义）
+    stale boolean NOT NULL DEFAULT false,  -- 派生它的来源被删时置 true（仅两周记有意义）
     meta jsonb NOT NULL DEFAULT '{}',
     created_at timestamptz NOT NULL DEFAULT now(),
     deleted_at timestamptz
@@ -697,7 +696,7 @@ memory_identities (                    -- 平台身份 → 实体；当前发言
 )
 ```
 
-- `preset` / `weight` 只对 `kind=event` 有意义；compact / digest 按时间直取，不参与 `w_eff` 排序与晋升。
+- `preset` / `weight` 只对 `kind=event` 有意义；两周记按时间直取，不参与 `w_eff` 排序与晋升。
 - 索引：`memory_facts (cid, subject_id, status, predicate)`、`memory_facts (cid, object_entity_id)`、
   `memory_entities (cid, last_seen DESC)`、`memory_entities (cid, importance DESC)`、
   `memory_entities (cid) WHERE is_owner`（部分唯一）、
