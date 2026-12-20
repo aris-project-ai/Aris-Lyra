@@ -42,6 +42,14 @@ class NetworkError(LLMError):
     """网络层错误（连接失败、DNS 等）。"""
 
 
+class ContextOverflowError(LLMError):
+    """请求超出模型上下文上限（提供方以 400 / 413 拒绝）。
+
+    这不是提供方故障，而是「请求太大」：不切换下家、不发报错文案、不广播提醒，
+    交给上层压缩上下文后重试（MEMORY §8 第三手）。
+    """
+
+
 class NoCandidateError(LLMError):
     """没有提供方支持请求的模型。"""
 
@@ -56,8 +64,32 @@ def is_retryable(error: LLMError) -> bool:
     return isinstance(error, _RETRYABLE)
 
 
+# 提供方拒绝超长时的报错特征（各协议措辞不同，统一小写子串匹配）
+_OVERFLOW_HINTS = (
+    "context_length_exceeded",
+    "context length",
+    "maximum context",
+    "too many tokens",
+    "prompt is too long",
+    "input is too long",
+    "exceeds the model",
+    "request too large",
+    "reduce the length",
+)
+
+
+def looks_like_overflow(detail: Any) -> bool:
+    """报错详情是否像「上下文超长」（400 也可能只是参数错，必须看内容）。"""
+    text = str(detail or "").lower()
+    return any(hint in text for hint in _OVERFLOW_HINTS)
+
+
 def classify_http_status(status: int, provider_id: str = "", detail: Any = None) -> LLMError:
-    """按 HTTP 状态码归类错误。"""
+    """按 HTTP 状态码归类错误（400 / 413 再看是否超长）。"""
+    if status in (400, 413) and looks_like_overflow(detail):
+        return ContextOverflowError(
+            f"请求超出上下文上限 (HTTP {status})", provider_id=provider_id, detail=detail
+        )
     if status == 401:
         return AuthError(
             f"鉴权失败 (HTTP {status})，请检查 API key", provider_id=provider_id, detail=detail

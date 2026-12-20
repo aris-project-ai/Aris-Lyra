@@ -295,5 +295,7 @@
   "config.compact.ratio.label": "压缩比例",
   "config.compact.ratio.desc": "ratio 模式下压缩到当前上下文的这个比例",
   "config.compact.tail_messages.label": "保留尾部条数",
-  "config.compact.tail_messages.desc": "压缩时保留最近几条对话原文不参与压缩"
+  "config.compact.tail_messages.desc": "压缩时保留最近几条对话原文不参与压缩",
+  "config.compact.output_reserve.label": "输出预留",
+  "config.compact.output_reserve.desc": "实际阈值 = min(配置阈值, 上下文上限 − 本值),给压缩调用本身留输出空间"
 }

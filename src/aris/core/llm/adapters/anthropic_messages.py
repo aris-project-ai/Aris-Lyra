@@ -123,6 +123,7 @@ class AnthropicAdapter:
                 tool_calls: list[dict] = []
                 current_block: dict | None = None
                 finish_reason: str | None = None
+                usage: dict[str, int] = {}
                 for line in resp.iter_lines():
                     if not line.startswith("data:"):
                         continue
@@ -132,7 +133,12 @@ class AnthropicAdapter:
                     obj = json.loads(payload)
                     block_type = obj.get("type", "")
 
-                    if block_type == "content_block_start":
+                    if block_type == "message_start":
+                        # Anthropic 的输入 token 在 message_start,输出在 message_delta
+                        raw_usage = (obj.get("message") or {}).get("usage") or {}
+                        if raw_usage.get("input_tokens") is not None:
+                            usage["prompt_tokens"] = int(raw_usage["input_tokens"])
+                    elif block_type == "content_block_start":
                         current_block = obj.get("content_block", {})
                     elif block_type == "content_block_delta":
                         delta = obj.get("delta", {})
@@ -165,11 +171,19 @@ class AnthropicAdapter:
                         stop = delta.get("stop_reason")
                         if stop:
                             finish_reason = stop
+                        raw_usage = obj.get("usage") or {}
+                        if raw_usage.get("output_tokens") is not None:
+                            usage["completion_tokens"] = int(raw_usage["output_tokens"])
                     elif block_type == "message_stop":
                         break
 
+                if usage:
+                    usage["total_tokens"] = usage.get("prompt_tokens", 0) + usage.get(
+                        "completion_tokens", 0
+                    )
                 yield StreamDelta(
                     finish_reason=finish_reason or "end_turn",
+                    usage=usage or None,
                 )
         except LLMError:
             raise

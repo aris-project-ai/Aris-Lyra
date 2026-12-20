@@ -243,10 +243,14 @@ class LoadedContext:
 
 
 def load_context(conn: object, session_id: str) -> LoadedContext:
-    """组装内存上下文：最后一条 compact 行 + seq > covers_upto_seq 的消息（§4.4）。"""
+    """组装内存上下文：最后一条 compact 行 + seq > covers_upto_seq 的消息（§4.4）。
+
+    摘要行本身也返回(排在 rows 最前,kind=compact)——它就是「上次摘要」,
+    丢掉了滚动合并就没有前情(契约 §8)。
+    """
     compact = conn.execute(
         (
-            "SELECT seq, COALESCE(covers_upto_seq, 0) FROM "
+            "SELECT seq, COALESCE(covers_upto_seq, 0), content FROM "
             + MESSAGES_TABLE
             + " WHERE session_id = %s AND kind = %s ORDER BY seq DESC LIMIT 1"
         ),
@@ -258,15 +262,34 @@ def load_context(conn: object, session_id: str) -> LoadedContext:
             "SELECT seq, kind, speaker, content, blocks, tools,"
             " reasoning_content, reasoning_blocks, occurred_at FROM "
             + MESSAGES_TABLE
-            + " WHERE session_id = %s AND seq > %s ORDER BY seq ASC"
+            + " WHERE session_id = %s AND seq > %s"
+            " AND (%s::bigint IS NULL OR seq <> %s::bigint) ORDER BY seq ASC"
         ),
-        (session_id, watermark),
+        (session_id, watermark, compact[0] if compact else None, compact[0] if compact else None),
     ).fetchall()
     max_seq = conn.execute(
         "SELECT COALESCE(MAX(seq), 0) FROM " + MESSAGES_TABLE + " WHERE session_id = %s",
         (session_id,),
     ).fetchone()[0]
-    items = [
+    items = (
+        [
+            {
+                "seq": compact[0],
+                "kind": "compact",
+                "speaker": "aris",
+                "content": compact[2] or "",
+                "blocks": None,
+                "tools": None,
+                "reasoning_content": None,
+                "reasoning_blocks": None,
+                "occurred_at": None,
+                "covers_upto_seq": compact[1],
+            }
+        ]
+        if compact
+        else []
+    )
+    items.extend(
         {
             "seq": row[0],
             "kind": row[1],
@@ -279,8 +302,33 @@ def load_context(conn: object, session_id: str) -> LoadedContext:
             "occurred_at": naive_local(row[8]),
         }
         for row in rows
-    ]
+    )
     return LoadedContext(rows=items, next_seq=max_seq + 1)
+
+
+def write_compact_row(
+    conn: object,
+    *,
+    cid: str,
+    session_id: str,
+    seq: int,
+    summary: str,
+    covers_upto_seq: int,
+    occurred_at: datetime.datetime | None = None,
+) -> None:
+    """写一条 `kind=compact` 的会话历史行(自带水位线 `covers_upto_seq`)。
+
+    它是小会话摘要节点:内容属于 Aris 自己的记忆,读取时按 `[记忆·对话摘要]`
+    的 user 消息还原(见 `load_context`)。
+    """
+    moment = occurred_at or datetime.datetime.now()
+    with conn.transaction():
+        conn.execute(
+            "INSERT INTO " + MESSAGES_TABLE + " (cid, session_id, seq, kind, speaker,"
+            " content, occurred_at, covers_upto_seq)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (cid, session_id, seq, "compact", "aris", summary, moment, covers_upto_seq),
+        )
 
 
 # ---------- 读服务：chat.history.read（S6 欠账，S10 T8b 落地） ----------

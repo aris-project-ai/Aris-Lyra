@@ -107,6 +107,69 @@ class MemoryService:
             logger.warning(f"记忆注入失败（cid={cid}），跳过本轮注入：{type(exc).__name__}: {exc}")
             return ""
 
+    def library_for(self, cid: str) -> str | None:
+        """`memory.library_for`：cid → 绑定的记忆库 id。
+
+        绑定写在 `character.toml`（`MEMORY.md` §1.1）；角色载体还没有这个字段时
+        返回 None（`uninitialized`，不是错误）。T16 补全绑定读写。
+        """
+        from ..core import call, has_service
+
+        if not has_service("character.list"):
+            return None
+        try:
+            for role in call("character.list") or []:
+                role_cid = role.get("cid") if isinstance(role, dict) else getattr(role, "cid", None)
+                if role_cid != cid:
+                    continue
+                if isinstance(role, dict):
+                    return role.get("library_id")
+                return getattr(role, "library_id", None)
+        except Exception as exc:  # noqa: BLE001 —— 绑定读不到按未绑定处理
+            logger.debug(f"读取角色记忆库绑定失败（{cid}）：{exc}")
+        return None
+
+    def store_compact(self, cid: str, content: str, *, occurred_from: Any = None) -> bool:
+        """`memory.maintain.store_compact`：把 compact 摘要落成记忆条目（不向量化）。
+
+        记忆库未绑定 / 不存在时记 debug 并返回 False——压缩本身归 chat，不因记忆缺席失败。
+        """
+        from datetime import UTC, datetime
+
+        from ..core import call
+        from .backends.base import EntryRow
+        from .library.registry import open_library
+
+        if not content.strip():
+            return False
+        library_id = self.library_for(cid)
+        if not library_id:
+            logger.debug(f"角色 {cid} 未绑定记忆库，compact 摘要只留在会话历史")
+            return False
+        moment = occurred_from or datetime.now(UTC)
+        with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
+            if backend is None:
+                return False
+            backend.insert_entries(
+                [
+                    EntryRow(
+                        entry_id="",
+                        cid=cid,
+                        preset="mid",  # compact 不参与 w_eff 排序，preset 只是 NOT NULL 的填充
+                        kind="compact",
+                        content=content,
+                        occurred_from=moment,
+                        last_reinforced_at=moment,
+                        schema_version="compact-v1",
+                    )
+                ]
+            )
+            if backend.backend == "lite":
+                backend._conn.commit()
+            else:
+                conn.commit()
+        return True
+
     # ------------------------------------------------------------------ 内部
 
     def _full_library_count(self) -> int:
@@ -142,7 +205,15 @@ class MemoryService:
         except Exception as exc:  # noqa: BLE001 —— 角色模块缺失不该让记忆探针失败
             logger.debug(f"读取角色列表失败：{exc}")
             return 0
-        return sum(1 for role in roles if role.get("library_id"))
+        return sum(
+            1
+            for role in roles
+            if (
+                role.get("library_id")
+                if isinstance(role, dict)
+                else getattr(role, "library_id", None)
+            )
+        )
 
     @staticmethod
     def _meta_dict(meta: Any) -> dict[str, Any]:

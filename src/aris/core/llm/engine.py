@@ -28,7 +28,7 @@ from loguru import logger
 from ..bus import call, provide
 from .adapters.base import StreamDelta
 from .config import LLMModel, LLMProvider, ProviderConfig, ProviderConfigError
-from .errors import LLMError, is_retryable
+from .errors import ContextOverflowError, LLMError, is_retryable
 from .message import ChatRequest
 from .thinking import resolve_thinking_level
 from .transport import stream_chat
@@ -188,6 +188,11 @@ class LLMEngine:
                     return  # 成功，结束
                 except LLMError as e:
                     e.provider_id = provider.id
+                    if isinstance(e, ContextOverflowError):
+                        # 请求本身太大:切换下家通常也没用,交给上层压缩后重试。
+                        # 不发占位 / 报错文案,也不广播提醒(不是提供方故障)。
+                        logger.warning(f"provider {provider.id} 拒绝超长请求，交给上层压缩：{e}")
+                        raise
                     logger.error(f"provider {provider.id} 失败: {e}")
                     if emitted or ran_tools:
                         # 已吐真实内容 / 已执行工具：不切换，直接错误处理
@@ -208,6 +213,8 @@ class LLMEngine:
 
         logger.error("fallback 链走完仍失败，进入错误处理")
         error = first_error or LLMError("所有提供方均失败")
+        if isinstance(error, ContextOverflowError):
+            raise error
         yield from self._handle_failure(
             error,
             stall_emitted=stall_state["emitted"],

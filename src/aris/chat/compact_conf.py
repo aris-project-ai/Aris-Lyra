@@ -52,6 +52,8 @@ class CompactConfig:
     ratio: Annotated[float, Item(advanced=True, min=0.0, max=MAX_RATIO, step=0.01)] = 0.85
     # 保留尾部原文条数（按对话消息计，不含工具中间轮）
     tail_messages: Annotated[int, Item(advanced=True, min=0, max=20)] = 6
+    # 触发阈值要给输出预留空间：实际阈值 = min(配置阈值, 上下文上限 − 本值)
+    output_reserve: Annotated[int, Item(advanced=True, min=256)] = 8192
 
 
 def _warn_tier_drift(config: CompactConfig) -> None:
@@ -86,6 +88,10 @@ def _validate(config: CompactConfig) -> None:
                 "compact.toml large_context_target 必须小于 large_context_threshold，"
                 f"当前 {config.large_context_target} >= {config.large_context_threshold}"
             )
+    if config.output_reserve <= 0:
+        raise CompactConfigError(
+            f"compact.toml output_reserve = {config.output_reserve} 非法：必须为正"
+        )
     if not 0 <= config.tail_messages <= 20:
         raise CompactConfigError(
             f"compact.toml tail_messages = {config.tail_messages} 越界（0~20）"
@@ -116,6 +122,7 @@ def get_compact_config() -> CompactConfig:
             "small_context_ratio",
             "ratio",
             "tail_messages",
+            "output_reserve",
         ):
             if key in data:
                 setattr(config, key, data[key])

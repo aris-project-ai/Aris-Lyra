@@ -91,5 +91,9 @@ def to_openai_chat_body(request: ChatRequest, request_name: str) -> dict:
         ]
     if request.tool_choice is not None:
         body["tool_choice"] = request.tool_choice
+    if request.stream:
+        # 流末尾补一个 usage chunk（OpenAI 兼容接口的标准开关）。
+        # 这是「上下文大小三手」的第一手：实测 token 比字符估算准。
+        body["stream_options"] = {"include_usage": True}
     apply_thinking(body, request)
     return body

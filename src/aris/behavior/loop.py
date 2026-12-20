@@ -77,6 +77,8 @@ class LoopEvent:
     degraded: bool = False
     reasoning_content: str = ""
     reasoning_blocks: dict | list | None = None
+    # 本轮最后一次请求的 token 用量（提供方在流末尾给出；上下文大小第一手）
+    usage: dict[str, int] | None = None
 
 
 class AgentLoop:
@@ -123,6 +125,7 @@ class AgentLoop:
             logger.debug("维护调用：跳过 compact 检查与轮次统计")
         work = list(messages)
         tools = self.registry.definitions() if tools_enabled else []
+        last_usage: dict[str, int] | None = None
         for _ in range(self.max_rounds):
             base_request = ChatRequest(
                 model_id=model_id,
@@ -140,6 +143,9 @@ class AgentLoop:
             used_model: str | None = None
             degraded = False
             for delta in deltas:
+                usage = getattr(delta, "usage", None)
+                if usage:
+                    last_usage = usage
                 if should_stop is not None and should_stop():
                     yield LoopEvent(type=LoopEventType.INTERRUPTED)
                     return
@@ -164,6 +170,7 @@ class AgentLoop:
                     model_id=used_model or model_id,
                     degraded=degraded,
                     reasoning_content=reasoning or None,
+                    usage=last_usage,
                 )
                 return
 
@@ -192,6 +199,7 @@ class AgentLoop:
             model_id=used_model or model_id,
             degraded=degraded,
             reasoning_content=reasoning or None,
+            usage=last_usage,
         )
 
     # ------------------------------------------------------------------ 工具执行（§3.9）

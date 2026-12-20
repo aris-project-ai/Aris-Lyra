@@ -118,7 +118,12 @@ def _stream_openai_sdk(
     try:
         stream = client.chat.completions.create(**body, extra_body=extra_body or None)
         calls: dict[int, dict] = {}  # index -> {id, name, arguments}
+        finished = False
         for chunk in stream:
+            # usage chunk 的 choices 为空,必须在这之前取(第一手:实测 token)
+            usage = getattr(chunk, "usage", None)
+            if usage is not None:
+                yield StreamDelta(usage=_usage_dict(usage))
             if not chunk.choices:
                 continue
             choice = chunk.choices[0]
@@ -137,15 +142,38 @@ def _stream_openai_sdk(
                         slot["name"] = tc.function.name
                     if tc.function and tc.function.arguments:
                         slot["arguments"] += tc.function.arguments
-            if choice.finish_reason:
-                # 流结束：带完整 tool_calls + finish_reason 的完成事件
+            if choice.finish_reason and not finished:
+                # 流结束：带完整 tool_calls + finish_reason 的完成事件。
+                # 不 break:usage chunk 在 finish 之后,要继续读到流尾。
+                finished = True
                 yield StreamDelta(
                     finish_reason=choice.finish_reason, tool_calls=_finalize_calls(calls)
                 )
                 calls.clear()
-                break
     except Exception as e:
         raise _wrap_sdk_error(e, provider.id) from e
+
+
+def _usage_dict(usage: object) -> dict[str, int]:
+    """提供方的 usage(SDK 对象或 SSE dict)→ 统一字段。
+
+    只收三个标准字段;各协议命名不同(Anthropic 是 input/output_tokens),
+    由各适配器先映射成 prompt/completion。
+    """
+
+    def _get(key: str) -> object:
+        if isinstance(usage, dict):
+            return usage.get(key)
+        return getattr(usage, key, None)
+
+    out: dict[str, int] = {}
+    for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        value = _get(key)
+        if isinstance(value, (int, float, str)):
+            out[key] = int(value)
+    if "total_tokens" not in out and out:
+        out["total_tokens"] = out.get("prompt_tokens", 0) + out.get("completion_tokens", 0)
+    return out
 
 
 def _finalize_calls(calls: dict[int, dict]) -> list[ToolCall]:
@@ -202,6 +230,9 @@ def _stream_httpx(
                 except json.JSONDecodeError:
                     logger.debug(f"忽略无法解析的 SSE 行: {line}")
                     continue
+                usage = obj.get("usage")
+                if usage:
+                    yield StreamDelta(usage=_usage_dict(usage))
                 if not obj.get("choices"):
                     continue
                 choice = obj["choices"][0]

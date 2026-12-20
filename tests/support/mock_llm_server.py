@@ -92,6 +92,8 @@ class Scenario:
     thinking: list[str] = field(default_factory=list)  # 思考链分片
     tool_calls: list[dict] = field(default_factory=list)  # 工具调用增量（含 finish_reason 用它）
     finish_reason: str = "stop"
+    # 流末尾的 usage chunk（第一手 token 实测）；None = 不发（模拟不支持的提供方）
+    usage: dict | None = None
 
 
 # ---------------------------------------------------------------- HTTP 处理器
@@ -194,6 +196,9 @@ class _Handler(BaseHTTPRequestHandler):
                     self._write_sse(json.dumps(_delta(content=frag)))
                     self._maybe_pause(scenario.chunk_delay)
             self._write_sse(json.dumps(_delta(finish_reason=scenario.finish_reason)))
+            if scenario.usage:
+                # OpenAI 兼容:usage chunk 的 choices 为空,位于 finish 之后
+                self._write_sse(json.dumps({"choices": [], "usage": scenario.usage}))
             self._write_sse("[DONE]")
         finally:
             with contextlib.suppress(OSError):

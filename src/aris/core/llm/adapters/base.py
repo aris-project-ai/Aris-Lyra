@@ -30,6 +30,8 @@ class StreamDelta:
     model_id: str | None = None
     degraded: bool = False
     reasoning_blocks: list | dict | None = None  # 按提供方原样，不做跨协议转换
+    # 本次请求的 token 用量（流末尾由提供方给出；MEMORY §8 的「第一手」）
+    usage: dict[str, int] | None = None
 
 
 @runtime_checkable

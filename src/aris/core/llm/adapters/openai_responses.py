@@ -84,6 +84,7 @@ class OpenAIResponsesAdapter:
                     raise classify_http_status(resp.status_code, provider.id, detail)
                 content = ""
                 finish_reason: str | None = None
+                usage: dict[str, int] | None = None
                 for line in resp.iter_lines():
                     if not line.startswith("data:"):
                         continue
@@ -99,9 +100,16 @@ class OpenAIResponsesAdapter:
                         yield StreamDelta(content=chunk)
                     elif event_type == "response.completed":
                         finish_reason = "stop"
+                        raw_usage = (obj.get("response") or {}).get("usage") or {}
+                        if raw_usage:
+                            usage = {
+                                "prompt_tokens": int(raw_usage.get("input_tokens", 0)),
+                                "completion_tokens": int(raw_usage.get("output_tokens", 0)),
+                                "total_tokens": int(raw_usage.get("total_tokens", 0)),
+                            }
                         break
 
-                yield StreamDelta(finish_reason=finish_reason or "stop")
+                yield StreamDelta(finish_reason=finish_reason or "stop", usage=usage)
         except LLMError:
             raise
         except httpx.TimeoutException as e:

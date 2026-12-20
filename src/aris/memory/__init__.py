@@ -48,6 +48,8 @@ def register() -> None:
     provide("memory.start", service.start)
     provide("memory.libraries", service.libraries)
     provide("memory.inject_context", service.inject_context)
+    provide("memory.library_for", service.library_for)
+    provide("memory.maintain.store_compact", service.store_compact)
     # 维护调用的工具面（enabled=False，不进主对话）；T15 再并入主对话工具
     provide("memory.ai_tools", maintenance_tools)
     provide("memory.maintain.extract", extract_service)

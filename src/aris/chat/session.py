@@ -26,6 +26,8 @@ from ..behavior.runtime import get_runtime
 from ..core import call, has_service
 from ..core.llm import LLMEngine, Message, MessageRole
 from ..core.llm.content import blocks_from_json
+from ..core.llm.errors import ContextOverflowError
+from ..core.tools import ToolContext
 from ..i18n import t
 from .commands import (
     PROMPT_ARIS,
@@ -34,8 +36,25 @@ from .commands import (
     command_help,
     parse_command,
 )
+from .compact import (
+    SUMMARY_PREFIX,
+    CompactFailed,
+    SplitHistory,
+    decide,
+    fallback_ratios,
+    split_history,
+    summary_request,
+)
+from .compact_conf import get_compact_config
 from .conf import get_chat_config
-from .history import PersistError, TurnRecord, load_context, naive_local, persist_turn
+from .history import (
+    PersistError,
+    TurnRecord,
+    load_context,
+    naive_local,
+    persist_turn,
+    write_compact_row,
+)
 from .migrations import SESSIONS_TABLE
 
 # 兜底人设：仅当 character 模块未注册（服务缺失）时使用，正常路径不会走到
@@ -336,6 +355,11 @@ class ChatSession:
         )
         # 三层存储（§4.4）：内存上下文由 PG 组装；JSONL/PG 轮次双写（T8）
         self._next_seq = 1
+        # 与 history 平行的 seq（compact 水位线与摘要行要用）
+        self._history_seqs: list[int | None] = [None]
+        # 最近一次提供方 usage（第一手）与它对应的 history 长度
+        self._last_usage: dict[str, int] | None = None
+        self._usage_at = 0
         if self._session_pg_ok and self._session is not None:
             try:
                 self._load_context_from_pg()
@@ -361,6 +385,9 @@ class ChatSession:
                 logger.warning(f"会话轮换失败，内存模式继续：{type(exc).__name__}: {exc}")
         self.history = [Message(role=MessageRole.SYSTEM, content=self._system_prompt)]
         self._history_stamps = [None]
+        self._history_seqs = [None]
+        self._last_usage = None
+        self._usage_at = 0
         self._awareness.reset()
         self._next_seq = 1
 
@@ -372,21 +399,30 @@ class ChatSession:
             loaded = load_context(conn, self._session.session_id)
         messages: list[Message] = [Message(role=MessageRole.SYSTEM, content=self._system_prompt)]
         stamps: list[datetime.datetime | None] = [None]
+        seqs: list[int | None] = [None]
         for row in loaded.rows:
             if row["kind"] == "system":
                 continue
-            role = MessageRole.USER if row["kind"] == "user" else MessageRole.ASSISTANT
+            if row["kind"] == "compact":
+                # 摘要行还原成 user 消息（与注入块同语义：系统给的记忆，不是对方说的话）
+                role = MessageRole.USER
+                content = SUMMARY_PREFIX + (row["content"] or "")
+            else:
+                role = MessageRole.USER if row["kind"] == "user" else MessageRole.ASSISTANT
+                content = row["content"]
             messages.append(
                 Message(
                     role=role,
-                    content=row["content"],
+                    content=content,
                     blocks=blocks_from_json(row.get("blocks")) or [],
                     reasoning_content=row.get("reasoning_content"),
                 )
             )
             stamps.append(row.get("occurred_at"))
+            seqs.append(row.get("seq"))
         self.history = messages
         self._history_stamps = stamps
+        self._history_seqs = seqs
         self._next_seq = loaded.next_seq
 
     def _maybe_rotate_idle(self) -> None:
@@ -428,9 +464,15 @@ class ChatSession:
         if parsed.name in {"new-s", "#new-s"}:
             return CommandResult(text=self.new_session())
         if parsed.name == "new":
-            # §8.4：S6 仅识别 + 明确未就绪提示；主动 compact 随记忆批次（S10）接通
-            logger.warning("指令 /#new 未就绪（主动 compact 待 S10），已忽略且不产生副作用")
-            return CommandResult(text=t("cli.chat.new_not_ready"))
+            # 手动 compact：与阈值触发同一套流程（① 事件抽取 → ② 摘要），不是清空
+            try:
+                done = self._maybe_compact(manual=True)
+            except CompactFailed as exc:
+                logger.error(f"/#new 压缩失败：{exc}")
+                return CommandResult(text=t("cli.chat.compact_failed"))
+            return CommandResult(
+                text=t("cli.chat.compact_done") if done else t("cli.chat.compact_nothing")
+            )
         if parsed.name == "clear":
             return CommandResult(text="", clear=True)
         if parsed.name == "model":
@@ -474,50 +516,81 @@ class ChatSession:
                 )
                 + text
             )
+        self._maybe_rotate_idle()
+        # 阈值检查:到阈值先 ① 事件抽取 ② 摘要,再做本轮回复(契约 §4.21)。
+        # 放在本轮用户消息入历史之前:压缩行与本轮消息的 seq 顺序才不会交错。
+        try:
+            self._maybe_compact()
+        except CompactFailed as exc:
+            logger.error(f"上下文压缩失败，本轮不回复：{exc}")
+            yield t("cli.chat.compact_failed")
+            return
         user_seq = self._next_seq
         self._next_seq += 1
         self.history.append(Message(role=MessageRole.USER, content=user_content))
         self._history_stamps.append(datetime.datetime.now())
-        self._maybe_rotate_idle()
+        self._history_seqs.append(user_seq)
         interrupted = False
         done_reasoning: str | None = None
         tool_records: list[dict] = []
         reply = ""
-        for event in call(
-            "loop.run",
-            self._build_request(),
-            model_id=self.model_id,
-            tools_enabled=self.tools_enabled,
-            thinking=self._resolve_thinking(),
-            error_text=self._resolve_error_text(),
-            should_stop=should_stop,
-        ):
-            if event.type == LoopEventType.DELTA:
-                yield event.content
-            elif event.type == LoopEventType.TOOL:
-                tool_records.append({"name": event.name, "result": event.result})
-                if on_tool is not None:
-                    on_tool(event.name, event.result)
-            elif event.type == LoopEventType.STALL:
-                if on_stall is not None:
-                    on_stall(event.content)
-            elif event.type == LoopEventType.INTERRUPTED:
-                interrupted = True
+        produced = False
+        attempts: list[float | None] = [None, *fallback_ratios()]
+        for index, ratio in enumerate(attempts):
+            # 被提供方拒绝超长:按 85/70/50/35% 逐级压缩后重试(契约 §4.21 第三手)
+            if index > 0:
+                if produced or not self._compact(force_ratio=ratio, renumber_last=True):
+                    logger.error("压缩后仍无法请求；请用 /#new-s 开新会话")
+                    yield t("cli.chat.compact_failed")
+                    return
+                # 压缩行占了新 seq：本轮用户消息(尚未落库)重编号,保持插入顺序
+                user_seq = self._history_seqs[-1] or user_seq
+            try:
+                for event in call(
+                    "loop.run",
+                    self._build_request(),
+                    model_id=self.model_id,
+                    tools_enabled=self.tools_enabled,
+                    thinking=self._resolve_thinking(),
+                    error_text=self._resolve_error_text(),
+                    should_stop=should_stop,
+                ):
+                    if event.type == LoopEventType.DELTA:
+                        produced = True
+                        yield event.content
+                    elif event.type == LoopEventType.TOOL:
+                        tool_records.append({"name": event.name, "result": event.result})
+                        if on_tool is not None:
+                            on_tool(event.name, event.result)
+                    elif event.type == LoopEventType.STALL:
+                        if on_stall is not None:
+                            on_stall(event.content)
+                    elif event.type == LoopEventType.INTERRUPTED:
+                        interrupted = True
+                        break
+                    elif event.type == LoopEventType.DONE:
+                        reply = event.content
+                        done_reasoning = event.reasoning_content or None
+                        if event.usage:
+                            self._last_usage = event.usage
+                            self._usage_at = len(self.history)
+                        if event.degraded and on_degraded is not None:
+                            # fallback 条目生效（§4.2 不粘滞：仅通知，不改下一轮起点）
+                            on_degraded(event.model_id)
                 break
-            elif event.type == LoopEventType.DONE:
-                reply = event.content
-                done_reasoning = event.reasoning_content or None
-                if event.degraded and on_degraded is not None:
-                    # fallback 条目生效（§4.2 不粘滞：仅通知，不改下一轮起点）
-                    on_degraded(event.model_id)
+            except ContextOverflowError as exc:
+                logger.warning(f"提供方拒绝超长请求（{exc}），压缩后重试")
+                continue
         if interrupted:
             if self.history and self.history[-1].role == MessageRole.USER:
                 self.history.pop()  # 撤掉未完成轮次的用户消息
                 self._history_stamps.pop()
+                self._history_seqs.pop()
             return
         self.history.append(Message(role=MessageRole.ASSISTANT, content=reply))
         now = datetime.datetime.now()
         self._history_stamps.append(now)
+        self._history_seqs.append(self._next_seq)
         assistant_seq = self._next_seq
         self._next_seq += 1
         self._append_log(text, reply)
@@ -541,10 +614,189 @@ class ChatSession:
                 logger.error(f"轮次落库失败（重试后仍失败），本轮作废：{exc}")
                 self.history.pop()
                 self._history_stamps.pop()
+                self._history_seqs.pop()
                 self.history.pop()
                 self._history_stamps.pop()
+                self._history_seqs.pop()
                 self._session_pg_ok = False
                 yield "\n[系统] 本轮未保存"
+
+    # ------------------------------------------------------------------ compact
+
+    def _context_limit(self) -> int | None:
+        """当前模型的上下文上限（模型元信息）；拿不到就不压缩，不猜。"""
+        try:
+            _, model = self.engine.providers.resolve(self.model_id)
+        except Exception as exc:  # noqa: BLE001 —— 解析失败按未知上限处理
+            logger.debug(f"解析上下文上限失败（{self.model_id}）：{exc}")
+            return None
+        return model.context_length
+
+    def _context_tokens(self) -> int:
+        """当前上下文大小：第一手 usage 实测 + 之后的增量估算（第二手）。
+
+        没有 usage 时整段估算（`estimate_tokens`：CJK 约 1 字/token、ASCII 约 4 字符）。
+        """
+        if self._last_usage and self._usage_at <= len(self.history):
+            base = int(
+                self._last_usage.get("prompt_tokens") or self._last_usage.get("total_tokens") or 0
+            )
+            extra = sum(estimate_tokens(m.content or "") for m in self.history[self._usage_at :])
+            return base + extra
+        return sum(estimate_tokens(m.content or "") for m in self.history)
+
+    def _maybe_compact(self, *, manual: bool = False) -> bool:
+        """阈值检查；到了就压缩。手动（/#new）不受阈值限制。"""
+        cfg = get_compact_config()
+        tokens = self._context_tokens()
+        decision = decide(
+            context_tokens=tokens,
+            context_limit=self._context_limit(),
+            config=cfg,
+            reserve=cfg.output_reserve,
+        )
+        if manual and decision.threshold == 0:
+            # 上限未知也能手动压缩：目标按占比算
+            decision = replace(
+                decision, should=True, target=max(1, int(tokens * cfg.small_context_ratio))
+            )
+        if not decision.should:
+            return False
+        logger.info(
+            f"上下文 {tokens} tokens 达到阈值 {decision.threshold}，"
+            f"开始压缩（目标 {decision.target}）"
+        )
+        return self._compact(target=decision.target)
+
+    def _compact(
+        self,
+        *,
+        target: int | None = None,
+        force_ratio: float | None = None,
+        renumber_last: bool = False,
+    ) -> bool:
+        """① 事件抽取 → ② 摘要（滚动合并）→ ③ 双写 + 重建内存历史。
+
+        失败抛 `CompactFailed`（契约：整轮失败、不回复、原文保留）。
+        没有可压缩的段时返回 False（不算失败）。
+        """
+        cfg = get_compact_config()
+        if force_ratio is not None:
+            # 被拒绝超长后的逐级回退：目标与尾部一起缩小
+            base = self._context_limit() or self._context_tokens()
+            target = max(1, int(base * force_ratio))
+        if target is None:
+            target = max(1, int(self._context_tokens() * cfg.small_context_ratio))
+        tail_messages = cfg.tail_messages
+        if force_ratio is not None:
+            tail_messages = max(0, int(cfg.tail_messages * force_ratio))
+        split = split_history(
+            self.history,
+            tail_messages=tail_messages,
+            stamps=self._history_stamps,
+            seqs=self._history_seqs,
+        )
+        if not split.segment:
+            logger.debug("没有可压缩的对话段（只剩尾部）")
+            return False
+        self._extract_for_compact(split)
+        summary = self._summarize(split.segment, split.previous_summary, target)
+        if not summary.strip():
+            raise CompactFailed("摘要为空")
+        compact_seq = self._next_seq
+        self._next_seq += 1
+        covers = max((seq for seq in split.segment_seqs if seq), default=0)
+        self._persist_compact(summary, covers_upto_seq=covers, seq=compact_seq)
+        self.history = [
+            self.history[0],
+            Message(role=MessageRole.USER, content=SUMMARY_PREFIX + summary),
+            *split.tail,
+        ]
+        self._history_stamps = [None, datetime.datetime.now(), *split.tail_stamps]
+        self._history_seqs = [None, compact_seq, *split.tail_seqs]
+        if renumber_last and self._history_seqs[-1] is not None:
+            # 尾部最后一条是本轮尚未落库的用户消息：给它排在摘要行之后的新 seq
+            self._history_seqs[-1] = self._next_seq
+            self._next_seq += 1
+        self._last_usage = None
+        self._usage_at = len(self.history)
+        logger.info(f"上下文已压缩：摘要 + 尾部 {len(split.tail)} 条")
+        return True
+
+    def _extract_for_compact(self, split: SplitHistory) -> None:
+        """① 事件抽取（记忆模块可用且角色绑了记忆库时）。失败 = 本轮失败（契约）。"""
+        if not has_service("memory.maintain.extract") or not has_service("memory.library_for"):
+            return
+        library_id = call("memory.library_for", self.cid) if self.cid else None
+        if not library_id:
+            logger.debug("角色未绑定记忆库，跳过事件抽取（T16 前正常）")
+            return
+        session_id = self._session.session_id if self._session is not None else ""
+        payload = [
+            {
+                "role": msg.role.value,
+                "content": msg.content or "",
+                "ref": f"{session_id}:{seq}" if seq else f"{session_id}:?#{index}",
+                "occurred_at": stamp.isoformat() if stamp else None,
+                "session_id": session_id,
+            }
+            for index, (msg, stamp, seq) in enumerate(
+                zip(
+                    split.segment,
+                    split.segment_stamps,
+                    split.segment_seqs,
+                    strict=True,
+                )
+            )
+        ]
+        try:
+            call("memory.maintain.extract", self.cid, library_id, payload, model_id=self.model_id)
+        except Exception as exc:
+            logger.error(f"事件抽取失败，本轮不压缩不回复：{exc}")
+            raise CompactFailed(f"事件抽取失败：{exc}") from exc
+
+    def _summarize(self, segment: list[Message], previous: str | None, target: int) -> str:
+        """② 摘要调用：工具数组保持不变（空白名单），维护标记。"""
+        request = summary_request(self._system_prompt, segment, previous_summary=previous)
+        request[-1] = replace(
+            request[-1],
+            content=request[-1].content
+            + f"\n\n目标长度：约 {target} tokens 以内，优先保留重要内容。",
+        )
+        text = ""
+        for event in call(
+            "loop.run",
+            request,
+            model_id=self.model_id,
+            tools_enabled=True,
+            thinking=None,
+            tool_context=ToolContext(cid=self.cid, allowed_tools=()),
+            maintenance=True,
+        ):
+            if event.type == LoopEventType.DONE:
+                text = event.content or ""
+        return text
+
+    def _persist_compact(self, summary: str, *, covers_upto_seq: int, seq: int) -> None:
+        """③ 双写：chat_messages 的 compact 行 + 记忆库的 compact 条目。"""
+        if self._session_pg_ok and self._session is not None:
+            try:
+                with call("store.connect") as conn:
+                    write_compact_row(
+                        conn,
+                        cid=self.cid,
+                        session_id=self._session.session_id,
+                        seq=seq,
+                        summary=summary,
+                        covers_upto_seq=covers_upto_seq,
+                    )
+            except Exception as exc:
+                raise CompactFailed(f"compact 行落库失败：{exc}") from exc
+        if has_service("memory.maintain.store_compact"):
+            try:
+                call("memory.maintain.store_compact", self.cid, summary)
+            except Exception as exc:  # noqa: BLE001 —— 记忆侧失败不影响会话
+                logger.warning(f"记忆侧 compact 落库失败（会话照常）：{exc}")
 
     def _append_log(self, user_text: str, reply: str) -> None:
         """把一轮问答按人类可读格式追加到当日对话日志。"""

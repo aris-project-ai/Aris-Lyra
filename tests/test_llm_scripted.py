@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from aris.behavior import AgentLoop, LoopEventType, ToolRegistry
 from aris.chat.session import ChatSession
-from support.helpers import build_engine, events_of, user_messages
+from support.helpers import build_engine, events_of, make_loop, user_messages
 from support.mock_llm_server import MockLLMServer, Scenario, tool_call_chunk
 
 
@@ -103,3 +103,22 @@ def test_scripted_exhaustion_falls_back(llm_server: MockLLMServer) -> None:
     assert "".join(session.ask("hi2")) != ""
     assert "".join(session.ask("hi3")) == "常规兜底"
     assert "".join(session.ask("hi4")) == "常规兜底"
+
+
+def test_stream_usage_reaches_loop(llm_server: MockLLMServer) -> None:
+    """第一手:提供方的 usage chunk 透传到 loop 的完成事件。"""
+    llm_server.register_script(
+        [
+            Scenario(
+                chunks=["好"],
+                usage={"prompt_tokens": 11, "completion_tokens": 2, "total_tokens": 13},
+            )
+        ],
+        pid="s3a",
+        model="m1",
+    )
+    engine = build_engine(llm_server, [{"id": "s3a", "models": [{"id": "m1"}]}])
+    loop = make_loop(engine)
+    events = events_of(loop, user_messages("s3a/m1", "hi"), model_id="s3a/m1")
+    done = [event for event in events if event.type == LoopEventType.DONE][-1]
+    assert done.usage == {"prompt_tokens": 11, "completion_tokens": 2, "total_tokens": 13}
