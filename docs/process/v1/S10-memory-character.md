@@ -127,12 +127,12 @@
 | T8 ✅ | **注入四块**（含人物块选卡与槽位投影渲染的读取侧）+ `library/registry.py`（按库打开后端）+ `memory.inject_context` + chat 接线（只进请求副本，拼在末条 user 消息开头）+ `inject.owner_label` 配置登记 | `recall/inject.py`、`library/registry.py`、`chat/session.py`、`conf.py` + seed | A+B |
 | T8b ✅ | **`chat.history.read`**（S6 欠账）：分页读原文（keyset `(occurred_at, session_id, seq)`），只返回 `content` 与信封字段（思考链 / 工具永不出服务），默认只给 `user`/`assistant`，支持会话 / 时间 / kind 过滤；chat 在 `register()` provide | `chat/history.py` | A |
 | T9 ✅ | **事件抽取**：`AgentLoop` 维护调用 + `maintenance` 标记；维护作用域（进程内 current，依据单进程 + 串行队列）；白名单闸门（`ToolContext.allowed_tools`：名单外拒绝且不执行、名单内越过 `tools.toml`、`definitions()` 不变 → 缓存前缀不动）；提示词（卸载 / 装载通知 + `MEMORY.md` §9.5 schema）；`extract_key` 幂等（先清同 key 抽取产物再写，一个事务）；60 条上限；维护工具 `memory_find_person` / `memory_write_events`（`enabled=False` 不进主对话） | `maintain/{extract,run,tools}.py`、`facts/predicates.py`、`core/tools.py`、`behavior/registry.py` | A+C |
-| T10 ✅ | **阈值行为（compact）**：两档阈值判定（`effective_threshold` + 新键 `output_reserve`）；上下文大小三手（usage 采集含 `stream_options.include_usage` / 字符估算 / 超长 `ContextOverflowError` + 85/70/50/35% 回退）；① 事件抽取 → ② 摘要滚动合并；尾部保留；双写（`chat_messages` compact 行 + 记忆侧 `memory_entries`）；`/#new` 接通；重组顺序。**编排归 chat**（记忆关也能当普通对话 AI 用），记忆只消费结果 | `chat/{compact,compact_conf,history,session}.py`、`core/llm/{adapters,transport,formatters,errors,engine}.py`、`memory/service.py` | A+C |
-| T11 | **两周记**：轮末 / 串行队列 / 只读工具 + 唯一写工具 / 必须调用 / 多次=完全覆盖 | `maintain/fortnightly.py` | A+C |
+| T10 ✅ | **阈值行为（compact）**：两档阈值判定（`effective_threshold` + 新键 `output_reserve`）；上下文大小三手（usage 采集含 `stream_options.include_usage` / 字符估算 / 超长 `ContextOverflowError` + 85/70/50/35% 回退）；① 事件抽取 → ② 摘要滚动合并；尾部保留；只写 `chat_messages` 的 compact 行（记忆库不存总结）；`/#new` 接通；重组顺序。**编排归 chat**（记忆关也能当普通对话 AI 用），记忆只消费结果 | `chat/{compact,compact_conf,history,session}.py`、`core/llm/{adapters,transport,formatters,errors,engine}.py`、`memory/service.py` | A+C |
+| T11 ✅ | **两周记**：轮末事件入口 `chat.turn_finished`（chat 发事件、memory 订阅，chat 不知道记忆存在）；1 小时节流 + 失败冷却 + 密集跳过 + 不满 14 日历天早退 + 活跃天 ≥14 + 原料判定 + 锚点查表；独立维护上下文（不建 `chat_sessions` 行）；专用工具集 `memory_browse` / `memory_open` / `memory_search` + 唯一写工具 `memory_write_fortnightly_journal`；必须调用、多次=完全覆盖、空=失败、没写只 warning；一个事务落 `memory_entries(kind=fortnightly_journal)`，`source_ref` 记窗口与事件 id | `maintain/{fortnightly,run,tools}.py`、`memory/__init__.py`、`chat/session.py` | A+C |
 | T12 | **事实层与人物卡写入侧**：实体消歧（**两条路径：有决策模型用布尔判定，没有就归一化 + 向量相似度「地板 + 偏移」**）、事实写入与更正、重要度写入、`memory_find_person` 等工具；人物块的选卡与槽位投影渲染在 T8 | `facts/` | A |
 | T13 | **角色笔记**：`notes.sqlite` + 4 个工具；删 `behavior/skills/note/` | `notes.py` | A |
 | T14 | **大会话聚类**：1D 最大间隔切分 + `memory_conversations` 按需重算 | `timeline.py` | A |
-| T15 | **工具面收编**：`memory.ai_tools`、`read_only` / `concurrency_safe` 逐条标注、写串行；§6.2 兜底主动检索（`fallback_hours`、拼末条 user 末尾、`[记忆·按需检索]`）与「上次记忆检索时刻」状态、§6.2 系统提示引导句 | `tools.py` | A |
+| T15 | **工具面收编**：`memory.ai_tools`、`read_only` / `concurrency_safe` 逐条标注、写串行；**主对话工具面复用 T11 的最小只读版 `memory_browse` / `memory_open`，并补齐完整参数与标注**；§6.2 兜底主动检索（`fallback_hours`、拼末条 user 末尾、`[记忆·按需检索]`）与「上次记忆检索时刻」状态、§6.2 系统提示引导句 | `tools.py` | A |
 | T16 | **角色系统**：`prompt.md`、cid 校验、创建/软删除/恢复、平台绑定、每角色模型；补全 `library/registry.py` 的 cid→library 绑定读取（`character.toml` 的 `library_id`） | `character/` | A+B |
 | T16b | **换 embedding 影子表重建 + 互转** | `library/`、CLI | A+B |
 | T17 | **CLI**：`aris memory …` / `aris character …`（能力 ≥ 前端） | `cli/commands/` | B |
@@ -717,7 +717,7 @@ compact 五节齐全、两周记确实调用写工具），不验收「像不像
   - **轮末、chat 串行队列内、同步跑**：回复写完且 PG 提交后执行；下一条消息排在它后面。
     不做后台任务、不做独立调度器、不做「空闲锁」。14 天一次，通常几十秒。
   - **触发判定**（同一位置）：总开关开 + 窗口内活跃天 ≥14 + 窗口内至少有一条 compact / 事件；
-    窗口起点 = 最近一篇 digest 的时间（**直接查表，不另建状态表**）；无原料则跳过、不动锚点。
+    窗口起点 = 最近一篇两周记（`fortnightly_journal`）的时间（**直接查表，不另建状态表**）；无原料则跳过、不动锚点。
   - **退化**：5 分钟内输入 >15 条（密集）→ 本轮跳过，下一轮轮末再看；刚失败过 → 进程内冷却 1 小时；
     轮末检查本身在内存里 1 小时节流一次。与随机回忆撞车时两周记优先。
   - **活跃天**按进程本地时区切日，不新增时区配置。
