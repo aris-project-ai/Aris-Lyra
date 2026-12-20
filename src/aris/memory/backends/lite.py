@@ -207,6 +207,43 @@ class LiteBackend(MemoryBackend):
         )
         return (cur.rowcount or 0) > 0
 
+    def purge_extraction(self, cid: str, extract_key: str) -> int:
+        """删上一次抽取的产物（重试幂等）；返回删掉的事件条数。
+
+        SQLite 用 JSON1 的 `json_extract` 读 `source_ref`（stdlib 自带）；
+        只删 `updated_by='extraction'` 的事实。
+        """
+        rows = self._conn.execute(
+            "SELECT entry_id FROM memory_entries"
+            " WHERE cid = ? AND json_extract(source_ref, '$.extract_key') = ?",
+            (cid, extract_key),
+        ).fetchall()
+        ids = [row[0] for row in rows]
+        if not ids:
+            return 0
+        marks = _marks(len(ids))
+        self._conn.execute(
+            f"DELETE FROM memory_facts WHERE cid = ? AND source_event_id IN ({marks})"
+            " AND updated_by = 'extraction'",
+            (cid, *ids),
+        )
+        self._conn.execute(
+            f"DELETE FROM memory_event_entities WHERE event_id IN ({marks})", tuple(ids)
+        )
+        self._conn.execute(
+            f"DELETE FROM memory_entries WHERE cid = ? AND entry_id IN ({marks})", (cid, *ids)
+        )
+        return len(ids)
+
+    def link_event_entities(self, event_id: str, links: list[tuple[str, str]]) -> None:
+        """写事件↔实体关联（重复的忽略）。"""
+        for entity_id, role in links:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO memory_event_entities (event_id, entity_id, role)"
+                " VALUES (?, ?, ?)",
+                (event_id, entity_id, role),
+            )
+
     # ------------------------------------------------------------ 命中与晋升
 
     def record_hits(self, cid: str, entry_ids: list[str], hit_at: datetime) -> int:

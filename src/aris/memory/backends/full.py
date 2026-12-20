@@ -216,6 +216,50 @@ class FullBackend(MemoryBackend):
         )
         return (cur.rowcount or 0) > 0
 
+    def purge_extraction(self, cid: str, extract_key: str) -> int:
+        """删上一次抽取的产物（重试幂等）；返回删掉的事件条数。
+
+        只删 `updated_by='extraction'` 的事实：模型经 `memory_update_fact`、
+        用户经 WebUI / CLI 改过的事实不能因为重跑而丢。
+        """
+        entries = self._t("memory_entries")
+        with self._conn.cursor() as cur:
+            cur.execute(
+                f"SELECT entry_id FROM {entries}"
+                " WHERE cid = %s AND source_ref->>'extract_key' = %s",
+                (cid, extract_key),
+            )
+            ids = [row[0] for row in cur.fetchall()]
+        if not ids:
+            return 0
+        # 传字符串数组:psycopg 对 list[UUID] 的适配不可靠(会当单个 uuid 文本发出)
+        text_ids = [str(entry_id) for entry_id in ids]
+        self._conn.execute(
+            f"DELETE FROM {self._t('memory_facts')}"
+            " WHERE cid = %s AND source_event_id = ANY(%s::uuid[])"
+            " AND updated_by = 'extraction'",
+            (cid, text_ids),
+        )
+        self._conn.execute(
+            f"DELETE FROM {self._t('memory_event_entities')} WHERE event_id = ANY(%s::uuid[])",
+            (text_ids,),
+        )
+        self._conn.execute(
+            f"DELETE FROM {entries} WHERE cid = %s AND entry_id = ANY(%s::uuid[])",
+            (cid, text_ids),
+        )
+        return len(ids)
+
+    def link_event_entities(self, event_id: str, links: list[tuple[str, str]]) -> None:
+        """写事件↔实体关联（重复的忽略）。"""
+        table = self._t("memory_event_entities")
+        for entity_id, role in links:
+            self._conn.execute(
+                f"INSERT INTO {table} (event_id, entity_id, role) VALUES (%s, %s, %s)"
+                " ON CONFLICT DO NOTHING",
+                (event_id, entity_id, role),
+            )
+
     # ------------------------------------------------------------ 命中与晋升
 
     def record_hits(self, cid: str, entry_ids: list[str], hit_at: datetime) -> int:

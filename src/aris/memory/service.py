@@ -110,12 +110,19 @@ class MemoryService:
     # ------------------------------------------------------------------ 内部
 
     def _full_library_count(self) -> int:
-        """数 PG 里的 full 记忆库；store 不可用 / PG 没起时返回 0（只记 debug）。"""
+        """数 PG 里的 full 记忆库；store 不可用 / PG 没起时返回 0（只记 debug）。
+
+        先看 `store.db_status` 再决定要不要借连接：PG 没跑时直接去借会白等
+        连接池超时（默认 5 秒），探针就不"便宜"了。
+        """
         from ..core import call, has_service
 
-        if not has_service("store.connect"):
+        if not has_service("store.connect") or not has_service("store.db_status"):
             return 0
         try:
+            db = call("store.db_status") or {}
+            if not db.get("running"):
+                return 0
             from .library import discovery
 
             with call("store.connect") as conn:

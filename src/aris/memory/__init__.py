@@ -39,6 +39,8 @@ REQUIRED_SERVICES: tuple[str, ...] = (
 
 def register() -> None:
     """模块级注册（可关模块；serve.assemble 按开关显式调用）。"""
+    from .maintain.extract import extract_service
+    from .maintain.tools import maintenance_tools
     from .service import MemoryService
 
     service = MemoryService()
@@ -46,6 +48,9 @@ def register() -> None:
     provide("memory.start", service.start)
     provide("memory.libraries", service.libraries)
     provide("memory.inject_context", service.inject_context)
+    # 维护调用的工具面（enabled=False，不进主对话）；T15 再并入主对话工具
+    provide("memory.ai_tools", maintenance_tools)
+    provide("memory.maintain.extract", extract_service)
     logger.debug("模块已装配：memory")
 
 

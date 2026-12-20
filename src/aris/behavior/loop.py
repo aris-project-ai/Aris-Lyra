@@ -29,6 +29,8 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
+from loguru import logger
+
 from aris.core.bus import provide
 from aris.core.llm.engine import LLMEngine
 from aris.core.llm.message import ChatRequest, FinishReason, Message, MessageRole
@@ -106,13 +108,19 @@ class AgentLoop:
         tools_enabled: bool = True,
         tool_context: ToolContext | None = None,
         error_text: str | None = None,
+        maintenance: bool = False,
     ) -> Iterator[LoopEvent]:
         """迭代执行循环，产出事件流。
 
-        tool_context：本轮工具上下文（cid / turn_id / trigger）；调用方给出，
+        tool_context：本轮工具上下文（cid / turn_id / trigger / allowed_tools）；调用方给出，
         loop 补全 conversation 后交给 registry，工具按需读取（不进 LLM）。
         error_text：角色级报错文案（§4.27⑬ custom 态），透传给 engine。
+        maintenance：维护调用标记（事件抽取 / compact / 两周记）。跳过「请求前 compact 检查」、
+        不计轮次统计、不触发新回合与 autorun（MEMORY §8）。当前 compact 检查与轮次统计
+        尚未存在，标记先只透传记录，T10 起生效。
         """
+        if maintenance:
+            logger.debug("维护调用：跳过 compact 检查与轮次统计")
         work = list(messages)
         tools = self.registry.definitions() if tools_enabled else []
         for _ in range(self.max_rounds):

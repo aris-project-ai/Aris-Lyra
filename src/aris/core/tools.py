@@ -35,12 +35,18 @@ class ToolContext:
       「URL 是否在对话里出现过」这类词面校验的工具）。
     - `trigger`：本轮触发来源快照（platform / account_id / chat_id / alias /
       event_id / sender_label）；合批时取第一个 direct / mention 触发源。
+    - `allowed_tools`：本轮可执行工具的显式白名单（None = 不限制）。
+      维护调用（事件抽取 / 两周记）用它把工具面收窄成固定几件：
+      名单外的调用**直接拒绝、不执行**，但不改 `definitions()`（请求里的工具
+      定义保持原样，缓存前缀不动）。名单内的工具越过 `tools.toml` 的关闭检查
+      ——维护工具本来就是 `enabled=False` 的内部工具。
     """
 
     cid: str | None = None
     turn_id: str | None = None
     conversation: str = ""
     trigger: dict[str, Any] | None = None
+    allowed_tools: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)

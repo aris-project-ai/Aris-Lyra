@@ -212,13 +212,25 @@ class ToolRegistry:
         timeout：per-tool timeout_s > 全局 tool_timeout_s；0=不限。
         截断：per-tool max_result_chars > 全局 tool_result_max_chars；0=不截断。
         超时作为工具结果返回（error_code=timeout），不整轮挂。
+
+        作用域闸门（维护调用）：`context.allowed_tools` 非空时，名单外的工具
+        **直接拒绝、不执行**；名单内的工具越过 `tools.toml` 的关闭检查。
+        闸门只管执行，不改 `definitions()`——请求里的工具面保持稳定（缓存前缀不破）。
         """
+        scoped = isinstance(context, ToolContext) and context.allowed_tools is not None
+        if scoped and name not in context.allowed_tools:  # type: ignore[union-attr]
+            logger.warning(f"工具 {name} 不在本轮允许集内，拒绝执行")
+            return ToolResult(
+                ok=False,
+                content=f"[工具 {name} 本轮不可用]",
+                error_code=ERROR_NOT_REGISTERED,
+            )
         tool = self._tools.get(name)
         if tool is None:
             return ToolResult(
                 ok=False, content=f"[工具 {name} 未注册]", error_code=ERROR_NOT_REGISTERED
             )
-        if name in self._disabled:
+        if not scoped and name in self._disabled:
             logger.warning(f"工具 {name} 已在 tools.toml 关闭，拒绝执行")
             return ToolResult(
                 ok=False, content=f"[工具 {name} 已关闭]", error_code=ERROR_NOT_REGISTERED

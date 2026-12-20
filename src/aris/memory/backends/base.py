@@ -199,6 +199,19 @@ class MemoryBackend(ABC):
     def hard_delete_entry(self, cid: str, entry_id: str) -> bool:
         """硬删除（真删行）。只删提炼物，不动 chat 原文。"""
 
+    @abstractmethod
+    def purge_extraction(self, cid: str, extract_key: str) -> int:
+        """删掉同一段对话上一次抽取的产物（重试幂等，`MEMORY.md` §8）。
+
+        只删 `source_ref.extract_key` 相同的事件、它们的事件↔实体关联，
+        以及 `source_event_id` 指向这些事件且 `updated_by='extraction'` 的事实
+        （模型 / 用户改过的事实保留）。返回删掉的事件条数。
+        """
+
+    @abstractmethod
+    def link_event_entities(self, event_id: str, links: list[tuple[str, str]]) -> None:
+        """写事件↔实体关联：`(entity_id, role)`，role = subject / object / place。"""
+
     # ------------------------------------------------------------ 命中与晋升
 
     @abstractmethod
