@@ -90,6 +90,22 @@ def test_candidates_never_cross_type(backend) -> None:
     assert [c.entity.entity_id for c in candidates] == [person]
 
 
+def test_candidates_include_vector_blocking(backend, monkeypatch) -> None:
+    """full 路径:名字不精确但向量够近时进候选(地板 + 宽松偏移)。"""
+    target = _entity(backend, "老张")
+    _entity(backend, "完全无关的名字")
+    backend._conn.commit()
+
+    def _fake_embed(texts):
+        return [[1.0, 0.0] if "张" in text else [0.0, 1.0] for text in texts]
+
+    monkeypatch.setattr(entities, "_embed", _fake_embed)
+    monkeypatch.setattr(entities, "_similarity_floor", lambda: 0.5)
+    candidates = entities.find_candidates(backend, CID, "张哥", entity_type="person")
+    assert target in [c.entity.entity_id for c in candidates]
+    assert any(c.similarity is not None for c in candidates)
+
+
 def test_candidates_match_aliases(backend) -> None:
     entity_id = _entity(backend, "老张", aliases=["张哥"])
     backend._conn.commit()
