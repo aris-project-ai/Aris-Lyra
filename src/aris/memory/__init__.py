@@ -54,6 +54,8 @@ def register() -> None:
     from .maintain.extract import extract_service
     from .maintain.fortnightly import on_turn_finished
     from .service import MemoryService
+    from .timeline import conversations as timeline_conversations
+    from .timeline import recompute_service as timeline_recompute
 
     service = MemoryService()
     provide("memory.status", service.status)
@@ -64,6 +66,8 @@ def register() -> None:
     # 维护调用的工具面（enabled=False，不进主对话）；T15 再并入主对话工具
     provide("memory.ai_tools", memory_tools)
     provide("memory.maintain.extract", extract_service)
+    provide("memory.timeline.conversations", timeline_conversations)
+    provide("memory.timeline.recompute", timeline_recompute)
     # 轮末维护窗口：chat 每轮结束发事件，两周记在这里判定（串行队列内同步）
     subscribe("chat.turn_finished", on_turn_finished)
     logger.debug("模块已装配：memory")

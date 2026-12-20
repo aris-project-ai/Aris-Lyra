@@ -352,6 +352,7 @@ def read_history(
     kinds: tuple[str, ...] = HISTORY_READ_DEFAULT_KINDS,
     after: HistoryCursor | None = None,
     limit: int = HISTORY_READ_DEFAULT_LIMIT,
+    include_content: bool = True,
 ) -> dict:
     """`chat.history.read`：分页读某个角色的历史原文（只读，无副作用）。
 
@@ -364,15 +365,19 @@ def read_history(
     - keyset 分页：按 `(occurred_at, session_id, seq)` 升序，把返回的 `next` 原样传回
       `after` 即可取下一页，读到 `next is None` 为止；
     - 默认 `kinds=("user", "assistant")`，`compact` / `system` 是派生行，需要时显式传；
-    - 每条带 `ref`（`<session_id>:<seq>`），可直接用作 `memory_chunks.source_ref.id`。
+    - 每条带 `ref`（`<session_id>:<seq>`），可直接用作 `memory_chunks.source_ref.id`；
+    - `include_content=False` 只给信封（时间 / 种类 / 说话者），用于大会话聚类这种
+      只数时间点的消费方，避免把十万条正文读进内存。
     """
     if limit <= 0:
         raise ValueError(f"limit 必须为正，得到 {limit}")
     limit = min(int(limit), HISTORY_READ_MAX_LIMIT)
     if kinds:
+        content_col = "content" if include_content else "'' AS content"
         sql = [
-            "SELECT session_id::text, seq, kind, speaker, sender_label, source, content,"
-            " occurred_at, covers_upto_seq FROM " + MESSAGES_TABLE + " WHERE cid = %s"
+            "SELECT session_id::text, seq, kind, speaker, sender_label, source,"
+            f" {content_col}, occurred_at, covers_upto_seq"
+            " FROM " + MESSAGES_TABLE + " WHERE cid = %s"
         ]
         params: list[object] = [cid]
         if session_id is not None:
@@ -420,11 +425,27 @@ def read_history(
     return {"messages": messages, "next": next_cursor}
 
 
+def latest_history_ref(cid: str) -> str | None:
+    """该角色最新一条真实对话消息的 ref（`<session_id>:<seq>`）。
+
+    给大会话聚类的代际标记用：ref 没变就说明没有新消息，不必重算。
+    """
+    with call("store.connect") as conn:
+        row = conn.execute(
+            "SELECT session_id::text, seq FROM " + MESSAGES_TABLE + " WHERE cid = %s"
+            " AND kind IN ('user', 'assistant')"
+            " ORDER BY occurred_at DESC, session_id DESC, seq DESC LIMIT 1",
+            (cid,),
+        ).fetchone()
+    return f"{row[0]}:{row[1]}" if row else None
+
+
 def register() -> None:
-    """注册 chat 的历史读服务（S10 T8b；chat 在 `register()` 里 provide）。"""
+    """注册 chat 的历史读服务（S10 T8b / T14；chat 在 `register()` 里 provide）。"""
     from ..core import provide
 
     provide("chat.history.read", read_history)
+    provide("chat.history.latest", latest_history_ref)
 
 
 # ---------- reindex 完整版（正向重放 + 反向补写 + 损坏检测） ----------
