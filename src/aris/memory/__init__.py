@@ -44,9 +44,9 @@ def memory_tools() -> list:
     人物卡工具 `enabled=True`,受 `tools.toml` 开关控制。
     """
     from .maintain.tools import fortnightly_tools, maintenance_tools
-    from .tools import main_face_tools
+    from .tools import main_face_tools, notes_tools
 
-    return [*main_face_tools(), *maintenance_tools(), *fortnightly_tools()]
+    return [*main_face_tools(), *notes_tools(), *maintenance_tools(), *fortnightly_tools()]
 
 
 def register() -> None:

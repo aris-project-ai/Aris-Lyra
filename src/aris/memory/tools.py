@@ -22,6 +22,7 @@ from .backends.base import EntityRow, MemoryBackend
 from .conf import get_memory_config
 from .facts.writer import update_fact
 from .library.registry import open_library
+from .notes import note_delete, note_read, note_search, note_write
 
 # 印象自由段的长度上限(§5.4)
 IMPRESSION_MAX_CHARS = 150
@@ -210,6 +211,129 @@ def memory_update_fact(fact_id: str, _context: ToolContext | None = None, **chan
         return {"ok": True, "old_fact_id": fact_id, "new_fact_id": new_id}
 
 
+# ------------------------------------------------------------------ 角色笔记(常驻工具)
+
+
+def _cid(context: ToolContext | None) -> str | None:
+    return context.cid if context is not None else None
+
+
+def memory_note_write(content: str, note_id: str | None = None, _context=None) -> dict:
+    """新建 / 更新一条笔记(第一行即标题)。"""
+    cid = _cid(_context)
+    if not cid:
+        return {"ok": False, "error": "没有当前角色"}
+    return note_write(cid, content, note_id)
+
+
+def memory_note_read(note_id: str, include_time: bool = False, _context=None) -> dict:
+    """读一条笔记;默认不返回时间。"""
+    cid = _cid(_context)
+    if not cid:
+        return {"ok": False, "error": "没有当前角色"}
+    return note_read(cid, note_id, include_time=include_time)
+
+
+def memory_note_search(
+    query: str | None = None, limit: int = 10, include_time: bool = False, _context=None
+) -> dict:
+    """按子串搜笔记(空 query = 最近更新)。"""
+    cid = _cid(_context)
+    if not cid:
+        return {"ok": False, "error": "没有当前角色"}
+    return note_search(cid, query, limit=limit, include_time=include_time)
+
+
+def memory_note_delete(note_id: str, _context=None) -> dict:
+    """删一条笔记。"""
+    cid = _cid(_context)
+    if not cid:
+        return {"ok": False, "error": "没有当前角色"}
+    return note_delete(cid, note_id)
+
+
+def notes_tools() -> list[ToolSpec]:
+    """角色笔记的 4 个常驻工具声明(每角色独立 SQLite,不进记忆库)。"""
+    common_time = {
+        "type": "boolean",
+        "description": "是否返回创建 / 更新时间(默认不返回)",
+    }
+    return [
+        ToolSpec(
+            name="memory_note_write",
+            description=(
+                "记笔记:一段纯文本,第一行会被当作标题。不传 note_id 是新建,传了是更新。"
+                "适合「记一下」「别忘了」这类要长期留着的小事。"
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "content": {"type": "string", "description": "完整内容(第一行是标题)"},
+                    "note_id": {"type": "string", "description": "要更新的笔记 id(可空)"},
+                },
+                "required": ["content"],
+            },
+            fn=memory_note_write,
+            owner="memory",
+            needs_context=True,
+            enabled=True,
+            read_only=False,
+            concurrency_safe=False,
+        ),
+        ToolSpec(
+            name="memory_note_read",
+            description="读一条笔记的完整内容。",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "note_id": {"type": "string"},
+                    "include_time": common_time,
+                },
+                "required": ["note_id"],
+            },
+            fn=memory_note_read,
+            owner="memory",
+            needs_context=True,
+            enabled=True,
+            read_only=True,
+            concurrency_safe=True,
+        ),
+        ToolSpec(
+            name="memory_note_search",
+            description="搜笔记(按内容子串;不传 query = 最近更新的几条)。",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "关键词(可空)"},
+                    "limit": {"type": "integer", "description": "最多几条(默认 10)"},
+                    "include_time": common_time,
+                },
+            },
+            fn=memory_note_search,
+            owner="memory",
+            needs_context=True,
+            enabled=True,
+            read_only=True,
+            concurrency_safe=True,
+        ),
+        ToolSpec(
+            name="memory_note_delete",
+            description="删一条笔记。",
+            parameters={
+                "type": "object",
+                "properties": {"note_id": {"type": "string"}},
+                "required": ["note_id"],
+            },
+            fn=memory_note_delete,
+            owner="memory",
+            needs_context=True,
+            enabled=True,
+            read_only=False,
+            concurrency_safe=False,
+        ),
+    ]
+
+
 def main_face_tools() -> list[ToolSpec]:
     """主对话的记忆工具声明(人物卡 / 事实)。"""
     return [
@@ -306,9 +430,14 @@ __all__ = [
     "find_person",
     "main_face_tools",
     "memory_find_person",
+    "memory_note_delete",
+    "memory_note_read",
+    "memory_note_search",
+    "memory_note_write",
     "memory_set_importance",
     "memory_update_fact",
     "memory_update_impression",
+    "notes_tools",
     "resolve_person",
     "set_importance",
     "update_impression",
