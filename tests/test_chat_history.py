@@ -253,3 +253,132 @@ def test_reindex_refuses_when_locked(
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         with closing(connect()) as conn, pytest.raises(ReindexLocked):
             reindex_forward(conn)
+
+
+# ---------------------------------------------------------------- chat.history.read（S10 T8b）
+
+
+@requires_pg
+def test_history_read_paginates_filters_and_hides_reasoning(monkeypatch) -> None:
+    """分页不重不漏；默认只给真实对话；思考链两列永不出服务。"""
+    import datetime as dt
+    import uuid
+    from contextlib import contextmanager
+
+    from aris.store.db import connect
+
+    cid = "hr_" + uuid.uuid4().hex[:8]
+    other_cid = cid + "_other"
+    sid_a = str(uuid.uuid4())
+    sid_b = str(uuid.uuid4())
+    base = dt.datetime(2026, 12, 1, 8, 0, tzinfo=dt.UTC)
+
+    conn = connect()
+    try:
+
+        @contextmanager
+        def fake_call(name, *args, **kwargs):
+            assert name == "store.connect"
+            yield conn
+
+        monkeypatch.setattr(history, "call", fake_call)
+        sid_other = str(uuid.uuid4())
+        for sid, who in ((sid_a, cid), (sid_b, cid), (sid_other, other_cid)):
+            # 同一 cid 只能有一个 active（部分唯一索引），这里只是历史，统一 closed
+            conn.execute(
+                "INSERT INTO chat_sessions (session_id, cid, status)"
+                " VALUES (%s::uuid, %s, 'closed')",
+                (sid, who),
+            )
+        rows = [
+            # session A：user / assistant / compact / system
+            (sid_a, 1, "user", "你好", base),
+            (sid_a, 2, "assistant", "你好呀", base + dt.timedelta(minutes=1)),
+            (sid_a, 3, "compact", "之前的摘要", base + dt.timedelta(minutes=2)),
+            (sid_a, 4, "system", "系统提示", base + dt.timedelta(minutes=3)),
+            # session B：跨会话按时间继续
+            (sid_b, 1, "user", "第二段", base + dt.timedelta(hours=1)),
+            (sid_b, 2, "assistant", "第二段回复", base + dt.timedelta(hours=1, minutes=1)),
+        ]
+        for sid, seq, kind, content, at in rows:
+            conn.execute(
+                "INSERT INTO chat_messages (cid, session_id, seq, kind, speaker, content,"
+                " occurred_at, reasoning_content, reasoning_blocks, tools)"
+                " VALUES (%s, %s::uuid, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb)",
+                (
+                    cid,
+                    sid,
+                    seq,
+                    kind,
+                    "user" if kind == "user" else "aris",
+                    content,
+                    at,
+                    "思考过程",
+                    "[]",
+                    "[]",
+                ),
+            )
+        conn.execute(
+            "INSERT INTO chat_messages (cid, session_id, seq, kind, content, occurred_at)"
+            " VALUES (%s, %s::uuid, 1, 'user', '别人的消息', %s)",
+            (other_cid, sid_other, base),
+        )
+        conn.commit()
+
+        # 默认 kinds：只有 user / assistant，按 (occurred_at, session_id, seq) 升序
+        page = history.read_history(cid, limit=100)
+        got = [(m["kind"], m["content"]) for m in page["messages"]]
+        assert got == [
+            ("user", "你好"),
+            ("assistant", "你好呀"),
+            ("user", "第二段"),
+            ("assistant", "第二段回复"),
+        ]
+        assert page["next"] is None
+        # 字段白名单：思考链 / 工具永远不出服务
+        assert set(page["messages"][0]) == {
+            "session_id",
+            "seq",
+            "kind",
+            "speaker",
+            "sender_label",
+            "source",
+            "content",
+            "occurred_at",
+            "covers_upto_seq",
+            "ref",
+        }
+        assert page["messages"][0]["ref"] == f"{sid_a}:1"
+
+        # keyset 分页：每页 2 条，跟 next 走完，不重不漏
+        collected: list[str] = []
+        cursor = None
+        while True:
+            part = history.read_history(cid, after=cursor, limit=2)
+            collected.extend(m["content"] for m in part["messages"])
+            cursor = part["next"]
+            if cursor is None:
+                break
+        assert collected == ["你好", "你好呀", "第二段", "第二段回复"]
+
+        # 显式要 compact：派生行可读，带 covers_upto_seq
+        compact = history.read_history(cid, kinds=("compact",))
+        assert [m["content"] for m in compact["messages"]] == ["之前的摘要"]
+
+        # 会话 / 时间过滤
+        only_b = history.read_history(cid, session_id=sid_b)
+        assert {m["session_id"] for m in only_b["messages"]} == {sid_b}
+        early = history.read_history(cid, until=base + dt.timedelta(minutes=5))
+        assert len(early["messages"]) == 2
+    finally:
+        conn.rollback()  # 用例中途失败时事务可能已中止，先回滚再清理
+        conn.execute("DELETE FROM chat_sessions WHERE cid = ANY(%s)", ([cid, other_cid],))
+        conn.commit()
+        conn.close()
+
+
+def test_history_read_registered_on_bus() -> None:
+    """chat 在 register() 里 provide chat.history.read（S6 §8.8 的欠账）。"""
+    from aris.core import has_service
+
+    assert has_service("chat.history.read")

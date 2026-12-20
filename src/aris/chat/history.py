@@ -283,6 +283,102 @@ def load_context(conn: object, session_id: str) -> LoadedContext:
     return LoadedContext(rows=items, next_seq=max_seq + 1)
 
 
+# ---------- 读服务：chat.history.read（S6 欠账，S10 T8b 落地） ----------
+
+# 一页最多多少条：分页给记忆做存量回填，太大等于没分页
+HISTORY_READ_DEFAULT_LIMIT = 200
+HISTORY_READ_MAX_LIMIT = 1000
+# 默认只给真实对话；compact / system 是派生行，需要时由调用方显式要
+HISTORY_READ_DEFAULT_KINDS = ("user", "assistant")
+
+# 游标 = 排序键 (occurred_at, session_id, seq)，与 ORDER BY 完全一致
+HistoryCursor = tuple[datetime.datetime, str, int]
+
+
+def read_history(
+    cid: str,
+    *,
+    session_id: str | None = None,
+    since: datetime.datetime | None = None,
+    until: datetime.datetime | None = None,
+    kinds: tuple[str, ...] = HISTORY_READ_DEFAULT_KINDS,
+    after: HistoryCursor | None = None,
+    limit: int = HISTORY_READ_DEFAULT_LIMIT,
+) -> dict:
+    """`chat.history.read`：分页读某个角色的历史原文（只读，无副作用）。
+
+    给记忆侧做存量回填用（`MEMORY.md` §9.1 / §10）：记忆库不存逐条原文，
+    需要时经总线来 chat 取，**不 import、不直接读 chat 的表**。chat 缺失时由调用方
+    （记忆）记 warning 并跳过，不是这里的责任。
+
+    - **只返回 `content` 与信封字段**：`reasoning_content` / `reasoning_blocks` /
+      `tools` 一律不出这个服务（S6 §7：思考链两列不得参与检索、摘要输入与上下文组装）；
+    - keyset 分页：按 `(occurred_at, session_id, seq)` 升序，把返回的 `next` 原样传回
+      `after` 即可取下一页，读到 `next is None` 为止；
+    - 默认 `kinds=("user", "assistant")`，`compact` / `system` 是派生行，需要时显式传；
+    - 每条带 `ref`（`<session_id>:<seq>`），可直接用作 `memory_chunks.source_ref.id`。
+    """
+    if limit <= 0:
+        raise ValueError(f"limit 必须为正，得到 {limit}")
+    limit = min(int(limit), HISTORY_READ_MAX_LIMIT)
+    if kinds:
+        sql = [
+            "SELECT session_id::text, seq, kind, speaker, sender_label, source, content,"
+            " occurred_at, covers_upto_seq FROM " + MESSAGES_TABLE + " WHERE cid = %s"
+        ]
+        params: list[object] = [cid]
+        if session_id is not None:
+            sql.append("AND session_id = %s::uuid")
+            params.append(session_id)
+        if since is not None:
+            sql.append("AND occurred_at >= %s")
+            params.append(since)
+        if until is not None:
+            sql.append("AND occurred_at < %s")
+            params.append(until)
+        sql.append("AND kind = ANY(%s)")
+        params.append(list(kinds))
+        if after is not None:
+            moment, cursor_session, cursor_seq = after
+            sql.append("AND (occurred_at, session_id, seq) > (%s, %s::uuid, %s)")
+            params.extend([moment, cursor_session, int(cursor_seq)])
+        sql.append("ORDER BY occurred_at ASC, session_id ASC, seq ASC LIMIT %s")
+        params.append(limit + 1)  # 多取一条，判断有没有下一页
+        with call("store.connect") as conn:
+            rows = conn.execute(" ".join(sql), params).fetchall()
+    else:
+        rows = []
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    messages = [
+        {
+            "session_id": str(row[0]),
+            "seq": int(row[1]),
+            "kind": str(row[2]),
+            "speaker": str(row[3]),
+            "sender_label": str(row[4]),
+            "source": dict(row[5] or {}),
+            "content": str(row[6]),
+            "occurred_at": row[7],
+            "covers_upto_seq": int(row[8]) if row[8] is not None else None,
+            "ref": f"{row[0]}:{row[1]}",
+        }
+        for row in rows
+    ]
+    next_cursor: HistoryCursor | None = None
+    if has_more and messages:
+        last = messages[-1]
+        next_cursor = (last["occurred_at"], last["session_id"], last["seq"])
+    return {"messages": messages, "next": next_cursor}
+
+
+def register() -> None:
+    """注册 chat 的历史读服务（S10 T8b；chat 在 `register()` 里 provide）。"""
+    from ..core import provide
+
+    provide("chat.history.read", read_history)
+
+
 # ---------- reindex 完整版（正向重放 + 反向补写 + 损坏检测） ----------
 
 

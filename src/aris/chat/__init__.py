@@ -17,6 +17,9 @@ from .tui import ChatTUI
 
 def register() -> None:
     """注册 chat 的总线服务（serve.assemble 显式调用；chat 非可关模块）。"""
+    from . import history
+
+    history.register()
     from .submit import register as _register_services
 
     _register_services()
