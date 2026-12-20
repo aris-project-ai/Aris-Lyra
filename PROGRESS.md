@@ -31,8 +31,8 @@
   「本地端点连不上」的硬缺陷。
 - **路径写法统一**：53 处文档字符串 / 注释的 `data/xxx` → `<data>/xxx`；代码里本就无硬编码路径。
 
-**质量基线**：`bash scripts/check.sh` 全绿 —— 1130 passed / 55 skipped / 5 deselected（live 默认排除），
-ruff + mypy 全绿；S10 已推进到 T8b（`chat.history.read` 落地，`aris serve --dry-run` 已通过）。
+**质量基线**：`bash scripts/check.sh` 全绿（含真 PG）—— 1146 passed / 56 skipped / 5 deselected（live 默认排除；PG 停时口径），
+ruff + mypy 全绿；S10 已推进到 T9（事件抽取与维护工具面落地），`aris serve --dry-run` 通过（12 项通过、1 项失败仅缺 DeepSeek API key）。
 
 **v1.0「跨越」开发周期已启动**，**开工前准备已收口**：模块特有细节、用户可设置项、开发者输入定案，
 S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0-plan.md` §5）。

@@ -126,7 +126,7 @@
 | T7 ✅ | **检索五步** | `recall/retrieve.py` | A |
 | T8 ✅ | **注入四块**（含人物块选卡与槽位投影渲染的读取侧）+ `library/registry.py`（按库打开后端）+ `memory.inject_context` + chat 接线（只进请求副本，拼在末条 user 消息开头）+ `inject.owner_label` 配置登记 | `recall/inject.py`、`library/registry.py`、`chat/session.py`、`conf.py` + seed | A+B |
 | T8b ✅ | **`chat.history.read`**（S6 欠账）：分页读原文（keyset `(occurred_at, session_id, seq)`），只返回 `content` 与信封字段（思考链 / 工具永不出服务），默认只给 `user`/`assistant`，支持会话 / 时间 / kind 过滤；chat 在 `register()` provide | `chat/history.py` | A |
-| T9 | **事件抽取**：`AgentLoop` 维护调用、`maintenance` 标记、`extract_key` 幂等、60 条上限 | `maintain/extract.py` | A+C |
+| T9 ✅ | **事件抽取**：`AgentLoop` 维护调用 + `maintenance` 标记；维护作用域（进程内 current，依据单进程 + 串行队列）；白名单闸门（`ToolContext.allowed_tools`：名单外拒绝且不执行、名单内越过 `tools.toml`、`definitions()` 不变 → 缓存前缀不动）；提示词（卸载 / 装载通知 + `MEMORY.md` §9.5 schema）；`extract_key` 幂等（先清同 key 抽取产物再写，一个事务）；60 条上限；维护工具 `memory_find_person` / `memory_write_events`（`enabled=False` 不进主对话） | `maintain/{extract,run,tools}.py`、`facts/predicates.py`、`core/tools.py`、`behavior/registry.py` | A+C |
 | T10 | **阈值行为（compact）**：两档阈值判定、事件抽取 → 摘要滚动合并、双写、`/#new` 入口接通 | `maintain/compact.py` | A+C |
 | T11 | **两周记**：轮末 / 串行队列 / 只读工具 + 唯一写工具 / 必须调用 / 多次=完全覆盖 | `maintain/fortnightly.py` | A+C |
 | T12 | **事实层与人物卡写入侧**：实体消歧（**两条路径：有决策模型用布尔判定，没有就归一化 + 向量相似度「地板 + 偏移」**）、事实写入与更正、重要度写入、`memory_find_person` 等工具；人物块的选卡与槽位投影渲染在 T8 | `facts/` | A |
