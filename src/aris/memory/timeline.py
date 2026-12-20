@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import NAMESPACE_URL, uuid5
 
 from loguru import logger
 
@@ -135,6 +136,14 @@ def _commit(backend: MemoryBackend, conn: Any) -> None:
         conn.commit()
 
 
+def _conversation_id(cid: str, segment: Segment) -> str:
+    """段 id 由边界确定性生成:重算后同一段的 id 不变(幂等的身份口径)。"""
+    identity = (
+        f"aris:conversation:{cid}:{segment.started_at.isoformat()}:{segment.ended_at.isoformat()}"
+    )
+    return str(uuid5(NAMESPACE_URL, identity))
+
+
 def recompute(
     backend: MemoryBackend,
     cid: str,
@@ -152,7 +161,7 @@ def recompute(
     computed_at = datetime.now(UTC)
     rows = [
         ConversationRow(
-            conversation_id="",
+            conversation_id=_conversation_id(cid, segment),
             cid=cid,
             started_at=segment.started_at,
             ended_at=segment.ended_at,

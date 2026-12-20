@@ -100,6 +100,18 @@ def test_recompute_materializes_with_marker(lite_library) -> None:
     assert all(row.covers_upto_id == "s2:1" for row in rows)
 
 
+def test_recompute_is_idempotent_in_identity(lite_library) -> None:
+    """重复重算同一批消息:段 id 不变(幂等),不是每次换 uuid。"""
+    _, backend = lite_library
+    points = [(at(0), "s1:1"), (at(200), "s2:1")]
+    timeline.recompute(backend, CID, points=points, latest_ref="s2:1")
+    backend._conn.commit()
+    first = [row.conversation_id for row in backend.list_conversations(CID)]
+    timeline.recompute(backend, CID, points=points, latest_ref="s2:1")
+    backend._conn.commit()
+    assert [row.conversation_id for row in backend.list_conversations(CID)] == first
+
+
 def test_ensure_fresh_skips_without_new_messages(lite_library, monkeypatch) -> None:
     _, backend = lite_library
     timeline.recompute(backend, CID, points=[(at(0), "s1:1")], latest_ref="s1:1")
