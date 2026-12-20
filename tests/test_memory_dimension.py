@@ -23,6 +23,7 @@ import pytest
 from aris.memory.library import layout, upgrade
 from aris.memory.library.meta import BACKEND_FULL, BACKEND_LITE
 from aris.memory.migrations import MigrationContext
+from support.sqlite import open_sqlite
 
 
 def _pg_available() -> bool:
@@ -163,11 +164,10 @@ def test_library_meta_does_not_assume_any_dimension() -> None:
 
 def test_lite_backend_never_writes_a_vector_column() -> None:
     """lite 没有向量列——所以它**根本不该**关心维度（喂什么维度都不影响表结构）。"""
-    import sqlite3
     import tempfile
     from pathlib import Path
 
-    conn = sqlite3.connect(Path(tempfile.mkdtemp()) / "t.sqlite")
+    conn = open_sqlite(Path(tempfile.mkdtemp()) / "t.sqlite")
     upgrade.run(conn, MigrationContext(backend=BACKEND_LITE, embedding_dim=1536))
     columns = {row[1] for row in conn.execute("PRAGMA table_info(memory_entries)")}
     assert "embedding" not in columns

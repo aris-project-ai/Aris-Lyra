@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 import uuid
 
 import pytest
@@ -19,6 +18,7 @@ import pytest
 from aris.memory.library import discovery, layout, upgrade
 from aris.memory.library.meta import BACKEND_FULL, BACKEND_LITE, LibraryMeta
 from aris.memory.migrations import LATEST_VERSION, MIGRATIONS, MigrationContext
+from support.sqlite import open_sqlite
 
 
 def _new_id() -> str:
@@ -26,8 +26,8 @@ def _new_id() -> str:
 
 
 def _lite_conn(tmp_path, library_id: str):
-    """建一个空的 lite 库连接。"""
-    return sqlite3.connect(tmp_path / f"{library_id}.sqlite")
+    """建一个空的 lite 库连接（WAL + 关闭同步，见 support/sqlite.py）。"""
+    return open_sqlite(tmp_path / f"{library_id}.sqlite")
 
 
 def _prepare_lite(tmp_path, library_id: str, *, name: str = "测试库"):
