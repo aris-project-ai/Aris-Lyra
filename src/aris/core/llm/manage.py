@@ -168,7 +168,8 @@ def providers_check() -> list[tuple[str, str]]:
     issues += [
         ("error", f"提供方 {p.id} 缺 API key：请在 data/config/secrets.toml 设置 {p.api_key_env}")
         for p in cfg.providers
-        if not os.environ.get(p.api_key_env)
+        # 空 api_key_env = 无鉴权端点(本地 Ollama 等),不是缺 key
+        if p.api_key_env and not os.environ.get(p.api_key_env)
     ]
     if not cfg.default_model:
         issues.append(("warning", "default_model 未配置，CLI 将自动兜底取第一个可用模型"))

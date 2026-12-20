@@ -200,6 +200,8 @@ def _api_key(provider: LLMProvider) -> str:
     from aris.infra.settings import ensure_config_loaded
 
     ensure_config_loaded()
+    if not provider.api_key_env:
+        return "not-needed"  # 本地无鉴权端点(Ollama / LM Studio 等)
     key = os.environ.get(provider.api_key_env)
     if not key:
         raise LLMError(f"未找到 API key：{provider.api_key_env}", provider_id=provider.id)
