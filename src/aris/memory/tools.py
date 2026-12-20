@@ -1,60 +1,289 @@
-"""主对话的记忆工具面:人物卡与事实的读写(`MEMORY.md` §7.2)。
+"""主对话的记忆工具面:人物卡、事实、检索、回忆与笔记(`MEMORY.md` §7.2)。
 
-工具函数本身不 provide 成总线服务:声明经 `memory.ai_tools` 交给 behavior,
-执行由工具注册表负责。
+两份上下文共用同一批函数:维护会话(事件抽取 / 两周记)直接用当前运行的后端,
+主对话按 `ToolContext.cid` 打开记忆库(见 `scope.py`)。
 
-两类上下文共用同一批函数:
-
-- 主对话:靠 `ToolContext.cid` → `memory.library_for` → 打开记忆库;
-- 维护会话(事件抽取 / 两周记):当前维护运行已持后端,直接用它
-  (见 `maintain/run.py`),不再开一次库。
+**读写标注**:读工具 `read_only=True, concurrency_safe=True`;
+写工具两者皆 `False`(随本轮串行,即使实验性并行开启也不放松)。
+维护会话里的检索**不算命中**,不写库、不重置时钟、不计晋升。
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import contextmanager
+import random
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from ..core import call, has_service
-from ..core.tools import ToolContext, ToolSpec
-from .backends.base import EntityRow, MemoryBackend
+from loguru import logger
+
+from ..core.tools import ToolSpec
+from .backends.base import EntityRow
 from .conf import get_memory_config
+from .decay import effective_for_preset, should_promote
 from .facts.writer import update_fact
-from .library.registry import open_library
 from .notes import note_delete, note_read, note_search, note_write
+from .scope import MemoryScope, commit, memory_scope
 
 # 印象自由段的长度上限(§5.4)
 IMPRESSION_MAX_CHARS = 150
+# 兜底检索一次取几条
+_FALLBACK_LIMIT = 5
+# 随机回忆一次最多看多少条候选事件
+_RECALL_POOL = 500
 
 
-@contextmanager
-def _open(context: ToolContext | None) -> Iterator[tuple[MemoryBackend, Any] | None]:
-    """主对话路径:按 cid 打开记忆库;库不存在 / 未绑定 → None(调用方降级)。"""
-    cid = context.cid if context is not None else None
-    if not cid or not has_service("memory.library_for"):
-        yield None
-        return
-    library_id = call("memory.library_for", cid)
-    if not library_id:
-        yield None
-        return
-    with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
-        yield (backend, conn) if backend is not None else None
+# ------------------------------------------------------------------ 小工具
 
 
-def _commit(backend: MemoryBackend, conn: Any) -> None:
-    if backend.backend == "lite":
-        backend._conn.commit()
-    else:
-        conn.commit()
+def _moment(value: object) -> datetime | None:
+    """ISO8601 字符串(模型填的参数)→ aware datetime;空 / 坏值返回 None。"""
+    if not value:
+        return None
+    if isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        logger.warning(f"时间参数无法解析，忽略：{value!r}")
+        return None
 
 
-def resolve_person(backend: MemoryBackend, cid: str, who: str) -> tuple[EntityRow | None, str]:
-    """按 `entity_id` 或名字 / 别名找一个 person;返回 `(实体, 错误文本)`。
+def _unavailable() -> dict[str, Any]:
+    return {"error": "记忆库不存在或未初始化（先创建角色时选择新建 / 复用记忆库）"}
 
-    重名时要求用 id(契约 §15):昵称不是唯一标识。
+
+def _entry_eff(entry: Any, now: datetime) -> float:
+    last = entry.last_reinforced_at or entry.occurred_from
+    try:
+        return effective_for_preset(
+            entry.preset, now=now, last_reinforced_at=last, weight=entry.weight
+        )
+    except ValueError:
+        return float(entry.weight)
+
+
+# ------------------------------------------------------------------ 检索与命中
+
+
+def _record_hits(scope: MemoryScope, items: list[Any], now: datetime) -> None:
+    """真实检索命中:写 memory_hits + 续命 + 晋升判定(只在主对话调用)。
+
+    维护会话的检索不算命中(`MEMORY.md` §4.3)。
     """
+    from .maintain.run import current
+
+    if current() is not None or scope.backend is None or scope.cid is None:
+        return
+    entry_ids = [item.item_id for item in items if item.entry is not None]
+    if not entry_ids:
+        return
+    backend = scope.backend
+    backend.record_hits(scope.cid, entry_ids, now)
+    cfg = get_memory_config()
+    for entry_id in entry_ids:
+        entry = backend.get_entry(scope.cid, entry_id)
+        if entry is None:
+            continue
+        days = backend.distinct_hit_days(
+            scope.cid,
+            entry_id,
+            since=now - timedelta(days=cfg.weight.promote_window_days),
+            # 刚写进去的这次命中也要算进窗口(until 是开区间)
+            until=now + timedelta(seconds=1),
+        )
+        decision = should_promote(
+            preset=entry.preset,
+            kind=entry.kind,
+            distinct_hit_days=days,
+            distinct_days_required=cfg.weight.promote_distinct_days,
+        )
+        if decision.promote:
+            backend.promote_entry(
+                scope.cid, entry_id, preset=decision.to_preset.value, weight=decision.new_weight
+            )
+
+
+def memory_search(
+    query: str,
+    scope: str = "refined",
+    limit: int = 5,
+    time_from: str | None = None,
+    time_to: str | None = None,
+    _context=None,
+) -> dict[str, Any]:
+    """查记忆:refined 查事件 / 两周记,raw 查原文块。"""
+    from .recall.retrieve import retrieve
+    from .recall.state import mark_search
+
+    with memory_scope(_context) as scoped:
+        if not scoped.usable:
+            return _unavailable()
+        now = datetime.now(UTC)
+        items = retrieve(
+            scoped.backend,
+            scoped.cid,
+            query,
+            scope=scope,
+            limit=max(1, min(int(limit), 20)),
+            since=_moment(time_from),
+            until=_moment(time_to),
+        )
+        if scope == "refined":
+            _record_hits(scoped, items, now)
+        mark_search(scoped.cid, now)
+        return {
+            "results": [
+                {
+                    "id": item.item_id,
+                    "kind": item.kind,
+                    "content": item.content,
+                    "occurred_from": item.occurred_from.isoformat(),
+                    "sim": item.sim,
+                    "w_eff": item.w_eff,
+                }
+                for item in items
+            ]
+        }
+
+
+def memory_recall(limit: int = 2, _context=None) -> dict[str, Any]:
+    """加权随机想起 1~2 条事件(不计命中、不写库)。"""
+    with memory_scope(_context) as scoped:
+        if not scoped.usable:
+            return _unavailable()
+        now = datetime.now(UTC)
+        entries = scoped.backend.fetch_entries(
+            scoped.cid, kinds=("event",), visibility=("normal",), limit=_RECALL_POOL
+        )
+        pool = [(entry, _entry_eff(entry, now)) for entry in entries]
+        pool = [(entry, weight) for entry, weight in pool if weight >= 8]
+        if not pool:
+            return {"results": []}
+        size = max(1, min(int(limit), 2, len(pool)))
+        picked = random.choices([entry for entry, _ in pool], weights=[w for _, w in pool], k=size)
+        seen: set[str] = set()
+        unique = []
+        for entry in picked:
+            if entry.entry_id not in seen:
+                seen.add(entry.entry_id)
+                unique.append(entry)
+        return {
+            "results": [
+                {
+                    "id": entry.entry_id,
+                    "content": entry.content,
+                    "brief": entry.brief,
+                    "occurred_from": entry.occurred_from.isoformat(),
+                }
+                for entry in unique
+            ],
+            "hint": "你突然想起……",
+        }
+
+
+# ------------------------------------------------------------------ 浏览 / 打开
+
+
+def memory_browse(
+    time_from: str | None = None,
+    time_to: str | None = None,
+    limit: int = 20,
+    _context=None,
+) -> dict[str, Any]:
+    """浏览记忆条目(时间倒序)。用 memory_open 看正文。"""
+    with memory_scope(_context) as scoped:
+        if not scoped.usable:
+            return _unavailable()
+        entries = scoped.backend.fetch_entries(
+            scoped.cid,
+            since=_moment(time_from) or scoped.window_from,
+            until=_moment(time_to) or scoped.window_to,
+            limit=max(1, min(int(limit), 100)),
+        )
+        return {
+            "entries": [
+                {
+                    "entry_id": entry.entry_id,
+                    "kind": entry.kind,
+                    "occurred_from": entry.occurred_from.isoformat(),
+                    "brief": entry.brief or (entry.content or "")[:60],
+                }
+                for entry in entries
+            ]
+        }
+
+
+def memory_open(entry_id: str, _context=None) -> dict[str, Any]:
+    """打开一条记忆的完整正文与来源。"""
+    with memory_scope(_context) as scoped:
+        if not scoped.usable:
+            return _unavailable()
+        entry = scoped.backend.get_entry(scoped.cid, entry_id)
+        if entry is None:
+            return {"error": f"没有这条记忆：{entry_id}"}
+        return {
+            "entry_id": entry.entry_id,
+            "kind": entry.kind,
+            "content": entry.content,
+            "brief": entry.brief,
+            "mood": entry.mood,
+            "occurred_from": entry.occurred_from.isoformat(),
+            "occurred_to": entry.occurred_to.isoformat() if entry.occurred_to else None,
+            "importance": entry.importance,
+            "source_ref": entry.source_ref,
+        }
+
+
+def memory_chunks(
+    time_from: str | None = None,
+    time_to: str | None = None,
+    limit: int = 20,
+    _context=None,
+) -> dict[str, Any]:
+    """列出一段时间内的原文块(raw 检索的载体;不写库)。"""
+    with memory_scope(_context) as scoped:
+        if not scoped.usable:
+            return _unavailable()
+        chunks = scoped.backend.fetch_chunks(
+            scoped.cid,
+            since=_moment(time_from) or scoped.window_from,
+            until=_moment(time_to) or scoped.window_to,
+            limit=max(1, min(int(limit), 100)),
+        )
+        return {
+            "chunks": [
+                {
+                    "chunk_id": chunk.chunk_id,
+                    "message_from": chunk.message_from.isoformat(),
+                    "message_to": chunk.message_to.isoformat() if chunk.message_to else None,
+                    "message_count": chunk.message_count,
+                    "content": chunk.content,
+                }
+                for chunk in chunks
+            ]
+        }
+
+
+# ------------------------------------------------------------------ 写工具
+
+
+def memory_mark_important(entry_id: str, _context=None) -> dict[str, Any]:
+    """标为重要:预设改「重要」、基准抬到 2048(`entry_id` 来自 memory_search)。"""
+    with memory_scope(_context) as scoped:
+        if not scoped.usable:
+            return _unavailable()
+        entry = scoped.backend.get_entry(scoped.cid, entry_id)
+        if entry is None:
+            return {"ok": False, "error": f"没有这条记忆:{entry_id}"}
+        scoped.backend.patch_entry(scoped.cid, entry_id, preset="core", weight=2048, importance=1.0)
+        commit(scoped)
+        return {"ok": True, "entry_id": entry_id, "preset": "core", "weight": 2048}
+
+
+# ------------------------------------------------------------------ 人物卡
+
+
+def resolve_person(backend: Any, cid: str, who: str) -> tuple[EntityRow | None, str]:
     matches = backend.find_entities_by_name(cid, who, types=("person",), limit=5)
     exact = [entity for entity in matches if entity.entity_id == who]
     if exact:
@@ -67,8 +296,7 @@ def resolve_person(backend: MemoryBackend, cid: str, who: str) -> tuple[EntityRo
     return matches[0], ""
 
 
-def find_person(backend: MemoryBackend, cid: str, name: str, limit: int = 5) -> dict[str, Any]:
-    """查人物卡:实体 + 重要度 + 槽位 + 印象 + 最近互动;重要角色加权。"""
+def _find_person(backend: Any, cid: str, name: str, limit: int) -> dict[str, Any]:
     from .recall.inject import _project_slots
 
     matches = backend.find_entities_by_name(cid, name, types=("person",), limit=max(1, limit))
@@ -95,7 +323,15 @@ def find_person(backend: MemoryBackend, cid: str, name: str, limit: int = 5) -> 
     return {"people": cards}
 
 
-def update_impression(backend: MemoryBackend, cid: str, who: str, text: str) -> dict[str, Any]:
+def memory_find_person(name: str, limit: int = 5, _context=None) -> dict[str, Any]:
+    """查人物卡:实体 + 重要度 + 槽位 + 印象 + 最近互动;重要角色加权。"""
+    with memory_scope(_context) as scoped:
+        if not scoped.usable:
+            return _unavailable()
+        return _find_person(scoped.backend, scoped.cid, name, limit)
+
+
+def update_impression(backend: Any, cid: str, who: str, text: str) -> dict[str, Any]:
     """改自由段印象:≤150 字,写满必须重写压缩,不自动截断(§5.4)。"""
     entity, error = resolve_person(backend, cid, who)
     if entity is None:
@@ -125,7 +361,7 @@ def update_impression(backend: MemoryBackend, cid: str, who: str, text: str) -> 
     return {"ok": True, "entity_id": entity.entity_id, "chars": len(clean)}
 
 
-def set_importance(backend: MemoryBackend, cid: str, who: str, value: int) -> dict[str, Any]:
+def set_importance(backend: Any, cid: str, who: str, value: int) -> dict[str, Any]:
     """改人物卡重要度(0~100);`importance_source=user` 只用于展示。"""
     entity, error = resolve_person(backend, cid, who)
     if entity is None:
@@ -152,70 +388,46 @@ def set_importance(backend: MemoryBackend, cid: str, who: str, value: int) -> di
     return {"ok": True, "entity_id": entity.entity_id, "importance": score}
 
 
-# ------------------------------------------------------------------ 工具实现(总线/维护两用)
-
-
-def memory_find_person(name: str, limit: int = 5, _context: ToolContext | None = None) -> dict:
-    """查人物卡(主对话与维护会话共用)。"""
-    from .maintain.run import current
-
-    run = current()
-    if run is not None:
-        return find_person(run.backend, run.cid, name, limit)
-    with _open(_context) as opened:
-        if opened is None:
-            return {"error": "记忆库不存在或未初始化"}
-        backend, _conn = opened
-        assert _context is not None and _context.cid is not None
-        return find_person(backend, _context.cid, name, limit)
-
-
-def memory_update_impression(who: str, text: str, _context: ToolContext | None = None) -> dict:
-    """改人物卡印象(≤150 字)。"""
-    with _open(_context) as opened:
-        if opened is None:
-            return {"ok": False, "error": "记忆库不存在或未初始化"}
-        backend, conn = opened
-        assert _context is not None and _context.cid is not None
-        result = update_impression(backend, _context.cid, who, text)
+def memory_update_impression(who: str, text: str, _context=None) -> dict[str, Any]:
+    """改自由段印象(工具入口)。"""
+    with memory_scope(_context) as scoped:
+        if not scoped.usable:
+            return _unavailable()
+        result = update_impression(scoped.backend, scoped.cid, who, text)
         if result.get("ok"):
-            _commit(backend, conn)
+            commit(scoped)
         return result
 
 
-def memory_set_importance(who: str, value: int, _context: ToolContext | None = None) -> dict:
-    """改人物卡重要度(0~100)。"""
-    with _open(_context) as opened:
-        if opened is None:
-            return {"ok": False, "error": "记忆库不存在或未初始化"}
-        backend, conn = opened
-        assert _context is not None and _context.cid is not None
-        result = set_importance(backend, _context.cid, who, value)
+def memory_set_importance(who: str, value: int, _context=None) -> dict[str, Any]:
+    """改人物卡重要度(工具入口)。"""
+    with memory_scope(_context) as scoped:
+        if not scoped.usable:
+            return _unavailable()
+        result = set_importance(scoped.backend, scoped.cid, who, value)
         if result.get("ok"):
-            _commit(backend, conn)
+            commit(scoped)
         return result
 
 
-def memory_update_fact(fact_id: str, _context: ToolContext | None = None, **changes: Any) -> dict:
+def memory_update_fact(fact_id: str, _context=None, **changes: Any) -> dict[str, Any]:
     """更正一条既有事实(新行 + 旧行 superseded);不确定就不要写。"""
-    with _open(_context) as opened:
-        if opened is None:
-            return {"ok": False, "error": "记忆库不存在或未初始化"}
-        backend, conn = opened
-        assert _context is not None and _context.cid is not None
+    with memory_scope(_context) as scoped:
+        if not scoped.usable:
+            return _unavailable()
         try:
-            new_id = update_fact(backend, _context.cid, fact_id, updated_by="model", **changes)
+            new_id = update_fact(scoped.backend, scoped.cid, fact_id, updated_by="model", **changes)
         except ValueError as exc:
             return {"ok": False, "error": str(exc)}
-        _commit(backend, conn)
+        commit(scoped)
         return {"ok": True, "old_fact_id": fact_id, "new_fact_id": new_id}
 
 
-# ------------------------------------------------------------------ 角色笔记(常驻工具)
+# ------------------------------------------------------------------ 笔记
 
 
-def _cid(context: ToolContext | None) -> str | None:
-    return context.cid if context is not None else None
+def _cid(context: Any) -> str | None:
+    return getattr(context, "cid", None)
 
 
 def memory_note_write(content: str, note_id: str | None = None, _context=None) -> dict:
@@ -252,188 +464,200 @@ def memory_note_delete(note_id: str, _context=None) -> dict:
     return note_delete(cid, note_id)
 
 
-def notes_tools() -> list[ToolSpec]:
-    """角色笔记的 4 个常驻工具声明(每角色独立 SQLite,不进记忆库)。"""
-    common_time = {
-        "type": "boolean",
-        "description": "是否返回创建 / 更新时间(默认不返回)",
-    }
-    return [
-        ToolSpec(
-            name="memory_note_write",
-            description=(
-                "记笔记:一段纯文本,第一行会被当作标题。不传 note_id 是新建,传了是更新。"
-                "适合「记一下」「别忘了」这类要长期留着的小事。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "content": {"type": "string", "description": "完整内容(第一行是标题)"},
-                    "note_id": {"type": "string", "description": "要更新的笔记 id(可空)"},
-                },
-                "required": ["content"],
-            },
-            fn=memory_note_write,
-            owner="memory",
-            needs_context=True,
-            enabled=True,
-            read_only=False,
-            concurrency_safe=False,
-        ),
-        ToolSpec(
-            name="memory_note_read",
-            description="读一条笔记的完整内容。",
-            parameters={
-                "type": "object",
-                "properties": {
-                    "note_id": {"type": "string"},
-                    "include_time": common_time,
-                },
-                "required": ["note_id"],
-            },
-            fn=memory_note_read,
-            owner="memory",
-            needs_context=True,
-            enabled=True,
-            read_only=True,
-            concurrency_safe=True,
-        ),
-        ToolSpec(
-            name="memory_note_search",
-            description="搜笔记(按内容子串;不传 query = 最近更新的几条)。",
-            parameters={
-                "type": "object",
-                "properties": {
-                    "query": {"type": "string", "description": "关键词(可空)"},
-                    "limit": {"type": "integer", "description": "最多几条(默认 10)"},
-                    "include_time": common_time,
-                },
-            },
-            fn=memory_note_search,
-            owner="memory",
-            needs_context=True,
-            enabled=True,
-            read_only=True,
-            concurrency_safe=True,
-        ),
-        ToolSpec(
-            name="memory_note_delete",
-            description="删一条笔记。",
-            parameters={
-                "type": "object",
-                "properties": {"note_id": {"type": "string"}},
-                "required": ["note_id"],
-            },
-            fn=memory_note_delete,
-            owner="memory",
-            needs_context=True,
-            enabled=True,
-            read_only=False,
-            concurrency_safe=False,
-        ),
-    ]
+# ------------------------------------------------------------------ 声明
+
+
+def _spec(
+    name: str,
+    description: str,
+    properties: dict[str, Any],
+    fn: Any,
+    *,
+    required: tuple[str, ...] = (),
+    read_only: bool,
+    needs_context: bool = True,
+) -> ToolSpec:
+    return ToolSpec(
+        name=name,
+        description=description,
+        parameters={
+            "type": "object",
+            "properties": properties,
+            **({"required": list(required)} if required else {}),
+        },
+        fn=fn,
+        owner="memory",
+        needs_context=needs_context,
+        enabled=True,
+        read_only=read_only,
+        concurrency_safe=read_only,  # 读可并行;写一律串行(fail-closed)
+    )
+
+
+_TIME_FROM = {"type": "string", "description": "起始时间（ISO8601，可空）"}
+_TIME_TO = {"type": "string", "description": "结束时间（ISO8601，可空）"}
 
 
 def main_face_tools() -> list[ToolSpec]:
-    """主对话的记忆工具声明(人物卡 / 事实)。"""
+    """主对话的记忆工具声明(读 + 写,逐条标注)。"""
     return [
-        ToolSpec(
-            name="memory_find_person",
-            description=(
-                "查人物卡:按名字或别名找已认识的人,返回 entity_id、重要度、槽位、印象、"
-                "最近互动。写实体或改卡前先查。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string", "description": "人名或昵称"},
-                    "limit": {"type": "integer", "description": "最多返回几个(默认 5)"},
-                },
-                "required": ["name"],
+        _spec(
+            "memory_search",
+            "查记忆:refined 查事件与两周记,raw 查原文块。可以查很久以前、查某段时间。"
+            "例:memory_search('上次说的预算', time_from='2026-11-01')。",
+            {
+                "query": {"type": "string"},
+                "scope": {"type": "string", "enum": ["refined", "raw"]},
+                "limit": {"type": "integer"},
+                "time_from": _TIME_FROM,
+                "time_to": _TIME_TO,
             },
-            fn=memory_find_person,
-            owner="memory",
-            needs_context=True,
-            enabled=True,
+            memory_search,
+            required=("query",),
             read_only=True,
-            concurrency_safe=True,
         ),
-        ToolSpec(
-            name="memory_update_impression",
-            description=(
-                f"改人物卡自由段「我的印象」(最多 {IMPRESSION_MAX_CHARS} 字)。"
-                "写满必须重写压缩,不会自动截断。who 可给昵称或 entity_id(重名时用 id)。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "who": {"type": "string"},
-                    "text": {"type": "string", "description": "新的印象全文"},
-                },
-                "required": ["who", "text"],
-            },
-            fn=memory_update_impression,
-            owner="memory",
-            needs_context=True,
-            enabled=True,
-            read_only=False,
-            concurrency_safe=False,
+        _spec(
+            "memory_recall",
+            "随机想起 1~2 条过去的事(加权随机,不写库)。人也会突然想起。",
+            {"limit": {"type": "integer"}},
+            memory_recall,
+            read_only=True,
         ),
-        ToolSpec(
-            name="memory_set_importance",
-            description="改人物卡重要度(0~100)。who 可给昵称或 entity_id。",
-            parameters={
-                "type": "object",
-                "properties": {
-                    "who": {"type": "string"},
-                    "value": {"type": "integer", "description": "0~100"},
-                },
-                "required": ["who", "value"],
-            },
-            fn=memory_set_importance,
-            owner="memory",
-            needs_context=True,
-            enabled=True,
-            read_only=False,
-            concurrency_safe=False,
+        _spec(
+            "memory_browse",
+            "浏览记忆条目(时间倒序),用 memory_open 看正文。",
+            {"time_from": _TIME_FROM, "time_to": _TIME_TO, "limit": {"type": "integer"}},
+            memory_browse,
+            read_only=True,
         ),
-        ToolSpec(
-            name="memory_update_fact",
-            description=(
-                "更正一条既有事实:旧行标 superseded,新行 active。只改事实,不新增事实;"
-                "不确定就不要写。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "fact_id": {"type": "string"},
-                    "predicate": {"type": "string"},
-                    "object": {"type": "string"},
-                    "confidence": {"type": "number"},
-                    "evidence": {"type": "string"},
-                    "valence": {"type": ["number", "null"]},
-                },
-                "required": ["fact_id"],
-            },
-            fn=memory_update_fact,
-            owner="memory",
-            needs_context=True,
-            enabled=True,
+        _spec(
+            "memory_open",
+            "打开一条记忆的完整正文与来源。",
+            {"entry_id": {"type": "string"}},
+            memory_open,
+            required=("entry_id",),
+            read_only=True,
+        ),
+        _spec(
+            "memory_chunks",
+            "列出一段时间内的原文块(raw 检索的载体)。",
+            {"time_from": _TIME_FROM, "time_to": _TIME_TO, "limit": {"type": "integer"}},
+            memory_chunks,
+            read_only=True,
+        ),
+        _spec(
+            "memory_mark_important",
+            "把一条记忆标为重要(entry_id 来自 memory_search),它会长期保留。",
+            {"entry_id": {"type": "string"}},
+            memory_mark_important,
+            required=("entry_id",),
             read_only=False,
-            concurrency_safe=False,
+        ),
+        _spec(
+            "memory_find_person",
+            "查人物卡:按名字或别名找已认识的人,返回 entity_id、重要度、槽位、印象、"
+            "最近互动。写实体或改卡前先查。",
+            {"name": {"type": "string"}, "limit": {"type": "integer"}},
+            memory_find_person,
+            required=("name",),
+            read_only=True,
+        ),
+        _spec(
+            "memory_update_impression",
+            f"改人物卡自由段「我的印象」(最多 {IMPRESSION_MAX_CHARS} 字)。"
+            "写满必须重写压缩。who 可给昵称或 entity_id(重名时用 id)。",
+            {"who": {"type": "string"}, "text": {"type": "string"}},
+            memory_update_impression,
+            required=("who", "text"),
+            read_only=False,
+        ),
+        _spec(
+            "memory_set_importance",
+            "改人物卡重要度(0~100)。who 可给昵称或 entity_id。",
+            {"who": {"type": "string"}, "value": {"type": "integer"}},
+            memory_set_importance,
+            required=("who", "value"),
+            read_only=False,
+        ),
+        _spec(
+            "memory_update_fact",
+            "更正一条既有事实(旧行 superseded,新行 active);不新增事实,不确定就不要写。",
+            {
+                "fact_id": {"type": "string"},
+                "predicate": {"type": "string"},
+                "object": {"type": "string"},
+                "confidence": {"type": "number"},
+                "evidence": {"type": "string"},
+                "valence": {"type": ["number", "null"]},
+            },
+            memory_update_fact,
+            required=("fact_id",),
+            read_only=False,
+        ),
+        *notes_tools(),
+    ]
+
+
+def notes_tools() -> list[ToolSpec]:
+    """角色笔记的 4 个常驻工具声明(每角色独立 SQLite,不进记忆库)。"""
+    common_time = {"type": "boolean", "description": "是否返回创建 / 更新时间(默认不返回)"}
+    return [
+        _spec(
+            "memory_note_write",
+            "记笔记:一段纯文本,第一行会被当作标题。不传 note_id 是新建,传了是更新。"
+            "适合「记一下」「别忘了」这类要长期留着的小事。",
+            {
+                "content": {"type": "string", "description": "完整内容(第一行是标题)"},
+                "note_id": {"type": "string", "description": "要更新的笔记 id(可空)"},
+            },
+            memory_note_write,
+            required=("content",),
+            read_only=False,
+        ),
+        _spec(
+            "memory_note_read",
+            "读一条笔记的完整内容。",
+            {"note_id": {"type": "string"}, "include_time": common_time},
+            memory_note_read,
+            required=("note_id",),
+            read_only=True,
+        ),
+        _spec(
+            "memory_note_search",
+            "搜笔记(按内容子串;不传 query = 最近更新的几条)。",
+            {
+                "query": {"type": "string", "description": "关键词(可空)"},
+                "limit": {"type": "integer", "description": "最多几条(默认 10)"},
+                "include_time": common_time,
+            },
+            memory_note_search,
+            read_only=True,
+        ),
+        _spec(
+            "memory_note_delete",
+            "删一条笔记。",
+            {"note_id": {"type": "string"}},
+            memory_note_delete,
+            required=("note_id",),
+            read_only=False,
         ),
     ]
 
 
 __all__ = [
     "IMPRESSION_MAX_CHARS",
-    "find_person",
     "main_face_tools",
+    "memory_browse",
+    "memory_chunks",
     "memory_find_person",
+    "memory_mark_important",
     "memory_note_delete",
     "memory_note_read",
     "memory_note_search",
     "memory_note_write",
+    "memory_open",
+    "memory_recall",
+    "memory_search",
     "memory_set_importance",
     "memory_update_fact",
     "memory_update_impression",

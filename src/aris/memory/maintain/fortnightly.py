@@ -328,13 +328,20 @@ def on_turn_finished(payload: dict[str, Any]) -> None:
 
     事件订阅者异常会被总线隔离,这里再兜一层:两周记绝不能影响对话。
     """
+    cid = str(payload.get("cid") or "")
+    journal = None
     try:
-        maybe_run(
-            str(payload.get("cid") or ""),
-            model_id=str(payload.get("model_id") or ""),
-        )
+        journal = maybe_run(cid, model_id=str(payload.get("model_id") or ""))
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"两周记轮末检查失败:{type(exc).__name__}: {exc}")
+    if journal:
+        return  # 两周记优先,随机回忆让位
+    try:
+        from ..recall.spontaneous import maybe_recall
+
+        maybe_recall(cid)
+    except Exception as exc:  # noqa: BLE001 —— 随机回忆失败不影响对话
+        logger.warning(f"随机回忆失败:{type(exc).__name__}: {exc}")
 
 
 __all__ = [

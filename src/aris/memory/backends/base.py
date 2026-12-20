@@ -352,6 +352,17 @@ class MemoryBackend(ABC):
         """条目关键词检索，返回 `(条目, 分数)`（full jieba+tsvector，lite FTS5）。"""
 
     @abstractmethod
+    def fetch_chunks(
+        self,
+        cid: str,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        limit: int | None = None,
+    ) -> list[ChunkRow]:
+        """按时间列原文块（不写库；memory_chunks 工具用）。"""
+
+    @abstractmethod
     def search_chunks_by_vector(
         self,
         cid: str,

@@ -548,7 +548,7 @@ class ChatSession:
             try:
                 for event in call(
                     "loop.run",
-                    self._build_request(),
+                    self._build_request(text),
                     model_id=self.model_id,
                     tools_enabled=self.tools_enabled,
                     thinking=self._resolve_thinking(),
@@ -853,7 +853,36 @@ class ChatSession:
             )
             return ""
 
-    def _build_request(self) -> list[Message]:
+    def _memory_extras(self, query: str | None) -> str:
+        """本轮要拼在末条 user 末尾的附加记忆:随机回忆 → 昵称提示 → 兜底检索。
+
+        顺序即语义:兜底检索结果永远在最末(契约 §6.2)。
+        """
+        if self.cid is None:
+            return ""
+        parts: list[str] = []
+        if has_service("memory.pending_recall"):
+            try:
+                recall = call("memory.pending_recall", self.cid) or ""
+                if recall:
+                    parts.append(recall)
+            except Exception as exc:  # noqa: BLE001
+                logger.debug(f"待注入回忆读取失败:{exc}")
+        if has_service("memory.identity_tips"):
+            try:
+                parts.extend(call("memory.identity_tips", self.cid) or [])
+            except Exception as exc:  # noqa: BLE001
+                logger.debug(f"昵称提示读取失败:{exc}")
+        if query and has_service("memory.fallback_context"):
+            try:
+                fallback = call("memory.fallback_context", self.cid, query) or ""
+                if fallback:
+                    parts.append(fallback)
+            except Exception as exc:  # noqa: BLE001
+                logger.debug(f"兜底记忆检索失败:{exc}")
+        return "\n".join(parts)
+
+    def _build_request(self, query: str | None = None) -> list[Message]:
         """组装本轮请求副本：time_gap 行与时间感知注入只改副本，不写历史。"""
         now = datetime.datetime.now()
         request: list[Message] = []
@@ -883,15 +912,19 @@ class ChatSession:
                     request[index] = replace(msg, content=line)
                     break
             self._awareness.mark_known(now)
-        # 常驻四块注入（§6.1）：只改副本末条 user 消息开头，history 不变；失败已在服务层降级
+        # 记忆注入：常驻四块在末条 user 开头(§6.1),随机回忆 / 昵称提示 / 兜底检索在末尾
         inject_text = self._memory_inject_text(now)
-        if inject_text:
+        extras = self._memory_extras(query)
+        if inject_text or extras:
             for index in range(len(request) - 1, -1, -1):
                 if request[index].role == MessageRole.USER:
                     msg = request[index]
-                    request[index] = replace(
-                        msg, content=inject_text + chr(10) + (msg.content or "")
-                    )
+                    content = msg.content or ""
+                    if inject_text:
+                        content = inject_text + chr(10) + content
+                    if extras:
+                        content = content + chr(10) + extras
+                    request[index] = replace(msg, content=content)
                     break
         return request
 

@@ -25,6 +25,7 @@ from aris.memory.library import layout, registry, upgrade
 from aris.memory.maintain import fortnightly
 from aris.memory.maintain import tools as maintenance
 from aris.memory.migrations import MigrationContext
+from aris.memory.tools import memory_browse
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 CID = "c1"
@@ -106,7 +107,7 @@ def _runner(captured: dict, writes: list[str]):
         captured.update(kwargs)
         captured["messages"] = list(messages)
         yield SimpleNamespace(type="delta", content="")
-        maintenance.memory_browse(limit=5)
+        memory_browse(limit=5)
         for text in writes:
             maintenance.memory_write_fortnightly_journal(text)
         yield SimpleNamespace(type="done", content="完成")

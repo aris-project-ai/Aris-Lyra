@@ -231,3 +231,22 @@ def test_nickname_change_keeps_identity(backend) -> None:
         backend, CID, platform="matrix", user_id="@u1:example", nickname="阿明", seen_at=NOW
     )
     assert same == entity_id  # 改名不裂卡
+
+
+def test_identity_tips_only_on_nickname_change(backend) -> None:
+    """昵称变更提示只发一次;首次登记不提示(§14)。"""
+    from aris.memory.facts.identities import identity_tips, reset_tip_state
+
+    reset_tip_state()
+    identities.resolve_speaker(
+        backend, CID, platform="matrix", user_id="@u1", nickname="小明", seen_at=NOW
+    )
+    assert identity_tips(backend, CID) == []
+    identities.resolve_speaker(
+        backend, CID, platform="matrix", user_id="@u1", nickname="阿明", seen_at=NOW
+    )
+    tips = identity_tips(backend, CID)
+    assert len(tips) == 1
+    assert tips[0].startswith("System Tip:")
+    assert "小明" in tips[0] and "阿明" in tips[0]
+    assert identity_tips(backend, CID) == []

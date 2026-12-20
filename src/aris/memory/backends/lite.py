@@ -515,7 +515,8 @@ class LiteBackend(MemoryBackend):
 
     def list_identities(self, cid: str, entity_id: str | None = None) -> list[dict[str, Any]]:
         sql = (
-            "SELECT platform, account_id, user_id, nickname, first_seen, last_seen"
+            "SELECT platform, account_id, user_id, nickname, nickname_history,"
+            " first_seen, last_seen"
             " FROM memory_identities WHERE cid = ?"
         )
         params: list[Any] = [cid]
@@ -645,6 +646,29 @@ class LiteBackend(MemoryBackend):
         params.append(int(limit))
         rows = self._conn.execute(" ".join(sql), params).fetchall()
         return [(entry_from_row(dict(r)), float(dict(r)["content"].count(query))) for r in rows]
+
+    def fetch_chunks(
+        self,
+        cid: str,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        limit: int | None = None,
+    ) -> list[ChunkRow]:
+        sql = ["SELECT * FROM memory_chunks WHERE cid = ? AND deleted_at IS NULL"]
+        params: list[Any] = [cid]
+        if since is not None:
+            sql.append("AND COALESCE(message_to, message_from) >= ?")
+            params.append(dialect.to_iso(since))
+        if until is not None:
+            sql.append("AND message_from < ?")
+            params.append(dialect.to_iso(until))
+        sql.append("ORDER BY message_from DESC")
+        if limit is not None:
+            sql.append("LIMIT ?")
+            params.append(int(limit))
+        rows = self._conn.execute(" ".join(sql), params).fetchall()
+        return [chunk_from_row(dict(row)) for row in rows]
 
     def search_chunks_by_vector(
         self,

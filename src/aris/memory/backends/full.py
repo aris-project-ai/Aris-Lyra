@@ -537,7 +537,8 @@ class FullBackend(MemoryBackend):
 
     def list_identities(self, cid: str, entity_id: str | None = None) -> list[dict[str, Any]]:
         sql = (
-            f"SELECT platform, account_id, user_id, nickname, first_seen, last_seen"
+            "SELECT platform, account_id, user_id, nickname, nickname_history,"
+            " first_seen, last_seen"
             f" FROM {self._t('memory_identities')} WHERE cid = %s"
         )
         params: list[Any] = [cid]
@@ -655,6 +656,31 @@ class FullBackend(MemoryBackend):
             )
             for row in rows
         ]
+
+    def fetch_chunks(
+        self,
+        cid: str,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        limit: int | None = None,
+    ) -> list[ChunkRow]:
+        sql = [f"SELECT * FROM {self._t('memory_chunks')} WHERE cid = %s AND deleted_at IS NULL"]
+        params: list[Any] = [cid]
+        if since is not None:
+            sql.append("AND COALESCE(message_to, message_from) >= %s")
+            params.append(since)
+        if until is not None:
+            sql.append("AND message_from < %s")
+            params.append(until)
+        sql.append("ORDER BY message_from DESC")
+        if limit is not None:
+            sql.append("LIMIT %s")
+            params.append(int(limit))
+        with self._conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(" ".join(sql), params)
+            rows = cur.fetchall()
+        return [chunk_from_row(dict(row)) for row in rows]
 
     def search_chunks_by_vector(
         self,

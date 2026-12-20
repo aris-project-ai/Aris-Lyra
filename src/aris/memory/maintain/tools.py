@@ -1,27 +1,34 @@
-"""维护调用的工具面:事件抽取里模型能看到的**全部**工具。
+"""维护调用的写工具:事件抽取与两周记各自唯一的写入口。
 
-为什么只有两个(`MEMORY.md` §9.1 / S10 §4.21):
+维护会话能看到的**全部**工具(读 + 写)由 `ToolContext.allowed_tools` 收窄:
 
-- `memory_find_person`:写实体前先查重、对齐已有的人,减少裂卡;
-- `memory_write_events`:把事件(顺带实体与事实)批量写进本次维护的缓冲。
+- 事件抽取:`memory_find_person`(主对话面已声明)+ `memory_write_events`;
+- 两周记:`memory_browse` / `memory_open` / `memory_search`(主对话面已声明)
+  + `memory_write_fortnightly_journal`。
 
-它们**不进主对话工具面**:`ToolSpec.enabled=False`,模型在主对话里永远看不到。
-维护调用时由 `ToolContext.allowed_tools` 显式放行,`ToolRegistry.execute`
-也只在这个白名单里允许执行(`core.tools.ToolContext` 的字段说明)。
+写工具**不进主对话工具面**:`ToolSpec.enabled=False`,模型在主对话里永远看不到。
+工具注册表只按白名单放行执行(`core.tools.ToolContext` 的字段说明)。
 """
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from loguru import logger
 
 from ...core.tools import ToolSpec
-from .run import require
+from .run import MaintenanceRun, require
 
-# 维护调用允许执行的工具名(白名单;与下面声明的工具一一对应)
+# 事件抽取允许执行的工具名(含主对话面已声明的那件)
 MAINTENANCE_TOOL_NAMES: tuple[str, ...] = ("memory_find_person", "memory_write_events")
+
+# 两周记维护会话允许执行的工具名(读工具复用主对话面)
+FORTNIGHTLY_TOOL_NAMES: tuple[str, ...] = (
+    "memory_browse",
+    "memory_open",
+    "memory_search",
+    "memory_write_fortnightly_journal",
+)
 
 _EVENT_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -71,6 +78,9 @@ _EVENT_SCHEMA: dict[str, Any] = {
 }
 
 
+# ------------------------------------------------------------------ 事件抽取
+
+
 def memory_write_events(events: list[dict[str, Any]]) -> dict[str, Any]:
     """把一批事件写进本次维护的缓冲(维护工具)。
 
@@ -89,19 +99,17 @@ def memory_write_events(events: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def maintenance_tools() -> list[ToolSpec]:
-    """维护调用的工具声明(`memory.ai_tools` 的一部分;`enabled=False` 不进主对话)。"""
+    """事件抽取专用的写工具声明(`enabled=False` 不进主对话)。"""
     return [
         ToolSpec(
             name="memory_write_events",
             description=(
                 "批量写入事件(可一次多条、可多次调用)。每条事件顺带给出实体与事实。"
-                "本次维护只允许调用这个写工具与 memory_find_person,调用其它工具会被拒绝。"
+                "本次维护只允许调用这个写工具,调用其它写工具会被拒绝。"
             ),
             parameters={
                 "type": "object",
-                "properties": {
-                    "events": {"type": "array", "items": _EVENT_SCHEMA},
-                },
+                "properties": {"events": {"type": "array", "items": _EVENT_SCHEMA}},
                 "required": ["events"],
             },
             fn=memory_write_events,
@@ -113,137 +121,20 @@ def maintenance_tools() -> list[ToolSpec]:
     ]
 
 
-__all__ = [
-    "FORTNIGHTLY_TOOL_NAMES",
-    "MAINTENANCE_TOOL_NAMES",
-    "fortnightly_tools",
-    "maintenance_tools",
-    "memory_browse",
-    "memory_open",
-    "memory_search",
-    "memory_write_events",
-    "memory_write_fortnightly_journal",
-]
-
-
-# ------------------------------------------------------------------ 两周记专用工具集
-
-# 两周记维护会话允许执行的工具名
-FORTNIGHTLY_TOOL_NAMES: tuple[str, ...] = (
-    "memory_browse",
-    "memory_open",
-    "memory_search",
-    "memory_write_fortnightly_journal",
-)
-
-
-def _moment(value: object) -> datetime | None:
-    """ISO8601 字符串（模型填的参数）→ aware datetime；空 / 坏值返回 None。"""
-    if not value:
-        return None
-    if isinstance(value, datetime):
-        return value
-    try:
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except ValueError:
-        logger.warning(f"时间参数无法解析，忽略：{value!r}")
-        return None
-
-
-def memory_browse(
-    time_from: str | None = None, time_to: str | None = None, limit: int = 20
-) -> dict[str, Any]:
-    """浏览窗口内的记忆条目（两周记的只读工具）。
-
-    `time_from` / `time_to` 缺省就用本次窗口边界；只返回列表信息，正文用 memory_open。
-    """
-    run = require()
-    entries = run.backend.fetch_entries(
-        run.cid,
-        since=_moment(time_from) or run.window_from,
-        until=_moment(time_to) or run.window_to,
-        limit=max(1, min(int(limit), 100)),
-    )
-    return {
-        "entries": [
-            {
-                "entry_id": entry.entry_id,
-                "kind": entry.kind,
-                "occurred_from": entry.occurred_from.isoformat(),
-                "brief": entry.brief or (entry.content or "")[:60],
-            }
-            for entry in entries
-        ]
-    }
-
-
-def memory_open(entry_id: str) -> dict[str, Any]:
-    """打开一条记忆的完整正文（两周记的只读工具）。"""
-    run = require()
-    entry = run.backend.get_entry(run.cid, entry_id)
-    if entry is None:
-        return {"error": f"没有这条记忆：{entry_id}"}
-    return {
-        "entry_id": entry.entry_id,
-        "kind": entry.kind,
-        "content": entry.content,
-        "brief": entry.brief,
-        "mood": entry.mood,
-        "occurred_from": entry.occurred_from.isoformat(),
-        "occurred_to": entry.occurred_to.isoformat() if entry.occurred_to else None,
-        "importance": entry.importance,
-        "source_ref": entry.source_ref,
-    }
-
-
-def memory_search(
-    query: str,
-    time_from: str | None = None,
-    time_to: str | None = None,
-    limit: int = 5,
-    scope: str = "refined",
-) -> dict[str, Any]:
-    """检索记忆（两周记的只读工具；时间范围默认本窗口）。
-
-    `scope="refined"` 查事件 / 两周记，`"raw"` 查原文块。维护会话里的检索**不算命中**，
-    不写库、不重置时钟、不计晋升（契约 §4.3）。
-    """
-    from ..recall.retrieve import retrieve
-
-    run = require()
-    items = retrieve(
-        run.backend,
-        run.cid,
-        query,
-        scope=scope,
-        limit=max(1, min(int(limit), 20)),
-        since=_moment(time_from) or run.window_from,
-        until=_moment(time_to) or run.window_to,
-    )
-    return {
-        "results": [
-            {
-                "id": item.item_id,
-                "kind": item.kind,
-                "content": item.content,
-                "occurred_from": item.occurred_from.isoformat(),
-                "sim": item.sim,
-            }
-            for item in items
-        ]
-    }
+# ------------------------------------------------------------------ 两周记
 
 
 def memory_write_fortnightly_journal(content: str) -> dict[str, Any]:
-    """写出两周记正文（两周记会话里唯一的写工具，必须调用）。
+    """写出两周记正文(两周记会话里唯一的写工具,必须调用)。
 
-    多次调用**完全覆盖**（最后一次是完整正文，不追加）；空正文算失败。
+    多次调用**完全覆盖**(最后一次是完整正文,不追加);空正文算失败。
     """
-    run = require()
+    run: MaintenanceRun = require()
     text = (content or "").strip()
     if not text:
-        return {"ok": False, "error": "两周记正文为空，请给出完整正文"}
+        return {"ok": False, "error": "两周记正文为空,请给出完整正文"}
     run.write_journal(text)
+    logger.debug(f"两周记写工具第 {run.journal_calls} 次调用({len(text)} 字)")
     return {
         "ok": True,
         "chars": len(text),
@@ -253,75 +144,13 @@ def memory_write_fortnightly_journal(content: str) -> dict[str, Any]:
 
 
 def fortnightly_tools() -> list[ToolSpec]:
-    """两周记维护会话的工具声明（`enabled=False`，不进主对话）。"""
+    """两周记专用的写工具声明(读工具复用主对话面)。"""
     return [
-        ToolSpec(
-            name="memory_browse",
-            description="浏览本窗口内的记忆条目（时间倒序）。用 memory_open 看正文。",
-            parameters={
-                "type": "object",
-                "properties": {
-                    "time_from": {
-                        "type": "string",
-                        "description": "起始时间（ISO8601，缺省本窗口）",
-                    },
-                    "time_to": {"type": "string", "description": "结束时间（ISO8601，缺省本窗口）"},
-                    "limit": {"type": "integer", "description": "最多几条（默认 20）"},
-                },
-            },
-            fn=memory_browse,
-            owner="memory",
-            enabled=False,
-            read_only=True,
-            concurrency_safe=True,
-        ),
-        ToolSpec(
-            name="memory_open",
-            description="打开一条记忆的完整正文与来源。",
-            parameters={
-                "type": "object",
-                "properties": {
-                    "entry_id": {"type": "string", "description": "memory_browse 给的 id"}
-                },
-                "required": ["entry_id"],
-            },
-            fn=memory_open,
-            owner="memory",
-            enabled=False,
-            read_only=True,
-            concurrency_safe=True,
-        ),
-        ToolSpec(
-            name="memory_search",
-            description=(
-                "检索记忆：refined 查事件与两周记，raw 查原文块。"
-                "时间范围默认本窗口。本会话的检索不计命中。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "query": {"type": "string"},
-                    "time_from": {
-                        "type": "string",
-                        "description": "起始时间（ISO8601，缺省本窗口）",
-                    },
-                    "time_to": {"type": "string", "description": "结束时间（ISO8601，缺省本窗口）"},
-                    "limit": {"type": "integer", "description": "最多几条（默认 5）"},
-                    "scope": {"type": "string", "enum": ["refined", "raw"]},
-                },
-                "required": ["query"],
-            },
-            fn=memory_search,
-            owner="memory",
-            enabled=False,
-            read_only=True,
-            concurrency_safe=True,
-        ),
         ToolSpec(
             name="memory_write_fortnightly_journal",
             description=(
-                "写出两周记正文。这是本次会话唯一的写工具，必须调用；"
-                "多次调用以最后一次为准（完全覆盖），不要追加。"
+                "写出两周记正文。这是本次会话唯一的写工具,必须调用;"
+                "多次调用以最后一次为准(完全覆盖),不要追加。"
             ),
             parameters={
                 "type": "object",
@@ -335,3 +164,13 @@ def fortnightly_tools() -> list[ToolSpec]:
             concurrency_safe=False,
         ),
     ]
+
+
+__all__ = [
+    "FORTNIGHTLY_TOOL_NAMES",
+    "MAINTENANCE_TOOL_NAMES",
+    "fortnightly_tools",
+    "maintenance_tools",
+    "memory_write_events",
+    "memory_write_fortnightly_journal",
+]

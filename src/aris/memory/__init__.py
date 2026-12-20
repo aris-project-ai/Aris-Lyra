@@ -44,15 +44,17 @@ def memory_tools() -> list:
     人物卡工具 `enabled=True`,受 `tools.toml` 开关控制。
     """
     from .maintain.tools import fortnightly_tools, maintenance_tools
-    from .tools import main_face_tools, notes_tools
+    from .tools import main_face_tools
 
-    return [*main_face_tools(), *notes_tools(), *maintenance_tools(), *fortnightly_tools()]
+    return [*main_face_tools(), *maintenance_tools(), *fortnightly_tools()]
 
 
 def register() -> None:
     """模块级注册（可关模块；serve.assemble 按开关显式调用）。"""
     from .maintain.extract import extract_service
     from .maintain.fortnightly import on_turn_finished
+    from .recall.spontaneous import fallback_context
+    from .recall.state import take_pending_recall
     from .service import MemoryService
     from .timeline import conversations as timeline_conversations
     from .timeline import recompute_service as timeline_recompute
@@ -68,6 +70,9 @@ def register() -> None:
     provide("memory.maintain.extract", extract_service)
     provide("memory.timeline.conversations", timeline_conversations)
     provide("memory.timeline.recompute", timeline_recompute)
+    provide("memory.fallback_context", fallback_context)
+    provide("memory.pending_recall", take_pending_recall)
+    provide("memory.identity_tips", service.identity_tips)
     # 轮末维护窗口：chat 每轮结束发事件，两周记在这里判定（串行队列内同步）
     subscribe("chat.turn_finished", on_turn_finished)
     logger.debug("模块已装配：memory")

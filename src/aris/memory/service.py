@@ -129,6 +129,27 @@ class MemoryService:
             logger.debug(f"读取角色记忆库绑定失败（{cid}）：{exc}")
         return None
 
+    def identity_tips(self, cid: str) -> list[str]:
+        """`memory.identity_tips`:昵称变更提示(只读;进程内去重)。
+
+        绑定不到记忆库时返回空:没有身份数据就没有提示。
+        """
+        from ..core import call
+        from .facts.identities import identity_tips
+        from .library.registry import open_library
+
+        library_id = self.library_for(cid)
+        if not library_id:
+            return []
+        try:
+            with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
+                if backend is None:
+                    return []
+                return identity_tips(backend, cid)
+        except Exception as exc:  # noqa: BLE001 —— 提示失败不影响对话
+            logger.debug(f"昵称提示读取失败（{cid}）：{exc}")
+            return []
+
     # ------------------------------------------------------------------ 内部
 
     def _full_library_count(self) -> int:
