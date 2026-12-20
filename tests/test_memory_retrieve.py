@@ -85,10 +85,10 @@ def test_refined_excludes_sealed_hidden_and_vanished(lite_db) -> None:
     """sealed/hidden 不进 refined；已消失（w_eff<8）的事件也不进。"""
     lite_db.insert_entries(
         [
-            _entry(kind="compact", content="季度预算总结", visibility="sealed"),
-            _entry(kind="compact", content="季度预算总结", visibility="hidden"),
+            _entry(kind="fortnightly_journal", content="季度预算总结", visibility="sealed"),
+            _entry(kind="fortnightly_journal", content="季度预算总结", visibility="hidden"),
             _entry(
-                kind="compact",
+                kind="fortnightly_journal",
                 content="季度预算总结",
                 preset="mid",
                 weight=128,
@@ -102,11 +102,13 @@ def test_refined_excludes_sealed_hidden_and_vanished(lite_db) -> None:
 
 def test_refined_private_is_retrievable(lite_db) -> None:
     """private 不进自动注入，但主动检索仍可查（契约 §4.4）。"""
-    lite_db.insert_entries([_entry(kind="compact", content="季度预算总结", visibility="private")])
+    lite_db.insert_entries(
+        [_entry(kind="fortnightly_journal", content="季度预算总结", visibility="private")]
+    )
     lite_db._conn.commit()
     items = retrieve(lite_db, "c1", "季度预算总结", scope="refined", now=NOW)
     assert len(items) == 1
-    assert items[0].kind == "compact"
+    assert items[0].kind == "fortnightly_journal"
 
 
 def test_refined_fortnightly_switch_gates_keyword_route(lite_db) -> None:
@@ -122,7 +124,7 @@ def test_refined_fortnightly_switch_gates_keyword_route(lite_db) -> None:
 
 def test_naive_now_is_accepted(lite_db) -> None:
     """调用方给 naive now（chat 就是这样）时按本地时区解释，不和库里的 aware 时间相减报错。"""
-    lite_db.insert_entries([_entry(kind="compact", content="季度预算总结")])
+    lite_db.insert_entries([_entry(kind="fortnightly_journal", content="季度预算总结")])
     lite_db._conn.commit()
     items = retrieve(lite_db, "c1", "季度预算总结", scope="refined", now=datetime.now())
     assert len(items) == 1
@@ -133,7 +135,7 @@ def test_refined_time_filter(lite_db) -> None:
     lite_db.insert_entries(
         [
             _entry(
-                kind="digest",
+                kind="fortnightly_journal",
                 content="季度预算回放",
                 occurred_from=NOW - timedelta(days=30),
                 last_reinforced_at=NOW,
@@ -267,7 +269,7 @@ def test_full_refined_keyword_uses_jieba(full_db) -> None:
                 entry_id="",
                 cid="c1",
                 preset="mid",
-                kind="compact",
+                kind="fortnightly_journal",
                 content="我们今天讨论了这个季度的预算安排",
                 occurred_from=NOW,
                 occurred_from_tz="Asia/Shanghai",

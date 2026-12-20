@@ -77,7 +77,7 @@ def test_fetch_filters_by_kind_and_window(db) -> None:
     db.insert_entries(
         [
             _entry(kind="event"),
-            _entry(kind="compact"),
+            _entry(kind="fortnightly_journal"),
             _entry(occurred_from=NOW - timedelta(days=30)),
         ]
     )

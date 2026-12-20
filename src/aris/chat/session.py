@@ -23,7 +23,7 @@ from loguru import logger
 
 from ..behavior import BehaviorRuntime, LoopEventType
 from ..behavior.runtime import get_runtime
-from ..core import call, has_service
+from ..core import call, emit, has_service
 from ..core.llm import LLMEngine, Message, MessageRole
 from ..core.llm.content import blocks_from_json
 from ..core.llm.errors import ContextOverflowError
@@ -620,6 +620,16 @@ class ChatSession:
                 self._history_seqs.pop()
                 self._session_pg_ok = False
                 yield "\n[系统] 本轮未保存"
+            else:
+                # 轮末维护窗口：回复已提交,两周记在这里判定(串行队列内同步)
+                emit(
+                    "chat.turn_finished",
+                    {
+                        "cid": self.cid,
+                        "model_id": self.model_id,
+                        "session_id": self._session.session_id,
+                    },
+                )
 
     # ------------------------------------------------------------------ compact
 
@@ -778,7 +788,7 @@ class ChatSession:
         return text
 
     def _persist_compact(self, summary: str, *, covers_upto_seq: int, seq: int) -> None:
-        """③ 双写：chat_messages 的 compact 行 + 记忆库的 compact 条目。"""
+        """③ 写会话历史的 compact 行（记忆库不再存总结：事件已覆盖记忆产物）。"""
         if self._session_pg_ok and self._session is not None:
             try:
                 with call("store.connect") as conn:

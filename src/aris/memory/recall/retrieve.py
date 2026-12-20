@@ -30,8 +30,9 @@ from ..decay import effective_for_preset, is_retrievable
 # refined 检索允许的可见性：private 可主动检索，sealed/hidden 不进 refined。
 _REFINED_VISIBILITY = ("normal", "private")
 # refined 关键词通路只查总结类产物（事件走向量，不重复查关键词）。
-_SUMMARY_KINDS = ("compact", "digest", "fortnightly_journal")
+# 记忆库只存两周记这一种总结（compact 摘要只留在会话历史）。
 _FORTNIGHTLY_KIND = "fortnightly_journal"
+_SUMMARY_KINDS = (_FORTNIGHTLY_KIND,)
 # refined 向量通路只查事件（唯一逐条向量化的提炼物）。
 _EVENT_KINDS = ("event",)
 
@@ -372,22 +373,24 @@ def _refined_routes(
                 cands.append(cand)
         if cands:
             routes.append(("entry_vector", cands))
-    # 总结 / 两周记关键词通路（时间直取也走这条：since/until 已在后端过滤）
-    try:
-        kw_hits = backend.search_entries_by_keyword(
-            cid, query, kinds=summary_kinds, limit=candidate_limit, since=since, until=until
-        )
-    except Exception as exc:  # noqa: BLE001 —— 关键词通路失败不拖垮整次检索，只降级
-        logger.warning(f"refined 关键词通路失败，降级为仅向量：{exc}")
-        kw_hits = []
-    kw_cands: list[_Candidate] = []
-    for entry, score in kw_hits:
-        cand = _entry_candidate(entry, now, route="entry_keyword")
-        if cand is not None:
-            cand.sims.append(float(score))
-            kw_cands.append(cand)
-    if kw_cands:
-        routes.append(("entry_keyword", kw_cands))
+    # 总结 / 两周记关键词通路（时间直取也走这条：since/until 已在后端过滤）。
+    # 空元组 = 一条都不许查；不能把它当「不过滤」传给后端（那会放出全部条目）。
+    if summary_kinds:
+        try:
+            kw_hits = backend.search_entries_by_keyword(
+                cid, query, kinds=summary_kinds, limit=candidate_limit, since=since, until=until
+            )
+        except Exception as exc:  # noqa: BLE001 —— 关键词通路失败不拖垮整次检索，只降级
+            logger.warning(f"refined 关键词通路失败，降级为仅向量：{exc}")
+            kw_hits = []
+        kw_cands: list[_Candidate] = []
+        for entry, score in kw_hits:
+            cand = _entry_candidate(entry, now, route="entry_keyword")
+            if cand is not None:
+                cand.sims.append(float(score))
+                kw_cands.append(cand)
+        if kw_cands:
+            routes.append(("entry_keyword", kw_cands))
     return routes
 
 

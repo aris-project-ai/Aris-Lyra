@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from loguru import logger
 
-from ..core import provide
+from ..core import provide, subscribe
 
 # memory 依赖的总线服务（本模块声明；serve 的 `services` 步骤启动时统一核验）
 REQUIRED_SERVICES: tuple[str, ...] = (
@@ -37,10 +37,17 @@ REQUIRED_SERVICES: tuple[str, ...] = (
 )
 
 
+def memory_tools() -> list:
+    """本模块的 agent 工具声明:抽取工具 + 两周记工具(全部 enabled=False)。"""
+    from .maintain.tools import fortnightly_tools, maintenance_tools
+
+    return [*maintenance_tools(), *fortnightly_tools()]
+
+
 def register() -> None:
     """模块级注册（可关模块；serve.assemble 按开关显式调用）。"""
     from .maintain.extract import extract_service
-    from .maintain.tools import maintenance_tools
+    from .maintain.fortnightly import on_turn_finished
     from .service import MemoryService
 
     service = MemoryService()
@@ -49,10 +56,11 @@ def register() -> None:
     provide("memory.libraries", service.libraries)
     provide("memory.inject_context", service.inject_context)
     provide("memory.library_for", service.library_for)
-    provide("memory.maintain.store_compact", service.store_compact)
     # 维护调用的工具面（enabled=False，不进主对话）；T15 再并入主对话工具
-    provide("memory.ai_tools", maintenance_tools)
+    provide("memory.ai_tools", memory_tools)
     provide("memory.maintain.extract", extract_service)
+    # 轮末维护窗口：chat 每轮结束发事件，两周记在这里判定（串行队列内同步）
+    subscribe("chat.turn_finished", on_turn_finished)
     logger.debug("模块已装配：memory")
 
 

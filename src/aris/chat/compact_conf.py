@@ -1,8 +1,8 @@
 """上下文压缩（compact）的可调参数（`<data>/config/compact.toml`）。
 
 归属 **chat** 而非 memory：压缩动作作用于**会话历史**（把真实历史收成一条
-`kind=compact` 的 `chat_messages` 行），记忆只是第二个消费者（同时落一份
-`memory_entries(kind=compact)`）。配置文件因此独立于 `memory.toml`。
+`kind=compact` 的 `chat_messages` 行）；记忆库不存总结（2026-12-20 定）。
+配置文件因此独立于 `memory.toml`。
 
 契约见 `docs/process/v1/S10-memory-character.md` §4.21（本文件只放参数，不重复规则）：
 

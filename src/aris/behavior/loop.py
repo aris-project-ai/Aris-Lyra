@@ -111,6 +111,7 @@ class AgentLoop:
         tool_context: ToolContext | None = None,
         error_text: str | None = None,
         maintenance: bool = False,
+        max_rounds: int | None = None,
     ) -> Iterator[LoopEvent]:
         """迭代执行循环，产出事件流。
 
@@ -120,13 +121,15 @@ class AgentLoop:
         maintenance：维护调用标记（事件抽取 / compact / 两周记）。跳过「请求前 compact 检查」、
         不计轮次统计、不触发新回合与 autorun（MEMORY §8）。当前 compact 检查与轮次统计
         尚未存在，标记先只透传记录，T10 起生效。
+        max_rounds：本次调用的轮数上限（覆盖实例默认）；维护调用用它收紧循环。
         """
         if maintenance:
             logger.debug("维护调用：跳过 compact 检查与轮次统计")
         work = list(messages)
         tools = self.registry.definitions() if tools_enabled else []
         last_usage: dict[str, int] | None = None
-        for _ in range(self.max_rounds):
+        rounds = self.max_rounds if max_rounds is None else max_rounds
+        for _ in range(rounds):
             base_request = ChatRequest(
                 model_id=model_id,
                 messages=work,

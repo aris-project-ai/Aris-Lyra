@@ -20,6 +20,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from loguru import logger
@@ -41,6 +42,16 @@ class MaintenanceRun:
     session_id: str | None = None
     buffer: list[dict[str, Any]] = field(default_factory=list)
     discarded: int = 0
+    # 两周记:只读工具的时间范围与写工具收集到的正文(多次调用 = 最后一次覆盖)
+    window_from: datetime | None = None
+    window_to: datetime | None = None
+    journal_text: str | None = None
+    journal_calls: int = 0
+
+    def write_journal(self, content: str) -> None:
+        """收下两周记正文;多次调用只留最后一次(契约:完全覆盖,不追加)。"""
+        self.journal_text = content
+        self.journal_calls += 1
 
     def add_events(self, events: list[dict[str, Any]]) -> int:
         """把一批事件收进缓冲,返回真正收下的条数。

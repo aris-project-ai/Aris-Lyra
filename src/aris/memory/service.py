@@ -129,47 +129,6 @@ class MemoryService:
             logger.debug(f"读取角色记忆库绑定失败（{cid}）：{exc}")
         return None
 
-    def store_compact(self, cid: str, content: str, *, occurred_from: Any = None) -> bool:
-        """`memory.maintain.store_compact`：把 compact 摘要落成记忆条目（不向量化）。
-
-        记忆库未绑定 / 不存在时记 debug 并返回 False——压缩本身归 chat，不因记忆缺席失败。
-        """
-        from datetime import UTC, datetime
-
-        from ..core import call
-        from .backends.base import EntryRow
-        from .library.registry import open_library
-
-        if not content.strip():
-            return False
-        library_id = self.library_for(cid)
-        if not library_id:
-            logger.debug(f"角色 {cid} 未绑定记忆库，compact 摘要只留在会话历史")
-            return False
-        moment = occurred_from or datetime.now(UTC)
-        with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
-            if backend is None:
-                return False
-            backend.insert_entries(
-                [
-                    EntryRow(
-                        entry_id="",
-                        cid=cid,
-                        preset="mid",  # compact 不参与 w_eff 排序，preset 只是 NOT NULL 的填充
-                        kind="compact",
-                        content=content,
-                        occurred_from=moment,
-                        last_reinforced_at=moment,
-                        schema_version="compact-v1",
-                    )
-                ]
-            )
-            if backend.backend == "lite":
-                backend._conn.commit()
-            else:
-                conn.commit()
-        return True
-
     # ------------------------------------------------------------------ 内部
 
     def _full_library_count(self) -> int:

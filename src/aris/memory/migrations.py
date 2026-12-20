@@ -809,6 +809,34 @@ def _v009_retrieval_indexes(conn: Any, ctx: MigrationContext) -> None:
     )
 
 
+# ---------------------------------------------------------------- 010 kind 收紧
+
+
+def _v010_kind_enum(conn: Any, ctx: MigrationContext) -> None:
+    """收紧 `memory_entries.kind`:去掉旧称 `digest` 与不再写入的 `compact`。
+
+    记忆库现在只产出两种条目:`event`(事件)与 `fortnightly_journal`(两周记)。
+    compact 摘要只留在会话历史(chat 的 `chat_messages`),不再进记忆库
+    (2026-12-20 定:已有事件,多一份总结只增维护成本与误解)。
+
+    full 的 CHECK 是建表时的内联约束,只能重建;lite 本来没有 kind CHECK,无需动表。
+    收紧前先确认没有旧值行:有就报错,不静默丢数据。
+    """
+    if not _is_full(ctx):
+        return
+    table = _table(ctx, "memory_entries")
+    row = conn.execute(
+        f"SELECT count(*) FROM {table} WHERE kind IN ('digest', 'compact')"
+    ).fetchone()
+    if row and int(row[0]):
+        raise RuntimeError(f"memory_entries 仍有 {row[0]} 条 kind=digest/compact,先人工处理再迁移")
+    conn.execute(f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS memory_entries_kind_check")
+    conn.execute(
+        f"ALTER TABLE {table} ADD CONSTRAINT memory_entries_kind_check"
+        " CHECK (kind IN ('event', 'fortnightly_journal'))"
+    )
+
+
 MIGRATIONS: tuple[MemoryMigration, ...] = (
     MemoryMigration(1, "library", _v001_library),
     MemoryMigration(2, "entries", _v002_entries),
@@ -819,6 +847,7 @@ MIGRATIONS: tuple[MemoryMigration, ...] = (
     MemoryMigration(7, "lite_fts", _v007_lite_fts),
     MemoryMigration(8, "chunks_tsv", _v008_chunks_tsv),
     MemoryMigration(9, "retrieval_indexes", _v009_retrieval_indexes),
+    MemoryMigration(10, "kind_enum", _v010_kind_enum),
 )
 
 # 最新结构版本（= MAX(version)；不另存一份 schema_version，避免两个真相）
