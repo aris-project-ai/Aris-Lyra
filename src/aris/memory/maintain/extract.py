@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -28,10 +28,13 @@ from loguru import logger
 from ...core import call
 from ...core.llm.message import Message, MessageRole
 from ...core.tools import ToolContext
-from ..backends.base import EntityRow, EntryRow, FactRow, MemoryBackend
+from ..backends.base import EntityRow, EntryRow, MemoryBackend
 from ..conf import get_memory_config
 from ..decay import FACT_DECAY, PRESETS, Preset
-from ..facts import predicates
+from ..facts import entities as entity_graph
+from ..facts import writer
+from ..facts.predicates import UnknownPredicate
+from ..facts.predicates import validate as validate_predicate
 from ..library.registry import open_library
 from .run import MaintenanceRun, activate
 from .tools import MAINTENANCE_TOOL_NAMES
@@ -258,15 +261,31 @@ def _resolve_entity(
     importance: float | None = None,
     seen_at: datetime,
 ) -> tuple[str, bool]:
-    """按名字找已有实体,没有就建一个;返回 `(entity_id, 是否新建)`。
+    """消歧后取实体 id,没匹配上就新建;返回 `(entity_id, 是否新建)`。
 
-    只做精确匹配(归一化在 T12 的消歧层):这里宁可裂卡也不把两个人并成一个。
+    `MEMORY.md` §5.3 四段:候选(blocking)→ 判定(决策模型或地板+偏移)→ 合并。
+    同名的多个候选若都判为同一实体,一并合并进第一个。
     """
-    existing = backend.find_entities_by_name(cid, name, limit=1)
-    if existing:
-        return existing[0].entity_id, False
     kind = entity_type if entity_type in _ENTITY_TYPES else "person"
-    score = 50 if importance is None else round(_clamp(importance, 0.0, 1.0) * 100)
+    candidates = entity_graph.find_candidates(backend, cid, name, entity_type=kind)
+    matches = [
+        candidate.entity
+        for candidate in candidates
+        if entity_graph.same_entity(name, candidate.entity.name, similarity=candidate.similarity)
+    ]
+    if matches:
+        canonical = matches[0]
+        others = [entity.entity_id for entity in matches[1:]]
+        if others:
+            entity_graph.merge_entities(backend, cid, canonical.entity_id, others, now=seen_at)
+            canonical = backend.get_entity(cid, canonical.entity_id) or canonical
+        if canonical.name != name and name not in canonical.aliases:
+            # 新叫法并进别名:下次靠 aliases 就能匹配上(lite 尤其只靠它)
+            backend.upsert_entity(
+                replace(canonical, aliases=[*canonical.aliases, name], last_seen=seen_at)
+            )
+        return canonical.entity_id, False
+    score = 30 if importance is None else round(_clamp(importance, 0.0, 1.0) * 100)
     entity_id = backend.upsert_entity(
         EntityRow(
             entity_id="",
@@ -374,8 +393,8 @@ def _write_event(
             logger.warning("事实缺 evidence(原话片段),丢弃")
             continue
         try:
-            predicate = predicates.validate(str(fact.get("predicate") or ""))
-        except predicates.UnknownPredicate as exc:
+            predicate = validate_predicate(str(fact.get("predicate") or ""))
+        except UnknownPredicate as exc:
             logger.warning(f"丢弃一条事实:{exc}")
             continue
         subject_id = _entity(str(fact.get("subject") or ""))
@@ -397,33 +416,23 @@ def _write_event(
         source_kind = str(fact.get("source") or "stated")
         if source_kind not in FACT_DECAY:
             source_kind = "stated"
-        if predicates.is_single_value(predicate):
-            for old in backend.active_facts(cid, subject_id=subject_id, predicates=(predicate,)):
-                # superseded_at 是系统时间(我们何时不再相信),不能用事件的世界时间冒充
-                superseded += backend.supersede_fact(cid, old.fact_id, when=datetime.now(UTC))
-        backend.insert_fact(
-            FactRow(
-                fact_id="",
-                cid=cid,
-                subject_id=subject_id,
-                predicate=predicate,
-                object_entity_id=object_entity_id,
-                object_literal=object_literal,
-                confidence=_clamp(fact.get("confidence"), 0.0, 1.0),
-                source_kind=source_kind,
-                evidence=evidence,
-                source_event_id=entry_id,
-                weight=FACT_DECAY[source_kind].weight,
-                valid_from=occurred_from,
-                last_reinforced_at=occurred_from,
-                valence=(
-                    _clamp(fact.get("valence"), -1.0, 1.0)
-                    if fact.get("valence") is not None
-                    else None
-                ),
-            )
+        _, confirmed = writer.write_fact(
+            backend,
+            cid,
+            subject_id=subject_id,
+            predicate=predicate,
+            object_entity_id=object_entity_id,
+            object_literal=object_literal,
+            confidence=_clamp(fact.get("confidence"), 0.0, 1.0),
+            source_kind=source_kind,
+            evidence=evidence,
+            source_event_id=entry_id,
+            valid_from=occurred_from,
+            valence=(
+                _clamp(fact.get("valence"), -1.0, 1.0) if fact.get("valence") is not None else None
+            ),
         )
-        fact_rows += 1
+        fact_rows += 0 if confirmed else 1
         links.add((subject_id, "subject"))
         if object_entity_id:
             links.add((object_entity_id, "object"))

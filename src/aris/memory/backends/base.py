@@ -288,6 +288,37 @@ class MemoryBackend(ABC):
         **不填 `valid_to`**——那是世界时间，不知道就不写（契约硬约束）。
         """
 
+    @abstractmethod
+    def get_fact(self, cid: str, fact_id: str) -> FactRow | None:
+        """按 id 取一条事实（含已 superseded 的，用于更正与审计）。"""
+
+    @abstractmethod
+    def confirm_fact(self, cid: str, fact_id: str, *, when: datetime) -> bool:
+        """事实再次被确认：`confirm_count += 1`、重置 `last_reinforced_at`（§5.2）。"""
+
+    @abstractmethod
+    def reassign_facts(self, cid: str, from_entity: str, to_entity: str) -> int:
+        """实体合并：把事实的主体 / 对象从旧实体改绑到 canonical，返回改动的行数。"""
+
+    @abstractmethod
+    def reassign_identities(self, cid: str, from_entity: str, to_entity: str) -> int:
+        """实体合并：把平台身份改绑到 canonical（`MEMORY.md` §5.3 第 4 步）。"""
+
+    @abstractmethod
+    def reassign_event_entities(self, from_entity: str, to_entity: str) -> int:
+        """实体合并：把事件↔实体关联改绑到 canonical（重复的丢）。"""
+
+    @abstractmethod
+    def delete_entity(self, cid: str, entity_id: str) -> bool:
+        """删掉被合并的实体行（只在该实体的引用都已改绑后调用）。"""
+
+    @abstractmethod
+    def list_identities(self, cid: str, entity_id: str | None = None) -> list[dict[str, Any]]:
+        """列平台身份（可限定实体）；用于合并时的来源标注与昵称提示。
+
+        每项至少含 `platform` / `account_id` / `user_id` / `nickname`。
+        """
+
     # ------------------------------------------------------------ 语义块
 
     @abstractmethod

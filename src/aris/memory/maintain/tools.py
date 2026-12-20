@@ -71,28 +71,6 @@ _EVENT_SCHEMA: dict[str, Any] = {
 }
 
 
-def memory_find_person(name: str, limit: int = 5) -> dict[str, Any]:
-    """按名字或别名查已认识的人(维护工具)。
-
-    返回 `entity_id` / 名字 / 重要度 / 别名:模型写实体前先看有没有同一个人。
-    """
-    run = require()
-    entities = run.backend.find_entities_by_name(
-        run.cid, name, types=("person",), limit=max(1, int(limit))
-    )
-    return {
-        "entities": [
-            {
-                "entity_id": entity.entity_id,
-                "name": entity.name,
-                "importance": entity.importance,
-                "aliases": list(entity.aliases),
-            }
-            for entity in entities
-        ]
-    }
-
-
 def memory_write_events(events: list[dict[str, Any]]) -> dict[str, Any]:
     """把一批事件写进本次维护的缓冲(维护工具)。
 
@@ -113,26 +91,6 @@ def memory_write_events(events: list[dict[str, Any]]) -> dict[str, Any]:
 def maintenance_tools() -> list[ToolSpec]:
     """维护调用的工具声明(`memory.ai_tools` 的一部分;`enabled=False` 不进主对话)。"""
     return [
-        ToolSpec(
-            name="memory_find_person",
-            description=(
-                "按名字或别名查已认识的人,返回 entity_id、重要度、别名。"
-                "写实体前先调用它查重,避免把同一个人写成两个。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string", "description": "人名或昵称"},
-                    "limit": {"type": "integer", "description": "最多返回几个(默认 5)"},
-                },
-                "required": ["name"],
-            },
-            fn=memory_find_person,
-            owner="memory",
-            enabled=False,
-            read_only=True,
-            concurrency_safe=True,
-        ),
         ToolSpec(
             name="memory_write_events",
             description=(
@@ -161,7 +119,6 @@ __all__ = [
     "fortnightly_tools",
     "maintenance_tools",
     "memory_browse",
-    "memory_find_person",
     "memory_open",
     "memory_search",
     "memory_write_events",

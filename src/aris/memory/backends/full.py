@@ -479,6 +479,76 @@ class FullBackend(MemoryBackend):
         )
         return cur.rowcount or 0
 
+    def get_fact(self, cid: str, fact_id: str) -> FactRow | None:
+        with self._conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                f"SELECT * FROM {self._t('memory_facts')} WHERE cid = %s AND fact_id = %s",
+                (cid, fact_id),
+            )
+            row = cur.fetchone()
+        return fact_from_row(dict(row)) if row else None
+
+    def confirm_fact(self, cid: str, fact_id: str, *, when: datetime) -> bool:
+        cur = self._conn.execute(
+            f"UPDATE {self._t('memory_facts')}"
+            " SET confirm_count = confirm_count + 1, last_reinforced_at = %s"
+            " WHERE cid = %s AND fact_id = %s",
+            (when, cid, fact_id),
+        )
+        return (cur.rowcount or 0) > 0
+
+    def reassign_facts(self, cid: str, from_entity: str, to_entity: str) -> int:
+        facts = self._t("memory_facts")
+        first = self._conn.execute(
+            f"UPDATE {facts} SET subject_id = %s WHERE cid = %s AND subject_id = %s",
+            (to_entity, cid, from_entity),
+        )
+        second = self._conn.execute(
+            f"UPDATE {facts} SET object_entity_id = %s WHERE cid = %s AND object_entity_id = %s",
+            (to_entity, cid, from_entity),
+        )
+        return (first.rowcount or 0) + (second.rowcount or 0)
+
+    def reassign_identities(self, cid: str, from_entity: str, to_entity: str) -> int:
+        cur = self._conn.execute(
+            f"UPDATE {self._t('memory_identities')} SET entity_id = %s"
+            " WHERE cid = %s AND entity_id = %s",
+            (to_entity, cid, from_entity),
+        )
+        return cur.rowcount or 0
+
+    def reassign_event_entities(self, from_entity: str, to_entity: str) -> int:
+        links = self._t("memory_event_entities")
+        inserted = self._conn.execute(
+            f"INSERT INTO {links} (event_id, entity_id, role)"
+            f" SELECT event_id, %s, role FROM {links} WHERE entity_id = %s"
+            " ON CONFLICT DO NOTHING",
+            (to_entity, from_entity),
+        )
+        self._conn.execute(f"DELETE FROM {links} WHERE entity_id = %s", (from_entity,))
+        return inserted.rowcount or 0
+
+    def delete_entity(self, cid: str, entity_id: str) -> bool:
+        cur = self._conn.execute(
+            f"DELETE FROM {self._t('memory_entities')} WHERE cid = %s AND entity_id = %s",
+            (cid, entity_id),
+        )
+        return (cur.rowcount or 0) > 0
+
+    def list_identities(self, cid: str, entity_id: str | None = None) -> list[dict[str, Any]]:
+        sql = (
+            f"SELECT platform, account_id, user_id, nickname, first_seen, last_seen"
+            f" FROM {self._t('memory_identities')} WHERE cid = %s"
+        )
+        params: list[Any] = [cid]
+        if entity_id is not None:
+            sql += " AND entity_id = %s"
+            params.append(entity_id)
+        sql += " ORDER BY last_seen DESC"
+        with self._conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(sql, params)
+            return [dict(row) for row in cur.fetchall()]
+
     # ------------------------------------------------------------ 语义块
 
     def insert_chunks(self, chunks: list[ChunkRow]) -> list[str]:

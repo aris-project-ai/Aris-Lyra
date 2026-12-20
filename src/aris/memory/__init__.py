@@ -38,10 +38,15 @@ REQUIRED_SERVICES: tuple[str, ...] = (
 
 
 def memory_tools() -> list:
-    """本模块的 agent 工具声明:抽取工具 + 两周记工具(全部 enabled=False)。"""
-    from .maintain.tools import fortnightly_tools, maintenance_tools
+    """本模块的 agent 工具声明:主对话人物卡工具 + 维护专用工具。
 
-    return [*maintenance_tools(), *fortnightly_tools()]
+    维护工具 `enabled=False`(主对话看不到,只在维护会话经白名单放行);
+    人物卡工具 `enabled=True`,受 `tools.toml` 开关控制。
+    """
+    from .maintain.tools import fortnightly_tools, maintenance_tools
+    from .tools import main_face_tools
+
+    return [*main_face_tools(), *maintenance_tools(), *fortnightly_tools()]
 
 
 def register() -> None:

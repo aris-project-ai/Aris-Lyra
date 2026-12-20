@@ -10,8 +10,40 @@
 
 from __future__ import annotations
 
-SINGLE_VALUE: tuple[str, ...] = ("name", "called_as", "birthday", "lives_in", "works_at")
-MULTI_VALUE: tuple[str, ...] = ("likes", "dislikes", "knows", "promised", "feels_about")
+from enum import StrEnum
+
+
+class Predicate(StrEnum):
+    """事实谓词(单值 5 个 + 多值 5 个)。"""
+
+    # 单值:同主体同谓词只留一条 active
+    NAME = "name"
+    CALLED_AS = "called_as"
+    BIRTHDAY = "birthday"
+    LIVES_IN = "lives_in"
+    WORKS_AT = "works_at"
+    # 多值:并存
+    LIKES = "likes"
+    DISLIKES = "dislikes"
+    KNOWS = "knows"
+    PROMISED = "promised"
+    FEELS_ABOUT = "feels_about"
+
+
+SINGLE_VALUE: tuple[str, ...] = (
+    Predicate.NAME,
+    Predicate.CALLED_AS,
+    Predicate.BIRTHDAY,
+    Predicate.LIVES_IN,
+    Predicate.WORKS_AT,
+)
+MULTI_VALUE: tuple[str, ...] = (
+    Predicate.LIKES,
+    Predicate.DISLIKES,
+    Predicate.KNOWS,
+    Predicate.PROMISED,
+    Predicate.FEELS_ABOUT,
+)
 PREDICATES: tuple[str, ...] = SINGLE_VALUE + MULTI_VALUE
 
 
@@ -36,6 +68,7 @@ __all__ = [
     "MULTI_VALUE",
     "PREDICATES",
     "SINGLE_VALUE",
+    "Predicate",
     "UnknownPredicate",
     "is_single_value",
     "validate",

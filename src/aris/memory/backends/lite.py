@@ -466,6 +466,65 @@ class LiteBackend(MemoryBackend):
         )
         return cur.rowcount or 0
 
+    def get_fact(self, cid: str, fact_id: str) -> FactRow | None:
+        row = self._conn.execute(
+            "SELECT * FROM memory_facts WHERE cid = ? AND fact_id = ?", (cid, fact_id)
+        ).fetchone()
+        return fact_from_row(dict(row)) if row else None
+
+    def confirm_fact(self, cid: str, fact_id: str, *, when: datetime) -> bool:
+        cur = self._conn.execute(
+            "UPDATE memory_facts SET confirm_count = confirm_count + 1, last_reinforced_at = ?"
+            " WHERE cid = ? AND fact_id = ?",
+            (dialect.to_iso(when), cid, fact_id),
+        )
+        return (cur.rowcount or 0) > 0
+
+    def reassign_facts(self, cid: str, from_entity: str, to_entity: str) -> int:
+        first = self._conn.execute(
+            "UPDATE memory_facts SET subject_id = ? WHERE cid = ? AND subject_id = ?",
+            (to_entity, cid, from_entity),
+        )
+        second = self._conn.execute(
+            "UPDATE memory_facts SET object_entity_id = ? WHERE cid = ? AND object_entity_id = ?",
+            (to_entity, cid, from_entity),
+        )
+        return (first.rowcount or 0) + (second.rowcount or 0)
+
+    def reassign_identities(self, cid: str, from_entity: str, to_entity: str) -> int:
+        cur = self._conn.execute(
+            "UPDATE memory_identities SET entity_id = ? WHERE cid = ? AND entity_id = ?",
+            (to_entity, cid, from_entity),
+        )
+        return cur.rowcount or 0
+
+    def reassign_event_entities(self, from_entity: str, to_entity: str) -> int:
+        inserted = self._conn.execute(
+            "INSERT OR IGNORE INTO memory_event_entities (event_id, entity_id, role)"
+            " SELECT event_id, ?, role FROM memory_event_entities WHERE entity_id = ?",
+            (to_entity, from_entity),
+        )
+        self._conn.execute("DELETE FROM memory_event_entities WHERE entity_id = ?", (from_entity,))
+        return inserted.rowcount or 0
+
+    def delete_entity(self, cid: str, entity_id: str) -> bool:
+        cur = self._conn.execute(
+            "DELETE FROM memory_entities WHERE cid = ? AND entity_id = ?", (cid, entity_id)
+        )
+        return (cur.rowcount or 0) > 0
+
+    def list_identities(self, cid: str, entity_id: str | None = None) -> list[dict[str, Any]]:
+        sql = (
+            "SELECT platform, account_id, user_id, nickname, first_seen, last_seen"
+            " FROM memory_identities WHERE cid = ?"
+        )
+        params: list[Any] = [cid]
+        if entity_id is not None:
+            sql += " AND entity_id = ?"
+            params.append(entity_id)
+        sql += " ORDER BY last_seen DESC"
+        return [dict(row) for row in self._conn.execute(sql, params).fetchall()]
+
     # ------------------------------------------------------------ 语义块
 
     def insert_chunks(self, chunks: list[ChunkRow]) -> list[str]:
