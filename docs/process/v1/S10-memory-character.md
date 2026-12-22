@@ -138,7 +138,7 @@
 | T17 | **CLI**：`aris memory …` / `aris character …`（能力 ≥ 前端） | `cli/commands/` | B |
 | T18 | **WebUI**：`/memory`（人物/统计/More）+ `/history`（两视图） | `webui/` | B |
 | T19 | **多角色隔离**：独立会话 + 独立队列 + 互不串 | `chat/`、`character/` | A+B |
-| T20 | **验收与契约同步** | — | A+B |
+| T20 | **验收与契约同步**；逐条核验是否符合 `AGENTS.md` 要求，尤其**可维护性**(重复、大文件、边界、测试) | — | A+B |
 | T21 | **回归样例与测试成本口径**（`MEMORY.md` §11）：抽取回归样例（正例条数/要点对上、反例 0 条）**默认不进 CI、本地手动跑**；PG / embedding 类集成测试**只在 beta / 正式渠道跑**，alpha 不跑、fork PR 不跑 | 测试与 CI | A+B |
 
 **依赖顺序**：T1 → T1b → T2 → T3 → T4（纯函数先钉死曲线）→ T5/T6 → T7 → T8/T8b → T9 → T10 → T11
