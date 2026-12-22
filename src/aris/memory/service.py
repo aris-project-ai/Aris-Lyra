@@ -113,6 +113,22 @@ class MemoryService:
 
         return library_id_for(cid)
 
+    def library_location(self, library_id: str) -> dict[str, Any]:
+        """`memory.library_location`：库的物理位置（给备份等外部模块用）。
+
+        只回答「在哪」：backend / schema / sqlite 文件路径，由 `layout` 推导。
+        打开顺序是先 lite 文件、再 PG schema，所以文件存在即视为 lite。
+        """
+        from .library.layout import locate
+
+        location = locate(library_id)
+        return {
+            "library_id": location.library_id,
+            "backend": "lite" if location.exists_lite else "full",
+            "schema": location.schema,
+            "sqlite_path": str(location.sqlite),
+        }
+
     def identity_tips(self, cid: str) -> list[str]:
         """`memory.identity_tips`:昵称变更提示(只读;进程内去重)。
 

@@ -94,7 +94,9 @@ def _dump_major(binary: Path) -> str | None:
     return _major(parts[-1]) if parts else None
 
 
-def dump_external(env: PgEnv | None = None, *, target: Path) -> DbDumpResult:
+def dump_external(
+    env: PgEnv | None = None, *, target: Path, schema: str | None = None
+) -> DbDumpResult:
     """把外部库导出成 `db.dump`（`pg_dump -Fc`）。
 
     版本不匹配 / 找不到 `pg_dump` 时返回 `kind=none`，由调用方在 manifest 里记
@@ -122,8 +124,13 @@ def dump_external(env: PgEnv | None = None, *, target: Path) -> DbDumpResult:
         )
 
     target.parent.mkdir(parents=True, exist_ok=True)
+    command = [str(binary), "-Fc", "-f", str(target)]
+    if schema:
+        # 只导一个 schema(记忆库级快照):不打包别人的库
+        command.append(f"--schema={schema}")
+    command.append(target_env.dsn)
     proc = subprocess.run(
-        [str(binary), "-Fc", "-f", str(target), target_env.dsn],
+        command,
         capture_output=True,
         text=True,
         timeout=DUMP_TIMEOUT,

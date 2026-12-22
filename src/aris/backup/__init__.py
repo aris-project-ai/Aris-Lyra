@@ -90,6 +90,46 @@ def _dir() -> str:
     return str(backups_dir())
 
 
+# ---------------------------------------------------------------- 记忆库级快照
+
+
+def _snapshot(library_id: str, notes: str = "") -> dict[str, Any]:
+    """总线服务：给单个记忆库打快照（部分备份）。"""
+    from .library_snapshot import snapshot_library
+
+    info = snapshot_library(library_id, notes=notes)
+    return {
+        "path": str(info.path),
+        "library_id": info.library_id,
+        "backend": info.backend,
+        "size_bytes": info.size_bytes,
+    }
+
+
+def _snapshots(library_id: str | None = None) -> list[dict[str, Any]]:
+    """总线服务：列记忆库快照。"""
+    from .library_snapshot import list_snapshots
+
+    return [
+        {
+            "path": str(item.path),
+            "library_id": item.library_id,
+            "backend": item.backend,
+            "created_at": item.created_at.isoformat(),
+            "size_bytes": item.size_bytes,
+            "notes": item.notes,
+        }
+        for item in list_snapshots(library_id)
+    ]
+
+
+def _restore_snapshot(library_id: str, package: str) -> dict[str, Any]:
+    """总线服务：用快照恢复记忆库（危险；要求应用已停止）。"""
+    from .library_snapshot import restore_snapshot
+
+    return restore_snapshot(library_id, package)
+
+
 def register() -> None:
     """注册 backup 的总线服务（由组装根按模块开关显式调用）。"""
     from ..core import provide
@@ -100,6 +140,9 @@ def register() -> None:
     provide("backup.delete", _delete)
     provide("backup.verify", _verify)
     provide("backup.dir", _dir)
+    provide("backup.snapshot", _snapshot)
+    provide("backup.snapshots", _snapshots)
+    provide("backup.restore_snapshot", _restore_snapshot)
 
 
 __all__ = [

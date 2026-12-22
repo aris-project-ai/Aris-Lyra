@@ -4,7 +4,7 @@
 
     先备份 → 停写 → 转换 → 校验 → 恢复
 
-- **先备份**:经 `backup.create`;备份模块不可用就**拒绝执行**(互转不可逆,不静默跳过);
+- **先备份**:经 `backup.snapshot`(库级快照,不停库);备份模块不可用就**拒绝执行**;
 - **停写**:持 `<data>/state/instance.lock`(与 reindex 同一把),应用在跑就拒绝;
 - **转换**:源库导出成 **JSONL**(每行一条 + `_table`),再导入目标存储;
   **保持同一个 `library_id`**(角色绑定不用改);full 目标最后重建向量,
@@ -140,31 +140,52 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
 # ------------------------------------------------------------------ 目标写入
 
 
+def _adapt(column: str, value: Any, backend: str) -> tuple[str, Any]:
+    """中性值 → (占位符, 目标值)。类型矩阵集中在这里,别散到调用点。
+
+    | 中性值 | lite 目标 | full 目标 |
+    |---|---|---|
+    | datetime | ISO8601 字符串 | datetime 原样 |
+    | bool | 0 / 1 | bool |
+    | dict / list | JSON 文本 | JSON 文本 + `::jsonb` |
+    | 其它 | 原样 | 原样 |
+    """
+    if backend == BACKEND_LITE:
+        if isinstance(value, datetime):
+            return "?", dialect.to_iso(value)
+        if isinstance(value, bool):
+            return "?", int(value)
+        if isinstance(value, (dict, list)):
+            return "?", json.dumps(value, ensure_ascii=False)
+        return "?", value
+    if column in _JSON_COLUMNS:
+        return "%s::jsonb", value
+    if column in _BOOL_COLUMNS:
+        # SQLite 的布尔是 0/1,PG boolean 不收 smallint
+        return "%s", bool(value)
+    return "%s", value
+
+
 def _write_row(conn: Any, backend: str, schema: str | None, table: str, row: dict) -> None:
     columns = list(row)
     if not columns:
         return
-    values = list(row.values())
+    marks: list[str] = []
+    values: list[Any] = []
+    for column in columns:
+        mark, value = _adapt(column, row[column], backend)
+        marks.append(mark)
+        values.append(value)
     if backend == BACKEND_LITE:
-        marks = ",".join("?" * len(columns))
         conn.execute(
-            f"INSERT OR REPLACE INTO {table} ({','.join(columns)}) VALUES ({marks})",
+            f"INSERT OR REPLACE INTO {table} ({','.join(columns)}) VALUES ({','.join(marks)})",
             values,
         )
         return
-    marks: list[str] = []
-    converted = []
-    for column, value in zip(columns, values, strict=True):
-        if column in _JSON_COLUMNS:
-            marks.append("%s::jsonb")
-        else:
-            marks.append("%s")
-        # SQLite 的布尔是 0/1,PG boolean 不收 smallint
-        converted.append(bool(value) if column in _BOOL_COLUMNS else value)
     column_sql = ", ".join(f'"{column}"' for column in columns)
     conn.execute(
         f'INSERT INTO "{schema}"."{table}" ({column_sql}) VALUES ({", ".join(marks)})',
-        converted,
+        values,
     )
 
 
@@ -177,6 +198,7 @@ def convert_library(
     *,
     conn: Any = None,
     backup_notes: str = "",
+    backup: bool = True,
 ) -> dict[str, Any]:
     """把一个记忆库转到另一种后端(保持 `library_id`)。
 
@@ -190,7 +212,7 @@ def convert_library(
         raise ConvertError(f"记忆库不存在或未初始化:{lib}")
     if found.backend == to_backend:
         raise ConvertError(f"记忆库已经是 {to_backend},无需转换")
-    if not has_service("backup.create"):
+    if backup and not has_service("backup.snapshot"):
         raise ConvertError("备份模块不可用:互转不可逆,必须先启用备份再转换")
     if to_backend == BACKEND_FULL and conn is None:
         raise ConvertError("转到 full 需要 PG 连接")
@@ -201,8 +223,14 @@ def convert_library(
     target_lite = None
     source_dropped = False
     try:
-        backup = call("backup.create", notes=backup_notes or f"convert {lib} → {to_backend}")
-        logger.info(f"互转前备份完成:{backup.get('path') if isinstance(backup, dict) else backup}")
+        if backup:
+            # 库级快照(部分备份):只备份这一个记忆库,不用停 PG
+            done = call(
+                "backup.snapshot", lib, notes=backup_notes or f"convert {lib} → {to_backend}"
+            )
+            logger.info(f"互转前备份完成:{done.get('path') if isinstance(done, dict) else done}")
+        else:
+            logger.info("调用方已完成互转前备份,跳过内部备份")
         with tempfile.TemporaryDirectory(prefix="aris-convert-") as tmp:
             jsonl = Path(tmp) / "memory.jsonl"
             counts = export_jsonl(conn, lib, found.backend, jsonl)

@@ -105,7 +105,7 @@ def env(tmp_path, monkeypatch):
 @pytest.fixture
 def fake_call(monkeypatch):
     def _call(name, *args, **kwargs):
-        if name == "backup.create":
+        if name == "backup.snapshot":
             return {"path": "/tmp/fake-backup.tar.zst"}
         if name == "inference.embed.identity":
             return {"provider": "local", "model": "m", "revision": "r", "similarity_floor": 0.0}
