@@ -100,6 +100,30 @@ def _active_days(cid: str, since: datetime | None, until: datetime) -> int:
     return len(days)
 
 
+def _global_default_model() -> str | None:
+    """providers.toml 的全局默认模型（memory 可 import core）。"""
+    try:
+        from ...core.llm.config import load_providers
+        from ...infra.settings import get_settings
+
+        return load_providers(get_settings().llm_providers_file).default_model or None
+    except Exception as exc:  # noqa: BLE001
+        logger.debug(f"读取全局默认模型失败：{exc}")
+        return None
+
+
+def _journal_model(cid: str) -> str | None:
+    """两周记模型解析链:角色两周记模型 → 角色模型 → 全局两周记 → 全局默认。"""
+    cfg = get_memory_config()
+    candidates: list[str | None] = []
+    if has_service("character.fortnightly_model"):
+        candidates.append(call("character.fortnightly_model", cid))
+    if has_service("character.model"):
+        candidates.append(call("character.model", cid))
+    candidates.extend([cfg.fortnightly.model or None, _global_default_model()])
+    return next((ref for ref in candidates if ref), None)
+
+
 def _is_dense(cid: str, now: datetime) -> bool:
     """最近 5 分钟内真人消息 > 15 条 = 密集,本轮跳过。"""
     recent = _human_since(cid, now - DENSE_WINDOW, now)
@@ -217,7 +241,10 @@ def maybe_run(
         try:
             with activate(run):
                 _journal_loop(
-                    run, model_id=model_id, runner=runner, max_rounds=cfg.fortnightly.max_rounds
+                    run,
+                    model_id=_journal_model(cid) or model_id,
+                    runner=runner,
+                    max_rounds=cfg.fortnightly.max_rounds,
                 )
         except Exception as exc:  # noqa: BLE001 —— 两周记失败只 warning
             logger.warning(f"两周记维护调用失败:{type(exc).__name__}: {exc}")

@@ -61,5 +61,6 @@ hits_retention_days = 90     # memory_hits 保留天数（晋升窗口只有 30 
 # --- 两周记 ---
 [fortnightly]
 enabled = true               # 总开关：关掉 = 不生成、不注入、检索也不再命中
+model = ""                   # 两周记专用模型（空 = 角色两周记模型 → 角色模型 → 这里的全局两周记模型 → 全局默认）
 max_rounds = 6               # 维护循环轮数上限
 max_chars = 1200             # 正文长度上限

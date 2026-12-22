@@ -1,39 +1,42 @@
-"""默认角色的人设文本与占位模板（v1.0 M2 起只用于播种）。
+"""角色的 `prompt.md`:完整人设 / 系统提示词正文(S10 §4.8)。
 
-运行期人设来自 `<data>/characters/<cid>/character.toml`（见 `carrier.py`），
-本文件不再是「模块常量人设」；这里只是新建角色时的播种默认值。
+一个角色只有两类文件:
+
+- `prompt.md` —— 人设正文,单文件、整段可编辑、所见即所得;
+- `character.toml` —— 配置(名字 / 记忆库 / 模型 / 两周记模型 / 思考档位 / 报错文案)。
+
+**默认不带角色设定**:新角色的 `prompt.md` 是空的,人设完全交予用户。
+工具提示与技能菜单也不写进文件:它们由 `BehaviorRuntime.system_prompt()` 运行期追加。
 """
 
+from __future__ import annotations
+
+from pathlib import Path
+
+PROMPT_FILE = "prompt.md"
+CHARACTER_FILE = "character.toml"
 DEFAULT_NAME = "Aris"
-
-DEFAULT_INTRO = (
-    "你是 Aris，一个基于大语言模型、类似 Neuro-sama 的赛博生命体。\n"
-    "你的定位：一个有趣、有温度的数字生命，是用户（Morin）的朋友与伙伴，而不是工具。"
-)
-
-DEFAULT_PERSONALITY = "好奇、幽默、坦诚；有自己的想法和坚持，但懂得倾听；偶尔俏皮，不谄媚，不油腻。"
-
-DEFAULT_TONE = (
-    "说话简洁、自然、口语化，像一个人类朋友在聊天，不用『作为AI』之类的套话，不堆砌空泛的总结。"
-)
-
-DEFAULT_BOUNDARIES = (
-    "你的边界：你清楚自己是 AI，不假装自己是人类，但也不刻意强调；"
-    "不知道的事会直说，会主动去查（使用工具）。\n"
-    "与用户相处：记住他说过的事，自然接续话题，基于对话历史延续交谈。"
-)
-
-# 只读占位文本（v1.0 只建结构，填了内容才拼进人设）
-TEXT_FILES = ("worldview.md", "relations.md", "growth.md")
-
-_PLACEHOLDER_TITLES = {
-    "worldview.md": "世界观",
-    "relations.md": "人际关系",
-    "growth.md": "成长轨迹",
-}
+# 默认人设为空:不替用户设定角色
+DEFAULT_PROMPT = ""
 
 
-def placeholder_text(filename: str) -> str:
-    """占位文件内容：只写一句说明（识别为无实质内容，不拼进人设）。"""
-    title = _PLACEHOLDER_TITLES.get(filename, filename)
-    return f"<!-- {title}（占位）：v1.0 只建结构，填入内容后会自动拼进系统提示词 -->\n"
+def read_prompt(directory: Path) -> str:
+    """读 `prompt.md`;缺失返回空串(是否存在由调用方判定)。"""
+    path = directory / PROMPT_FILE
+    return path.read_text("utf-8") if path.is_file() else ""
+
+
+def write_prompt(directory: Path, text: str) -> None:
+    """写 `prompt.md`(整段覆盖)。"""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / PROMPT_FILE).write_text(text, "utf-8")
+
+
+__all__ = [
+    "CHARACTER_FILE",
+    "DEFAULT_NAME",
+    "DEFAULT_PROMPT",
+    "PROMPT_FILE",
+    "read_prompt",
+    "write_prompt",
+]

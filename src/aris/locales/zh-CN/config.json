@@ -280,6 +280,8 @@
   "config.memory.storage.hits_retention_days.desc": "检索命中记录保留天数，用于统计",
   "config.memory.fortnightly.enabled.label": "启用两周记",
   "config.memory.fortnightly.enabled.desc": "总开关：关掉则不生成、不注入、也不再被检索命中",
+  "config.memory.fortnightly.model.label": "两周记模型",
+  "config.memory.fortnightly.model.desc": "空 = 角色两周记模型 → 角色模型 → 全局默认",
   "config.memory.fortnightly.max_rounds.label": "两周记轮数上限",
   "config.memory.fortnightly.max_rounds.desc": "生成两周记的维护循环最多跑几轮",
   "config.memory.fortnightly.max_chars.label": "两周记字数上限",

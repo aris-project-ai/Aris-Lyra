@@ -30,6 +30,25 @@ from .meta import BACKEND_FULL, BACKEND_LITE
 _lite_cache: dict[str, Any] = {}
 
 
+def library_id_for(cid: str) -> str | None:
+    """cid → 记忆库 id（绑定写在 `character.toml` 的 `library_id`）。
+
+    没有绑定 = `uninitialized`（不是错误）。角色模块缺席时返回 None。
+    """
+    from ...core import call, has_service
+
+    if not has_service("character.list"):
+        return None
+    for role in call("character.list") or []:
+        role_cid = role.get("cid") if isinstance(role, dict) else getattr(role, "cid", None)
+        if role_cid != cid:
+            continue
+        if isinstance(role, dict):
+            return role.get("library_id")
+        return getattr(role, "library_id", None)
+    return None
+
+
 def _ensure_lite_upgraded(backend: Any, library_id: str) -> None:
     """lite 打开后确认结构最新（只对落后于代码的库跑迁移）。"""
     ctx = MigrationContext(backend=BACKEND_LITE, embedding_dim=0)
@@ -83,4 +102,4 @@ def close_all() -> None:
     _lite_cache.clear()
 
 
-__all__ = ["close_all", "open_library"]
+__all__ = ["close_all", "library_id_for", "open_library"]

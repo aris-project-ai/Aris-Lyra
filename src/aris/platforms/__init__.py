@@ -20,6 +20,25 @@ from loguru import logger
 from ..core import provide
 
 
+def _accounts() -> list[dict[str, object]]:
+    """`platforms.accounts`:已配置账号的只读视图(id / cid / 类型 / 开关)。
+
+    角色侧用它现算平台绑定(`character.platform_ids`),不存镜像。
+    """
+    from .config import load_platforms
+
+    return [
+        {
+            "id": account.id,
+            "cid": account.cid,
+            "type": account.type,
+            "name": account.name,
+            "enabled": account.enabled,
+        }
+        for account in load_platforms().accounts
+    ]
+
+
 def register() -> None:
     """模块级注册（可关模块；serve.assemble 按开关显式调用）。"""
     from .manager import PlatformsManager
@@ -33,6 +52,7 @@ def register() -> None:
     provide("platforms.status", manager.status)
     provide("platforms.send", manager.send)
     provide("platforms.ai_tools", manager.tool_specs)
+    provide("platforms.accounts", _accounts)
     logger.debug("模块已装配：platforms")
 
 

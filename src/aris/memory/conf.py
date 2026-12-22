@@ -95,6 +95,8 @@ class FortnightlyConfig:
     """两周记（MEMORY.md §9.3）。"""
 
     enabled: Annotated[bool, Item(advanced=True)] = True
+    # 两周记专用模型（空 = 沿解析链：角色两周记模型 → 角色模型 → 本键 → 全局默认）
+    model: Annotated[str, Item(advanced=True)] = ""
     max_rounds: Annotated[int, Item(advanced=True, min=1)] = 6
     max_chars: Annotated[int, Item(advanced=True, min=1)] = 1200
 

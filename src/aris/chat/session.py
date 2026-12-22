@@ -325,7 +325,8 @@ class ChatSession:
         self.registry = runtime.registry
         self.available_models = self.engine.providers.chat_models()
         self._default_model = self.engine.providers.default_model
-        self.model_id = model_id or self._default_model
+        # 显式模型 > 角色绑定模型 > 全局默认(S10 §4.8)
+        self.model_id = model_id or self._role_model() or self._default_model
         self.thinking = thinking  # 显式档位优先；None = 角色级 > 模型级兜底
         self.tools_enabled = tools_enabled
         # 系统提示词：人设（工具启用时再拼工具提示与技能菜单）；末尾固定一句记忆标记解释（§6.1）
@@ -438,12 +439,27 @@ class ChatSession:
         )
         self._start_new_session()
 
+    def _role_model(self) -> str | None:
+        """该角色绑定的模型（服务缺失 / 出错 = None，用全局默认）。"""
+        if self.cid is None or not has_service("character.model"):
+            return None
+        try:
+            return call("character.model", self.cid) or None
+        except Exception as exc:  # noqa: BLE001
+            logger.debug(f"角色模型读取失败（{self.cid}）：{exc}")
+            return None
+
     def set_model(self, model_id: str) -> str:
-        """切换模型；id 不在可用列表时返回错误文本，不切换。"""
+        """切换模型（立即生效并持久到角色绑定）；id 不在可用列表时不切换。"""
         if model_id in self.available_models or model_id in self.engine.providers.all_model_refs():
             # 模型是会话状态（不是 loop 的），改这里即可——ask() 每轮按调用传给 loop
             self.model_id = model_id
             self._degraded_model = None  # 手动切模型：退出降级模式
+            if self.cid and has_service("character.set_model"):
+                try:
+                    call("character.set_model", self.cid, model_id)
+                except Exception as exc:  # noqa: BLE001 —— 持久化失败不影响本次切换
+                    logger.warning(f"角色模型绑定写入失败（{self.cid}）：{exc}")
             return t("cli.chat.model_switched", model=model_id)
         hint = "\n".join(f"  {mid}" for mid in self.available_models)
         return t("cli.chat.model_unknown", model=model_id, models=hint)

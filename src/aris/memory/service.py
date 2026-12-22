@@ -108,26 +108,10 @@ class MemoryService:
             return ""
 
     def library_for(self, cid: str) -> str | None:
-        """`memory.library_for`：cid → 绑定的记忆库 id。
+        """`memory.library_for`：cid → 绑定的记忆库 id（读取归 registry）。"""
+        from .library.registry import library_id_for
 
-        绑定写在 `character.toml`（`MEMORY.md` §1.1）；角色载体还没有这个字段时
-        返回 None（`uninitialized`，不是错误）。T16 补全绑定读写。
-        """
-        from ..core import call, has_service
-
-        if not has_service("character.list"):
-            return None
-        try:
-            for role in call("character.list") or []:
-                role_cid = role.get("cid") if isinstance(role, dict) else getattr(role, "cid", None)
-                if role_cid != cid:
-                    continue
-                if isinstance(role, dict):
-                    return role.get("library_id")
-                return getattr(role, "library_id", None)
-        except Exception as exc:  # noqa: BLE001 —— 绑定读不到按未绑定处理
-            logger.debug(f"读取角色记忆库绑定失败（{cid}）：{exc}")
-        return None
+        return library_id_for(cid)
 
     def identity_tips(self, cid: str) -> list[str]:
         """`memory.identity_tips`:昵称变更提示(只读;进程内去重)。
