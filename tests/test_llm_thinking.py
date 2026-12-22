@@ -209,10 +209,7 @@ def store(tmp_path, monkeypatch) -> CharacterStore:
 
 def test_character_thinking_and_error_text_roundtrip(store: CharacterStore) -> None:
     """可选字段只在显式给出时写入，并能读回。"""
-    created = store.create(
-        cid="aaa",
-        fields={"thinking": "high", "error_text": "出错了，稍后再试"},
-    )
+    created = store.create(cid="aaa", thinking="high", error_text="出错了，稍后再试")
     assert created.thinking == "high"
     assert created.error_text == "出错了，稍后再试"
     assert store.thinking("aaa") == "high"

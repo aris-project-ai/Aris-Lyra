@@ -185,6 +185,14 @@ class CharacterStore:
     def system_prompt(self, cid: str) -> str:
         return self.load(cid).system_prompt()
 
+    def thinking(self, cid: str) -> str | None:
+        """该角色的思考档位（None = 不覆盖模型级）。"""
+        return self.load(cid).thinking
+
+    def error_text(self, cid: str) -> str | None:
+        """该角色的报错文案（None = 回落全局）。"""
+        return self.load(cid).error_text
+
     # ---------------------------------------------------------------- 创建与修改
 
     def create(
@@ -195,6 +203,8 @@ class CharacterStore:
         prompt_text: str | None = None,
         library_id: str | None = None,
         model: str | None = None,
+        thinking: str | None = None,
+        error_text: str | None = None,
     ) -> CharacterProfile:
         """新建角色(cid 缺省自动生成;大小写不敏感查重)。"""
         chosen = new_cid() if not cid else validate_cid(cid)
@@ -210,6 +220,8 @@ class CharacterStore:
                     "name": name or DEFAULT_NAME,
                     "library_id": library_id or "",
                     "model": model or "",
+                    "thinking": thinking or "",
+                    "error_text": error_text or "",
                 }
             ),
             "utf-8",
