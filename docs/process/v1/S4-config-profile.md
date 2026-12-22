@@ -84,7 +84,7 @@ docs/process/v1/S4-config-profile.md
 ## 8. 后续（不在 S4）
 
 - S8：WebUI 配置档页（切换 / 新建 / 重命名 / 删除）+ 热生效与重启弹窗。
-- S10：角色与配置档的绑定关系（每个角色用哪一档）。
+- S10 已定：**角色不绑配置档**（配置档是机器维度；角色绑记忆库与模型），见 `S10-memory-character.md` §7.4。
 ### §3.2 多配置档（cfg profile）
 
 - 每档一个 **cfid**；目录 `<data>/config/<cfid>/`。

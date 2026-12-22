@@ -133,7 +133,7 @@
 | T13 ✅ | **角色笔记**：每角色 `<data>/characters/<cid>/notes.sqlite`（`PRAGMA user_version` 记结构版本，不进记忆库、不依赖 PG）；一条 = 纯文本第一行即标题；`LIKE` 子串检索（通配符转义）+ 空 query 列最近；`[notes]` 上限拒绝不截断；cid 进路径前校验防穿越；4 个常驻工具（read / search 可选 `include_time`）；删 `behavior/skills/note/` | `notes.py`、`tools.py` | A |
 | T14 ✅ | **大会话聚类**：1D 最大间隔切分（`d² = m(n-m)/n·(x̄₂−x̄₁)²` 最大处，递归到段内最大间隔 < 2 小时；前缀和 O(n)）；数据点 = user/assistant 的 `occurred_at`；物化 `memory_conversations` + 代际标记 `covers_upto_id`（无新消息不重算）；同步重算；服务 `memory.timeline.conversations` / `recompute`；`chat.history.read` 加 `include_content`、新增 `chat.history.latest` | `timeline.py`、`chat/history.py` | A |
 | T15 ✅ | **工具面收编**：主对话面 `memory_search` / `memory_recall` / `memory_browse` / `memory_open` / `memory_chunks` / `memory_mark_important` / `memory_find_person` / 印象 / 重要度 / 事实更正 / 笔记（读 `read_only+concurrency_safe`、写两者皆否）；`scope.py` 让维护会话与主对话共用同一批函数；真实命中写 `memory_hits` + 续命 + 30 天 ≥5 天晋升；§6.2 兜底主动检索（`fallback_hours`、拼末条 user 末尾、`[记忆·按需检索]`、只注入不写库）；「上次记忆检索时刻」进程内状态；随机回忆（轮末窗口、随机间隔、10 分钟 ≤5 条、1~2 条加权随机、待注入只取一次）；昵称变更 System Tip；系统提示引导句 | `tools.py`、`scope.py`、`recall/{state,spontaneous}.py`、`facts/identities.py`、`chat/session.py`、locales | A |
-| T16 | **角色系统**：`prompt.md`、cid 校验、创建/软删除/恢复、平台绑定、每角色模型；补全 `library/registry.py` 的 cid→library 绑定读取（`character.toml` 的 `library_id`） | `character/` | A+B |
+| T16 ✅ | **角色系统**：两文件布局（`prompt.md` 默认空 + `character.toml`）；cid 校验（正则 / `.` `..` / 大小写不敏感查重 / 12 位十六进制自动生成）；创建 / 改名 / 改人设 / 软删除 / 恢复 / 彻底删除（`.trash`）；默认角色持久播种标记、删光不复活；平台绑定 A 方案（`platforms.accounts` 现算，`character.platform_ids` 不存镜像）；每角色模型（`character.model/set_model`，ChatSession 采用、`/#model` 持久）；两周记模型解析链；`registry.library_id_for(cid)` 补上 cid→记忆库读取 | `character/`、`platforms/__init__.py`、`chat/session.py`、`memory/{library/registry,service,maintain/fortnightly,conf}.py` | A+B |
 | T16b | **换 embedding 影子表重建 + 互转** | `library/`、CLI | A+B |
 | T17 | **CLI**：`aris memory …` / `aris character …`（能力 ≥ 前端） | `cli/commands/` | B |
 | T18 | **WebUI**：`/memory`（人物/统计/More）+ `/history`（两视图） | `webui/` | B |
@@ -581,7 +581,7 @@ compact 五节齐全、两周记确实调用写工具），不验收「像不像
 | 文件 | 内容 | 谁写 |
 |---|---|---|
 | `prompt.md` | **完整人设 / 系统提示词正文**（单一文件，整段可编辑） | 前端 / CLI |
-| `character.toml` | **配置**：`name`、记忆库绑定、`platform_ids`、LLM 提供商 / 模型绑定等 | 前端 / CLI |
+| `character.toml` | **配置**：`name`、记忆库绑定、模型 / 两周记模型、思考档位、报错文案 | 前端 / CLI |
 
 - **不再有** `worldview.md` / `relations.md` / `growth.md`：世界观、人际关系、成长轨迹由**泛记忆系统**
   近似承担（`MEMORY.md` 的实体 / 事实 / 事件与人物卡），角色目录只回答「这个人是谁」。
@@ -622,8 +622,8 @@ compact 五节齐全、两周记确实调用写工具），不验收「像不像
 
 **平台绑定（2026-11-03 定）**
 
-- `platform_ids` 存 `character.toml`（列表，**可空、可多个**）；平台实例侧同时记 `cid`，
-  两侧双向校验，同一个实例不能出现在两个角色上。
+- 平台绑定以 `platforms.toml` 的 `[[accounts]].cid` 为唯一真相源（T16 定 A）：一个实例只有一个
+  `cid`，「一实例一角色」由结构保证；角色侧不存镜像，`character.platform_ids` 现算。
 - 未绑定实例的角色不会收到平台消息，但仍可从前端对话。
 
 **默认角色**
