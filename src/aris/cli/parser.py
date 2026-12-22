@@ -22,6 +22,7 @@ from .commands.llm import (
     _cmd_llm_missing,
     _cmd_llm_test,
 )
+from .commands.memory import _cmd_memory
 from .commands.serve import _cmd_serve
 from .commands.store import _cmd_store
 from .commands.tools import _cmd_services, _cmd_tools
@@ -252,6 +253,31 @@ def build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argument
     p_backup_verify.add_argument("path", help=t("cli.help.backup.path"))
     p_backup_verify.set_defaults(func=_cmd_backup)
     p_backup.set_defaults(func=_cmd_backup, backup_command="list")
+
+    p_memory = sub.add_parser("memory", help=t("cli.help.memory"))
+    p_memory_sub = p_memory.add_subparsers(dest="memory_command")
+
+    p_memory_rebuild = p_memory_sub.add_parser("rebuild-vectors", help=t("cli.help.memory.rebuild"))
+    p_memory_rebuild.add_argument("--library", default="", help=t("cli.help.memory.library"))
+    p_memory_rebuild.add_argument("-y", "--yes", action="store_true", help=t("cli.help.yes"))
+    p_memory_rebuild.set_defaults(func=_cmd_memory)
+
+    p_memory_convert = p_memory_sub.add_parser("convert", help=t("cli.help.memory.convert"))
+    p_memory_convert.add_argument("--library", required=True, help=t("cli.help.memory.library"))
+    p_memory_convert.add_argument(
+        "--to", required=True, choices=("memory", "memory-lite"), help=t("cli.help.memory.to")
+    )
+    p_memory_convert.add_argument("-y", "--yes", action="store_true", help=t("cli.help.yes"))
+    p_memory_convert.set_defaults(func=_cmd_memory)
+
+    p_memory_cleanup = p_memory_sub.add_parser("cleanup-vectors", help=t("cli.help.memory.cleanup"))
+    p_memory_cleanup.add_argument("--days", type=int, default=None, help=t("cli.help.memory.days"))
+    p_memory_cleanup.set_defaults(func=_cmd_memory)
+
+    p_memory_retired = p_memory_sub.add_parser("retired", help=t("cli.help.memory.retired"))
+    p_memory_retired.add_argument("--library", default="", help=t("cli.help.memory.library"))
+    p_memory_retired.set_defaults(func=_cmd_memory)
+    p_memory.set_defaults(func=_cmd_memory, memory_command=None)
 
     p_inference = sub.add_parser("inference", help=t("cli.help.inference"))
     p_inference_sub = p_inference.add_subparsers(dest="inference_command")
