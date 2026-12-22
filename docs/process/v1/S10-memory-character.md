@@ -135,7 +135,7 @@
 | T15 ✅ | **工具面收编**：主对话面 `memory_search` / `memory_recall` / `memory_browse` / `memory_open` / `memory_chunks` / `memory_mark_important` / `memory_find_person` / 印象 / 重要度 / 事实更正 / 笔记（读 `read_only+concurrency_safe`、写两者皆否）；`scope.py` 让维护会话与主对话共用同一批函数；真实命中写 `memory_hits` + 续命 + 30 天 ≥5 天晋升；§6.2 兜底主动检索（`fallback_hours`、拼末条 user 末尾、`[记忆·按需检索]`、只注入不写库）；「上次记忆检索时刻」进程内状态；随机回忆（轮末窗口、随机间隔、10 分钟 ≤5 条、1~2 条加权随机、待注入只取一次）；昵称变更 System Tip；系统提示引导句 | `tools.py`、`scope.py`、`recall/{state,spontaneous}.py`、`facts/identities.py`、`chat/session.py`、locales | A |
 | T16 ✅ | **角色系统**：两文件布局（`prompt.md` 默认空 + `character.toml`）；cid 校验（正则 / `.` `..` / 大小写不敏感查重 / 12 位十六进制自动生成）；创建 / 改名 / 改人设 / 软删除 / 恢复 / 彻底删除（`.trash`）；默认角色持久播种标记、删光不复活；平台绑定 A 方案（`platforms.accounts` 现算，`character.platform_ids` 不存镜像）；每角色模型（`character.model/set_model`，ChatSession 采用、`/#model` 持久）；两周记模型解析链；`registry.library_id_for(cid)` 补上 cid→记忆库读取 | `character/`、`platforms/__init__.py`、`chat/session.py`、`memory/{library/registry,service,maintain/fortnightly,conf}.py` | A+B |
 | T16b | **换 embedding 影子表重建 + 互转** | `library/`、CLI | A+B |
-| T17 | **CLI**：`aris memory …` / `aris character …`（能力 ≥ 前端） | `cli/commands/` | B |
+| T17 ✅ | **CLI**：`aris memory …`（条目 / 检索 / 回忆 / 打开 / 时间轴 / 权重 / 标重要 / 钉住 / 可见性 / 硬删除 / 迁移 / 人物 / 事实 / 印象 / 归属 / 重要度 / 固定位 / 笔记 / 快照 / 重建 / 互转）与 `aris character …`（new / list / show / rename / set-prompt / model / library / delete / trash / restore / purge）；危险操作双确认；能力 ≥ 前端 | `cli/commands/{memory,character}.py`、`cli/parser.py`、locales | B |
 | T18 | **WebUI**：`/memory`（人物/统计/More）+ `/history`（两视图） | `webui/` | B |
 | T19 | **多角色隔离**：独立会话 + 独立队列 + 互不串 | `chat/`、`character/` | A+B |
 | T20 | **验收与契约同步**；逐条核验是否符合 `AGENTS.md` 要求，尤其**可维护性**(重复、大文件、边界、测试) | — | A+B |
