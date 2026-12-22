@@ -8,6 +8,7 @@ from aris import __version__
 from aris.i18n import t
 
 from .commands.backup import _cmd_backup
+from .commands.character import _cmd_character
 from .commands.chat import _cmd_chat
 from .commands.config import _cmd_config, _cmd_modules
 from .commands.db import _cmd_db
@@ -27,6 +28,271 @@ from .commands.serve import _cmd_serve
 from .commands.store import _cmd_store
 from .commands.tools import _cmd_services, _cmd_tools
 from .commands.web import _cmd_web
+
+
+def _mount_memory(sub: argparse._SubParsersAction) -> None:
+    """挂 `aris memory` 全部子命令(内容 / 人物 / 笔记 / 运维)。"""
+    p_memory = sub.add_parser("memory", help=t("cli.help.memory"))
+    p_memory_sub = p_memory.add_subparsers(dest="memory_command")
+
+    def _add(name: str, help_key: str) -> argparse.ArgumentParser:
+        return p_memory_sub.add_parser(name, help=t(help_key))
+
+    def _library(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument("--library", default="", help=t("cli.help.memory.library"))
+
+    def _cid(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument("--cid", default="", help=t("cli.help.memory.cid"))
+
+    p = _add("list", "cli.help.memory.list")
+    _library(p)
+    _cid(p)
+    p.add_argument("--kind", default="", help=t("cli.help.memory.kind"))
+    p.add_argument("--preset", default="", help=t("cli.help.memory.preset"))
+    p.add_argument("--limit", type=int, default=20, help=t("cli.help.memory.limit"))
+    p.set_defaults(func=_cmd_memory)
+
+    p = _add("search", "cli.help.memory.search")
+    p.add_argument("query", help=t("cli.help.memory.query"))
+    _library(p)
+    _cid(p)
+    p.add_argument("--scope", choices=("refined", "raw"), default="refined")
+    p.add_argument("--limit", type=int, default=5, help=t("cli.help.memory.limit"))
+    p.set_defaults(func=_cmd_memory)
+
+    p = _add("recall", "cli.help.memory.recall")
+    _library(p)
+    _cid(p)
+    p.add_argument("--limit", type=int, default=2, help=t("cli.help.memory.limit"))
+    p.set_defaults(func=_cmd_memory)
+
+    p = _add("open", "cli.help.memory.open")
+    p.add_argument("entry_id", help=t("cli.help.memory.entry_id"))
+    _library(p)
+    _cid(p)
+    p.set_defaults(func=_cmd_memory)
+
+    p = _add("timeline", "cli.help.memory.timeline")
+    _library(p)
+    _cid(p)
+    p.add_argument("--recompute", action="store_true", help=t("cli.help.memory.recompute"))
+    p.set_defaults(func=_cmd_memory)
+
+    p = _add("set-weight", "cli.help.memory.set_weight")
+    p.add_argument("entry_id", help=t("cli.help.memory.entry_id"))
+    p.add_argument("weight", type=int, help=t("cli.help.memory.weight"))
+    _library(p)
+    _cid(p)
+    p.set_defaults(func=_cmd_memory)
+
+    for name, key in (("mark-important", "mark_important"), ("pin", "pin")):
+        p = _add(name, f"cli.help.memory.{key}")
+        p.add_argument("entry_id", help=t("cli.help.memory.entry_id"))
+        _library(p)
+        _cid(p)
+        p.set_defaults(func=_cmd_memory)
+
+    p = _add("hide", "cli.help.memory.hide")
+    p.add_argument("entry_id", help=t("cli.help.memory.entry_id"))
+    p.add_argument(
+        "--visibility",
+        choices=("normal", "private", "sealed", "hidden"),
+        default="hidden",
+        help=t("cli.help.memory.visibility"),
+    )
+    _library(p)
+    _cid(p)
+    p.set_defaults(func=_cmd_memory)
+
+    p = _add("purge", "cli.help.memory.purge")
+    p.add_argument("entry_id", help=t("cli.help.memory.entry_id"))
+    _library(p)
+    _cid(p)
+    p.add_argument("-y", "--yes", action="store_true", help=t("cli.help.yes"))
+    p.set_defaults(func=_cmd_memory)
+
+    p = _add("migrate", "cli.help.memory.migrate")
+    _library(p)
+    p.set_defaults(func=_cmd_memory)
+
+    # ---- 人物 / 事实
+    p_people = _add("entities", "cli.help.memory.entities")
+    p_people_sub = p_people.add_subparsers(dest="people_command")
+    p = p_people_sub.add_parser("list", help=t("cli.help.memory.entities.list"))
+    _library(p)
+    _cid(p)
+    p.add_argument("--with-card", action="store_true", help=t("cli.help.memory.with_card"))
+    p.set_defaults(func=_cmd_memory)
+    p = p_people_sub.add_parser("merge", help=t("cli.help.memory.entities.merge"))
+    p.add_argument("canonical", help=t("cli.help.memory.canonical"))
+    p.add_argument("others", nargs="+", help=t("cli.help.memory.others"))
+    _library(p)
+    _cid(p)
+    p.set_defaults(func=_cmd_memory)
+    p = p_people_sub.add_parser("rename", help=t("cli.help.memory.entities.rename"))
+    p.add_argument("entity_id", help=t("cli.help.memory.entity"))
+    p.add_argument("name", help=t("cli.help.memory.name"))
+    _library(p)
+    _cid(p)
+    p.set_defaults(func=_cmd_memory)
+
+    p_facts = _add("facts", "cli.help.memory.facts")
+    p_facts_sub = p_facts.add_subparsers(dest="people_command")
+    p = p_facts_sub.add_parser("list", help=t("cli.help.memory.facts.list"))
+    p.add_argument("--entity", default="", help=t("cli.help.memory.entity"))
+    _library(p)
+    _cid(p)
+    p.set_defaults(func=_cmd_memory)
+    p = p_facts_sub.add_parser("edit", help=t("cli.help.memory.facts.edit"))
+    p.add_argument("fact_id", help=t("cli.help.memory.fact_id"))
+    p.add_argument("--object", default=None, help=t("cli.help.memory.object"))
+    p.add_argument("--confidence", type=float, default=None, help=t("cli.help.memory.confidence"))
+    p.add_argument("--status", default=None, help=t("cli.help.memory.status"))
+    _library(p)
+    _cid(p)
+    p.set_defaults(func=_cmd_memory)
+    p = p_facts_sub.add_parser("remove", help=t("cli.help.memory.facts.remove"))
+    p.add_argument("fact_id", help=t("cli.help.memory.fact_id"))
+    _library(p)
+    _cid(p)
+    p.set_defaults(func=_cmd_memory)
+
+    for domain in ("impression", "owner", "importance", "pin-person"):
+        p = _add(domain, f"cli.help.memory.{domain.replace('-', '_')}")
+        p_sub = p.add_subparsers(dest="people_command")
+        if domain == "impression":
+            for action in ("show", "set", "clear"):
+                q = p_sub.add_parser(action, help=t(f"cli.help.memory.impression.{action}"))
+                q.add_argument("entity", help=t("cli.help.memory.entity"))
+                if action == "set":
+                    q.add_argument("text", help=t("cli.help.memory.text"))
+                _library(q)
+                _cid(q)
+                q.set_defaults(func=_cmd_memory)
+        elif domain == "owner":
+            for action in ("show", "set", "clear"):
+                q = p_sub.add_parser(action, help=t(f"cli.help.memory.owner.{action}"))
+                if action == "set":
+                    q.add_argument("entity", help=t("cli.help.memory.entity"))
+                _library(q)
+                _cid(q)
+                q.set_defaults(func=_cmd_memory)
+        elif domain == "importance":
+            for action in ("show", "set"):
+                q = p_sub.add_parser(action, help=t(f"cli.help.memory.importance.{action}"))
+                q.add_argument("entity", help=t("cli.help.memory.entity"))
+                if action == "set":
+                    q.add_argument("value", type=int, help=t("cli.help.memory.value"))
+                _library(q)
+                _cid(q)
+                q.set_defaults(func=_cmd_memory)
+        else:
+            for action in ("set", "clear"):
+                q = p_sub.add_parser(action, help=t(f"cli.help.memory.pin_person.{action}"))
+                q.add_argument("entity", help=t("cli.help.memory.entity"))
+                _library(q)
+                _cid(q)
+                q.set_defaults(func=_cmd_memory)
+
+    p_notes = _add("notes", "cli.help.memory.notes")
+    p_notes_sub = p_notes.add_subparsers(dest="notes_command")
+    for action in ("list", "search", "show", "edit", "remove"):
+        q = p_notes_sub.add_parser(action, help=t(f"cli.help.memory.notes.{action}"))
+        _library(q)
+        _cid(q)
+        if action == "search":
+            q.add_argument("query", nargs="?", default="", help=t("cli.help.memory.query"))
+        elif action in ("show", "remove"):
+            q.add_argument("note_id", help=t("cli.help.memory.note_id"))
+        elif action == "edit":
+            q.add_argument("note_id", nargs="?", default="", help=t("cli.help.memory.note_id"))
+            q.add_argument("--content", default=None, help=t("cli.help.memory.text"))
+        q.set_defaults(func=_cmd_memory)
+
+    # ---- 运维
+    p = _add("rebuild-vectors", "cli.help.memory.rebuild")
+    _library(p)
+    p.add_argument("-y", "--yes", action="store_true", help=t("cli.help.yes"))
+    p.set_defaults(func=_cmd_memory)
+
+    p = _add("convert", "cli.help.memory.convert")
+    _library(p)
+    p.add_argument(
+        "--to", required=True, choices=("memory", "memory-lite"), help=t("cli.help.memory.to")
+    )
+    p.add_argument("-y", "--yes", action="store_true", help=t("cli.help.yes"))
+    p.set_defaults(func=_cmd_memory)
+
+    p = _add("cleanup-vectors", "cli.help.memory.cleanup")
+    p.add_argument("--days", type=int, default=None, help=t("cli.help.memory.days"))
+    p.set_defaults(func=_cmd_memory)
+
+    p = _add("retired", "cli.help.memory.retired")
+    _library(p)
+    p.set_defaults(func=_cmd_memory)
+
+    p = _add("snapshot", "cli.help.memory.snapshot")
+    _library(p)
+    p.add_argument("--notes", default="", help=t("cli.help.memory.notes_arg"))
+    p.set_defaults(func=_cmd_memory)
+
+    p = _add("snapshots", "cli.help.memory.snapshots")
+    _library(p)
+    p.set_defaults(func=_cmd_memory)
+
+    p = _add("snapshot-restore", "cli.help.memory.snapshot_restore")
+    _library(p)
+    p.add_argument("package", help=t("cli.help.memory.package"))
+    p.add_argument("-y", "--yes", action="store_true", help=t("cli.help.yes"))
+    p.set_defaults(func=_cmd_memory)
+    p_memory.set_defaults(func=_cmd_memory, memory_command=None)
+
+
+def _mount_character(sub: argparse._SubParsersAction) -> None:
+    """挂 `aris character` 子命令(生命周期 + 绑定)。"""
+    p = sub.add_parser("character", help=t("cli.help.character"))
+    p_sub = p.add_subparsers(dest="character_command")
+    p_new = p_sub.add_parser("new", help=t("cli.help.character.new"))
+    p_new.add_argument("--cid", default=None, help=t("cli.help.character.cid"))
+    p_new.add_argument("--name", default=None, help=t("cli.help.character.name"))
+    p_new.add_argument("--persona-file", default=None, help=t("cli.help.character.persona_file"))
+    p_new.add_argument("--library", default="", help=t("cli.help.character.library_id"))
+    p_new.add_argument("--model", default="", help=t("cli.help.character.model_ref"))
+    p_new.set_defaults(func=_cmd_character)
+    p_sub.add_parser("list", help=t("cli.help.character.list")).set_defaults(func=_cmd_character)
+    p = p_sub.add_parser("show", help=t("cli.help.character.show"))
+    p.add_argument("cid", help=t("cli.help.character.cid"))
+    p.set_defaults(func=_cmd_character)
+    p = p_sub.add_parser("rename", help=t("cli.help.character.rename"))
+    p.add_argument("cid", help=t("cli.help.character.cid"))
+    p.add_argument("name", help=t("cli.help.character.name"))
+    p.set_defaults(func=_cmd_character)
+    p = p_sub.add_parser("set-prompt", help=t("cli.help.character.set_prompt"))
+    p.add_argument("cid", help=t("cli.help.character.cid"))
+    p.add_argument("--file", default=None, help=t("cli.help.character.file"))
+    p.add_argument("--text", default=None, help=t("cli.help.character.text"))
+    p.set_defaults(func=_cmd_character)
+    p = p_sub.add_parser("model", help=t("cli.help.character.model"))
+    p.add_argument("cid", help=t("cli.help.character.cid"))
+    p.add_argument("ref", nargs="?", default=None, help=t("cli.help.character.model_ref"))
+    p.set_defaults(func=_cmd_character)
+    p = p_sub.add_parser("library", help=t("cli.help.character.library"))
+    p.add_argument("cid", help=t("cli.help.character.cid"))
+    p.add_argument("library_id", nargs="?", default=None, help=t("cli.help.character.library_id"))
+    p.set_defaults(func=_cmd_character)
+    p = p_sub.add_parser("delete", help=t("cli.help.character.delete"))
+    p.add_argument("cid", help=t("cli.help.character.cid"))
+    p.add_argument("-y", "--yes", action="store_true", help=t("cli.help.yes"))
+    p.set_defaults(func=_cmd_character)
+    p_sub.add_parser("trash", help=t("cli.help.character.trash")).set_defaults(func=_cmd_character)
+    p = p_sub.add_parser("restore", help=t("cli.help.character.restore"))
+    p.add_argument("trash_name", help=t("cli.help.character.trash_name"))
+    p.set_defaults(func=_cmd_character)
+    p = p_sub.add_parser("purge", help=t("cli.help.character.purge"))
+    p.add_argument("trash_name", help=t("cli.help.character.trash_name"))
+    p.add_argument("-y", "--yes", action="store_true", help=t("cli.help.yes"))
+    p.set_defaults(func=_cmd_character)
+    p.set_defaults(func=_cmd_character, character_command=None)
 
 
 def build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.ArgumentParser]]:
@@ -254,30 +520,8 @@ def build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argument
     p_backup_verify.set_defaults(func=_cmd_backup)
     p_backup.set_defaults(func=_cmd_backup, backup_command="list")
 
-    p_memory = sub.add_parser("memory", help=t("cli.help.memory"))
-    p_memory_sub = p_memory.add_subparsers(dest="memory_command")
-
-    p_memory_rebuild = p_memory_sub.add_parser("rebuild-vectors", help=t("cli.help.memory.rebuild"))
-    p_memory_rebuild.add_argument("--library", default="", help=t("cli.help.memory.library"))
-    p_memory_rebuild.add_argument("-y", "--yes", action="store_true", help=t("cli.help.yes"))
-    p_memory_rebuild.set_defaults(func=_cmd_memory)
-
-    p_memory_convert = p_memory_sub.add_parser("convert", help=t("cli.help.memory.convert"))
-    p_memory_convert.add_argument("--library", required=True, help=t("cli.help.memory.library"))
-    p_memory_convert.add_argument(
-        "--to", required=True, choices=("memory", "memory-lite"), help=t("cli.help.memory.to")
-    )
-    p_memory_convert.add_argument("-y", "--yes", action="store_true", help=t("cli.help.yes"))
-    p_memory_convert.set_defaults(func=_cmd_memory)
-
-    p_memory_cleanup = p_memory_sub.add_parser("cleanup-vectors", help=t("cli.help.memory.cleanup"))
-    p_memory_cleanup.add_argument("--days", type=int, default=None, help=t("cli.help.memory.days"))
-    p_memory_cleanup.set_defaults(func=_cmd_memory)
-
-    p_memory_retired = p_memory_sub.add_parser("retired", help=t("cli.help.memory.retired"))
-    p_memory_retired.add_argument("--library", default="", help=t("cli.help.memory.library"))
-    p_memory_retired.set_defaults(func=_cmd_memory)
-    p_memory.set_defaults(func=_cmd_memory, memory_command=None)
+    _mount_memory(sub)
+    _mount_character(sub)
 
     p_inference = sub.add_parser("inference", help=t("cli.help.inference"))
     p_inference_sub = p_inference.add_subparsers(dest="inference_command")
