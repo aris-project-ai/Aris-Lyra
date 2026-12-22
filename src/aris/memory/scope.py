@@ -18,7 +18,7 @@ from datetime import datetime
 from typing import Any
 
 from .backends.base import MemoryBackend
-from .library.registry import open_library
+from .library.registry import library_id_for, open_library
 from .maintain.run import current
 
 
@@ -37,14 +37,6 @@ class MemoryScope:
         return self.cid is not None and self.backend is not None
 
 
-def _library_for(cid: str) -> str | None:
-    from ..core import call, has_service
-
-    if not has_service("memory.library_for"):
-        return None
-    return call("memory.library_for", cid)
-
-
 @contextmanager
 def memory_scope(context: Any = None) -> Iterator[MemoryScope]:
     """按当前上下文给出作用域(维护运行优先,否则按 cid 开库)。"""
@@ -61,7 +53,7 @@ def memory_scope(context: Any = None) -> Iterator[MemoryScope]:
     if not cid:
         yield MemoryScope(cid=None, backend=None)
         return
-    library_id = _library_for(cid)
+    library_id = library_id_for(cid)
     if not library_id:
         yield MemoryScope(cid=cid, backend=None)
         return
@@ -71,14 +63,19 @@ def memory_scope(context: Any = None) -> Iterator[MemoryScope]:
         yield MemoryScope(cid=cid, backend=backend, conn=conn)
 
 
-def commit(scope: MemoryScope) -> None:
-    """写工具提交:lite 提交自己的连接,full 提交借来的 PG 连接。"""
-    if scope.backend is None:
+def commit_backend(backend: MemoryBackend | None, conn: Any = None) -> None:
+    """提交写操作:lite 提交自己的连接,full 提交借来的 PG 连接。"""
+    if backend is None:
         return
-    if scope.backend.backend == "lite":
-        scope.backend._conn.commit()
-    elif scope.conn is not None:
-        scope.conn.commit()
+    if backend.backend == "lite":
+        backend._conn.commit()
+    elif conn is not None:
+        conn.commit()
+
+
+def commit(scope: MemoryScope) -> None:
+    """写工具提交(按钮一样的口径,只是从作用域取值)。"""
+    commit_backend(scope.backend, scope.conn)
 
 
 __all__ = ["MemoryScope", "commit", "memory_scope"]

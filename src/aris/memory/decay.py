@@ -26,8 +26,11 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
+
+from loguru import logger
 
 # ---------------------------------------------------------------- 常量（不开放配置）
 
@@ -131,6 +134,26 @@ def threshold_age_days(weight: int, half_life_days: float, threshold: float) -> 
     if threshold <= 0 or weight <= threshold:
         return 0.0
     return half_life_days * math.log2(weight / threshold)
+
+
+def entry_w_eff(entry: Any, now: datetime) -> float:
+    """条目的有效权重(检索 / 注入 / 工具 / 随机回忆共用这一份)。
+
+    未知预设(旧数据 / 手改库)按基准权重计并记 warning:一条坏数据不该拖垮整次调用。
+    """
+    last = getattr(entry, "last_reinforced_at", None) or entry.occurred_from
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=UTC if now.tzinfo is not None else None)
+    try:
+        return effective_for_preset(
+            entry.preset, now=now, last_reinforced_at=last, weight=entry.weight
+        )
+    except ValueError:
+        logger.warning(
+            f"条目 {getattr(entry, 'entry_id', '?')} 的 preset={entry.preset!r} 未知,"
+            "w_eff 按 weight 计"
+        )
+        return float(entry.weight)
 
 
 # ---------------------------------------------------------------- 状态判定

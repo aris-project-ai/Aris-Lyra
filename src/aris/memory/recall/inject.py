@@ -22,7 +22,8 @@ from loguru import logger
 
 from ..backends.base import EntityRow, EntryRow, FactRow, MemoryBackend
 from ..conf import InjectConfig, MemoryConfig
-from ..decay import DecayRow, effective_for_preset, is_key, is_retrievable, sort_rows
+from ..decay import DecayRow, entry_w_eff, is_key, is_retrievable, sort_rows
+from ..timeutil import to_aware
 
 # ------------------------------------------------------------------ 常量
 
@@ -51,29 +52,9 @@ _KIND_FORTNIGHTLY = "fortnightly_journal"
 # ------------------------------------------------------------------ 小工具
 
 
-def _aware(moment: datetime, *, assume_utc: bool = False) -> datetime:
-    """把可能 naive 的时间变成 aware，避免 naive/aware 相减直接抛 TypeError。
-
-    - `now` 来自 chat（`datetime.now()`）是 naive 本地时间 → 按本地时区解释；
-    - 库里读出的条目时刻若缺偏移（旧数据），按 UTC 解释（与 lite 方言的约定一致）。
-    """
-    if moment.tzinfo is not None:
-        return moment
-    if assume_utc:
-        return moment.replace(tzinfo=UTC)
-    return moment.astimezone()
-
-
 def _entry_w_eff(entry: EntryRow, now: datetime) -> float:
-    """条目的有效权重；未知预设按基准值计并记 warning（与检索层同口径）。"""
-    last = _aware(entry.last_reinforced_at or entry.occurred_from, assume_utc=True)
-    try:
-        return effective_for_preset(
-            entry.preset, now=now, last_reinforced_at=last, weight=entry.weight
-        )
-    except ValueError:
-        logger.warning(f"条目 {entry.entry_id} 的 preset={entry.preset!r} 未知，w_eff 按 weight 计")
-        return float(entry.weight)
+    """条目的有效权重（与检索层同一份实现）。"""
+    return entry_w_eff(entry, now)
 
 
 def _truncate(text: str, limit: int) -> str:
@@ -100,7 +81,7 @@ def _time_prefix(entry: EntryRow) -> str:
     （`MEMORY.md` §10 / S10 §7.5②）：有 IANA 名用它（能跨夏令时），否则用当时的偏移，
     两者都没有才退回进程本地时区。lite 的 ISO8601 自带偏移，这里只是幂等换算。
     """
-    moment = _aware(entry.occurred_from, assume_utc=True)
+    moment = to_aware(entry.occurred_from, assume_utc=True)
     converted = False
     if entry.occurred_from_tz:
         try:
@@ -122,7 +103,7 @@ def _entry_line(entry: EntryRow, limit: int) -> str:
 
 def _fact_sort_key(fact: FactRow) -> tuple[float, int]:
     """槽位取舍：最新最可信优先（先看确认时间，再看置信度）。"""
-    reinforced = _aware(fact.last_reinforced_at or fact.valid_from, assume_utc=True)
+    reinforced = to_aware(fact.last_reinforced_at or fact.valid_from, assume_utc=True)
     return (reinforced.timestamp(), int((fact.confidence or 0.0) * 100))
 
 
@@ -192,14 +173,14 @@ def _recent_block(
     window = [
         e
         for e in entries
-        if _aware(e.occurred_from, assume_utc=True) >= since and e.entry_id not in key_ids
+        if to_aware(e.occurred_from, assume_utc=True) >= since and e.entry_id not in key_ids
     ]
-    window.sort(key=lambda e: _aware(e.occurred_from, assume_utc=True), reverse=True)
+    window.sort(key=lambda e: to_aware(e.occurred_from, assume_utc=True), reverse=True)
     if not window:
         fallback = [
             e for e in entries if e.entry_id not in key_ids and is_retrievable(_entry_w_eff(e, now))
         ]
-        fallback.sort(key=lambda e: _aware(e.occurred_from, assume_utc=True), reverse=True)
+        fallback.sort(key=lambda e: to_aware(e.occurred_from, assume_utc=True), reverse=True)
         window = fallback[: cfg.event_fallback_count]
     return [_entry_line(e, 60) for e in window[: cfg.event_max]]
 
@@ -380,7 +361,7 @@ def build_inject_text(
     `now` 允许 naive（chat 传的是 `datetime.now()`）：naive 按本地时区解释，
     统一在这里变成 aware，避免与库里 aware 的时间相减抛 TypeError。
     """
-    moment = datetime.now(UTC) if now is None else _aware(now)
+    moment = datetime.now(UTC) if now is None else to_aware(now)
     inject = cfg.inject
     entries = backend.fetch_entries(
         cid,

@@ -75,7 +75,7 @@ def fake_store(monkeypatch):
 def ready(lite_library, monkeypatch):
     """默认把「活跃天够、不密集、已绑定库」都放行，用例只测自己关心的那一维。"""
     library_id, _ = lite_library
-    monkeypatch.setattr("aris.memory.maintain.fortnightly._library_for", lambda cid: library_id)
+    monkeypatch.setattr("aris.memory.maintain.fortnightly.library_id_for", lambda cid: library_id)
     monkeypatch.setattr(
         "aris.memory.maintain.fortnightly._active_days", lambda cid, since, until: 14
     )
@@ -199,7 +199,7 @@ def test_switch_off_skips(lite_library, fake_store, ready, monkeypatch) -> None:
 
 def test_unbound_library_skips(lite_library, fake_store, monkeypatch) -> None:
     """角色没绑记忆库：跳过（T16 前是常态）。"""
-    monkeypatch.setattr("aris.memory.maintain.fortnightly._library_for", lambda cid: None)
+    monkeypatch.setattr("aris.memory.maintain.fortnightly.library_id_for", lambda cid: None)
     assert fortnightly.maybe_run(CID, model_id="m1", now=NOW, runner=_never) is None
 
 

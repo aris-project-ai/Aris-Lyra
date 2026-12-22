@@ -36,6 +36,7 @@ from ..facts import writer
 from ..facts.predicates import UnknownPredicate
 from ..facts.predicates import validate as validate_predicate
 from ..library.registry import open_library
+from ..timeutil import parse_iso
 from .run import MaintenanceRun, activate
 from .tools import MAINTENANCE_TOOL_NAMES
 
@@ -104,7 +105,7 @@ def normalize_messages(
         content = raw.get("content")
         occurred = raw.get("occurred_at")
         if occurred is not None and not isinstance(occurred, datetime):
-            occurred = _parse_moment(str(occurred))
+            occurred = parse_iso(str(occurred))
         ref = str(raw.get("ref") or "")
         if not ref:
             # 没有稳定 id 就没法算 extract_key;用序号兜底并记一次日志
@@ -129,24 +130,6 @@ def segment_key(cid: str, segments: Sequence[ExtractSegment]) -> str:
     last = segments[-1].ref
     digest = hashlib.sha256(f"{cid}\x00{first}\x00{last}".encode()).hexdigest()
     return digest[:32]
-
-
-def _parse_moment(value: Any, fallback: datetime | None = None) -> datetime | None:
-    """解析 ISO8601 时间;naive 按 UTC 解释,解析失败回退并记 warning。"""
-    if value is None or value == "":
-        return fallback
-    if isinstance(value, datetime):
-        moment = value
-    else:
-        try:
-            moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-        except ValueError:
-            logger.warning(f"事件时间无法解析,按兜底值处理:{value!r}")
-            return fallback
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=fallback.tzinfo if fallback else UTC)
-    # 保留原始偏移:墙上时间与 occurred_from_off 都靠它,统一转 UTC 会丢掉时区
-    return moment
 
 
 # ------------------------------------------------------------------ 提示词
@@ -316,8 +299,8 @@ def _write_event(
     if not content:
         logger.warning("抽取事件缺 content,丢弃")
         return (0, 0, 0, 0)
-    occurred_from = _parse_moment(event.get("occurred_from"), fallback) or fallback
-    occurred_to = _parse_moment(event.get("occurred_to")) if event.get("occurred_to") else None
+    occurred_from = parse_iso(event.get("occurred_from"), fallback) or fallback
+    occurred_to = parse_iso(event.get("occurred_to")) if event.get("occurred_to") else None
     importance = _clamp(event.get("importance"), 0.0, 1.0)
     preset = Preset.CORE if importance >= important_threshold else Preset.MID
     brief = str(event.get("brief") or "").strip()

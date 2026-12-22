@@ -14,15 +14,14 @@ import random
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from loguru import logger
-
 from ..core.tools import ToolSpec
 from .backends.base import EntityRow
 from .conf import get_memory_config
-from .decay import effective_for_preset, should_promote
+from .decay import entry_w_eff, should_promote
 from .facts.writer import update_fact
 from .notes import note_delete, note_read, note_search, note_write
 from .scope import MemoryScope, commit, memory_scope
+from .timeutil import parse_iso
 
 # 印象自由段的长度上限(§5.4)
 IMPRESSION_MAX_CHARS = 150
@@ -35,31 +34,12 @@ _RECALL_POOL = 500
 # ------------------------------------------------------------------ 小工具
 
 
-def _moment(value: object) -> datetime | None:
-    """ISO8601 字符串(模型填的参数)→ aware datetime;空 / 坏值返回 None。"""
-    if not value:
-        return None
-    if isinstance(value, datetime):
-        return value
-    try:
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except ValueError:
-        logger.warning(f"时间参数无法解析，忽略：{value!r}")
-        return None
-
-
 def _unavailable() -> dict[str, Any]:
     return {"error": "记忆库不存在或未初始化（先创建角色时选择新建 / 复用记忆库）"}
 
 
 def _entry_eff(entry: Any, now: datetime) -> float:
-    last = entry.last_reinforced_at or entry.occurred_from
-    try:
-        return effective_for_preset(
-            entry.preset, now=now, last_reinforced_at=last, weight=entry.weight
-        )
-    except ValueError:
-        return float(entry.weight)
+    return entry_w_eff(entry, now)
 
 
 # ------------------------------------------------------------------ 检索与命中
@@ -125,8 +105,8 @@ def memory_search(
             query,
             scope=scope,
             limit=max(1, min(int(limit), 20)),
-            since=_moment(time_from),
-            until=_moment(time_to),
+            since=parse_iso(time_from),
+            until=parse_iso(time_to),
         )
         if scope == "refined":
             _record_hits(scoped, items, now)
@@ -196,8 +176,8 @@ def memory_browse(
             return _unavailable()
         entries = scoped.backend.fetch_entries(
             scoped.cid,
-            since=_moment(time_from) or scoped.window_from,
-            until=_moment(time_to) or scoped.window_to,
+            since=parse_iso(time_from) or scoped.window_from,
+            until=parse_iso(time_to) or scoped.window_to,
             limit=max(1, min(int(limit), 100)),
         )
         return {
@@ -246,8 +226,8 @@ def memory_chunks(
             return _unavailable()
         chunks = scoped.backend.fetch_chunks(
             scoped.cid,
-            since=_moment(time_from) or scoped.window_from,
-            until=_moment(time_to) or scoped.window_to,
+            since=parse_iso(time_from) or scoped.window_from,
+            until=parse_iso(time_to) or scoped.window_to,
             limit=max(1, min(int(limit), 100)),
         )
         return {

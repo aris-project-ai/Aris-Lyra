@@ -121,10 +121,14 @@ def test_nested_table_loads_into_dataclass(tmp_path, monkeypatch) -> None:
     assert type(cfg.weight).__name__ == "WeightConfig"
 
 
-def test_uninitialized_is_not_an_error() -> None:
+def test_uninitialized_is_not_an_error(monkeypatch) -> None:
     """没有记忆库 = 正常状态：status 报告 0 个库，start 不抛异常。"""
+    from aris.memory.library import discovery, layout
     from aris.memory.service import MemoryService
 
+    # 开发机上可能有真库：把「有没有库」的两条来源都隔离掉
+    monkeypatch.setattr(layout, "list_sqlite_files", lambda: [])
+    monkeypatch.setattr(discovery, "list_full_libraries", lambda conn: [])
     service = MemoryService()
     info = service.status()
     assert info["enabled"] is True

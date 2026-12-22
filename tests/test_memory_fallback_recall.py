@@ -60,18 +60,13 @@ def wired(lite_library, monkeypatch):
     """把总线换成:library_for 给库、store.connect 给空上下文。"""
     library_id, backend = lite_library
 
-    # fallback 用普通返回值、store 用上下文:分开处理
-    def _dispatch(name, *args, **kwargs):
-        if name == "memory.library_for":
-            return library_id
+    @contextmanager
+    def _connect(name, *args, **kwargs):
+        assert name == "store.connect"
+        yield None
 
-        @contextmanager
-        def _connect():
-            yield None
-
-        return _connect()
-
-    monkeypatch.setattr(spontaneous, "call", _dispatch)
+    monkeypatch.setattr(spontaneous, "call", _connect)
+    monkeypatch.setattr(spontaneous, "library_id_for", lambda cid: library_id)
     return library_id, backend
 
 

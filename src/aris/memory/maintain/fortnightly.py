@@ -27,7 +27,8 @@ from ...core.llm.message import Message, MessageRole
 from ...core.tools import ToolContext
 from ..backends.base import EntryRow, MemoryBackend
 from ..conf import get_memory_config
-from ..library.registry import open_library
+from ..library.registry import library_id_for, open_library
+from ..scope import commit_backend
 from .run import MaintenanceRun, activate
 from .tools import FORTNIGHTLY_TOOL_NAMES
 
@@ -135,16 +136,6 @@ def _is_dense(cid: str, now: datetime) -> bool:
     return len(humans) > DENSE_MAX_MESSAGES
 
 
-def _library_for(cid: str) -> str | None:
-    """角色绑定的记忆库(绑定归记忆库,chat 不需要知道)。
-
-    角色载体还没有 `library_id` 字段时返回 None = `uninitialized`,不是错误。
-    """
-    if not has_service("memory.library_for"):
-        return None
-    return call("memory.library_for", cid)
-
-
 def _anchor(backend: MemoryBackend, cid: str) -> EntryRow | None:
     """窗口起点:最近一篇两周记(直接查表,不建状态表)。"""
     entries = backend.fetch_entries(cid, kinds=(_KIND_FORTNIGHTLY,), limit=1)
@@ -212,7 +203,7 @@ def maybe_run(
         return None
     if not cid or not model_id:
         return None
-    library_id = _library_for(cid)
+    library_id = library_id_for(cid)
     if not library_id:
         logger.debug(f"角色 {cid} 未绑定记忆库,两周记跳过")
         return None
@@ -341,7 +332,7 @@ def _commit(
     )
     if backend.backend == "lite":
         backend.insert_entries([entry])
-        backend._conn.commit()
+        commit_backend(backend)
         return
     with conn.transaction():
         backend.insert_entries([entry])

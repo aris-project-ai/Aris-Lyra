@@ -24,7 +24,8 @@ from loguru import logger
 
 from ..core import call, has_service
 from .backends.base import ConversationRow, MemoryBackend
-from .library.registry import open_library
+from .library.registry import library_id_for, open_library
+from .scope import commit_backend
 
 # 递归停止条件:段内最大间隔小于它
 MAX_GAP = timedelta(hours=2)
@@ -98,12 +99,6 @@ def cluster_points(points: Sequence[datetime], *, max_gap: timedelta = MAX_GAP) 
 # ------------------------------------------------------------------ 数据与重算
 
 
-def _library_for(cid: str) -> str | None:
-    if not has_service("memory.library_for"):
-        return None
-    return call("memory.library_for", cid)
-
-
 def _read_points(cid: str) -> list[tuple[datetime, str]]:
     """经 `chat.history.read` 分页取 (occurred_at, ref);只要信封,不取正文。"""
     if not has_service("chat.history.read"):
@@ -127,13 +122,6 @@ def _latest_ref(cid: str) -> str | None:
     if not has_service("chat.history.latest"):
         return None
     return call("chat.history.latest", cid)
-
-
-def _commit(backend: MemoryBackend, conn: Any) -> None:
-    if backend.backend == "lite":
-        backend._conn.commit()
-    else:
-        conn.commit()
 
 
 def _conversation_id(cid: str, segment: Segment) -> str:
@@ -201,27 +189,27 @@ def _as_dict(row: ConversationRow) -> dict[str, Any]:
 
 def conversations(cid: str) -> list[dict[str, Any]]:
     """`memory.timeline.conversations`:确保最新后返回该角色的大会话段。"""
-    library_id = _library_for(cid)
+    library_id = library_id_for(cid)
     if not library_id:
         return []
     with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
         if backend is None:
             return []
         rows = ensure_fresh(backend, cid)
-        _commit(backend, conn)
+        commit_backend(backend, conn)
         return [_as_dict(row) for row in rows]
 
 
 def recompute_service(cid: str) -> dict[str, Any]:
     """`memory.timeline.recompute`:强制全量重算(CLI / 运维用)。"""
-    library_id = _library_for(cid)
+    library_id = library_id_for(cid)
     if not library_id:
         return {"segments": 0, "reason": "角色未绑定记忆库"}
     with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
         if backend is None:
             return {"segments": 0, "reason": "记忆库不存在或未初始化"}
         count = recompute(backend, cid)
-        _commit(backend, conn)
+        commit_backend(backend, conn)
     return {"segments": count}
 
 
@@ -229,6 +217,7 @@ __all__ = [
     "MAX_GAP",
     "Segment",
     "cluster_points",
+    "commit_backend",
     "conversations",
     "ensure_fresh",
     "recompute",

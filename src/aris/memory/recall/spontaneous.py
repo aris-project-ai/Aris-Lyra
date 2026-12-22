@@ -16,8 +16,8 @@ from loguru import logger
 
 from ...core import call, has_service
 from ..conf import get_memory_config
-from ..decay import effective_for_preset
-from ..library.registry import open_library
+from ..decay import entry_w_eff
+from ..library.registry import library_id_for, open_library
 from . import state
 
 FALLBACK_LABEL = "[记忆·按需检索]"
@@ -27,12 +27,6 @@ _RECALL_POOL = 500
 # 随机回忆的空闲条件:10 分钟内真人消息不超过这个数
 _IDLE_WINDOW = timedelta(minutes=10)
 _IDLE_MAX_MESSAGES = 5
-
-
-def _library_for(cid: str) -> str | None:
-    if not has_service("memory.library_for"):
-        return None
-    return call("memory.library_for", cid)
 
 
 def _truncate(text: str, limit: int) -> str:
@@ -76,7 +70,7 @@ def fallback_context(cid: str, query: str) -> str:
     last = state.last_search(cid)
     if last is not None and now - last < timedelta(hours=cfg.retrieval.fallback_hours):
         return ""
-    library_id = _library_for(cid)
+    library_id = library_id_for(cid)
     if not library_id:
         return ""
     from .retrieve import retrieve
@@ -101,13 +95,7 @@ def fallback_context(cid: str, query: str) -> str:
 
 
 def _entry_eff(entry: Any, now: datetime) -> float:
-    last = entry.last_reinforced_at or entry.occurred_from
-    try:
-        return effective_for_preset(
-            entry.preset, now=now, last_reinforced_at=last, weight=entry.weight
-        )
-    except ValueError:
-        return float(entry.weight)
+    return entry_w_eff(entry, now)
 
 
 def maybe_recall(cid: str) -> str | None:
@@ -128,7 +116,7 @@ def maybe_recall(cid: str) -> str | None:
         return None
     if _human_count_since(cid, now - _IDLE_WINDOW, now) > _IDLE_MAX_MESSAGES:
         return None
-    library_id = _library_for(cid)
+    library_id = library_id_for(cid)
     if not library_id:
         return None
     try:

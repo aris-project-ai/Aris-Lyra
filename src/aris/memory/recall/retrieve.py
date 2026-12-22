@@ -25,7 +25,8 @@ from loguru import logger
 
 from ..backends.base import ChunkRow, EntryRow, MemoryBackend
 from ..conf import RetrievalConfig
-from ..decay import effective_for_preset, is_retrievable
+from ..decay import entry_w_eff, is_retrievable
+from ..timeutil import to_aware
 
 # refined 检索允许的可见性：private 可主动检索，sealed/hidden 不进 refined。
 _REFINED_VISIBILITY = ("normal", "private")
@@ -107,26 +108,9 @@ def _text_similarity(a: _Candidate, b: _Candidate) -> float:
     return _jaccard(_trigrams(a.text), _trigrams(b.text))
 
 
-def _aware(moment: datetime, *, assume_utc: bool = False) -> datetime:
-    """naive → aware（now 按本地时区、库里的时刻按 UTC），避免相减抛 TypeError。"""
-    if moment.tzinfo is not None:
-        return moment
-    if assume_utc:
-        return moment.replace(tzinfo=UTC)
-    return moment.astimezone()
-
-
 def _entry_w_eff(entry: EntryRow, now: datetime) -> float:
     """条目的有效权重：pinned 按基准值算（不衰减由注入层保证，这里只给重排分）。"""
-    last = _aware(entry.last_reinforced_at or entry.occurred_from, assume_utc=True)
-    try:
-        return effective_for_preset(
-            entry.preset, now=now, last_reinforced_at=last, weight=entry.weight
-        )
-    except ValueError:
-        # 未知预设（旧数据 / 手改库）：用基准权重本身，不让一条坏数据拖垮整次检索。
-        logger.warning(f"条目 {entry.entry_id} 的 preset={entry.preset!r} 未知，w_eff 按 weight 计")
-        return float(entry.weight)
+    return entry_w_eff(entry, now)
 
 
 def _is_pinned(entry: EntryRow) -> bool:
@@ -292,7 +276,7 @@ def retrieve(
         raise ValueError(f"未知 scope {scope!r}（可选：refined / raw）")
     if limit <= 0:
         return []
-    when = datetime.now(UTC) if now is None else _aware(now)
+    when = datetime.now(UTC) if now is None else to_aware(now)
     cfg = retrieval or RetrievalConfig()
     candidate_limit = max(30, limit * 3, cfg.rrf_k)
     routes: list[tuple[str, list[_Candidate]]] = []
