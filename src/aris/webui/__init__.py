@@ -243,7 +243,7 @@ def start_server(host: str | None = None, port: int | None = None) -> str:
     _write_state(bind_host, actual_port, __version__)
     try:
         logger.info(f"WebUI 启动：http://{bind_host}:{actual_port}")
-        uvicorn.run(app, host=bind_host, port=actual_port, log_level="info")
+        uvicorn.run(app, host=bind_host, port=actual_port, log_level="info", access_log=False)
     finally:
         _remove_state()
     return f"http://{bind_host}:{actual_port}"
