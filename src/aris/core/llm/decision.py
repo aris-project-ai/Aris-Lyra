@@ -55,7 +55,7 @@ def decide(
     *,
     state: str,
     questions: list[DecisionQuestion],
-    timeout_s: float = 2.0,
+    timeout_s: float = 60.0,
 ) -> dict[str, DecisionAnswer]:
     """调决策模型，返回 {qid: DecisionAnswer}（§4.12：无 fallback 链，失败抛异常）。"""
     try:
