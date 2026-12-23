@@ -342,3 +342,24 @@ def test_identity_roundtrip_and_nickname_history(db) -> None:
 def test_resolve_unknown_identity_returns_none(db) -> None:
     """解析不到返回 `None`——**不按 last_seen 兜底**（那会把人记错）。"""
     assert db.resolve_identity("c1", platform="matrix", user_id="@nobody:matrix.org") is None
+
+
+def test_connection_usable_from_worker_thread(db) -> None:
+    """工具在 worker 线程执行：缓存的后端连接不能因线程不同而报错。"""
+    import threading
+
+    db.insert_entries([_entry()])
+    db._conn.commit()
+    seen: dict = {}
+
+    def work() -> None:
+        try:
+            seen["rows"] = len(db.fetch_entries("c1"))
+        except Exception as exc:  # noqa: BLE001
+            seen["error"] = exc
+
+    worker = threading.Thread(target=work)
+    worker.start()
+    worker.join()
+    assert "error" not in seen, seen
+    assert seen["rows"] == 1

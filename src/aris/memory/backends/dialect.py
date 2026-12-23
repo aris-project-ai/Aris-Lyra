@@ -36,7 +36,9 @@ def connect(path: Path) -> sqlite3.Connection:
     - `foreign_keys=ON`：默认是关的，忘了开会静默接受悬空引用。
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), timeout=10.0)
+    # 同一连接会跨线程复用（工具在 worker 线程执行，后端实例缓存在进程里）；
+    # 串行由上层保证（每 cid 一条队列），这里只放开 sqlite3 的线程检查。
+    conn = sqlite3.connect(str(path), timeout=10.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")
