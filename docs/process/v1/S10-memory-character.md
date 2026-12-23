@@ -136,7 +136,7 @@
 | T16 ✅ | **角色系统**：两文件布局（`prompt.md` 默认空 + `character.toml`）；cid 校验（正则 / `.` `..` / 大小写不敏感查重 / 12 位十六进制自动生成）；创建 / 改名 / 改人设 / 软删除 / 恢复 / 彻底删除（`.trash`）；默认角色持久播种标记、删光不复活；平台绑定 A 方案（`platforms.accounts` 现算，`character.platform_ids` 不存镜像）；每角色模型（`character.model/set_model`，ChatSession 采用、`/#model` 持久）；两周记模型解析链；`registry.library_id_for(cid)` 补上 cid→记忆库读取 | `character/`、`platforms/__init__.py`、`chat/session.py`、`memory/{library/registry,service,maintain/fortnightly,conf}.py` | A+B |
 | T16b | **换 embedding 影子表重建 + 互转** | `library/`、CLI | A+B |
 | T17 ✅ | **CLI**：`aris memory …`（条目 / 检索 / 回忆 / 打开 / 时间轴 / 权重 / 标重要 / 钉住 / 可见性 / 硬删除 / 迁移 / 人物 / 事实 / 印象 / 归属 / 重要度 / 固定位 / 笔记 / 快照 / 重建 / 互转）与 `aris character …`（new / list / show / rename / set-prompt / model / library / delete / trash / restore / purge）；危险操作双确认；能力 ≥ 前端 | `cli/commands/{memory,character}.py`、`cli/parser.py`、locales | B |
-| T18 | **WebUI**：`/memory`（人物/统计/More）+ `/history`（两视图） | `webui/` | B |
+| T18 ✅ | **WebUI**：`/memory`（事件 / 人物 / 统计 / 笔记 / More：筛选、详情、权重 / 标重要 / 钉住 / 可见性 / 硬删除、批量；人物卡编辑与事实更正；库迁移 / 重建 / 互转 / 快照 / 恢复 / 旧库清理）+ `/history`（小会话 / 大会话两视图，只读）+ `/characters`（独立页：创建含人设导入、改名、人设、模型 / 记忆库绑定、回收站）；读写经总线 `memory.*` / `chat.*` / `character.*`，lite 库不依赖 PG；`memory/admin.py` 是 CLI 与 WebUI 共用的管理面 | `webui/routes/{memory,history,characters}.py`、`webui/templates/`、`memory/admin.py`、`chat/history.py`、`cli/commands/memory.py` | B |
 | T19 | **多角色隔离**：独立会话 + 独立队列 + 互不串 | `chat/`、`character/` | A+B |
 | T20 | **验收与契约同步**；逐条核验是否符合 `AGENTS.md` 要求，尤其**可维护性**(重复、大文件、边界、测试) | — | A+B |
 | T21 | **回归样例与测试成本口径**（`MEMORY.md` §11）：抽取回归样例（正例条数/要点对上、反例 0 条）**默认不进 CI、本地手动跑**；PG / embedding 类集成测试**只在 beta / 正式渠道跑**，alpha 不跑、fork PR 不跑 | 测试与 CI | A+B |
