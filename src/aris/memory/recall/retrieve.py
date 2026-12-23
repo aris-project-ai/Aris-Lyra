@@ -357,12 +357,14 @@ def _refined_routes(
                 cands.append(cand)
         if cands:
             routes.append(("entry_vector", cands))
-    # 总结 / 两周记关键词通路（时间直取也走这条：since/until 已在后端过滤）。
+    # 关键词通路：事件 + 总结 / 两周记（时间直取也走这条：since/until 已在后端过滤）。
+    # lite 没有向量，事件只能靠这条；full 也作为向量之外的补充。
     # 空元组 = 一条都不许查；不能把它当「不过滤」传给后端（那会放出全部条目）。
-    if summary_kinds:
+    keyword_kinds = (*_EVENT_KINDS, *summary_kinds)
+    if keyword_kinds:
         try:
             kw_hits = backend.search_entries_by_keyword(
-                cid, query, kinds=summary_kinds, limit=candidate_limit, since=since, until=until
+                cid, query, kinds=keyword_kinds, limit=candidate_limit, since=since, until=until
             )
         except Exception as exc:  # noqa: BLE001 —— 关键词通路失败不拖垮整次检索，只降级
             logger.warning(f"refined 关键词通路失败，降级为仅向量：{exc}")
