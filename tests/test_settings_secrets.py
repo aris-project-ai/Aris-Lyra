@@ -54,3 +54,18 @@ def test_cli_accepts_secrets_overlay() -> None:
     args = parser.parse_args(["--secrets-overlay", "/tmp/debug.toml", "info"])
     assert args.secrets_overlay == "/tmp/debug.toml"
     assert args.command == "info"
+
+
+def test_loading_settings_does_not_export_secrets(monkeypatch) -> None:
+    """secrets.toml 的值只经 secret() 读取，绝不写进 os.environ（子进程也就拿不到）。"""
+    import os
+
+    monkeypatch.setattr(
+        settings,
+        "_read_toml",
+        lambda name: {"llm": {"x": {"api_key": "very-secret"}}} if name == "secrets.toml" else {},
+    )
+    settings.load_secrets.cache_clear()
+    settings._load_config_into_environ()
+    assert "llm" not in os.environ
+    assert "very-secret" not in os.environ.values()

@@ -5,11 +5,11 @@
 - settings.toml：[settings] 表里的**非密钥**启动参数，键名映射成 ARIS_<KEY> 环境变量
   （例如 log_level → ARIS_LOG_LEVEL）；data_dir 不在这里配，只认进程环境
   ARIS_DATA_DIR（否则鸡生蛋：先要知道 data 在哪才能读配置）。
-- secrets.toml：键名**就是**环境变量名（DEEPSEEK_API_KEY 等），只放密钥，
-  首次播种时置 0600。
+- secrets.toml：只放密钥，按用途分组（如 `[llm.deepseek] api_key`），首次播种时置 0600。
+  它**不注入环境变量**，由 `secret()` / `has_secret()` 唯一入口按需读取；
+  `--secrets-overlay <path>` 可临时叠加一份调试用密钥。
 
-优先级：**进程环境变量 > TOML**。TOML 的值只 setdefault，不覆盖已存在的环境变量；
-提供方的 api_key_env 直读 os.environ，靠这一步保持一致。
+settings.toml 的优先级：**进程环境变量 > TOML**（只 setdefault，不覆盖已存在的环境变量）。
 """
 
 from __future__ import annotations
@@ -59,9 +59,6 @@ def _load_config_into_environ() -> None:
             if not isinstance(key, str) or not key or key == "data_dir":
                 continue
             os.environ.setdefault(f"ARIS_{key.upper()}", str(value))
-    for key, value in _read_toml("secrets.toml").items():
-        if isinstance(key, str) and key and value is not None and not isinstance(value, dict):
-            os.environ.setdefault(key, str(value))
 
 
 # ---------- 密钥：结构化读取（不注入环境变量） ----------
