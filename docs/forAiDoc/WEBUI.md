@@ -18,6 +18,7 @@
 
 - **当前实现**：FastAPI + uvicorn；Jinja2 SSR；**Alpine.js**（vendor 进 `static/alpine.js`）；**UnoCSS**（`presetWind3`，产物 `static/app.css`）；marked.js + **DOMPurify**；SSE；单 worker；**CPU 密集路由不写 `async def`**。
 - **样式管线**：Node 工具链只在仓库根 `webui/`，Python/wheel 不带 `package.json`/node_modules；`scripts/build-web.sh` 一条命令（`@unocss/cli` 扫模板 → `static/app.css`，同时 vendor alpine）；**产物提交入库**，`uv sync` 完不装 Node 也能跑；**不做 Tailwind 兼容层**。
+- **请求日志**：只由 `RequestLoggingMiddleware` 出一份（uvicorn access log 关闭）；2xx / 3xx 记 DEBUG、4xx 记 WARNING、5xx 记 ERROR，静态资源不记。管理后台请求量大，INFO 级全打会挤掉别的模块。
 - **UI 约定**：颜色 token 全部落在 CSS 变量（`html.dark` 与 `html[data-accent]` 只换变量），模板里**不写 `dark:` 前缀**；组件语义由 `uno.config.js` 的 shortcuts 承载；需要子选择器/JS 状态的结构写在 `webui/src/styles.css`；**不拼动态类名**，Jinja 条件类名每个分支写完整字面量。
 - **深浅色与主题色**：两套 token + `prefers-color-scheme`；**主题色预设 6 + 自定义**，默认蓝 `#2563eb/#3b82f6`；偏好存 **`<data>/state/ui.json`**（前端偏好，不进配置档）；服务端渲染 `data-theme` / `data-accent`，首绘前由内联脚本补 `html.dark` 防闪白。
 - **抄 DeepSeek Harness = 只抄界面/交互/信息架构，不抄代码/组件/架构**（DSH 是 React SPA；只作参考；**不做大面板**）。
