@@ -1,6 +1,6 @@
 # S10 记忆 + 角色
 
-> 状态：进行中（2026-12-08 开工，T1 起）
+> 状态：已完成（2026-12-08 开工，2026-12-24 T1–T21 全部完成；未发版）
 > 代码入口：`src/aris/memory/`（当前仅壳）、`src/aris/character/`（已有载体）
 > 事实查看：`aris services list`、`aris config show memory`、`aris memory --help`
 > 上游契约：`docs/forAiDoc/MEMORY.md`（记忆系统唯一真相源）+ 本文件 §9
@@ -126,7 +126,7 @@
 | T7 ✅ | **检索五步** | `recall/retrieve.py` | A |
 | T8 ✅ | **注入四块**（含人物块选卡与槽位投影渲染的读取侧）+ `library/registry.py`（按库打开后端）+ `memory.inject_context` + chat 接线（只进请求副本，拼在末条 user 消息开头）+ `inject.owner_label` 配置登记 | `recall/inject.py`、`library/registry.py`、`chat/session.py`、`conf.py` + seed | A+B |
 | T8b ✅ | **`chat.history.read`**（S6 欠账）：分页读原文（keyset `(occurred_at, session_id, seq)`），只返回 `content` 与信封字段（思考链 / 工具永不出服务），默认只给 `user`/`assistant`，支持会话 / 时间 / kind 过滤；chat 在 `register()` provide | `chat/history.py` | A |
-| T9 ✅ | **事件抽取**：`AgentLoop` 维护调用 + `maintenance` 标记；维护作用域（进程内 current，依据单进程 + 串行队列）；白名单闸门（`ToolContext.allowed_tools`：名单外拒绝且不执行、名单内越过 `tools.toml`、`definitions()` 不变 → 缓存前缀不动）；提示词（卸载 / 装载通知 + `MEMORY.md` §9.5 schema）；`extract_key` 幂等（先清同 key 抽取产物再写，一个事务）；60 条上限；维护工具 `memory_find_person` / `memory_write_events`（`enabled=False` 不进主对话） | `maintain/{extract,run,tools}.py`、`facts/predicates.py`、`core/tools.py`、`behavior/registry.py` | A+C |
+| T9 ✅ | **事件抽取**：`AgentLoop` 维护调用 + `maintenance` 标记；维护作用域（按 cid 的进程内 current：同一 cid 串行、不同 cid 可并行）；白名单闸门（`ToolContext.allowed_tools`：名单外拒绝且不执行、名单内越过 `tools.toml`、维护调用里白名单工具声明进 tools 数组而主对话工具面不变）；提示词（卸载 / 装载通知 + `MEMORY.md` §9.5 schema）；`extract_key` 幂等（先清同 key 抽取产物再写，一个事务）；60 条上限；维护工具 `memory_find_person` / `memory_write_events`（`enabled=False` 不进主对话） | `maintain/{extract,run,tools}.py`、`facts/predicates.py`、`core/tools.py`、`behavior/registry.py` | A+C |
 | T10 ✅ | **阈值行为（compact）**：两档阈值判定（`effective_threshold` + 新键 `output_reserve`）；上下文大小三手（usage 采集含 `stream_options.include_usage` / 字符估算 / 超长 `ContextOverflowError` + 85/70/50/35% 回退）；① 事件抽取 → ② 摘要滚动合并；尾部保留；只写 `chat_messages` 的 compact 行（记忆库不存总结）；`/#new` 接通；重组顺序。**编排归 chat**（记忆关也能当普通对话 AI 用），记忆只消费结果 | `chat/{compact,compact_conf,history,session}.py`、`core/llm/{adapters,transport,formatters,errors,engine}.py`、`memory/service.py` | A+C |
 | T11 ✅ | **两周记**：轮末事件入口 `chat.turn_finished`（chat 发事件、memory 订阅，chat 不知道记忆存在）；1 小时节流 + 失败冷却 + 密集跳过 + 不满 14 日历天早退 + 活跃天 ≥14 + 原料判定 + 锚点查表；独立维护上下文（不建 `chat_sessions` 行）；专用工具集 `memory_browse` / `memory_open` / `memory_search` + 唯一写工具 `memory_write_fortnightly_journal`；必须调用、多次=完全覆盖、空=失败、没写只 warning；一个事务落 `memory_entries(kind=fortnightly_journal)`，`source_ref` 记窗口与事件 id | `maintain/{fortnightly,run,tools}.py`、`memory/__init__.py`、`chat/session.py` | A+C |
 | T12 ✅ | **事实层与人物卡写入侧**：归一化 → 同 cid 同 type 的 blocking（精确/别名 + 向量）→ 判定（**有决策模型用布尔 0.7，没有就「地板 + 偏移」**）→ 合并（身份/事实/事件关联改绑、`is_owner` 保留、印象多来源保留并标来源）；平台身份解析**不按 last_seen 兜底**；事实写入（再次确认只加 `confirm_count`、单值覆盖、双时态不伪造 `valid_to`）与更正（新行 + 旧行 superseded）；重要度与印象编辑；四个主对话工具（`enabled=True`）。人物块的选卡与槽位投影渲染在 T8 | `facts/{entities,identities,writer,predicates}.py`、`tools.py`、`backends/`、`maintain/extract.py` | A |
@@ -138,11 +138,11 @@
 | T17 ✅ | **CLI**：`aris memory …`（条目 / 检索 / 回忆 / 打开 / 时间轴 / 权重 / 标重要 / 钉住 / 可见性 / 硬删除 / 迁移 / 人物 / 事实 / 印象 / 归属 / 重要度 / 固定位 / 笔记 / 快照 / 重建 / 互转）与 `aris character …`（new / list / show / rename / set-prompt / model / library / delete / trash / restore / purge）；危险操作双确认；能力 ≥ 前端 | `cli/commands/{memory,character}.py`、`cli/parser.py`、locales | B |
 | T18 ✅ | **WebUI**：`/memory`（事件 / 人物 / 统计 / 笔记 / More：筛选、详情、权重 / 标重要 / 钉住 / 可见性 / 硬删除、批量；人物卡编辑与事实更正；库迁移 / 重建 / 互转 / 快照 / 恢复 / 旧库清理）+ `/history`（小会话 / 大会话两视图，只读）+ `/characters`（独立页：创建含人设导入、改名、人设、模型 / 记忆库绑定、回收站）；读写经总线 `memory.*` / `chat.*` / `character.*`，lite 库不依赖 PG；`memory/admin.py` 是 CLI 与 WebUI 共用的管理面 | `webui/routes/{memory,history,characters}.py`、`webui/templates/`、`memory/admin.py`、`chat/history.py`、`cli/commands/memory.py` | B |
 | T19 ✅ | **多角色隔离**：维护运行与两周记节流 / 冷却按 cid 分键，维护工具按 `ToolContext.cid` 取自己的运行；chat 每 cid 一条管线（不同 cid 并行、同 cid 串行）与每 cid 会话实例；测试覆盖会话 / 记忆 / 笔记 / 队列互不串 | `memory/maintain/{run,tools,fortnightly}.py`、`memory/{scope,tools}.py`、`chat/`、`character/` | A+B |
-| T20 | **验收与契约同步**；逐条核验是否符合 `AGENTS.md` 要求，尤其**可维护性**(重复、大文件、边界、测试) | — | A+B |
+| T20 ✅ | **验收与契约同步**：DoD 九条 + AGENTS 核验；真机覆盖建库 / 互转 / 快照 / 笔记 / 多角色会话 / 注入 / 检索 / 决策 / compact / 两周记 / WebUI 读写，live 套件 9 passed。验收中发现并修掉：新建记忆库入口、`character purge` 解析、注入不解析 cid、检索无查询向量、refined 关键词漏事件、语义块无写入者、决策超时、未初始化仍暴露记忆工具、抽取无重问、维护工具未声明、lite 跨线程、混合列库时间类型 | 代码 + 本文件 + `PROGRESS.md` | A+B |
 | T21 ✅ | **回归样例与测试成本口径**（`MEMORY.md` §11）：`pg` / `embedding` / `memory_regression` marker + `--strict-markers`；依赖判定收口到 `tests/support`；CI 普通档显式排除三类、集成档设 `ARIS_REQUIRE_PG` / `ARIS_REQUIRE_EMBEDDING` 防静默 skip；抽取回归样例在 `tests/regression/memory_extract/`，默认不收集、手动跑 | 测试与 CI | A+B |
 
 **依赖顺序**：T1 → T1b → T2 → T3 → T4（纯函数先钉死曲线）→ T5/T6 → T7 → T8/T8b → T9 → T10 → T11
-→ T12 → T13 → T14 → T15 → T16 → T16b → T17 → T18 → T19 → T20。
+→ T12 → T13 → T14 → T15 → T16 → T16b → T17 → T18 → T19 → T20 → T21。
 
 **T7 前置补账**：refined entries 的关键词 / 向量候选、HNSW 与 lite entries FTS 是检索五步的前置；T7 先补逐库迁移与后端只读检索方法，检索语义以 `MEMORY.md` §7 为准。
 
@@ -155,6 +155,8 @@ src/aris/memory/
   __init__.py          register()：服务注册 + 迁移登记
   conf.py              MemoryConfig（memory.toml 全扁平键，带 advanced）
   service.py           总线服务实现体
+  admin.py             管理面（CLI / WebUI 共用：条目 / 人物 / 事实 / 笔记 / 库运维）
+  chunks.py            原文语义块切分与写入
   tools.py             memory.ai_tools 声明（ToolSpec 清单）
   decay.py             w_eff / 三档预设 / 晋升 / tie-break —— 纯函数，零 I/O
   migrations.py        双套 DDL 登记（full PG / lite SQLite）
@@ -164,6 +166,7 @@ src/aris/memory/
     layout.py          物理位置推导 / 列库 / 复制库
     upgrade.py         逐库迁移执行器
     registry.py        库 → 后端实例（打开 / 热重载 / 关闭）
+    create.py          新建库（lite 建文件 / full 建 schema）
 
   backends/            ② 两个后端，同一套接口
     base.py            MemoryBackend 协议
@@ -190,7 +193,7 @@ src/aris/character/    carrier.py（改）/ prompt.py（缩）/ migrations.py（
 src/aris/chat/         session.py（接线）/ history.py（+ chat.history.read）
 src/aris/cli/commands/ memory.py（新）/ character.py（新）
 src/aris/seed/config/  memory.toml（新）/ compact.toml（新）
-src/aris/webui/        routes/memory.py、routes/history.py、templates/*
+src/aris/webui/        routes/{memory,history,characters}.py、templates/*
 ```
 
 ## 7. 坑与守门
@@ -241,7 +244,7 @@ mem_abc123.memory_entries -> VectorError          ❌
 - **检索不改 `weight`**：只有真实命中写 `memory_hits`，晋升也在这条路径里。
 - **迁移不可改写**：`(version, name)` 全库一致，改名即报错。
 - **lite 也要有图与事实层**：三张表都建都维护，只砍递归 CTE。
-- **不加锁**：单进程 + 串行队列；两周记与随机回忆共用轮末窗口，两周记优先。
+- **不加锁**：每 cid 一条串行队列（多角色可并行，同一角色内严格串行）；两周记与随机回忆共用轮末窗口，两周记优先。
 - **降级必须记日志**：取数失败跳过注入继续聊，绝不阻断对话。
 - **不要提前做 S11**：决策门控、autorun、WebChat 渲染不在本批。
 - **SQLite 与 psycopg 的接口差异必须逐项处理，不能共用一套写法**（2026-12-08 踩过三次）：
