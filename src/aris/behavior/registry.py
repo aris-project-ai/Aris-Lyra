@@ -172,11 +172,19 @@ class ToolRegistry:
         disabled 的工具不进请求工具面（`ToolSpec.enabled` 契约）；
         带 `is_enabled` 的再按本轮上下文判定（如未初始化记忆库时不暴露记忆工具）。
         """
+        allowed = (
+            set(context.allowed_tools)
+            if isinstance(context, ToolContext) and context.allowed_tools
+            else set()
+        )
         with self._lock:
             return [
                 t.definition
                 for t in self._tools.values()
-                if t.enabled and (t.is_enabled is None or t.is_enabled(context))
+                # 维护调用的白名单工具即使 enabled=False 也声明出来:
+                # 依赖模型「调用未声明工具」不可靠(S7 §工具面的备选方案)
+                if (t.enabled or t.definition.name in allowed)
+                and (t.is_enabled is None or t.is_enabled(context))
             ]
 
     def sync_generation(self, specs: Sequence[ToolSpec], *, owner: str) -> dict[str, int]:
