@@ -264,6 +264,10 @@ def memory_mark_important(entry_id: str, _context=None) -> dict[str, Any]:
 
 
 def resolve_person(backend: Any, cid: str, who: str) -> tuple[EntityRow | None, str]:
+    """先按 entity_id 直取，再按名字 / 别名解析（重名时必须用 id）。"""
+    direct = backend.get_entity(cid, who)
+    if direct is not None:
+        return direct, ""
     matches = backend.find_entities_by_name(cid, who, types=("person",), limit=5)
     exact = [entity for entity in matches if entity.entity_id == who]
     if exact:

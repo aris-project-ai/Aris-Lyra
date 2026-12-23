@@ -49,6 +49,44 @@ def memory_tools() -> list:
     return [*main_face_tools(), *maintenance_tools(), *fortnightly_tools()]
 
 
+def _register_admin() -> None:
+    """管理面服务：WebUI（以及后续 CLI）经总线读写记忆库，不直接 import 内部实现。"""
+    from . import admin
+
+    for name, fn in (
+        ("memory.entries.list", admin.list_entries),
+        ("memory.entries.get", admin.get_entry),
+        ("memory.entries.search", admin.search_entries),
+        ("memory.entries.recall", admin.recall_entries),
+        ("memory.entries.patch", admin.patch_entry),
+        ("memory.entries.stats", admin.statistics),
+        ("memory.people.list", admin.list_people),
+        ("memory.people.merge", admin.merge_people),
+        ("memory.people.rename", admin.rename_person),
+        ("memory.people.impression", admin.set_impression),
+        ("memory.people.owner", admin.set_owner),
+        ("memory.people.importance", admin.set_importance),
+        ("memory.people.pin", admin.pin_person),
+        ("memory.facts.update", admin.update_fact),
+        ("memory.facts.remove", admin.remove_fact),
+        ("memory.notes.list", admin.notes_list),
+        ("memory.notes.read", admin.note_read),
+        ("memory.notes.write", admin.note_write),
+        ("memory.notes.delete", admin.note_delete),
+        ("memory.owner_label", admin.owner_label),
+        ("memory.admin.overview", admin.library_overview),
+        ("memory.admin.migrate", admin.migrate),
+        ("memory.admin.rebuild", admin.rebuild_vectors),
+        ("memory.admin.convert", admin.convert),
+        ("memory.admin.snapshot", admin.snapshot),
+        ("memory.admin.snapshots", admin.snapshots),
+        ("memory.admin.restore", admin.restore_snapshot),
+        ("memory.admin.cleanup", admin.cleanup_retired),
+        ("memory.admin.retired", admin.retired),
+    ):
+        provide(name, fn)
+
+
 def register() -> None:
     """模块级注册（可关模块；serve.assemble 按开关显式调用）。"""
     from .maintain.extract import extract_service
@@ -74,6 +112,7 @@ def register() -> None:
     provide("memory.fallback_context", fallback_context)
     provide("memory.pending_recall", take_pending_recall)
     provide("memory.identity_tips", service.identity_tips)
+    _register_admin()
     # 轮末维护窗口：chat 每轮结束发事件，两周记在这里判定（串行队列内同步）
     subscribe("chat.turn_finished", on_turn_finished)
     logger.debug("模块已装配：memory")
