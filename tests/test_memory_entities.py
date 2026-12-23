@@ -250,3 +250,24 @@ def test_identity_tips_only_on_nickname_change(backend) -> None:
     assert tips[0].startswith("System Tip:")
     assert "小明" in tips[0] and "阿明" in tips[0]
     assert identity_tips(backend, CID) == []
+
+
+def test_decision_timeout_comes_from_config(tmp_path, monkeypatch) -> None:
+    """本地决策模型冷启动很慢：超时读 decision.toml，不再硬编码 2 秒。"""
+    from aris.core.llm import decision as decision_mod
+    from aris.memory.facts import entities
+
+    cfg = tmp_path / "decision.toml"
+    cfg.write_text('model = "p/m"\ntimeout_s = 42\n', encoding="utf-8")
+    monkeypatch.setattr(
+        "aris.infra.toml.config_path", lambda name: cfg if name == "decision.toml" else None
+    )
+    captured: dict = {}
+
+    def fake_decide(providers, ref, *, state, questions, timeout_s):
+        captured["timeout_s"] = timeout_s
+        return {"same": decision_mod.DecisionAnswer(qid="same", qtype="noul", value=0.9)}
+
+    monkeypatch.setattr(decision_mod, "decide", fake_decide)
+    assert entities._decision_same("a", "b") is True
+    assert captured["timeout_s"] == 42.0

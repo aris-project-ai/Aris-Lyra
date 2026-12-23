@@ -115,14 +115,14 @@ def test_read_tools_parallel_write_tools_serial() -> None:
 
 def test_browse_open_and_search_in_maintenance(backend, in_maintenance) -> None:
     entry_id = _seed_event(backend, "季度预算已经定下来了")
-    # lite 的 refined 关键词通路只查总结类(事件靠向量,无向量时查不到)
+    # 关键词通路同时查事件与总结类
     journal_id = _seed_event(backend, "季度预算总结", kind="fortnightly_journal")
     listed = memory_browse(limit=5)
     assert entry_id in [entry["entry_id"] for entry in listed["entries"]]
     opened = memory_open(entry_id)
     assert opened["content"] == "季度预算已经定下来了"
     found = memory_search("季度预算")
-    assert [row["id"] for row in found["results"]] == [journal_id]
+    assert {row["id"] for row in found["results"]} == {entry_id, journal_id}
 
 
 def test_maintenance_search_does_not_record_hits(backend, in_maintenance) -> None:
@@ -191,3 +191,23 @@ def test_real_hit_does_not_promote_below_threshold(backend) -> None:
     entry = backend.get_entry(CID, entry_id)
     _record_hits(MemoryScope(cid=CID, backend=backend), [_item(entry)], NOW)
     assert backend.get_entry(CID, entry_id).preset == "mid"
+
+
+def test_uninitialized_library_hides_library_tools(monkeypatch) -> None:
+    """DoD #8：未绑定记忆库时不暴露依赖库的记忆工具；笔记工具仍可用。"""
+    from aris.behavior import ToolRegistry
+    from aris.core.tools import ToolContext
+    from aris.memory.tools import main_face_tools
+
+    registry = ToolRegistry()
+    for spec in main_face_tools():
+        registry.register_spec(spec)
+
+    monkeypatch.setattr("aris.memory.library.registry.library_id_for", lambda cid: None)
+    names = {d.name for d in registry.definitions(ToolContext(cid="c1"))}
+    assert "memory_search" not in names
+    assert "memory_note_write" in names
+
+    monkeypatch.setattr("aris.memory.library.registry.library_id_for", lambda cid: "lib-1")
+    names = {d.name for d in registry.definitions(ToolContext(cid="c1"))}
+    assert "memory_search" in names

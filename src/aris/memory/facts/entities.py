@@ -122,12 +122,15 @@ def _decision_same(name_a: str, name_b: str) -> bool | None:
         return None
     try:
         with path.open("rb") as handle:
-            ref = str(tomllib.load(handle).get("model") or "")
+            data = tomllib.load(handle)
     except (OSError, tomllib.TOMLDecodeError) as exc:
         logger.debug(f"decision.toml 读不出模型引用:{exc}")
         return None
+    ref = str(data.get("model") or "")
     if not ref:
         return None
+    # 本地决策模型冷启动可能 20~30 秒,2 秒必然超时;由配置给超时。
+    timeout_s = float(data.get("timeout_s", 60.0) or 60.0)
     try:
         from ...core.llm.config import load_providers
         from ...core.llm.decision import DecisionQuestion, decide
@@ -145,7 +148,7 @@ def _decision_same(name_a: str, name_b: str) -> bool | None:
                     instructions="这两个名字是否指同一个人或同一个实体?",
                 )
             ],
-            timeout_s=2.0,
+            timeout_s=timeout_s,
         )
         answer = answers.get("same")
         if answer is None or answer.value is None:

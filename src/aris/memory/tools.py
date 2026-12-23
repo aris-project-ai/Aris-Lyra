@@ -14,6 +14,8 @@ import random
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from loguru import logger
+
 from ..core.tools import ToolSpec
 from .backends.base import EntityRow
 from .conf import get_memory_config
@@ -92,6 +94,7 @@ def memory_search(
     _context=None,
 ) -> dict[str, Any]:
     """查记忆:refined 查事件 / 两周记,raw 查原文块。"""
+    from .recall.query import embed_query
     from .recall.retrieve import retrieve
     from .recall.state import mark_search
 
@@ -105,6 +108,7 @@ def memory_search(
             query,
             scope=scope,
             limit=max(1, min(int(limit), 20)),
+            query_vector=embed_query(query),
             since=parse_iso(time_from),
             until=parse_iso(time_to),
         )
@@ -451,6 +455,24 @@ def memory_note_delete(note_id: str, _context=None) -> dict:
 # ------------------------------------------------------------------ 声明
 
 
+def _library_ready(context: Any) -> bool:
+    """该角色的记忆库是否已初始化（未绑定就不把依赖库的工具摆给模型）。
+
+    只决定**请求里的工具面**；执行授权仍由工具实现里的 memory_scope 负责。
+    没有 cid（后台 / 工具页）时不显示，避免拿默认角色误判。
+    """
+    cid = getattr(context, "cid", None) if context is not None else None
+    if not cid:
+        return False
+    try:
+        from .library.registry import library_id_for
+
+        return library_id_for(cid) is not None
+    except Exception as exc:  # noqa: BLE001 —— 判定失败按不可用处理,不拖垮请求
+        logger.debug(f"记忆工具可见性判定失败(cid={cid}):{exc}")
+        return False
+
+
 def _spec(
     name: str,
     description: str,
@@ -460,6 +482,7 @@ def _spec(
     required: tuple[str, ...] = (),
     read_only: bool,
     needs_context: bool = True,
+    needs_library: bool = True,
 ) -> ToolSpec:
     return ToolSpec(
         name=name,
@@ -475,6 +498,7 @@ def _spec(
         enabled=True,
         read_only=read_only,
         concurrency_safe=read_only,  # 读可并行;写一律串行(fail-closed)
+        is_enabled=_library_ready if needs_library else None,
     )
 
 
@@ -597,6 +621,7 @@ def notes_tools() -> list[ToolSpec]:
             memory_note_write,
             required=("content",),
             read_only=False,
+            needs_library=False,
         ),
         _spec(
             "memory_note_read",
@@ -605,6 +630,7 @@ def notes_tools() -> list[ToolSpec]:
             memory_note_read,
             required=("note_id",),
             read_only=True,
+            needs_library=False,
         ),
         _spec(
             "memory_note_search",
@@ -616,6 +642,7 @@ def notes_tools() -> list[ToolSpec]:
             },
             memory_note_search,
             read_only=True,
+            needs_library=False,
         ),
         _spec(
             "memory_note_delete",
@@ -624,6 +651,7 @@ def notes_tools() -> list[ToolSpec]:
             memory_note_delete,
             required=("note_id",),
             read_only=False,
+            needs_library=False,
         ),
     ]
 

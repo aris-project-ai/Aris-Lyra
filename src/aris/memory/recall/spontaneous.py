@@ -79,7 +79,16 @@ def fallback_context(cid: str, query: str) -> str:
         with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
             if backend is None:
                 return ""
-            items = retrieve(backend, cid, query, scope="refined", limit=_FALLBACK_LIMIT)
+            from .query import embed_query
+
+            items = retrieve(
+                backend,
+                cid,
+                query,
+                scope="refined",
+                limit=_FALLBACK_LIMIT,
+                query_vector=embed_query(query),
+            )
     except Exception as exc:  # noqa: BLE001 —— 兜底失败不阻断对话
         logger.warning(f"兜底记忆检索失败，跳过：{type(exc).__name__}: {exc}")
         return ""

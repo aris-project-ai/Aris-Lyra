@@ -243,6 +243,9 @@ def test_extract_writes_and_is_idempotent(lite_library, fake_store) -> None:
     entries = [r for r in backend.fetch_entries(CID) if r.source_ref.get("extract_key")]
     assert len(entries) == 1  # 覆盖,不是翻倍
     assert len(backend.active_facts(CID, subject_id=entities[0].entity_id)) == 1
+    chunks = backend.fetch_chunks(CID)
+    assert chunks, "原文块应随抽取写入（raw 检索的载体）"
+    assert len(chunks) == len(backend.fetch_chunks(CID)), "重跑不翻倍"
 
 
 def test_extract_discards_buffer_on_loop_failure(lite_library, fake_store) -> None:

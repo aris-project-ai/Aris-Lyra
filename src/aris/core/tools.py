@@ -71,6 +71,8 @@ class ToolSpec:
     read_only: bool = False  # 纯查不写 true；http_request 算写 false
     timeout_s: int | None = None  # None=跟随全局 tool_timeout_s(120)；0=不限
     max_result_chars: int | None = None  # None=跟随全局(20000)；0=不截断
+    # 按本轮上下文决定可见性（None=总是可见）。只影响请求里的工具面,不影响执行授权。
+    is_enabled: Callable[[ToolContext | None], bool] | None = None
 
 
 # 工具执行错误码（§3.9 统一归一）

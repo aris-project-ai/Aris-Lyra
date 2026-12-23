@@ -126,7 +126,7 @@ class AgentLoop:
         if maintenance:
             logger.debug("维护调用：跳过 compact 检查与轮次统计")
         work = list(messages)
-        tools = self.registry.definitions() if tools_enabled else []
+        tools = self.registry.definitions(tool_context) if tools_enabled else []
         last_usage: dict[str, int] | None = None
         rounds = self.max_rounds if max_rounds is None else max_rounds
         for _ in range(rounds):

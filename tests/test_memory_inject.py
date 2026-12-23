@@ -334,3 +334,30 @@ def test_chat_build_request_only_mutates_copy(tmp_path, monkeypatch) -> None:
     last_user = [m for m in request if m.role == MessageRole.USER][-1]
     assert last_user.content.startswith("[记忆·关键]")
     assert "你好" in last_user.content
+
+
+def test_service_inject_resolves_cid_to_library(lite_db, monkeypatch) -> None:
+    """服务层：没传 library_id 时按 cid 的绑定取库（T16 已有 library_for）。"""
+    from contextlib import contextmanager
+
+    from aris.memory.service import MemoryService
+
+    lite_db.insert_entries([_entry(brief="绑定库里的关键条")])
+    lite_db._conn.commit()
+
+    @contextmanager
+    def fake_open(library_id, *, conn):
+        assert library_id == "lib-1"
+        yield lite_db
+
+    @contextmanager
+    def fake_call(name, *args, **kwargs):
+        assert name == "store.connect"
+        yield object()
+
+    monkeypatch.setattr("aris.memory.library.registry.library_id_for", lambda cid: "lib-1")
+    monkeypatch.setattr("aris.memory.library.registry.open_library", fake_open)
+    monkeypatch.setattr("aris.core.call", fake_call)
+
+    text = MemoryService().inject_context(CID)
+    assert "绑定库里的关键条" in text

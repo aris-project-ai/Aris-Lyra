@@ -227,10 +227,13 @@ def search_entries(
     library_id: str, cid: str, query: str, *, scope: str = "refined", limit: int = 10
 ) -> list[dict[str, Any]]:
     """检索（refined = 事件/总结，raw = 原文块）；结果不改权重、不写命中。"""
+    from .recall.query import embed_query
     from .recall.retrieve import retrieve
 
     with _library(library_id) as (backend, _conn):
-        items = retrieve(backend, cid, query, scope=scope, limit=limit)
+        items = retrieve(
+            backend, cid, query, scope=scope, limit=limit, query_vector=embed_query(query)
+        )
         return [
             {
                 "item_id": item.item_id,

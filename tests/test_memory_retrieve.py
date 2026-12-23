@@ -62,8 +62,8 @@ def _chunk(cid: str = "c1", **kw) -> ChunkRow:
 # ---------------------------------------------------------------- refined
 
 
-def test_refined_summary_keyword_retrieves(lite_db) -> None:
-    """两周记 / compact 走关键词通路；event 在 lite 无向量时不靠关键词冒充向量。
+def test_refined_keyword_retrieves_events_and_summaries(lite_db) -> None:
+    """关键词通路同时覆盖事件与两周记（lite 无向量时事件只能靠它）。
 
     lite 用 FTS5 trigram，只能命中连续子串，所以这里用“预算安排”
     （在正文里连续出现）而不是“季度预算”（中间隔着「的」）。
@@ -71,13 +71,15 @@ def test_refined_summary_keyword_retrieves(lite_db) -> None:
     lite_db.insert_entries(
         [
             _entry(kind="fortnightly_journal", content="季度预算安排已经落定"),
+            _entry(kind="event", content="预算安排改成五万"),
             _entry(kind="event", content="午饭吃了面"),
         ]
     )
     lite_db._conn.commit()
     items = retrieve(lite_db, "c1", "预算安排", scope="refined", now=NOW, limit=5)
-    kinds = {item.kind for item in items}
+    kinds = [item.kind for item in items]
     assert "fortnightly_journal" in kinds
+    assert "event" in kinds
     assert all(item.w_eff is not None for item in items)
 
 
