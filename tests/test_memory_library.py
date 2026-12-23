@@ -220,3 +220,23 @@ def test_lite_dirs_created_idempotently(tmp_path, monkeypatch) -> None:
     first = layout.ensure_lite_dirs()
     assert set(first) == {layout.LIBRARIES_DIR, layout.MEDIA_DIR}
     assert layout.ensure_lite_dirs() == []
+
+
+def test_row_to_meta_normalizes_lite_time_strings() -> None:
+    """lite 的时间列是 TEXT，full 是 timestamptz：meta 层统一成 datetime，列库排序才不会炸。"""
+    from datetime import datetime
+
+    from aris.memory.library.meta import row_to_meta
+
+    meta = row_to_meta(
+        {
+            "library_id": _new_id(),
+            "name": "lite",
+            "backend": BACKEND_LITE,
+            "created_at": "2026-12-01T00:00:00+08:00",
+            "updated_at": "2026-12-02T00:00:00+08:00",
+        }
+    )
+    assert isinstance(meta.created_at, datetime)
+    assert isinstance(meta.updated_at, datetime)
+    assert meta.created_at.year == 2026
