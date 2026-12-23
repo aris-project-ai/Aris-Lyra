@@ -16,7 +16,7 @@ TEMPLATES = Path(__file__).resolve().parents[1] / "src" / "aris" / "webui" / "te
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """登录态客户端；data_dir 落到 tmp，ui.json 不污染真实 <data>。"""
-    monkeypatch.setenv("ARIS_WEBUI_PASSWORD", "test-pass")
+    monkeypatch.setattr("aris.webui.auth._legacy_password", lambda: "test-pass")
     from aris.webui import rate_limit
 
     monkeypatch.setattr(rate_limit.login_limiter, "_attempts", {})

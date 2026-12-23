@@ -4,7 +4,7 @@
 注册触发），不依赖外网。登录统一走 `_login`（follow_redirects=False）。
 
 隔离策略（monkeypatch）：
-- `ARIS_WEBUI_PASSWORD` 控制登录鉴权。
+- WebUI 密码（测试里 monkeypatch 旧明文入口）控制登录鉴权。
 - `settings.data_dir`（get_settings 为 lru_cache 单例）+ `cfgtoml.config_dir`
   落到 tmp 目录，config 页写回与日志读目录不污染真实仓库。
 - `core.llm.manage._providers_path` 指向 tmp providers.toml，提供商服务写回
@@ -27,7 +27,7 @@ from aris.webui import rate_limit
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """构造带登录、配置/数据全隔离的 webui 测试客户端。"""
-    monkeypatch.setenv("ARIS_WEBUI_PASSWORD", "test-pass")
+    monkeypatch.setattr("aris.webui.auth._legacy_password", lambda: "test-pass")
     monkeypatch.setattr(rate_limit.login_limiter, "_attempts", {})
 
     from aris.infra.settings import get_settings

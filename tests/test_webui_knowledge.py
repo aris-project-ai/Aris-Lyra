@@ -98,7 +98,7 @@ def test_upload_refuses_when_disabled(upload_service, monkeypatch) -> None:
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """带登录、data_dir 隔离的 WebUI 测试客户端。"""
-    monkeypatch.setenv("ARIS_WEBUI_PASSWORD", "test-pass")
+    monkeypatch.setattr("aris.webui.auth._legacy_password", lambda: "test-pass")
 
     from aris.webui import rate_limit
 

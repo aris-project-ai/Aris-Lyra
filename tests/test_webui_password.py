@@ -50,20 +50,20 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_write_password_hash_no_plaintext(data_dir: Path) -> None:
-    from aris.webui.secrets_store import HASH_KEY, write_password_hash
+    from aris.webui.secrets_store import HASH_FIELD, WEBUI_SECTION, write_password_hash
 
     path = write_password_hash("secret123")
     text = path.read_text(encoding="utf-8")
-    assert HASH_KEY in text
+    assert WEBUI_SECTION in text and HASH_FIELD in text
     assert "secret123" not in text
     assert oct(path.stat().st_mode)[-3:] == "600"
 
 
 def test_write_replaces_legacy_plaintext(data_dir: Path) -> None:
-    from aris.webui.secrets_store import LEGACY_KEY, write_password_hash
+    from aris.webui.secrets_store import LEGACY_FIELD, WEBUI_SECTION, write_password_hash
 
     secrets_file = data_dir / "config" / "secrets.toml"
-    secrets_file.write_text(f'{LEGACY_KEY} = "oldplain"\n', encoding="utf-8")
+    secrets_file.write_text(f'[{WEBUI_SECTION}]\n{LEGACY_FIELD} = "oldplain"\n', encoding="utf-8")
     path = write_password_hash("newpass")
     text = path.read_text(encoding="utf-8")
     assert "oldplain" not in text
@@ -81,8 +81,8 @@ def test_legacy_plaintext_still_works(monkeypatch: pytest.MonkeyPatch) -> None:
     """旧明文密码兼容（未来版本移除）。"""
     from aris.webui import auth
 
-    monkeypatch.delenv("ARIS_WEBUI_PASSWORD_HASH", raising=False)
-    monkeypatch.setenv("ARIS_WEBUI_PASSWORD", "plain")
+    monkeypatch.setattr(auth, "_password_hash", lambda: "")
+    monkeypatch.setattr(auth, "_legacy_password", lambda: "plain")
     assert auth.is_password_configured()
     assert auth.check_password("plain")
     assert not auth.check_password("wrong")
@@ -91,7 +91,7 @@ def test_legacy_plaintext_still_works(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_hash_takes_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
     from aris.webui import auth
 
-    monkeypatch.setenv("ARIS_WEBUI_PASSWORD_HASH", pw.hash_password("hashed"))
-    monkeypatch.setenv("ARIS_WEBUI_PASSWORD", "plain")
+    monkeypatch.setattr(auth, "_password_hash", lambda: pw.hash_password("hashed"))
+    monkeypatch.setattr(auth, "_legacy_password", lambda: "plain")
     assert auth.check_password("hashed")
     assert not auth.check_password("plain")

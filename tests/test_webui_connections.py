@@ -17,7 +17,7 @@ from aris.webui import rate_limit
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """带登录、配置目录隔离的 webui 测试客户端。"""
-    monkeypatch.setenv("ARIS_WEBUI_PASSWORD", "test-pass")
+    monkeypatch.setattr("aris.webui.auth._legacy_password", lambda: "test-pass")
     monkeypatch.setattr(rate_limit.login_limiter, "_attempts", {})
 
     from aris.infra.settings import get_settings

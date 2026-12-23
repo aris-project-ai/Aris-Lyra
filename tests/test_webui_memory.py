@@ -20,7 +20,7 @@ NOW = datetime(2026, 12, 23, 12, 0, tzinfo=UTC)
 
 @pytest.fixture
 def client(monkeypatch, tmp_path):
-    monkeypatch.setenv("ARIS_WEBUI_PASSWORD", "test-pass")
+    monkeypatch.setattr("aris.webui.auth._legacy_password", lambda: "test-pass")
     monkeypatch.setattr(rate_limit.login_limiter, "_attempts", {})
 
     from aris.infra import paths

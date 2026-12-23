@@ -1,6 +1,6 @@
 """无密码模式（免鉴权）与监听地址护栏测试。
 
-定案（2026-09-18）：未配置 ARIS_WEBUI_PASSWORD 时进入免鉴权模式（本机开发省事），
+定案（2026-09-18）：未配置 WebUI 密码时进入免鉴权模式（本机开发省事），
 但监听地址会被降级为回环；配置了密码则行为与以前完全一致。
 """
 
@@ -14,7 +14,6 @@ import pytest
 @pytest.fixture
 def anon_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """不带密码的 WebUI 客户端（免鉴权模式）。"""
-    monkeypatch.delenv("ARIS_WEBUI_PASSWORD", raising=False)
 
     from aris.infra.settings import get_settings
 
@@ -60,7 +59,7 @@ def test_passwordless_hides_logout_entry(anon_client) -> None:
 
 def test_password_still_required_when_configured(monkeypatch, tmp_path: Path) -> None:
     """配置了密码则维持原行为：未登录重定向到 /login。"""
-    monkeypatch.setenv("ARIS_WEBUI_PASSWORD", "test-pass")
+    monkeypatch.setattr("aris.webui.auth._legacy_password", lambda: "test-pass")
 
     from aris.infra.settings import get_settings
 
@@ -81,12 +80,11 @@ def test_password_still_required_when_configured(monkeypatch, tmp_path: Path) ->
 
 
 def test_resolve_bind_host_degrades_to_loopback_without_password(monkeypatch) -> None:
-    monkeypatch.delenv("ARIS_WEBUI_PASSWORD", raising=False)
     from aris.webui.auth import resolve_bind_host
 
     host, warning = resolve_bind_host("0.0.0.0")
     assert host == "127.0.0.1"
-    assert "ARIS_WEBUI_PASSWORD" in warning
+    assert "webui" in warning
 
     host, warning = resolve_bind_host("192.168.1.10")
     assert host == "127.0.0.1"
@@ -96,12 +94,11 @@ def test_resolve_bind_host_degrades_to_loopback_without_password(monkeypatch) ->
 def test_resolve_bind_host_keeps_loopback_and_passworded_hosts(monkeypatch) -> None:
     from aris.webui.auth import resolve_bind_host
 
-    monkeypatch.delenv("ARIS_WEBUI_PASSWORD", raising=False)
     host, warning = resolve_bind_host("127.0.0.1")
     assert (host, warning) == ("127.0.0.1", "")
     host, warning = resolve_bind_host("localhost")
     assert (host, warning) == ("localhost", "")
 
-    monkeypatch.setenv("ARIS_WEBUI_PASSWORD", "test-pass")
+    monkeypatch.setattr("aris.webui.auth._legacy_password", lambda: "test-pass")
     host, warning = resolve_bind_host("0.0.0.0")
     assert (host, warning) == ("0.0.0.0", "")

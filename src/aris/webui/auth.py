@@ -1,9 +1,9 @@
 """鉴权中间件——密码登录 + HMAC 签名 cookie session。
 
-密码来源：data/config/secrets.toml 的 ARIS_WEBUI_PASSWORD。会话：aris_session cookie，payload 含签发
-时间 + 过期时间，HMAC-SHA256 签名。
+密码来源：`<data>/config/secrets.toml` 的 `[webui] password_hash`（旧明文 `password` 仅兼容）。
+会话：aris_session cookie，payload 含签发时间 + 过期时间，HMAC-SHA256 签名。
 
-**无密码模式（2026-09-18 定案）**：未配置 `ARIS_WEBUI_PASSWORD` 时进入免鉴权模式
+**无密码模式（2026-09-18 定案）**：未配置密码时进入免鉴权模式
 （本机开发省事），但**只允许绑回环地址**——`resolve_bind_host()` 会把非回环地址
 降级为 127.0.0.1，避免管理后台裸奔到局域网。配置了密码则行为与以前完全一致。
 """
@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import os
 import secrets
 import time
 from typing import Any
@@ -21,15 +20,19 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
 
-# HMAC 签名密钥：从环境变量取，不存在时用随机值（每次重启失效——合理，运维场景）
-_SECRET: str | None = None  # 惰性读取，避免 import 时依赖环境变量
+# HMAC 签名密钥：secrets.toml 的 [webui] hmac_secret；没配就用进程内随机值（重启失效）
+_FALLBACK_SECRET = secrets.token_hex(32)
+
+
+def _webui_secret(field: str) -> str:
+    """读 `[webui] <field>`；不写环境变量。"""
+    from aris.infra.settings import secret
+
+    return secret("webui", field) or ""
 
 
 def _get_secret() -> str:
-    global _SECRET
-    if _SECRET is None:
-        _SECRET = os.environ.get("ARIS_WEBUI_HMAC_SECRET", secrets.token_hex(32))
-    return _SECRET
+    return _webui_secret("hmac_secret") or _FALLBACK_SECRET
 
 
 _COOKIE_NAME = "aris_session"
@@ -78,17 +81,13 @@ def verify_session(cookie_value: str) -> bool:
 
 
 def _password_hash() -> str:
-    """读 `ARIS_WEBUI_PASSWORD_HASH`（scrypt 哈希，推荐）。"""
-    return os.environ.get("ARIS_WEBUI_PASSWORD_HASH", "").strip()
+    """读 `[webui] password_hash`（scrypt 哈希，推荐）。"""
+    return _webui_secret("password_hash").strip()
 
 
 def _legacy_password() -> str:
-    """读旧明文 `ARIS_WEBUI_PASSWORD`（仅兼容老配置）。
-
-    **已弃用，未来版本移除**：明文密码不该落盘，请用 `aris web password set`
-    或 WebUI 设置页改成 hash（写 `ARIS_WEBUI_PASSWORD_HASH`）。
-    """
-    return os.environ.get("ARIS_WEBUI_PASSWORD", "")
+    """读旧明文 `[webui] password`（仅兼容老配置，未来版本移除）。"""
+    return _webui_secret("password")
 
 
 def warn_legacy_password() -> None:
@@ -97,7 +96,7 @@ def warn_legacy_password() -> None:
         from loguru import logger
 
         logger.warning(
-            "检测到明文密码 ARIS_WEBUI_PASSWORD：请改用 `aris web password set` 存入哈希"
+            "检测到明文密码 webui.password：请改用 `aris web password set` 存入哈希"
             "（该兼容项将在未来版本移除）"
         )
 
@@ -129,8 +128,8 @@ def resolve_bind_host(host: str) -> tuple[str, str]:
     if is_password_configured() or host.strip() in _LOOPBACK_HOSTS:
         return host, ""
     return "127.0.0.1", (
-        f"未配置 ARIS_WEBUI_PASSWORD：已把监听地址从 {host} 降级为 127.0.0.1（免鉴权模式"
-        "仅限本机）。需要局域网访问请在 data/config/secrets.toml 里设置 ARIS_WEBUI_PASSWORD。"
+        f"未配置 WebUI 密码：已把监听地址从 {host} 降级为 127.0.0.1（免鉴权模式"
+        "仅限本机）。需要局域网访问请在 <data>/config/secrets.toml 的 [webui] 设置 password_hash。"
     )
 
 
