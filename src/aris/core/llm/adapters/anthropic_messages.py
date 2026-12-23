@@ -194,18 +194,10 @@ class AnthropicAdapter:
 
 
 def _api_key(provider: LLMProvider) -> str:
-    """Anthropic 用 x-api-key 头。"""
-    import os
+    """Anthropic 用 x-api-key 头；没配置时给占位符（无鉴权端点）。"""
+    from aris.infra.settings import secret
 
-    from aris.infra.settings import ensure_config_loaded
-
-    ensure_config_loaded()
-    if not provider.api_key_env:
-        return "not-needed"  # 本地无鉴权端点(Ollama / LM Studio 等)
-    key = os.environ.get(provider.api_key_env)
-    if not key:
-        raise LLMError(f"未找到 API key：{provider.api_key_env}", provider_id=provider.id)
-    return key
+    return secret("llm", provider.id, "api_key") or "not-needed"
 
 
 __all__ = ["AnthropicAdapter", "build_body"]

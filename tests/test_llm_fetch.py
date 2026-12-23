@@ -39,7 +39,6 @@ def _provider(*model_ids: str) -> LLMProvider:
         id="oc",
         name="OC",
         base_url="https://example.test/v1",
-        api_key_env="OC_API_KEY",
         models=[_model(m) for m in model_ids],
     )
 
@@ -189,7 +188,6 @@ def test_config_to_dict_roundtrip_keeps_every_field(tmp_path: Path) -> None:
         id="oc",
         name="OC",
         base_url="https://example.test/v1",
-        api_key_env="OC_API_KEY",
         timeout=45.0,
         models=[model],
     )

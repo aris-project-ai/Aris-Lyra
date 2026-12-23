@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
-import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +23,7 @@ import tomli_w
 from loguru import logger
 
 from aris.infra import paths
+from aris.infra.settings import secret
 
 from .config import (
     DEFAULT_TIMEOUT,
@@ -48,7 +48,7 @@ def fetch_provider_models(provider: LLMProvider, timeout: float = 20.0) -> list[
     """
     url = f"{provider.base_url.rstrip('/')}/models"
     headers = {"Accept": "application/json"}
-    key = os.environ.get(provider.api_key_env)
+    key = secret("llm", provider.id, "api_key")
     if key:
         headers["Authorization"] = f"Bearer {key}"
     try:
@@ -57,7 +57,8 @@ def fetch_provider_models(provider: LLMProvider, timeout: float = 20.0) -> list[
         raise LLMError(f"拉取模型列表失败（网络错误）: {e}", provider_id=provider.id) from e
     if resp.status_code == 401:
         raise AuthError(
-            f"/models 需要鉴权，请在 <data>/config/secrets.toml 设置 {provider.api_key_env}",
+            "/models 需要鉴权，请在 <data>/config/secrets.toml 的 "
+            f"[llm.{provider.id}] 设置 api_key",
             provider_id=provider.id,
         )
     if resp.status_code != 200:
@@ -232,7 +233,6 @@ def config_to_dict(cfg: ProviderConfig) -> dict:
             "id": p.id,
             "name": p.name,
             "base_url": p.base_url,
-            "api_key_env": p.api_key_env,
             "models": models,
         }
         # 与代码默认值相同就省略；不同则必须写出（否则读回时被默认值覆盖）

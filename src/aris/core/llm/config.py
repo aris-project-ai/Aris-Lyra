@@ -53,7 +53,6 @@ id = "deepseek"                                   # 创建后不可改；不能�
 name = "DeepSeek"\
 api_format = "openai_chat"                        # 协议族（详见 S7 §3.2 表）\
 base_url = "https://api.deepseek.com"             # API 前缀（含版本段），适配器只拼协议后缀\
-api_key_env = "DEEPSEEK_API_KEY"\
 timeout = 30\
 \
   [[providers.provider.models]]\
@@ -93,7 +92,6 @@ class LLMProvider:
     name: str
     api_format: ApiFormat
     base_url: str = ""  # local 投影无 base_url
-    api_key_env: str = ""
     timeout: float = DEFAULT_TIMEOUT
     models: list[LLMModel] = field(default_factory=list)
     origin: str = "config"  # config = providers.toml；local = inference 投影（不序列化）
@@ -308,7 +306,8 @@ def load_providers(path: str | Path) -> ProviderConfig:
     if not p.exists():
         raise ProviderConfigError(
             f"提供方配置文件不存在: {p}"
-            "（首次启动会把模板播种到 data/config/providers.toml，按需补 api_key_env）"
+            "（首次启动会把模板播种到 data/config/providers.toml；"
+            " 需要鉴权的提供方在 secrets.toml 写 [llm.<id>] api_key）"
         )
     with p.open("rb") as f:
         data = tomllib.load(f)
@@ -348,7 +347,6 @@ def load_providers(path: str | Path) -> ProviderConfig:
                 name=str(entry.get("name", pid)),
                 api_format=api_format,
                 base_url=str(entry.get("base_url", "")),
-                api_key_env=str(entry.get("api_key_env", "")),
                 timeout=float(entry.get("timeout", DEFAULT_TIMEOUT)),
                 models=_parse_models(entry, pid, p),
             )

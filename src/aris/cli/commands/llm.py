@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 
 from aris.core.llm.config import LLMModel
 from aris.i18n import t
-from aris.infra.settings import get_settings
+from aris.infra.settings import get_settings, has_secret
 
 
 def _provider_key_status(provider) -> str:
     """提供方密钥状态文本：[就位] / [缺 key]。"""
-    if os.environ.get(provider.api_key_env):
-        return t("cli.llm.key_ready", env=provider.api_key_env)
-    return t("cli.llm.key_missing", env=provider.api_key_env)
+    ref = f"[llm.{provider.id}] api_key"
+    if has_secret("llm", provider.id, "api_key"):
+        return t("cli.llm.key_ready", env=ref)
+    return t("cli.llm.key_missing", env=ref)
 
 
 def _format_context(n: int | None) -> str:

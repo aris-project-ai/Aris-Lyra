@@ -228,21 +228,10 @@ def _local_decide(
 
 
 def _api_key(provider: LLMProvider) -> str:
-    """从环境变量读 API key（空 `api_key_env` = 无鉴权端点，如本地 Ollama）。"""
-    import os
+    """决策模型 API key（`[llm.<provider_id>] api_key`）；没配置按无鉴权处理。"""
+    from aris.infra.settings import secret
 
-    from aris.infra.settings import ensure_config_loaded
-
-    ensure_config_loaded()
-    if not provider.api_key_env:
-        return "not-needed"  # 本地端点不校验鉴权
-    key = os.environ.get(provider.api_key_env)
-    if not key:
-        raise LLMError(
-            f"未找到 API key，请设置 {provider.api_key_env}",
-            provider_id=provider.id,
-        )
-    return key
+    return secret("llm", provider.id, "api_key") or "not-needed"
 
 
 __all__ = [

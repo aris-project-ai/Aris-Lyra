@@ -8,13 +8,12 @@
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 from urllib.parse import urlparse
 
 from aris.core.bus import provide
-from aris.infra.settings import get_settings
+from aris.infra.settings import get_settings, has_secret
 
 from .config import LLMModel, LLMProvider, ProviderConfig, load_providers
 from .fetch import write_providers
@@ -49,7 +48,7 @@ def providers_load() -> ProviderConfig:
     return _load()
 
 
-def provider_add(pid: str, name: str, base_url: str, api_key_env: str) -> bool:
+def provider_add(pid: str, name: str, base_url: str) -> bool:
     """添加新提供方；id 已存在或参数非法时返回 False 不写盘。"""
     if not _valid_id(pid):
         return False
@@ -65,7 +64,6 @@ def provider_add(pid: str, name: str, base_url: str, api_key_env: str) -> bool:
             name=name,
             api_format=ApiFormat.CHAT,  # provider_add 默认创建对话连接
             base_url=base_url,
-            api_key_env=api_key_env,
         )
     )
     _save(cfg)
@@ -165,11 +163,12 @@ def providers_check() -> list[tuple[str, str]]:
         if pid not in known
     ]
     issues += [("error", f"提供方 {p.id} 模型列表为空") for p in cfg.providers if not p.models]
+    # 缺 key 不再是配置错误：本地端点不需要，远程端点会在请求时回 401。
+    # 这里只给提醒，帮助用户早点发现忘了填。
     issues += [
-        ("error", f"提供方 {p.id} 缺 API key：请在 data/config/secrets.toml 设置 {p.api_key_env}")
+        ("warning", f"提供方 {p.id} 未配置 API key（若需要鉴权：secrets.toml 的 [llm.{p.id}]）")
         for p in cfg.providers
-        # 空 api_key_env = 无鉴权端点(本地 Ollama 等),不是缺 key
-        if p.api_key_env and not os.environ.get(p.api_key_env)
+        if not has_secret("llm", p.id, "api_key")
     ]
     if not cfg.default_model:
         issues.append(("warning", "default_model 未配置，CLI 将自动兜底取第一个可用模型"))

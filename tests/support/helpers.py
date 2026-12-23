@@ -47,7 +47,6 @@ def build_engine(
                 name=pid,
                 api_format=API_FORMAT,
                 base_url=ps.get("base_url") or server.base_url(pid),
-                api_key_env=f"{pid.upper()}_API_KEY",
                 timeout=ps.get("timeout", 2.0),
                 models=models,
             )

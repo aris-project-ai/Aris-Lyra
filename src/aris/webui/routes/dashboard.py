@@ -5,12 +5,13 @@
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from loguru import logger
+
+from aris.infra.settings import has_secret
 
 from ..templates import render
 
@@ -142,10 +143,15 @@ def _provider_status() -> str:
     providers = cfg.ordered_providers()
     if not providers:
         return "-"
-    for provider in providers:
-        if not os.environ.get(provider.api_key_env):
-            return "!"
-    return "✓"
+    from urllib.parse import urlparse
+
+    def _needs_key(item) -> bool:
+        host = (urlparse(item.base_url).hostname or "").lower()
+        return host not in ("127.0.0.1", "localhost", "::1")
+
+    if any(not _needs_key(p) or has_secret("llm", p.id, "api_key") for p in providers):
+        return "✓"
+    return "!"
 
 
 def _character_rows() -> list[dict[str, str]]:

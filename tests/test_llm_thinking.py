@@ -44,7 +44,6 @@ def _engine(server: MockLLMServer, model: LLMModel) -> LLMEngine:
         name="TP",
         api_format=ApiFormat.CHAT,
         base_url=server.base_url("tp"),
-        api_key_env="TP_API_KEY",
         timeout=2.0,
         models=[model],
     )
@@ -79,7 +78,6 @@ def test_load_thinking_metadata(tmp_path) -> None:
         'name = "P"\n'
         'api_format = "openai_chat"\n'
         'base_url = "https://x/v1"\n'
-        'api_key_env = "K"\n'
         "  [[providers.provider.models]]\n"
         '  id = "m1"\n'
         '  name = "m"\n'
@@ -105,7 +103,6 @@ def test_load_rejects_bool_thinking_default(tmp_path) -> None:
         'name = "P"\n'
         'api_format = "openai_chat"\n'
         'base_url = "https://x/v1"\n'
-        'api_key_env = "K"\n'
         "  [[providers.provider.models]]\n"
         '  id = "m1"\n'
         '  name = "m"\n'

@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Iterator
 from typing import Any
 
@@ -62,25 +61,19 @@ def _sdk_timeout(total: float, connect: float) -> Any:
 
 
 def _api_key(provider: LLMProvider) -> str:
-    """从环境变量读取该提供方的 API key。
+    """该提供方的 API key；没配置就返回占位符（无鉴权端点）。
 
-    若当前进程未注入（如被直接 import 使用而非走 CLI 入口），
-    先把 data/config 的配置同步进 os.environ 再读取。
+    密钥在 `<data>/config/secrets.toml` 的 `[llm.<provider_id>] api_key`。
+    缺 key 不再当配置错误：本地 Ollama / LM Studio 本来就不需要；
+    需要鉴权的端点会自己回 401（错误信息来自服务端）。
     """
-    from aris.infra.settings import ensure_config_loaded
+    from aris.infra.settings import secret
 
-    ensure_config_loaded()
-    if not provider.api_key_env:
-        # 空 api_key_env = 该端点不需要鉴权（本地 Ollama / LM Studio / vLLM 等）。
-        # 但 openai SDK 拒绝空串，给一个占位符：服务端不会校验它。
-        return "not-needed"
-    key = os.environ.get(provider.api_key_env)
-    if not key:
-        raise AuthError(
-            f"未找到 API key，请在 data/config/secrets.toml 设置 {provider.api_key_env}",
-            provider_id=provider.id,
-        )
-    return key
+    key = secret("llm", provider.id, "api_key")
+    if key:
+        return key
+    # openai SDK 拒绝空串；本地端点不校验这个占位符
+    return "not-needed"
 
 
 def _stream_openai_sdk(

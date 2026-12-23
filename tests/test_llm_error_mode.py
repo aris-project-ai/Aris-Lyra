@@ -49,7 +49,6 @@ def _engine(
         name="EP",
         api_format=ApiFormat.CHAT,
         base_url=server.base_url("ep"),
-        api_key_env="EP_API_KEY",
         timeout=provider_timeout,
         models=[model],
     )

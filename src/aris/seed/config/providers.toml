@@ -1,5 +1,5 @@
 # Aris LLM 提供方配置模板（首次启动播种到 data/config/providers.toml；该文件不进 git）
-# 密钥不写在这里：只写 api_key_env（环境变量名），真实值放 data/config/secrets.toml
+# 密钥不写在这里：真实值放 <data>/config/secrets.toml 的 [llm.<provider id>] api_key
 #
 # S7 新口径：provider = 连接（一层）；引用统一 provider/model；id 创建后不可改；
 # fallback 只有顶层一条链。旧键（default_provider_order / transport / formats /
@@ -14,7 +14,6 @@ id = "deepseek"                             # 创建后不可改；不能含 "/"
 name = "DeepSeek"
 api_format = "openai_chat"                  # 协议族：openai_chat / openai_responses / anthropic_messages
 base_url = "https://api.deepseek.com"       # API 前缀（含版本段），适配器只拼协议后缀
-api_key_env = "DEEPSEEK_API_KEY"
 timeout = 30                                # 单次尝试超时（秒）
 
   [[providers.provider.models]]

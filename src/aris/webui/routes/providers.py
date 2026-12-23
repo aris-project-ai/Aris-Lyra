@@ -6,7 +6,6 @@ core/llm/manage.py 与 core/llm/fetch.py），不直接 import core.llm。
 
 from __future__ import annotations
 
-import os
 import re
 from urllib.parse import quote
 
@@ -14,6 +13,7 @@ from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from aris.core import call
+from aris.infra.settings import has_secret
 
 from ..templates import render
 
@@ -51,14 +51,13 @@ async def provider_add(
     id: str = Form(...),
     name: str = Form(""),
     base_url: str = Form(...),
-    api_key_env: str = Form(""),
 ) -> RedirectResponse:
     """添加新提供方。"""
     if not _PID_RE.fullmatch(id):
         return RedirectResponse(
             url="/providers?error=ID%E6%A0%BC%E5%BC%8F%E9%94%99%E8%AF%AF", status_code=303
         )
-    ok = call("llm.providers.add", id, name or id, base_url, api_key_env or f"{id.upper()}_API_KEY")
+    ok = call("llm.providers.add", id, name or id, base_url)
     if ok:
         return RedirectResponse(url=f"/providers?selected={quote(id)}", status_code=303)
     return RedirectResponse(
@@ -154,7 +153,7 @@ def _load_providers() -> list[dict]:
         return []
     result = []
     for p in cfg.ordered_providers():
-        key_ok = bool(os.environ.get(p.api_key_env))
+        key_ok = has_secret("llm", p.id, "api_key")
         models = []
         for m in p.models:
             caps = ", ".join(m.capabilities) if m.capabilities else "-"
@@ -176,7 +175,6 @@ def _load_providers() -> list[dict]:
                 "name": p.name,
                 "base_url": p.base_url,
                 "key_ok": key_ok,
-                "key_env": p.api_key_env,
                 "model_count": len(p.models),
                 "models": models,
             }

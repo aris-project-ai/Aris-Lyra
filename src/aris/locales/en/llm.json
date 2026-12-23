@@ -1,0 +1,10 @@
+{
+  "llm.error.auto.auth": "Authentication failed when connecting to the model service; check the API key.",
+  "llm.error.auto.network": "Cannot reach the model service; check the network and retry.",
+  "llm.error.auto.quota": "The model service quota or permission is insufficient; check the account.",
+  "llm.error.auto.timeout": "The request timed out; try again in a moment.",
+  "llm.error.auto.unknown": "This turn could not finish; try again later.",
+  "llm.provider.key": "API key",
+  "llm.provider.key_missing": "not configured (ignore for no-auth endpoints)",
+  "llm.provider.key_ok": "configured"
+}

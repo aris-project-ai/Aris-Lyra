@@ -15,10 +15,10 @@
                 <span class="field-desc">Base URL</span>
                 <input class="input" type="text" name="base_url" required placeholder="https://api.openai.com/v1">
             </label>
-            <label class="flex flex-col gap-1">
-                <span class="field-desc">API Key 环境变量</span>
-                <input class="input" type="text" name="api_key_env" placeholder="OPENAI_API_KEY">
-            </label>
+            <p class="text-xs text-muted">
+                API key 写在 <code class="code">&lt;data&gt;/config/secrets.toml</code> 的
+                <code class="code">[llm.&lt;id&gt;] api_key</code>；本地无鉴权端点可以不写。
+            </p>
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" onclick="hideAddModal()" class="btn btn-sm btn-ghost">取消</button>
                 <button type="submit" class="btn btn-sm btn-primary">添加</button>

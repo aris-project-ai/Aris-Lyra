@@ -16,7 +16,6 @@ def _make_providers(api_format: str = "systemone") -> ProviderConfig:
             api_format
         ),
         base_url="https://api.example.com",
-        api_key_env="DECISION_API_KEY",
         models=[
             LLMModel(
                 id="d1",

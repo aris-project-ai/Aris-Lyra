@@ -20,7 +20,6 @@ def _prov(pid: str = "p1", models: list[LLMModel] | None = None) -> LLMProvider:
         name=pid.upper(),
         api_format=ApiFormat.CHAT,
         base_url="https://example.test/v1",
-        api_key_env="K",
         models=models or [LLMModel(id="m1", name="m1", request_name="m1")],
     )
 
@@ -40,7 +39,6 @@ class TestLoad:
             'name = "P"\n'
             'api_format = "openai_chat"\n'
             'base_url = "https://x/v1"\n'
-            'api_key_env = "K"\n'
             'transport = "httpx"\n'
             "  [[providers.provider.models]]\n"
             '  id = "m1"\n'
@@ -62,7 +60,6 @@ class TestLoad:
             'name = "A"',
             'api_format = "openai_chat"',
             'base_url = "https://x/v1"',
-            'api_key_env = "K"',
             "  [[providers.provider.models]]",
             '  id = "m1"',
             '  name = "m"',
@@ -72,7 +69,6 @@ class TestLoad:
             'name = "B"',
             'api_format = "openai_chat"',
             'base_url = "https://y/v1"',
-            'api_key_env = "K"',
             "  [[providers.provider.models]]",
             '  id = "m2"',
             '  name = "m"',
@@ -92,7 +88,6 @@ class TestLoad:
             'name = "A"',
             'api_format = "openai_chat"',
             'base_url = "https://x/v1"',
-            'api_key_env = "K"',
             "  [[providers.provider.models]]",
             '  id = "m1"',
             '  name = "m"',
@@ -144,7 +139,6 @@ class TestResolve:
             name="B",
             api_format=ApiFormat.CHAT,
             base_url="https://b/v1",
-            api_key_env="K",
             models=[LLMModel(id="m1", name="m1", request_name="m1")],
         )
         cfg = ProviderConfig(default_model="a/m1", providers=[a, b])
@@ -168,7 +162,6 @@ class TestLive:
             'name = "A"',
             'api_format = "openai_live"',
             'base_url = "https://x/v1"',
-            'api_key_env = "K"',
             "  [[providers.provider.models]]",
             '  id = "m1"',
             '  name = "m"',
@@ -216,7 +209,6 @@ class TestDeleteScan:
             'name = "A"',
             'api_format = "openai_chat"',
             'base_url = "https://a/v1"',
-            'api_key_env = "K"',
             "  [[providers.provider.models]]",
             '  id = "m1"',
             '  name = "m"',
@@ -226,7 +218,6 @@ class TestDeleteScan:
             'name = "B"',
             'api_format = "openai_chat"',
             'base_url = "https://b/v1"',
-            'api_key_env = "K"',
             "  [[providers.provider.models]]",
             '  id = "m1"',
             '  name = "m"',
