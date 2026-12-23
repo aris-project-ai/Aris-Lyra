@@ -31,7 +31,7 @@ def _cmd_character(args: argparse.Namespace) -> int:
     from aris.serve import assemble
 
     assemble()
-    action = args.character_command
+    action = getattr(args, "character_command", None)
     try:
         if action == "new":
             name = args.name
