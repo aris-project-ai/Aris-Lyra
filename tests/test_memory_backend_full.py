@@ -20,20 +20,12 @@ from aris.memory.backends.base import ChunkRow, EntityRow, EntryRow, FactRow
 from aris.memory.backends.full import FullBackend
 from aris.memory.library import layout, upgrade
 from aris.memory.migrations import MigrationContext
+from support.marks import pg_marks
 
 NOW = datetime(2026, 12, 9, 0, 30, tzinfo=UTC)
 
 
-def _pg_available() -> bool:
-    try:
-        from aris.store import detect, is_running
-
-        return bool(is_running(detect()))
-    except Exception:  # noqa: BLE001
-        return False
-
-
-pytestmark = pytest.mark.skipif(not _pg_available(), reason="PostgreSQL 未运行（先 aris db start）")
+pytestmark = pg_marks
 
 
 @pytest.fixture

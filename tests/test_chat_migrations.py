@@ -9,20 +9,7 @@ import pytest
 
 from aris.chat import migrations as chat_migrations
 from aris.store.migrate import run as run_migrations
-
-
-def _pg_available() -> bool:
-    try:
-        from aris.store import detect, is_running
-
-        return bool(is_running(detect()))
-    except Exception:  # noqa: BLE001 —— 探测失败视为未运行
-        return False
-
-
-requires_pg = pytest.mark.skipif(
-    not _pg_available(), reason="PostgreSQL 未运行（先 aris db start）"
-)
+from support.marks import requires_pg
 
 
 @requires_pg

@@ -9,6 +9,7 @@ import pytest
 from aris.knowledge.chunking import ChunkingError, chunk_document
 from aris.knowledge.loaders import LoadError, iter_files, load_document
 from support.embedding import requires_embedding
+from support.marks import requires_pg
 
 # ---------------------------------------------------------------------------
 # 分块：标题层级 + 定长兜底重叠
@@ -146,20 +147,6 @@ def test_iter_files_recurses_and_filters(tmp_path):
 # ---------------------------------------------------------------------------
 # 端到端：摄入 → 检索 → 移除（需要真库与本地 embedding）
 # ---------------------------------------------------------------------------
-
-
-def _pg_available() -> bool:
-    try:
-        from aris.store import detect, is_running
-
-        return is_running(detect())
-    except Exception:  # noqa: BLE001
-        return False
-
-
-requires_pg = pytest.mark.skipif(
-    not _pg_available(), reason="PostgreSQL 未运行（先 aris db start）"
-)
 
 
 @requires_pg

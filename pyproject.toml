@@ -122,9 +122,13 @@ testpaths = ["tests"]
 pythonpath = ["tests"]
 markers = [
     "live: 需要真模型（默认 skip，不进全量；ARIS_LIVE=1 才跑）",
+    "pg: 需要 PostgreSQL（本地缺库就 skip；集成 job 用 ARIS_REQUIRE_PG=1 强制失败）",
+    "embedding: 需要本地 embedding 模型（缺依赖就 skip；集成 job 可强制失败）",
+    "memory_regression: 记忆抽取回归样例（默认不收集，本地手动跑）",
 ]
-# 默认排除 live：真模型测试要外部服务与真实耗时，不进 check.sh
-addopts = "-m 'not live'"
+# 默认排除 live：真模型测试要外部服务与真实耗时，不进 check.sh；
+# strict-markers / strict-config 让拼错的 marker 或配置键当场报错。
+addopts = "-m 'not live' --strict-markers --strict-config"
 
 # 代码格式与静态检查（AGENTS.md §2/§7）；文档目录不参与
 [tool.ruff]

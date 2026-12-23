@@ -23,21 +23,8 @@ import pytest
 from aris.memory.library import layout, upgrade
 from aris.memory.library.meta import BACKEND_FULL, BACKEND_LITE
 from aris.memory.migrations import MigrationContext
+from support.marks import requires_pg
 from support.sqlite import open_sqlite
-
-
-def _pg_available() -> bool:
-    try:
-        from aris.store import detect, is_running
-
-        return bool(is_running(detect()))
-    except Exception:  # noqa: BLE001 —— 探测失败视为未运行
-        return False
-
-
-requires_pg = pytest.mark.skipif(
-    not _pg_available(), reason="PostgreSQL 未运行（先 aris db start）"
-)
 
 
 def _ctx(schema: str, dim: int) -> MigrationContext:

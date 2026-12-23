@@ -331,6 +331,7 @@ def full_library():
         conn.close()
 
 
+@pytest.mark.pg
 def test_full_purge_extraction(full_library) -> None:
     """full 的 jsonb 查询路径：purge 只删同 key 的抽取产物。"""
     _, backend = full_library

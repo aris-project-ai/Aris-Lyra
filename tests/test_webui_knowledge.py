@@ -13,6 +13,7 @@ import pytest
 
 from aris.knowledge.service import KnowledgeError, safe_filename
 from support.embedding import requires_embedding
+from support.marks import requires_pg
 
 # ---------------------------------------------------------------------------
 # 文件名安全（无外部依赖）
@@ -92,20 +93,6 @@ def test_upload_refuses_when_disabled(upload_service, monkeypatch) -> None:
 # ---------------------------------------------------------------------------
 # WebUI 路由 + 端到端（上传 → 列表 → 检索 → 移除；agent 回答用脚本化 mock）
 # ---------------------------------------------------------------------------
-
-
-def _pg_available() -> bool:
-    try:
-        from aris.store import detect, is_running
-
-        return is_running(detect())
-    except Exception:  # noqa: BLE001
-        return False
-
-
-requires_pg = pytest.mark.skipif(
-    not _pg_available(), reason="PostgreSQL 未运行（先 aris db start）"
-)
 
 
 @pytest.fixture

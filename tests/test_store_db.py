@@ -13,6 +13,7 @@ import pytest
 from aris.store import migrate, vector
 from aris.store.migrate import Migration, MigrationError
 from aris.store.vector import VectorError, quote_ident, to_vector_literal
+from support.marks import requires_pg
 
 # ---------------------------------------------------------------------------
 # 迁移机制（假连接：只验证编排逻辑，不碰真库）
@@ -144,21 +145,6 @@ def test_search_rejects_unknown_distance_and_bad_limit():
 # ---------------------------------------------------------------------------
 # 向量 helper：真实数据库往返（PG 未运行则跳过）
 # ---------------------------------------------------------------------------
-
-
-def _pg_available() -> bool:
-    """本机便携实例是否在运行（用于决定是否跑集成用例）。"""
-    try:
-        from aris.store import detect, is_running
-
-        return is_running(detect())
-    except Exception:  # 探针失败一律视为不可用，避免收集期报错  # noqa: BLE001
-        return False
-
-
-requires_pg = pytest.mark.skipif(
-    not _pg_available(), reason="PostgreSQL 未运行（先 aris db start）"
-)
 
 
 @requires_pg

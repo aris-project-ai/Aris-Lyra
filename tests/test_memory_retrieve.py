@@ -261,6 +261,7 @@ def full_db():
         conn.close()
 
 
+@pytest.mark.pg
 def test_full_refined_keyword_uses_jieba(full_db) -> None:
     """full entries 关键词走 jieba+tsvector：不连续的词也能命中（lite trigram 做不到）。"""
     full_db.insert_entries(
@@ -285,6 +286,7 @@ def test_full_refined_keyword_uses_jieba(full_db) -> None:
     assert items[0].w_eff is not None
 
 
+@pytest.mark.pg
 def test_full_raw_vector_and_keyword(full_db) -> None:
     """full raw：向量与关键词都召回时 RRF 融合并去重，只返回一条。"""
     vec = tuple([0.9] * 384)
@@ -304,6 +306,7 @@ def test_full_raw_vector_and_keyword(full_db) -> None:
     assert items[0].sim is not None
 
 
+@pytest.mark.pg
 def test_full_entries_vector_search(full_db) -> None:
     """full refined 事件向量通路：seeded embedding 能被召回。"""
     vec = tuple([0.9] * 384)

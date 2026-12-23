@@ -13,23 +13,8 @@ import datetime as dt
 import uuid
 from contextlib import contextmanager
 
-import pytest
-
 from aris.chat import history
-
-
-def _pg_available() -> bool:
-    try:
-        from aris.store import detect, is_running
-
-        return bool(is_running(detect()))
-    except Exception:  # noqa: BLE001
-        return False
-
-
-requires_pg = pytest.mark.skipif(
-    not _pg_available(), reason="PostgreSQL 未运行（先 aris db start）"
-)
+from support.marks import requires_pg
 
 
 @requires_pg

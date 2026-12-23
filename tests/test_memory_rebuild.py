@@ -16,20 +16,12 @@ import pytest
 
 from aris.memory.library import layout, rebuild, upgrade
 from aris.memory.migrations import MigrationContext
+from support.marks import pg_marks
 
 NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 
 
-def _pg_available() -> bool:
-    try:
-        from aris.store import detect, is_running
-
-        return bool(is_running(detect()))
-    except Exception:  # noqa: BLE001
-        return False
-
-
-pytestmark = pytest.mark.skipif(not _pg_available(), reason="PostgreSQL 未运行（先 aris db start）")
+pytestmark = pg_marks
 
 
 def _vec(dim: int, value: float = 0.1) -> str:

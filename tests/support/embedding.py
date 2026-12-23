@@ -21,9 +21,20 @@ def embedding_available() -> bool:
         return False
 
 
-requires_embedding = pytest.mark.skipif(
-    not embedding_available(),
-    reason="本地 embedding 不可用（S5b 前主进程不装推理依赖；见 DEPENDENCIES.md）",
-)
+embedding_marks = [
+    pytest.mark.embedding,
+    pytest.mark.skipif(
+        not embedding_available(),
+        reason="本地 embedding 不可用（S5b 前主进程不装推理依赖；见 DEPENDENCIES.md）",
+    ),
+]
 
-__all__ = ["embedding_available", "requires_embedding"]
+
+def requires_embedding(func):
+    """同时打上 embedding 类别与「缺依赖就 skip」。"""
+    for mark in embedding_marks:
+        func = mark(func)
+    return func
+
+
+__all__ = ["embedding_available", "embedding_marks", "requires_embedding"]

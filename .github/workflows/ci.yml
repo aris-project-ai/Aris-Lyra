@@ -59,8 +59,9 @@ jobs:
       - name: mypy（core + store）
         run: uv run mypy src/aris/core src/aris/store
 
+      # 轻量档：只跑不依赖真库 / 真 embedding 的用例（marker 显式选，不靠环境碰运气）
       - name: pytest
-        run: uv run pytest -q
+        run: uv run pytest -q -m "not pg and not embedding and not live"
 
   integration:
     name: integration
@@ -72,6 +73,9 @@ jobs:
     env:
       # runner 镜像自带系统 PostgreSQL（没有 pgvector），强制用项目便携实例
       ARIS_PG_SOURCE: project
+      # 集成档声明需要就许失败：缺 PG / embedding 不许静默 skip
+      ARIS_REQUIRE_PG: "1"
+      ARIS_REQUIRE_EMBEDDING: "1"
     steps:
       - name: 检出代码
         uses: actions/checkout@v7

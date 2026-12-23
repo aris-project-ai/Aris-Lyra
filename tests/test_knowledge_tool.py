@@ -15,7 +15,9 @@ import pytest
 from aris.behavior import AgentLoop, LoopEventType
 from aris.behavior.registry import ToolRegistry
 from aris.knowledge.tools import tool_specs
+from support.embedding import requires_embedding
 from support.helpers import build_engine, events_of, user_messages
+from support.marks import requires_pg
 from support.mock_llm_server import MockLLMServer, Scenario, tool_call_chunk
 
 DOC_TEXT = """# 部署手册
@@ -28,38 +30,6 @@ Aris 的知识库数据库跑在 55432 端口，避免和系统 PostgreSQL 的 5
 
 数据目录是 data/pgdata，备份用 pg_dump。
 """
-
-
-def _pg_available() -> bool:
-    try:
-        from aris.store import detect, is_running
-
-        return is_running(detect())
-    except Exception:  # noqa: BLE001
-        return False
-
-
-requires_pg = pytest.mark.skipif(
-    not _pg_available(), reason="PostgreSQL 未运行（先 aris db start）"
-)
-
-
-def _embedding_available() -> bool:
-    """主进程能否跑本地 embedding（S5b 之前恒为 False：依赖已移出主进程）。"""
-    try:
-        from aris.store.embedding.local import LocalBekkoProvider
-
-        provider = LocalBekkoProvider()
-        provider.embed(["probe"])
-        return True
-    except Exception:  # noqa: BLE001 —— 任何失败都视为不可用
-        return False
-
-
-requires_embedding = pytest.mark.skipif(
-    not _embedding_available(),
-    reason="本地 embedding 不可用（S5b 前主进程不装推理依赖；见 DEPENDENCIES.md）",
-)
 
 
 @pytest.fixture

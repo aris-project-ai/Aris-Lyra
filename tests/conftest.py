@@ -44,6 +44,14 @@ from support.mock_llm_server import MockLLMServer  # noqa: E402
 _set_locale("zh-CN")
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _require_external_services() -> None:
+    """集成 job 的保险：声明需要 PG / embedding 时，缺服务必须失败而不是 skip。"""
+    from support.marks import require_services
+
+    require_services()
+
+
 @pytest.fixture
 def llm_server() -> Iterator[MockLLMServer]:
     """干净的 mock LLM 端点：测试自行 register 场景，teardown 关闭。"""

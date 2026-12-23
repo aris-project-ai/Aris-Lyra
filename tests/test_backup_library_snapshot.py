@@ -22,18 +22,10 @@ from aris.memory.backends.base import EntryRow
 from aris.memory.backends.lite import LiteBackend
 from aris.memory.library import layout, upgrade
 from aris.memory.migrations import MigrationContext
+from support.marks import requires_pg
 
 NOW = datetime(2026, 12, 23, 12, 0, tzinfo=UTC)
 CID = "c1"
-
-
-def _pg_available() -> bool:
-    try:
-        from aris.store import detect, is_running
-
-        return bool(is_running(detect()))
-    except Exception:  # noqa: BLE001
-        return False
 
 
 @pytest.fixture
@@ -122,7 +114,7 @@ def test_snapshot_rejects_foreign_package(data_env, tmp_path) -> None:
         library_snapshot.restore_snapshot(library_id, outsider)
 
 
-@pytest.mark.skipif(not _pg_available(), reason="PostgreSQL 未运行（先 aris db start）")
+@requires_pg
 def test_full_snapshot_restore(data_env) -> None:
     from aris.memory.backends.full import FullBackend
     from aris.store.db import connect
