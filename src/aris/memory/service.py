@@ -87,7 +87,9 @@ class MemoryService:
         没传或取不到即降级空串。绝不抛错阻断对话（§6.1 降级口径）。
         """
         if not library_id:
-            logger.debug(f"注入跳过：cid={cid} 未绑定记忆库（T16 前按 library_id 直取）")
+            library_id = self.library_for(cid)
+        if not library_id:
+            logger.debug(f"注入跳过：cid={cid} 未绑定记忆库")
             return ""
         try:
             from ..core import call
