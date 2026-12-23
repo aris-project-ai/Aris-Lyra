@@ -194,6 +194,22 @@ def _mount_memory(sub: argparse._SubParsersAction) -> None:
                 _cid(q)
                 q.set_defaults(func=_cmd_memory)
 
+    p_library = _add("library", "cli.help.memory.library_group")
+    p_library_sub = p_library.add_subparsers(dest="library_command")
+    p = p_library_sub.add_parser("create", help=t("cli.help.memory.library_create"))
+    p.add_argument("--name", default="", help=t("cli.help.memory.library_name"))
+    p.add_argument(
+        "--backend",
+        choices=("memory", "memory-lite"),
+        default="memory-lite",
+        help=t("cli.help.memory.library_backend"),
+    )
+    p.set_defaults(func=_cmd_memory)
+    p_library_sub.add_parser("list", help=t("cli.help.memory.library_list")).set_defaults(
+        func=_cmd_memory
+    )
+    p_library.set_defaults(func=_cmd_memory, library_command="list")
+
     p_notes = _add("notes", "cli.help.memory.notes")
     p_notes_sub = p_notes.add_subparsers(dest="notes_command")
     for action in ("list", "search", "show", "edit", "remove"):

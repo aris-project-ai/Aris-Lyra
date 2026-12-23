@@ -62,6 +62,8 @@ def test_parser_accepts_memory_and_character_commands(cli) -> None:
         ["memory", "notes", "show", "n1"],
         ["memory", "notes", "edit", "--content", "标题\n正文"],
         ["memory", "notes", "remove", "n1"],
+        ["memory", "library", "create", "--name", "新库", "--backend", "memory-lite"],
+        ["memory", "library", "list"],
         ["memory", "snapshot", "--library", "x"],
         ["memory", "snapshots", "--library", "x"],
         ["memory", "snapshot-restore", "--library", "x", "pkg"],

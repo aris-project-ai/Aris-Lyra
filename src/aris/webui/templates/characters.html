@@ -109,6 +109,15 @@
                         {% for lib in libraries %}<option value="{{ lib.library_id }}">{{ lib.library_id }}（{{ lib.backend }}）</option>{% endfor %}
                     </select>
                 </label>
+                <label class="text-xs text-muted">{{ t('characters.new_library') }}
+                    <input class="input input-sm mt-1" name="library_name" placeholder="{{ t('characters.new_library_hint') }}">
+                </label>
+                <label class="text-xs text-muted">{{ t('characters.new_library_backend') }}
+                    <select class="select input-sm mt-1" name="library_backend">
+                        <option value="memory-lite">memory-lite（SQLite）</option>
+                        <option value="memory">memory（PostgreSQL）</option>
+                    </select>
+                </label>
                 <label class="text-xs text-muted md:col-span-2">{{ t('characters.persona_import') }}（.md / .txt）
                     <input class="input input-sm mt-1 py-1" type="file" name="persona_file" accept=".md,.txt,text/markdown,text/plain">
                 </label>

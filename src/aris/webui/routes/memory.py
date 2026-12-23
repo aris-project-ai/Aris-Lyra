@@ -424,10 +424,18 @@ def memory_library(
     notes: str = Form(""),
     days: str = Form(""),
     confirm: str = Form(""),
+    library_name: str = Form(""),
+    backend: str = Form("memory-lite"),
 ) -> RedirectResponse:
     """库级运维：迁移 / 重建 / 互转 / 快照 / 恢复 / 清理旧库。"""
-    target = library or _library_of(character)
     try:
+        if action == "create":
+            info = call("memory.libraries.create", library_name, backend)
+            return RedirectResponse(
+                _back("more", character, notice=f"已创建记忆库：{info['library_id']}"),
+                status_code=303,
+            )
+        target = library or _library_of(character)
         if action in ("convert", "restore", "rebuild") and confirm != "yes":
             raise ValueError("该操作需要确认")
         if action == "migrate":

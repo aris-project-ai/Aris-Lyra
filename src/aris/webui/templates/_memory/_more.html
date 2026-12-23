@@ -37,6 +37,19 @@
 <div class="grid gap-4 md:grid-cols-2">
     <form method="post" action="/memory/library" class="card flex flex-col gap-2 p-4">
         <input type="hidden" name="character" value="{{ cid }}">
+        <input type="hidden" name="action" value="create">
+        <h3 class="section-title">{{ t('memory.ops.create') }}</h3>
+        <p class="text-xs text-muted">{{ t('memory.ops.create_hint') }}</p>
+        <input class="input input-sm" name="library_name" placeholder="{{ t('memory.ops.library_name') }}">
+        <select class="select input-sm" name="backend">
+            <option value="memory-lite">memory-lite（SQLite）</option>
+            <option value="memory">memory（PostgreSQL）</option>
+        </select>
+        <button class="btn btn-sm btn-primary self-start">{{ t('memory.ops.run') }}</button>
+    </form>
+
+    <form method="post" action="/memory/library" class="card flex flex-col gap-2 p-4">
+        <input type="hidden" name="character" value="{{ cid }}">
         <h3 class="section-title">{{ t('memory.ops.migrate') }}</h3>
         <p class="text-xs text-muted">{{ t('memory.ops.migrate_hint') }}</p>
         <select class="select input-sm" name="library">
