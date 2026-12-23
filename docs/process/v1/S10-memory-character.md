@@ -137,7 +137,7 @@
 | T16b | **换 embedding 影子表重建 + 互转** | `library/`、CLI | A+B |
 | T17 ✅ | **CLI**：`aris memory …`（条目 / 检索 / 回忆 / 打开 / 时间轴 / 权重 / 标重要 / 钉住 / 可见性 / 硬删除 / 迁移 / 人物 / 事实 / 印象 / 归属 / 重要度 / 固定位 / 笔记 / 快照 / 重建 / 互转）与 `aris character …`（new / list / show / rename / set-prompt / model / library / delete / trash / restore / purge）；危险操作双确认；能力 ≥ 前端 | `cli/commands/{memory,character}.py`、`cli/parser.py`、locales | B |
 | T18 ✅ | **WebUI**：`/memory`（事件 / 人物 / 统计 / 笔记 / More：筛选、详情、权重 / 标重要 / 钉住 / 可见性 / 硬删除、批量；人物卡编辑与事实更正；库迁移 / 重建 / 互转 / 快照 / 恢复 / 旧库清理）+ `/history`（小会话 / 大会话两视图，只读）+ `/characters`（独立页：创建含人设导入、改名、人设、模型 / 记忆库绑定、回收站）；读写经总线 `memory.*` / `chat.*` / `character.*`，lite 库不依赖 PG；`memory/admin.py` 是 CLI 与 WebUI 共用的管理面 | `webui/routes/{memory,history,characters}.py`、`webui/templates/`、`memory/admin.py`、`chat/history.py`、`cli/commands/memory.py` | B |
-| T19 | **多角色隔离**：独立会话 + 独立队列 + 互不串 | `chat/`、`character/` | A+B |
+| T19 ✅ | **多角色隔离**：维护运行与两周记节流 / 冷却按 cid 分键，维护工具按 `ToolContext.cid` 取自己的运行；chat 每 cid 一条管线（不同 cid 并行、同 cid 串行）与每 cid 会话实例；测试覆盖会话 / 记忆 / 笔记 / 队列互不串 | `memory/maintain/{run,tools,fortnightly}.py`、`memory/{scope,tools}.py`、`chat/`、`character/` | A+B |
 | T20 | **验收与契约同步**；逐条核验是否符合 `AGENTS.md` 要求，尤其**可维护性**(重复、大文件、边界、测试) | — | A+B |
 | T21 | **回归样例与测试成本口径**（`MEMORY.md` §11）：抽取回归样例（正例条数/要点对上、反例 0 条）**默认不进 CI、本地手动跑**；PG / embedding 类集成测试**只在 beta / 正式渠道跑**，alpha 不跑、fork PR 不跑 | 测试与 CI | A+B |
 
