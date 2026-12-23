@@ -291,6 +291,27 @@ def _cmd_notes(args: argparse.Namespace) -> int:
     return 2
 
 
+# ------------------------------------------------------------------ 库
+
+
+def _cmd_library(args: argparse.Namespace) -> int:
+    """library create / list(库本身,不是库里的条目)。"""
+    from aris.core import call
+
+    try:
+        if args.library_command == "create":
+            info = call("memory.libraries.create", args.name, args.backend)
+            print(f"{info['library_id']}  {info['backend']}  {info['name']}")
+        else:
+            for item in call("memory.libraries") or []:
+                head = f"{item['library_id']}  {item['backend']:5s}"
+                print(f"{head} {item['name']}  {item.get('embedding_model') or '-'}")
+    except Exception as exc:  # noqa: BLE001
+        print(t("cli.memory.failed", error=f"{type(exc).__name__}: {exc}"))
+        return 1
+    return 0
+
+
 # ------------------------------------------------------------------ 时间轴 / 迁移
 
 
@@ -431,6 +452,8 @@ def _cmd_memory(args: argparse.Namespace) -> int:
         return _cmd_people(args)
     if action == "notes":
         return _cmd_notes(args)
+    if action == "library":
+        return _cmd_library(args)
     if action == "timeline":
         return _cmd_timeline(args)
     if action == "migrate":

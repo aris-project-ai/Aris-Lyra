@@ -89,6 +89,7 @@ def _register_admin() -> None:
 
 def register() -> None:
     """模块级注册（可关模块；serve.assemble 按开关显式调用）。"""
+    from .library.create import create_library_service
     from .maintain.extract import extract_service
     from .maintain.fortnightly import on_turn_finished
     from .recall.spontaneous import fallback_context
@@ -101,6 +102,7 @@ def register() -> None:
     provide("memory.status", service.status)
     provide("memory.start", service.start)
     provide("memory.libraries", service.libraries)
+    provide("memory.libraries.create", create_library_service)
     provide("memory.inject_context", service.inject_context)
     provide("memory.library_for", service.library_for)
     provide("memory.library_location", service.library_location)
