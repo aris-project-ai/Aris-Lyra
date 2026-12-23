@@ -48,6 +48,12 @@ _TOOL_EVENT = "tool"
 _ENTITY_TYPES = ("person", "place", "thing", "org", "world")
 # 单条注入文本的字段上限(mood 是短词)
 _MOOD_MAX_CHARS = 12
+# 模型没调用写工具时的重问次数(与两周记一致):第一次失败后提醒再来一次
+MAX_ATTEMPTS = 2
+_REMINDER = (
+    "你还没有调用 memory_write_events。请现在调用它，把这段对话里值得记住的事件写进去"
+    "（可以一次多条）；没有值得记的事就写一条最接近的，不要只回复文字。"
+)
 
 
 def _write_chunks(backend: MemoryBackend, cid: str, segments: Sequence[ExtractSegment]) -> None:
@@ -518,13 +524,25 @@ def extract_events(
             raise MemoryUnavailable(f"记忆库 {library_id} 不存在或未初始化")
         run = MaintenanceRun(cid=cid, backend=backend, max_events=cap, session_id=session_id)
         tool_calls = 0
-        with activate(run):
-            stream = (
-                runner(prompt, **call_kwargs) if runner else call("loop.run", prompt, **call_kwargs)
-            )
-            for event in stream:
-                if str(getattr(event, "type", "")) == _TOOL_EVENT:
-                    tool_calls += 1
+        work = list(prompt)
+        for attempt in range(MAX_ATTEMPTS):
+            final = ""
+            with activate(run):
+                stream = (
+                    runner(work, **call_kwargs) if runner else call("loop.run", work, **call_kwargs)
+                )
+                for event in stream:
+                    kind = str(getattr(event, "type", ""))
+                    if kind == _TOOL_EVENT:
+                        tool_calls += 1
+                    elif kind == "done":
+                        final = str(getattr(event, "content", "") or "")
+            if run.buffer or attempt + 1 >= MAX_ATTEMPTS:
+                break
+            # 「读了但没写」:把最后的回答续上,再明确要求调用写工具
+            work.append(Message(role=MessageRole.ASSISTANT, content=final))
+            work.append(Message(role=MessageRole.USER, content=_REMINDER))
+            logger.info(f"事件抽取第 {attempt + 1} 次没有调用写工具,提醒模型再来(cid={cid})")
         if not run.buffer:
             logger.warning(f"事件抽取没有产生任何写入(cid={cid},key={key})")
             return ExtractResult(key=key, discarded=run.discarded, tool_calls=tool_calls)

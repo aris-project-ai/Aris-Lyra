@@ -152,8 +152,11 @@ def test_scoped_gate_refuses_unlisted_tool() -> None:
     assert called == ["write"]
 
 
-def test_scoped_gate_keeps_definitions_stable() -> None:
-    """闸门只管执行，不改 definitions()（缓存前缀不动）。"""
+def test_scoped_gate_declares_allowed_tools() -> None:
+    """维护白名单里的工具即使在 tools.toml 关闭也要声明出来。
+
+    主对话(无 allowed_tools)的请求工具面不变;只影响维护调用。
+    """
     from aris.behavior import ToolRegistry
 
     reg = ToolRegistry()
@@ -161,9 +164,11 @@ def test_scoped_gate_keeps_definitions_stable() -> None:
         "memory_write_events", description="", parameters={}, fn=lambda: None, enabled=False
     )
     reg.register("danger", description="", parameters={}, fn=lambda: None)
-    before = reg.definitions()
-    reg.execute("danger", {}, context=ToolContext(allowed_tools=("memory_write_events",)))
-    assert reg.definitions() == before
+    assert [d.name for d in reg.definitions()] == ["danger"]
+    scoped = ToolContext(allowed_tools=("memory_write_events",))
+    assert [d.name for d in reg.definitions(scoped)] == ["memory_write_events", "danger"]
+    reg.execute("danger", {}, context=scoped)
+    assert [d.name for d in reg.definitions()] == ["danger"]
 
 
 # ---------------------------------------------------------------- 缓冲与提示词
@@ -372,3 +377,22 @@ def test_full_purge_extraction(full_library) -> None:
     backend._conn.commit()
     remaining = backend.fetch_entries(CID)
     assert [e.content for e in remaining] == ["保留"]
+
+
+def test_extract_reminds_and_retries_when_no_tool(lite_library, fake_store) -> None:
+    """模型只回文字没调写工具:提醒一次再来,第二次写入成功。"""
+    library_id, _backend = lite_library
+    calls = {"n": 0}
+
+    def runner(prompt, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            yield SimpleNamespace(type="done", content="我想想")
+            return
+        maintenance.memory_write_events([EVENT])
+        yield SimpleNamespace(type="tool", name="memory_write_events", result="{}")
+        yield SimpleNamespace(type="done", content="")
+
+    result = extract_events(CID, library_id, _segments(), model_id="m1", runner=runner, now=NOW)
+    assert calls["n"] == 2
+    assert result.events == 1
