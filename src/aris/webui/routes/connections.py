@@ -118,7 +118,6 @@ async def search_engine_add(
     id: str = Form(...),
     kind: str = Form(...),
     base_url: str = Form(""),
-    api_key_env: str = Form(""),
     server: str = Form(""),
     tool: str = Form(""),
 ) -> RedirectResponse:
@@ -127,7 +126,6 @@ async def search_engine_add(
         "id": id,
         "kind": kind,
         "base_url": base_url,
-        "api_key_env": api_key_env,
         "server": server,
         "tool": tool,
     }

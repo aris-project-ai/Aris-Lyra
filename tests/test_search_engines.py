@@ -4,7 +4,7 @@
 - `search_engines.toml` 顺序即 fallback 顺序；auto 按查询语言分流；
 - 冷却中的引擎跳过且**不算失败**；其它失败记 warning 后换下一个；
 - MCP 型引擎 server 未连接时缺席（不进尝试序列、不记失败）；
-- Tavily 兼容 api 引擎按 `base_url` + `api_key_env` 请求；
+- Tavily 兼容 api 引擎按 `base_url` 请求，密钥从 secrets 读取；
 - 渲染层：无链接条目不进 RECENT_RESULTS（web_open 的点开依据只收可点开的）。
 """
 
@@ -81,7 +81,7 @@ def test_resolve_order_keeps_file_order_without_auto_target() -> None:
 
 
 def test_load_save_roundtrip_preserves_order(tmp_registry: Path) -> None:
-    """写盘顺序原样读回；参数（base_url / api_key_env / server / tool）不丢。"""
+    """写盘顺序原样读回；参数（base_url / server / tool）不丢。"""
     engines = [
         registry.SearchEngine(id="bing", kind="builtin"),
         registry.SearchEngine(
@@ -89,7 +89,6 @@ def test_load_save_roundtrip_preserves_order(tmp_registry: Path) -> None:
             kind="api",
             enabled=False,
             base_url="https://search.example/v1",
-            api_key_env="DEMO_SEARCH_KEY",
         ),
         registry.SearchEngine(id="exa", kind="mcp", server="exa", tool="web_search_exa"),
     ]
@@ -98,7 +97,6 @@ def test_load_save_roundtrip_preserves_order(tmp_registry: Path) -> None:
     assert [e.id for e in loaded] == ["bing", "user-demo", "exa"]
     assert loaded[1].enabled is False
     assert loaded[1].base_url == "https://search.example/v1"
-    assert loaded[1].api_key_env == "DEMO_SEARCH_KEY"
     assert loaded[2].server == "exa" and loaded[2].tool == "web_search_exa"
 
 
@@ -270,14 +268,13 @@ def test_all_failed_json_includes_providers(monkeypatch) -> None:
 
 
 def test_tavily_compatible_search_uses_engine_config(monkeypatch) -> None:
-    """api 引擎：URL = base_url + /search，key 从 api_key_env 读取并写进 body。"""
+    """api 引擎：URL = base_url + /search，key 从 secrets 读取并写进 body。"""
     engine = registry.SearchEngine(
         id="user-demo",
         kind="api",
         base_url="https://search.example/v1",
-        api_key_env="DEMO_KEY",
     )
-    monkeypatch.setenv("DEMO_KEY", "secret")
+    monkeypatch.setattr("aris.behavior.search.engines.secret", lambda *parts: "secret")
     calls: list[dict] = []
 
     def _fake_call(name, method, url, **kwargs):
@@ -297,10 +294,8 @@ def test_tavily_compatible_search_uses_engine_config(monkeypatch) -> None:
 
 def test_tavily_compatible_keyless(monkeypatch) -> None:
     """没有 key 时声明 keyless 头（内置 Tavily 的免费通道）。"""
-    engine = registry.SearchEngine(
-        id="tavily", kind="api", base_url="https://api.tavily.com", api_key_env="NO_SUCH_KEY"
-    )
-    monkeypatch.delenv("NO_SUCH_KEY", raising=False)
+    engine = registry.SearchEngine(id="tavily", kind="api", base_url="https://api.tavily.com")
+    monkeypatch.setattr("aris.behavior.search.engines.secret", lambda *parts: None)
     captured: dict = {}
 
     def _fake_call(name, method, url, **kwargs):

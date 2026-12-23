@@ -105,7 +105,6 @@ def test_add_engine_appends(client, tmp_path: Path) -> None:
             "id": "user-demo",
             "kind": "api",
             "base_url": "https://search.example/v1",
-            "api_key_env": "DEMO_SEARCH_KEY",
             "server": "",
             "tool": "",
         },

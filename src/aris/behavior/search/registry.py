@@ -12,7 +12,6 @@ enabled = true
 id = "tavily"
 kind = "api"
 base_url = "https://api.tavily.com"
-api_key_env = "TAVILY_API_KEY"
 ```
 
 规则（契约见 docs/process/v1.0.0-plan.md §4.5）：
@@ -20,7 +19,7 @@ api_key_env = "TAVILY_API_KEY"
 - **写盘顺序 = fallback 顺序**；`auto` 是页面固定第一条（不落盘），只表达
   「按查询语言分流」（含中文走 Tavily，其它走 Bing）；
 - 内置 Bing 不可删除、可禁用；内置 Tavily / Exa 可删除；用户新建的 `user-*` 可删；
-- `api` 是 Tavily 兼容协议：`base_url` + `api_key_env`（**只写环境变量名**）；
+- `api` 是 Tavily 兼容协议：`base_url`；密钥放 secrets.toml 的 `[search.<id>] api_key`；
 - `mcp` 走 `<data>/config/mcp.toml` 的 `server` + `tool`，未连接时不可用（不参与兜底，
   也不算搜索失败）。
 
@@ -62,8 +61,6 @@ AUTO_ID = "auto"
 _ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 # 用户新建 id：user-<slug>（总长 ≤ 32）
 _USER_ID_RE = re.compile(r"user-[a-z0-9][a-z0-9_-]{0,27}")
-# 环境变量名：大写字母开头，只含大写 / 数字 / 下划线
-_ENV_RE = re.compile(r"[A-Z][A-Z0-9_]*")
 # MCP server 名约束（与 mcp.toml 一致）
 _SERVER_RE = re.compile(r"[a-z0-9_-]{1,32}")
 
@@ -76,7 +73,6 @@ class SearchEngine:
     kind: str
     enabled: bool = True
     base_url: str = ""
-    api_key_env: str = ""
     server: str = ""
     tool: str = ""
 
@@ -87,7 +83,7 @@ class SearchEngine:
             "kind": self.kind,
             "enabled": self.enabled,
         }
-        for key in ("base_url", "api_key_env", "server", "tool"):
+        for key in ("base_url", "server", "tool"):
             value = getattr(self, key)
             if value:
                 data[key] = value
@@ -110,7 +106,6 @@ def default_engines() -> list[SearchEngine]:
             id=TAVILY_ID,
             kind=KIND_API,
             base_url="https://api.tavily.com",
-            api_key_env="TAVILY_API_KEY",
         ),
         SearchEngine(
             id=EXA_ID,
@@ -174,7 +169,6 @@ def _from_dict(item: dict) -> SearchEngine | None:
         kind=str(item.get("kind", "")).strip(),
         enabled=bool(item.get("enabled", True)),
         base_url=str(item.get("base_url", "")).strip(),
-        api_key_env=str(item.get("api_key_env", "")).strip(),
         server=str(item.get("server", "")).strip(),
         tool=str(item.get("tool", "")).strip(),
     )
@@ -299,7 +293,6 @@ def list_view() -> list[dict[str, object]]:
                 "kind": engine.kind,
                 "enabled": engine.enabled,
                 "base_url": engine.base_url,
-                "api_key_env": engine.api_key_env,
                 "server": engine.server,
                 "tool": engine.tool,
                 "available": state.available,
@@ -361,11 +354,7 @@ def add(payload: dict[str, object]) -> dict[str, object]:
         base_url = str(payload.get("base_url", "")).strip()
         if not base_url.startswith(("http://", "https://")):
             return _error(t("search.err.base_url"))
-        api_key_env = str(payload.get("api_key_env", "")).strip()
-        if api_key_env and not _ENV_RE.fullmatch(api_key_env):
-            return _error(t("search.err.api_key_env"))
         engine.base_url = base_url
-        engine.api_key_env = api_key_env
     else:
         server = str(payload.get("server", "")).strip()
         tool = str(payload.get("tool", "")).strip()

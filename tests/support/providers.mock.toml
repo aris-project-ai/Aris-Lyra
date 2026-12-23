@@ -14,7 +14,6 @@ default_model = "mock-model"
 id = "mock"
 name = "Mock"
 base_url = "http://127.0.0.1:8765/prov/mock"   # 与 mock_llm_server.py --port 对齐
-api_key_env = "MOCK_API_KEY"
 timeout = 30
 transport = "httpx"
 

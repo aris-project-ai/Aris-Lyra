@@ -15,7 +15,6 @@ from __future__ import annotations
 import base64
 import html
 import json
-import os
 import re
 import urllib.parse
 
@@ -23,6 +22,7 @@ from bs4 import BeautifulSoup
 from loguru import logger
 
 from aris.core import call
+from aris.infra.settings import secret
 
 from .base import EngineFailure, Result, search_config
 from .registry import SearchEngine
@@ -158,14 +158,14 @@ def bing_search(query: str, *, count: int, timeout: float) -> list[Result]:
 def tavily_compatible_search(
     engine: SearchEngine, query: str, *, count: int, timeout: float
 ) -> list[Result]:
-    """Tavily 兼容搜索：`base_url` 拼 `/search`，`api_key_env` 指定 key 环境变量。
+    """Tavily 兼容搜索：`base_url` 拼 `/search`，key 取 `[search.<id>] api_key`。
 
     无 key 时声明 `X-Tavily-Access-Mode: keyless` 头走 Tavily 免费通道；
     第三方端点若拒绝（4xx）仍以 EngineFailure 交上层换引擎兜底。
     """
     provider = engine.id
     url = f"{engine.base_url.rstrip('/')}/search"
-    key = os.environ.get(engine.api_key_env, "") if engine.api_key_env else ""
+    key = secret("search", engine.id, "api_key")
     headers = {"Content-Type": "application/json"}
     if key:
         payload: dict[str, object] = {"api_key": key, "query": query}

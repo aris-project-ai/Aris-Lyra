@@ -8,7 +8,7 @@
 #   kind         builtin（内置直连，仅 Bing）/ api（Tavily 兼容协议）/ mcp（经 mcp.toml 的 server）
 #   enabled      是否参与 fallback；auto 不可禁用；Bing 可禁用但不可删除
 #   base_url     kind=api：API 前缀（端点自动拼 /search）
-#   api_key_env  kind=api：只写环境变量名，值放 data/config/secrets.toml
+#   密钥  kind=api：值放 <data>/config/secrets.toml 的 [search.<引擎 id>] api_key
 #   server/tool  kind=mcp：mcp.toml 里的 server 名与搜索工具名
 #
 # 内置 Tavily / Exa 可删除（删掉就不再兜底）；Bing 不可删除。
@@ -23,7 +23,6 @@ id = "tavily"
 kind = "api"
 enabled = true
 base_url = "https://api.tavily.com"
-api_key_env = "TAVILY_API_KEY"
 
 [[engines]]
 id = "exa"
