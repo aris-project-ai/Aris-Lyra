@@ -10,7 +10,8 @@
 - **必须调用写工具**:没调用就提醒再来,`max_rounds` 内仍没写 = 失败,只 warning、不发报错文案;
 - **多次调用 = 完全覆盖**,空正文 = 失败。
 
-节流:轮末检查在内存里 1 小时一次;失败后进程内冷却 1 小时。
+节流:轮末检查**每角色**在内存里 1 小时一次;失败后该角色进程内冷却 1 小时。
+多角色各自独立,一个角色的节流 / 冷却不影响别人。
 与随机回忆共用轮末窗口时两周记优先(随机回忆在 T15 落地时插到本入口之后)。
 """
 
@@ -47,15 +48,28 @@ MAX_ATTEMPTS = 2
 _NON_HUMAN_SPEAKERS = ("aris", "system")
 _KIND_FORTNIGHTLY = "fortnightly_journal"
 
-_last_check: float | None = None  # None = 从未检查(monotonic 可能小于节流值)
-_cooldown_until: float = 0.0
+# 节流 / 冷却按角色分键:多角色各有自己的窗口(缺省 = 从未检查,
+# 不能用 0.0 当哨兵,monotonic 在刚开机时可能小于节流值)
+_last_check: dict[str, float] = {}
+_cooldown_until: dict[str, float] = {}
 
 
 def reset_state() -> None:
     """清空节流 / 冷却状态(测试与切配置档用)。"""
-    global _last_check, _cooldown_until
-    _last_check = None
-    _cooldown_until = 0.0
+    _last_check.clear()
+    _cooldown_until.clear()
+
+
+def _throttled(cid: str, now_mono: float) -> bool:
+    """该角色本轮是否跳过:1 小时检查节流 + 失败冷却,都按 cid 各算各的。"""
+    last = _last_check.get(cid)
+    if last is not None and now_mono - last < CHECK_THROTTLE_S:
+        return True
+    _last_check[cid] = now_mono
+    if now_mono < _cooldown_until.get(cid, 0.0):
+        logger.debug(f"两周记冷却中,本轮跳过(cid={cid})")
+        return True
+    return False
 
 
 # ------------------------------------------------------------------ 判定
@@ -189,19 +203,13 @@ def maybe_run(
     `runner` 默认经总线 `loop.run`;测试可注入(签名与 `AgentLoop.iter_events` 一致)。
     任何失败只记 warning,不影响对话。
     """
-    global _last_check, _cooldown_until
     moment = now or datetime.now(UTC)
     cfg = get_memory_config()
     if not cfg.fortnightly.enabled:
         return None
-    now_mono = time.monotonic()
-    if _last_check is not None and now_mono - _last_check < CHECK_THROTTLE_S:
-        return None
-    _last_check = now_mono
-    if now_mono < _cooldown_until:
-        logger.debug("两周记冷却中,本轮跳过")
-        return None
     if not cid or not model_id:
+        return None
+    if _throttled(cid, time.monotonic()):
         return None
     library_id = library_id_for(cid)
     if not library_id:
@@ -239,11 +247,11 @@ def maybe_run(
                 )
         except Exception as exc:  # noqa: BLE001 —— 两周记失败只 warning
             logger.warning(f"两周记维护调用失败:{type(exc).__name__}: {exc}")
-            _cooldown_until = time.monotonic() + FAIL_COOLDOWN_S
+            _cooldown_until[cid] = time.monotonic() + FAIL_COOLDOWN_S
             return None
         if not run.journal_text:
             logger.warning("两周记结束仍没有调用写工具,本次不写")
-            _cooldown_until = time.monotonic() + FAIL_COOLDOWN_S
+            _cooldown_until[cid] = time.monotonic() + FAIL_COOLDOWN_S
             return None
         text = run.journal_text
         max_chars = cfg.fortnightly.max_chars

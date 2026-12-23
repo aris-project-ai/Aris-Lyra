@@ -241,3 +241,14 @@ def test_on_turn_finished_swallows_errors(monkeypatch) -> None:
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")),
     )
     fortnightly.on_turn_finished({"cid": CID, "model_id": "m1"})  # 不抛
+
+
+def test_throttle_and_cooldown_are_per_cid() -> None:
+    """多角色各算各的：一个角色的检查窗口 / 失败冷却不影响别人。"""
+    assert not fortnightly._throttled("c1", 100.0)
+    assert fortnightly._throttled("c1", 101.0)  # c1 在检查窗口内
+    assert not fortnightly._throttled("c2", 101.0)  # c2 不受 c1 影响
+
+    fortnightly._cooldown_until["c1"] = 5000.0
+    assert fortnightly._throttled("c1", 3800.0)  # 过了检查窗口，但 c1 在冷却
+    assert not fortnightly._throttled("c2", 3800.0)  # c2 不在冷却
