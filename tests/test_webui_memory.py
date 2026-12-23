@@ -165,3 +165,22 @@ def test_history_views_degrade_without_pg(client) -> None:
     large = client.get("/history?character=hist01&view=large")
     assert large.status_code == 200
     assert "Traceback" not in large.text
+
+
+def test_character_create_with_new_library(client, tmp_path) -> None:
+    """创建角色时可顺手新建记忆库（契约 §4.8 的「新建 / 复用」入口）。"""
+    response = client.post(
+        "/characters/create",
+        data={
+            "name": "新库角色",
+            "cid": "newlib01",
+            "library_name": "页面新库",
+            "library_backend": "memory-lite",
+        },
+    )
+    assert response.status_code == 303
+    files = list((tmp_path / "memory" / "libraries").glob("*.sqlite"))
+    assert len(files) == 1
+    library_id = files[0].stem
+    page = client.get("/characters?cid=newlib01")
+    assert library_id in page.text

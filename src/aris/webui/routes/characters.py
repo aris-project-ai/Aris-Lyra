@@ -86,15 +86,20 @@ async def characters_create(
     cid: str = Form(""),
     persona_text: str = Form(""),
     library_id: str = Form(""),
+    library_name: str = Form(""),
+    library_backend: str = Form("memory-lite"),
     model: str = Form(""),
     persona_file: UploadFile | None = File(default=None),  # noqa: B008
 ) -> RedirectResponse:
-    """新建角色；人设可以手填，也可以上传 .md / .txt。"""
+    """新建角色；人设可以手填或上传，也可顺手新建一个记忆库。"""
     prompt = persona_text.strip()
     if persona_file is not None and persona_file.filename:
         data = await persona_file.read()
         prompt = data.decode("utf-8", "replace").strip()
     try:
+        if library_name.strip():
+            info = call("memory.libraries.create", library_name.strip(), library_backend)
+            library_id = info["library_id"]
         created = call(
             "character.create",
             name or None,
