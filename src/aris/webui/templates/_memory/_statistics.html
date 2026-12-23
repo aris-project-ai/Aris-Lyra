@@ -1,0 +1,69 @@
+{# 统计 tab：MEMORY §15 四项（kind/preset、w_eff、近 7 天、命中分布） #}
+<h2 class="section-title mb-3">{{ t('memory.statistics') }}</h2>
+
+{% if stats %}
+<div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div class="card p-4">
+        <div class="stat-label">{{ t('memory.stats.total') }}</div>
+        <div class="stat-value">{{ stats.total }}</div>
+    </div>
+    <div class="card p-4">
+        <div class="stat-label">{{ t('memory.stats.w_eff') }}</div>
+        <div class="stat-value">{{ '%.1f'|format(stats.avg_w_eff) }}</div>
+        <div class="text-xs text-muted">max {{ '%.1f'|format(stats.max_w_eff) }}</div>
+    </div>
+    <div class="card p-4">
+        <div class="stat-label">{{ t('memory.stats.new_7d') }}</div>
+        <div class="stat-value">{{ stats.new_7d }}</div>
+    </div>
+    <div class="card p-4">
+        <div class="stat-label">{{ t('memory.stats.hits') }}</div>
+        <div class="stat-value">{{ stats.hit_total }}</div>
+        <div class="text-xs text-muted">{{ t('memory.stats.hit_entries', count=stats.hit_entries) }}</div>
+    </div>
+</div>
+
+<div class="grid gap-4 md:grid-cols-2">
+    <div class="card p-4">
+        <h3 class="section-title mb-2">kind</h3>
+        <table class="w-full text-sm">
+            {% for name, count in stats.by_kind | dictsort %}
+            <tr class="border-t border-line"><td class="py-1">{{ name }}</td><td class="py-1 text-right text-muted">{{ count }}</td></tr>
+            {% endfor %}
+        </table>
+    </div>
+    <div class="card p-4">
+        <h3 class="section-title mb-2">preset</h3>
+        <table class="w-full text-sm">
+            {% for name, count in stats.by_preset | dictsort %}
+            <tr class="border-t border-line"><td class="py-1">{{ name }}</td><td class="py-1 text-right text-muted">{{ count }}</td></tr>
+            {% endfor %}
+        </table>
+    </div>
+    <div class="card p-4">
+        <h3 class="section-title mb-2">{{ t('memory.stats.hit_buckets') }}</h3>
+        <table class="w-full text-sm">
+            {% for name, count in stats.hit_buckets | dictsort %}
+            <tr class="border-t border-line"><td class="py-1">{{ name }}</td><td class="py-1 text-right text-muted">{{ count }}</td></tr>
+            {% endfor %}
+        </table>
+    </div>
+    <div class="card p-4">
+        <h3 class="section-title mb-2">{{ t('memory.stats.hit_top') }}</h3>
+        {% for item in stats.hit_top %}
+        <div class="flex items-center justify-between gap-2 border-t border-line py-1 text-sm">
+            <span class="truncate">{{ item.text }}</span>
+            <span class="shrink-0 text-xs text-muted">{{ item.kind }} · {{ item.hits }}</span>
+        </div>
+        {% else %}
+        <p class="text-sm text-faint">{{ t('memory.empty') }}</p>
+        {% endfor %}
+    </div>
+</div>
+{% else %}
+<div class="card px-6 py-8">
+    {% with message=t('memory.stats_unavailable'), hint=t('memory.stats_unavailable_hint') %}
+        {% include "_state_empty.html" %}
+    {% endwith %}
+</div>
+{% endif %}

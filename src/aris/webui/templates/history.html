@@ -1,14 +1,185 @@
 {% extends "base.html" %}
 {% block title %}{{ t('nav.history') }} - {{ app_name }}{% endblock %}
 {% block content %}
-<h1 class="page-title mb-6">{{ t('nav.history') }}</h1>
-
-<div class="card flex flex-col items-center gap-2 px-6 py-12 text-center">
-    <div class="text-4xl">💬</div>
-    <h2 class="section-title">后续实现</h2>
-    <p class="max-w-md text-sm text-muted">
-        对话历史功能将在大会话机制落地后补充。<br>
-        展示形式：按日期选择 → 小会话时间线 → 大会话分组。
-    </p>
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <h1 class="page-title">{{ t('nav.history') }}</h1>
+        <p class="page-desc">{{ t('history.page_desc') }}</p>
+    </div>
+    {% if characters %}
+    <form method="get" action="/history" class="flex items-center gap-2">
+        <input type="hidden" name="view" value="{{ view }}">
+        <select class="select input-sm w-48" name="character" onchange="this.form.submit()">
+            {% for role in characters %}
+            <option value="{{ role.cid }}" {{ 'selected' if role.cid == cid }}>{{ role.name }}（{{ role.cid }}）</option>
+            {% endfor %}
+        </select>
+    </form>
+    {% endif %}
 </div>
+
+{% if error %}<div class="alert-error mb-4">{{ error }}</div>{% endif %}
+
+{% if not characters %}
+<div class="card px-6 py-10">
+    {% with message=t('history.no_characters'), hint=t('history.no_characters_hint'), action_href='/characters', action_label=t('memory.go_characters') %}
+        {% include "_state_empty.html" %}
+    {% endwith %}
+</div>
+{% else %}
+
+<div class="mb-4 flex items-center gap-2">
+    <div class="flex h-9 items-center gap-1 rounded-lg bg-surface-2 p-1">
+        <a class="{{ 'seg-btn seg-active' if view == 'small' else 'seg-btn' }}"
+           href="/history?character={{ cid }}&view=small">{{ t('history.small') }}</a>
+        <a class="{{ 'seg-btn seg-active' if view == 'large' else 'seg-btn' }}"
+           href="/history?character={{ cid }}&view=large">{{ t('history.large') }}</a>
+    </div>
+    <span class="text-xs text-muted">{{ t('history.readonly') }}</span>
+</div>
+
+<div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+    {# ---------------- 左：列表 ---------------- #}
+    <aside class="card h-fit overflow-hidden">
+        {% if view == 'small' %}
+        <div class="border-b border-line px-4 py-2 text-xs font-medium text-muted">{{ t('history.sessions') }}</div>
+        {% for item in sessions %}
+        <a class="block border-b border-line px-4 py-2.5 text-sm hover:bg-surface-2 {{ 'bg-accent-soft text-accent' if item.session_id == session }}"
+           href="/history?character={{ cid }}&view=small&session={{ item.session_id }}">
+            <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-[11px]">{{ item.session_id[:8] }}</span>
+                {% if item.status == 'active' %}<span class="badge badge-accent">{{ t('history.current') }}</span>{% endif %}
+            </div>
+            <div class="mt-1 text-[11px] text-muted">
+                {{ item.started_at.strftime('%Y-%m-%d %H:%M') }} → {{ item.last_active.strftime('%m-%d %H:%M') }}
+                · {{ t('history.messages_n', count=item.message_count) }}
+            </div>
+            <div class="mt-0.5 text-[11px] text-faint">
+                {{ item.sources | join(' / ') if item.sources else '-' }}
+            </div>
+        </a>
+        {% else %}
+        <div class="px-4 py-8 text-sm text-faint">{{ t('history.no_sessions') }}</div>
+        {% endfor %}
+        {% if next_session %}
+        <a class="block px-4 py-2 text-xs text-accent hover:underline"
+           href="/history?character={{ cid }}&view=small&before_session={{ next_session.isoformat() }}">
+            {{ t('history.older_sessions') }}
+        </a>
+        {% endif %}
+
+        {% else %}
+        <div class="border-b border-line px-4 py-2 text-xs font-medium text-muted">{{ t('history.conversations') }}</div>
+        {% for item in conversations %}
+        <a class="block border-b border-line px-4 py-2.5 text-sm hover:bg-surface-2 {{ 'bg-accent-soft text-accent' if conversation and item.conversation_id == conversation.conversation_id }}"
+           href="/history?character={{ cid }}&view=large&conversation={{ item.conversation_id }}">
+            <div class="text-[11px] text-muted">
+                {{ item.started_at[:16].replace('T', ' ') }} → {{ item.ended_at[11:16] }}
+            </div>
+            <div class="mt-0.5 text-xs">{{ t('history.messages_n', count=item.message_count) }}</div>
+        </a>
+        {% else %}
+        <div class="px-4 py-8 text-sm text-faint">{{ t('history.no_conversations') }}</div>
+        {% endfor %}
+        {% endif %}
+    </aside>
+
+    {# ---------------- 右：详情 ---------------- #}
+    <section class="min-w-0">
+        <div class="card mb-4 flex min-h-96 flex-col">
+            <div class="flex items-center justify-between border-b border-line px-4 py-2">
+                <span class="text-xs font-medium text-muted">{{ t('history.messages') }}</span>
+                {% if view == 'large' and conversation %}
+                <span class="text-[11px] text-faint">{{ conversation.started_at[:16].replace('T', ' ') }} → {{ conversation.ended_at[:16].replace('T', ' ') }}</span>
+                {% endif %}
+            </div>
+            <div class="flex-1 space-y-2 overflow-y-auto p-4" style="max-height: 60vh"
+                 x-data="{ showCovered: false }">
+                {% set ns = namespace(last_session='') %}
+                {% for msg in messages %}
+                {% if view == 'large' and msg.session_id != ns.last_session %}
+                {% set ns.last_session = msg.session_id %}
+                <div class="my-3 flex items-center gap-2 text-[11px] text-faint">
+                    <span class="h-px flex-1 bg-line"></span>
+                    {{ t('history.session_sep') }} {{ msg.session_id[:8] }} · {{ msg.occurred_at.strftime('%Y-%m-%d %H:%M') }}
+                    <span class="h-px flex-1 bg-line"></span>
+                </div>
+                {% endif %}
+                {% if msg.kind == 'compact' %}
+                <div class="rounded-lg border border-dashed border-line-strong bg-surface-2 px-3 py-2 text-xs text-muted">
+                    <div class="flex items-center justify-between gap-2">
+                        <span>{{ t('history.compact_row') }}{% if msg.covers_upto_seq %} · ≤ seq {{ msg.covers_upto_seq }}{% endif %}</span>
+                        <button class="text-accent hover:underline" @click="showCovered = !showCovered"
+                                x-text="showCovered ? '{{ t('history.hide_covered') }}' : '{{ t('history.show_covered') }}'"></button>
+                    </div>
+                    <div class="mt-1 whitespace-pre-wrap">{{ msg.content[:500] }}</div>
+                </div>
+                {% else %}
+                <div class="rounded-lg px-3 py-2 text-sm {{ 'bg-accent-soft' if msg.kind == 'user' else 'bg-surface-2' }}"
+                     {% if msg.seq <= (covered_upto or -1) %}x-show="showCovered"{% endif %}>
+                    <div class="mb-1 flex items-center justify-between gap-2 text-[11px] text-faint">
+                        <span>{{ msg.kind }}{% if msg.sender_label %} · {{ msg.sender_label }}{% endif %}</span>
+                        <span>{{ msg.occurred_at.strftime('%m-%d %H:%M') }} · #{{ msg.seq }}</span>
+                    </div>
+                    <div class="whitespace-pre-wrap">{{ msg.content }}</div>
+                    {% if msg.tools %}
+                    <div class="mt-1 flex flex-wrap gap-1">
+                        {% for tool in msg.tools %}
+                        <span class="badge {{ 'badge-success' if tool.ok else 'badge-danger' }}">{{ tool.name }} {{ '✓' if tool.ok else '✗' }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+                {% else %}
+                <div class="py-10">
+                    {% with message=t('history.no_messages'), hint=t('history.no_messages_hint') %}
+                        {% include "_state_empty.html" %}
+                    {% endwith %}
+                </div>
+                {% endfor %}
+
+                {% if view == 'small' and next_seq %}
+                <div class="pt-2 text-center">
+                    <a class="btn btn-xs btn-outline"
+                       href="/history?character={{ cid }}&view=small&session={{ session }}&before_seq={{ next_seq }}">{{ t('history.load_older') }}</a>
+                </div>
+                {% elif view == 'large' and next_time %}
+                <div class="pt-2 text-center">
+                    <a class="btn btn-xs btn-outline"
+                       href="/history?character={{ cid }}&view=large&conversation={{ conversation.conversation_id }}&before_time={{ next_time | urlencode }}">{{ t('history.load_older') }}</a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if view == 'large' %}
+        <div class="grid gap-4 md:grid-cols-2">
+            <div class="card p-4">
+                <h3 class="section-title mb-2">{{ t('history.events') }}</h3>
+                {% for item in events %}
+                <div class="border-t border-line py-1.5 text-sm">
+                    <div class="text-[11px] text-faint">{{ item.occurred_from.strftime('%Y-%m-%d %H:%M') }} · {{ item.kind }}</div>
+                    <div>{{ item.brief or item.content }}</div>
+                </div>
+                {% else %}
+                <p class="text-sm text-faint">{{ t('memory.empty') }}</p>
+                {% endfor %}
+            </div>
+            <div class="card p-4">
+                <h3 class="section-title mb-2">{{ t('history.notes') }}</h3>
+                {% for item in notes %}
+                <div class="border-t border-line py-1.5 text-sm">
+                    <div class="text-[11px] text-faint">{{ item.updated_at }}</div>
+                    <div class="whitespace-pre-wrap">{{ item.content }}</div>
+                </div>
+                {% else %}
+                <p class="text-sm text-faint">{{ t('memory.empty') }}</p>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </section>
+</div>
+{% endif %}
 {% endblock %}

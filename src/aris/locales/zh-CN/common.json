@@ -1,12 +1,18 @@
 {
-  "yes": "是",
+  "common.cancel": "取消",
+  "common.close": "关闭",
+  "common.data_dir": "数据目录: {path}",
+  "common.delete": "删除",
+  "common.filter": "筛选",
+  "common.python": "Python: {version}（需要 >= {min}）",
+  "common.reset": "重置",
+  "common.save": "保存",
+  "common.search": "搜索",
+  "common.service_missing": "缺少必需的总线服务：{error}",
+  "common.unknown_subcommand": "未知的 {command} 子命令：{value}",
+  "common.view": "查看",
+  "empty": "（空）",
   "no": "否",
   "none": "无",
-  "empty": "（空）",
-  "common.unknown_subcommand": "未知的 {command} 子命令：{value}",
-  "common.python": "Python: {version}（需要 >= {min}）",
-  "common.data_dir": "数据目录: {path}",
-  "common.service_missing": "缺少必需的总线服务：{error}",
-  "common.save": "保存",
-  "common.cancel": "取消"
+  "yes": "是"
 }

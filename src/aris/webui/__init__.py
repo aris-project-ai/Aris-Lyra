@@ -54,12 +54,14 @@ def create_app() -> FastAPI:
         about,
         audit,
         backup,
+        characters,
         chat,
         config,
         connections,
         dashboard,
         history,
         logs,
+        memory,
         platforms,
         profile,
         providers,
@@ -90,6 +92,8 @@ def create_app() -> FastAPI:
     app.include_router(system.router)
     app.include_router(logs.router)
     app.include_router(history.router)
+    app.include_router(memory.router)
+    app.include_router(characters.router)
     app.include_router(skeletons.router)
 
     # 登录/登出（不走鉴权中间件）

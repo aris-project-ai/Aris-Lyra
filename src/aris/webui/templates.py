@@ -81,6 +81,7 @@ DASHBOARD_NAV: tuple[NavItem | NavGroup, ...] = (
     # 分段切换只在「Dashboard 外壳」里切视图，从 Chat 视图回总览需要侧栏这一项。
     NavItem("dashboard", "/", "nav.dashboard", "◉"),
     NavItem("memory", "/memory", "nav.memory", "◍"),
+    NavItem("characters", "/characters", "nav.characters", "◈"),
     NavItem("history", "/history", "nav.history", "◔"),
     NavItem("knowledge", "/knowledge", "nav.knowledge", "◫"),
     NavGroup(

@@ -1,0 +1,157 @@
+{# 事件 tab：筛选 / 列表 / 详情 / 单条与批量操作（S10 T18） #}
+<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <h2 class="section-title">{{ t('memory.events') }}</h2>
+</div>
+
+<form method="get" action="/memory" class="card mb-4 flex flex-wrap items-end gap-2 p-3">
+    <input type="hidden" name="character" value="{{ cid }}">
+    <input type="hidden" name="tab" value="events">
+    <label class="text-xs text-muted">{{ t('memory.filter.kind') }}
+        <input class="input input-sm mt-1 w-36" name="kind" value="{{ kind }}" placeholder="event">
+    </label>
+    <label class="text-xs text-muted">{{ t('memory.filter.preset') }}
+        <input class="input input-sm mt-1 w-28" name="preset" value="{{ preset }}" placeholder="core">
+    </label>
+    <label class="text-xs text-muted">{{ t('memory.filter.query') }}
+        <input class="input input-sm mt-1 w-52" name="q" value="{{ q }}">
+    </label>
+    <label class="text-xs text-muted">{{ t('memory.filter.sort') }}
+        <select class="select input-sm mt-1 w-32" name="sort">
+            <option value="recent" {{ 'selected' if sort == 'recent' }}>{{ t('memory.sort.recent') }}</option>
+            <option value="w_eff" {{ 'selected' if sort == 'w_eff' }}>{{ t('memory.sort.w_eff') }}</option>
+            <option value="weight" {{ 'selected' if sort == 'weight' }}>{{ t('memory.sort.weight') }}</option>
+        </select>
+    </label>
+    <label class="text-xs text-muted">{{ t('memory.filter.limit') }}
+        <input class="input input-sm mt-1 w-20" type="number" name="limit" min="1" max="500" value="{{ limit }}">
+    </label>
+    <button class="btn btn-sm btn-primary">{{ t('common.filter') }}</button>
+    <a class="btn btn-sm btn-ghost" href="/memory?character={{ cid }}&tab=events">{{ t('common.reset') }}</a>
+</form>
+
+{% if entry %}
+<div class="card mb-4 border-accent-line p-5">
+    <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 class="section-title">{{ t('memory.detail') }}</h3>
+        <a class="btn btn-xs btn-ghost" href="/memory?character={{ cid }}&tab=events">{{ t('common.close') }}</a>
+    </div>
+    <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-xs text-muted md:grid-cols-4">
+        <div><dt class="text-faint">id</dt><dd class="font-mono">{{ entry.entry_id }}</dd></div>
+        <div><dt class="text-faint">kind / preset</dt><dd>{{ entry.kind }} / {{ entry.preset }}</dd></div>
+        <div><dt class="text-faint">weight / w_eff</dt><dd>{{ entry.weight }} / {{ '%.2f'|format(entry.w_eff) }}</dd></div>
+        <div><dt class="text-faint">hits</dt><dd>{{ entry.hit_count }}</dd></div>
+        <div><dt class="text-faint">occurred</dt><dd>{{ entry.occurred_from.strftime('%Y-%m-%d %H:%M:%S') }}</dd></div>
+        <div><dt class="text-faint">visibility</dt><dd>{{ entry.visibility }}</dd></div>
+        <div><dt class="text-faint">session</dt><dd class="font-mono">{{ entry.session_id or '-' }}</dd></div>
+        <div><dt class="text-faint">deleted</dt><dd>{{ entry.deleted_at or '-' }}</dd></div>
+    </dl>
+    {% if entry.source_ref %}
+    <div class="mt-3 text-xs text-muted"><span class="text-faint">source_ref</span>
+        <pre class="mt-1 overflow-x-auto rounded-lg bg-surface-2 p-2 font-mono text-[11px]">{{ entry.source_ref | tojson(indent=2) }}</pre>
+    </div>
+    {% endif %}
+    <div class="mt-3 whitespace-pre-wrap text-sm">{{ entry.content }}</div>
+</div>
+{% endif %}
+
+<div class="space-y-2">
+    {% for row in entries %}
+    <article class="card px-4 py-3">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
+                    <span class="badge badge-neutral">{{ row.kind }}</span>
+                    {% if row.preset %}<span class="badge badge-accent">{{ row.preset }}</span>{% endif %}
+                    <span>{{ row.occurred_from.strftime('%Y-%m-%d %H:%M') }}</span>
+                    {% if row.pinned_at %}<span class="badge badge-warning">{{ t('memory.pinned') }}</span>{% endif %}
+                    {% if row.visibility and row.visibility != 'normal' %}
+                    <span class="badge badge-warning">{{ row.visibility }}</span>
+                    {% endif %}
+                </div>
+                <div class="mt-1 truncate text-sm">{{ row.brief or row.content }}</div>
+            </div>
+            <div class="shrink-0 text-right text-xs text-muted">
+                w {{ row.weight }} · eff {{ '%.1f'|format(row.w_eff) }}<br>
+                {{ t('memory.hits', count=row.hit_count) }}
+            </div>
+        </div>
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+            <a class="btn btn-xs btn-outline"
+               href="/memory?character={{ cid }}&tab=events&entry={{ row.entry_id }}">{{ t('common.view') }}</a>
+            <form method="post" action="/memory/entry" class="inline-flex flex-wrap items-center gap-1">
+                <input type="hidden" name="entry_id" value="{{ row.entry_id }}">
+                <input type="hidden" name="character" value="{{ cid }}">
+                <button class="btn btn-xs btn-soft" name="action" value="mark-important">{{ t('memory.mark_important') }}</button>
+                <button class="btn btn-xs btn-soft" name="action" value="{{ 'unpin' if row.pinned_at else 'pin' }}">
+                    {{ t('memory.unpin') if row.pinned_at else t('memory.pin') }}
+                </button>
+            </form>
+            <form method="post" action="/memory/entry" class="inline-flex items-center gap-1">
+                <input type="hidden" name="entry_id" value="{{ row.entry_id }}">
+                <input type="hidden" name="character" value="{{ cid }}">
+                <input type="hidden" name="action" value="set-weight">
+                <input class="input input-sm w-20" type="number" name="weight" min="1" max="2048" value="{{ row.weight }}" aria-label="{{ t('memory.weight') }}">
+                <button class="btn btn-xs btn-soft">{{ t('memory.set_weight') }}</button>
+            </form>
+            <form method="post" action="/memory/entry" class="inline-flex items-center gap-1">
+                <input type="hidden" name="entry_id" value="{{ row.entry_id }}">
+                <input type="hidden" name="character" value="{{ cid }}">
+                <input type="hidden" name="action" value="visibility">
+                <select class="select input-sm w-28" name="visibility" aria-label="{{ t('memory.visibility') }}">
+                    {% for value in ['normal', 'private', 'sealed', 'hidden'] %}
+                    <option value="{{ value }}" {{ 'selected' if row.visibility == value }}>{{ value }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-xs btn-soft">{{ t('memory.set_visibility') }}</button>
+            </form>
+            <form method="post" action="/memory/entry"
+                  onsubmit="return confirm('{{ t('memory.purge_confirm') }}')">
+                <input type="hidden" name="entry_id" value="{{ row.entry_id }}">
+                <input type="hidden" name="character" value="{{ cid }}">
+                <button class="btn btn-xs btn-danger" name="action" value="purge">{{ t('memory.purge') }}</button>
+            </form>
+        </div>
+    </article>
+    {% else %}
+    <div class="card px-6 py-8">
+        {% with message=t('memory.empty'), hint=t('memory.empty_hint') %}
+            {% include "_state_empty.html" %}
+        {% endwith %}
+    </div>
+    {% endfor %}
+</div>
+
+<details class="card mt-4 p-4">
+    <summary class="cursor-pointer text-sm font-medium">{{ t('memory.batch') }}</summary>
+    <form method="post" action="/memory/batch" class="mt-3 flex flex-wrap items-end gap-2"
+          onsubmit="return confirm('{{ t('memory.batch_confirm') }}')">
+        <input type="hidden" name="character" value="{{ cid }}">
+        <input type="hidden" name="confirm" value="yes">
+        <label class="text-xs text-muted">kind
+            <input class="input input-sm mt-1 w-32" name="kind" value="{{ kind }}">
+        </label>
+        <label class="text-xs text-muted">preset
+            <input class="input input-sm mt-1 w-24" name="preset" value="{{ preset }}">
+        </label>
+        <label class="text-xs text-muted">{{ t('memory.action') }}
+            <select class="select input-sm mt-1 w-36" name="action">
+                <option value="set-weight">set-weight</option>
+                <option value="mark-important">mark-important</option>
+                <option value="pin">pin</option>
+                <option value="visibility">visibility</option>
+            </select>
+        </label>
+        <label class="text-xs text-muted">weight
+            <input class="input input-sm mt-1 w-20" type="number" name="weight" min="1" max="2048">
+        </label>
+        <label class="text-xs text-muted">visibility
+            <select class="select input-sm mt-1 w-28" name="visibility">
+                {% for value in ['normal', 'private', 'sealed', 'hidden'] %}
+                <option value="{{ value }}">{{ value }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button class="btn btn-sm btn-danger">{{ t('memory.run_batch') }}</button>
+    </form>
+    <p class="mt-2 text-xs text-faint">{{ t('memory.batch_hint') }}</p>
+</details>

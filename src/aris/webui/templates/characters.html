@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}{{ t('nav.characters') }} - {{ app_name }}{% endblock %}
+{% block content %}
+<div class="mb-6">
+    <h1 class="page-title">{{ t('nav.characters') }}</h1>
+    <p class="page-desc">{{ t('characters.page_desc') }}</p>
+</div>
+
+{% if notice %}<div class="alert-success mb-4">{{ notice }}</div>{% endif %}
+{% if error %}<div class="alert-error mb-4">{{ error }}</div>{% endif %}
+
+{% if not enabled %}
+<div class="alert-warning mb-4">{{ t('characters.module_off') }}</div>
+{% else %}
+<div class="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+    <aside class="card h-fit overflow-hidden">
+        {% for item in roles %}
+        <a class="block border-b border-line px-4 py-3 text-sm hover:bg-surface-2 {{ 'bg-accent-soft text-accent' if role and item.cid == role.cid }}"
+           href="/characters?cid={{ item.cid }}">
+            <div class="font-medium">{{ item.name }}</div>
+            <div class="font-mono text-[11px] text-faint">{{ item.cid }}</div>
+        </a>
+        {% else %}
+        <div class="px-4 py-6 text-sm text-faint">{{ t('characters.empty') }}</div>
+        {% endfor %}
+    </aside>
+
+    <section class="min-w-0 space-y-4">
+        {% if role %}
+        <div class="card p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="section-title">{{ role.name }}</h2>
+                    <div class="font-mono text-xs text-faint">{{ role.cid }} · {{ role.path }}</div>
+                </div>
+                <div class="flex flex-wrap gap-1 text-xs">
+                    <span class="badge badge-neutral">{{ t('characters.library') }}：{{ role.library_id or '-' }}</span>
+                    <span class="badge badge-neutral">{{ t('characters.model') }}：{{ role.model or '-' }}</span>
+                    {% for pid in platforms %}<span class="badge badge-accent">{{ pid }}</span>{% endfor %}
+                </div>
+            </div>
+
+            <div class="mt-4 grid gap-4 md:grid-cols-2">
+                <form method="post" action="/characters/update" class="flex items-end gap-2">
+                    <input type="hidden" name="cid" value="{{ role.cid }}">
+                    <input type="hidden" name="action" value="rename">
+                    <label class="flex-1 text-xs text-muted">{{ t('characters.name') }}
+                        <input class="input input-sm mt-1" name="value" value="{{ role.name }}">
+                    </label>
+                    <button class="btn btn-sm btn-soft">{{ t('common.save') }}</button>
+                </form>
+                <form method="post" action="/characters/update" class="flex items-end gap-2">
+                    <input type="hidden" name="cid" value="{{ role.cid }}">
+                    <input type="hidden" name="action" value="model">
+                    <label class="flex-1 text-xs text-muted">{{ t('characters.model') }}
+                        <input class="input input-sm mt-1" name="value" value="{{ role.model or '' }}" placeholder="provider/model">
+                    </label>
+                    <button class="btn btn-sm btn-soft">{{ t('common.save') }}</button>
+                </form>
+                <form method="post" action="/characters/update" class="flex items-end gap-2">
+                    <input type="hidden" name="cid" value="{{ role.cid }}">
+                    <input type="hidden" name="action" value="library">
+                    <label class="flex-1 text-xs text-muted">{{ t('characters.library') }}
+                        <select class="select input-sm mt-1" name="value">
+                            <option value="">{{ t('characters.no_library') }}</option>
+                            {% for lib in libraries %}
+                            <option value="{{ lib.library_id }}" {{ 'selected' if lib.library_id == role.library_id }}>
+                                {{ lib.library_id }}（{{ lib.backend }}）
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <button class="btn btn-sm btn-soft">{{ t('common.save') }}</button>
+                </form>
+                <form method="post" action="/characters/delete" class="flex items-end gap-2"
+                      onsubmit="return confirm('{{ t('characters.delete_confirm') }}')">
+                    <input type="hidden" name="cid" value="{{ role.cid }}">
+                    <input type="hidden" name="confirm" value="yes">
+                    <div class="flex-1 text-xs text-muted">{{ t('characters.delete_hint') }}</div>
+                    <button class="btn btn-sm btn-danger">{{ t('characters.delete') }}</button>
+                </form>
+            </div>
+
+            <form method="post" action="/characters/update" class="mt-4 flex flex-col gap-2">
+                <input type="hidden" name="cid" value="{{ role.cid }}">
+                <input type="hidden" name="action" value="prompt">
+                <label class="text-xs text-muted">{{ t('characters.persona') }}（prompt.md）</label>
+                <textarea class="textarea min-h-48 font-mono text-xs" name="value" rows="10">{{ prompt }}</textarea>
+                <button class="btn btn-sm btn-primary self-start">{{ t('common.save') }}</button>
+            </form>
+        </div>
+        {% endif %}
+
+        <form method="post" action="/characters/create" enctype="multipart/form-data" class="card p-5">
+            <h2 class="section-title mb-3">{{ t('characters.create') }}</h2>
+            <div class="grid gap-3 md:grid-cols-2">
+                <label class="text-xs text-muted">{{ t('characters.name') }}
+                    <input class="input input-sm mt-1" name="name" placeholder="{{ t('characters.name_optional') }}">
+                </label>
+                <label class="text-xs text-muted">cid
+                    <input class="input input-sm mt-1 font-mono" name="cid" placeholder="{{ t('characters.cid_optional') }}">
+                </label>
+                <label class="text-xs text-muted">{{ t('characters.model') }}
+                    <input class="input input-sm mt-1" name="model" placeholder="provider/model">
+                </label>
+                <label class="text-xs text-muted">{{ t('characters.library') }}
+                    <select class="select input-sm mt-1" name="library_id">
+                        <option value="">{{ t('characters.no_library') }}</option>
+                        {% for lib in libraries %}<option value="{{ lib.library_id }}">{{ lib.library_id }}（{{ lib.backend }}）</option>{% endfor %}
+                    </select>
+                </label>
+                <label class="text-xs text-muted md:col-span-2">{{ t('characters.persona_import') }}（.md / .txt）
+                    <input class="input input-sm mt-1 py-1" type="file" name="persona_file" accept=".md,.txt,text/markdown,text/plain">
+                </label>
+                <label class="text-xs text-muted md:col-span-2">{{ t('characters.persona_text') }}
+                    <textarea class="textarea mt-1 min-h-24 font-mono text-xs" name="persona_text" rows="5"></textarea>
+                </label>
+            </div>
+            <button class="btn btn-sm btn-primary mt-3">{{ t('characters.create') }}</button>
+        </form>
+
+        <div class="card p-5">
+            <h2 class="section-title mb-2">{{ t('characters.trash') }}</h2>
+            {% for item in trash %}
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2 text-sm">
+                <div>
+                    <span class="font-mono text-xs">{{ item.name }}</span>
+                    <span class="ml-2 text-faint">cid {{ item.cid }}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <form method="post" action="/characters/restore">
+                        <input type="hidden" name="trash_name" value="{{ item.name }}">
+                        <button class="btn btn-xs btn-soft">{{ t('characters.restore') }}</button>
+                    </form>
+                    <form method="post" action="/characters/purge"
+                          onsubmit="return confirm('{{ t('characters.purge_confirm') }}')">
+                        <input type="hidden" name="trash_name" value="{{ item.name }}">
+                        <input type="hidden" name="confirm" value="yes">
+                        <button class="btn btn-xs btn-danger">{{ t('characters.purge') }}</button>
+                    </form>
+                </div>
+            </div>
+            {% else %}
+            <p class="text-sm text-faint">{{ t('characters.trash_empty') }}</p>
+            {% endfor %}
+            <p class="mt-2 text-xs text-faint">{{ t('characters.purge_hint') }}</p>
+        </div>
+    </section>
+</div>
+{% endif %}
+{% endblock %}

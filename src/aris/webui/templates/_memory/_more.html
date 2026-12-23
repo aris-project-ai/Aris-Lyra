@@ -1,0 +1,133 @@
+{# More tab：记忆库概览与运维（迁移 / 重建 / 互转 / 快照 / 恢复 / 旧库清理）（S10 T18） #}
+<h2 class="section-title mb-3">{{ t('memory.more') }}</h2>
+
+<div class="card mb-4 overflow-x-auto">
+    <table class="w-full text-sm">
+        <thead class="table-head">
+            <tr>
+                <th class="px-4 py-2 text-left font-medium">library</th>
+                <th class="px-4 py-2 text-left font-medium">backend</th>
+                <th class="px-4 py-2 text-left font-medium">embedding</th>
+                <th class="px-4 py-2 text-left font-medium">{{ t('memory.location') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for lib in libraries %}
+            <tr class="row-hover border-t border-line">
+                <td class="px-4 py-2">
+                    <div class="font-mono text-xs">{{ lib.library_id }}</div>
+                    <div class="text-[11px] text-faint">{{ lib.name or '-' }} · {{ lib.label or '' }}</div>
+                </td>
+                <td class="px-4 py-2">{{ lib.backend }}</td>
+                <td class="px-4 py-2 text-xs text-muted">
+                    {{ lib.embedding_model or '-' }}<br>{{ lib.embedding_dim or '-' }} dim
+                </td>
+                <td class="px-4 py-2 font-mono text-[11px] text-muted">
+                    {% if lib.schema %}schema {{ lib.schema }}<br>{% endif %}
+                    {{ lib.sqlite_path or '' }}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="px-4 py-8 text-center text-faint">{{ t('memory.empty') }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="grid gap-4 md:grid-cols-2">
+    <form method="post" action="/memory/library" class="card flex flex-col gap-2 p-4">
+        <input type="hidden" name="character" value="{{ cid }}">
+        <h3 class="section-title">{{ t('memory.ops.migrate') }}</h3>
+        <p class="text-xs text-muted">{{ t('memory.ops.migrate_hint') }}</p>
+        <select class="select input-sm" name="library">
+            <option value="">{{ t('memory.ops.all_libraries') }}</option>
+            {% for lib in libraries %}<option value="{{ lib.library_id }}">{{ lib.library_id }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-sm btn-soft self-start" name="action" value="migrate">{{ t('memory.ops.run') }}</button>
+    </form>
+
+    <form method="post" action="/memory/library" class="card flex flex-col gap-2 p-4"
+          onsubmit="return confirm('{{ t('memory.ops.rebuild_confirm') }}')">
+        <input type="hidden" name="character" value="{{ cid }}">
+        <input type="hidden" name="confirm" value="yes">
+        <h3 class="section-title">{{ t('memory.ops.rebuild') }}</h3>
+        <p class="text-xs text-muted">{{ t('memory.ops.rebuild_hint') }}</p>
+        <select class="select input-sm" name="library">
+            {% for lib in libraries %}<option value="{{ lib.library_id }}" {{ 'selected' if lib.library_id == library }}>{{ lib.library_id }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-sm btn-danger self-start" name="action" value="rebuild">{{ t('memory.ops.run') }}</button>
+    </form>
+
+    <form method="post" action="/memory/library" class="card flex flex-col gap-2 p-4"
+          onsubmit="return confirm('{{ t('memory.ops.convert_confirm') }}')">
+        <input type="hidden" name="character" value="{{ cid }}">
+        <input type="hidden" name="confirm" value="yes">
+        <h3 class="section-title text-danger">{{ t('memory.ops.convert') }}</h3>
+        <p class="text-xs text-muted">{{ t('memory.ops.convert_hint') }}</p>
+        <select class="select input-sm" name="library">
+            {% for lib in libraries %}<option value="{{ lib.library_id }}" {{ 'selected' if lib.library_id == library }}>{{ lib.library_id }}</option>{% endfor %}
+        </select>
+        <select class="select input-sm" name="to_backend">
+            <option value="memory">memory（full）</option>
+            <option value="memory-lite">memory-lite（lite）</option>
+        </select>
+        <button class="btn btn-sm btn-danger self-start" name="action" value="convert">{{ t('memory.ops.run') }}</button>
+    </form>
+
+    <form method="post" action="/memory/library" class="card flex flex-col gap-2 p-4">
+        <input type="hidden" name="character" value="{{ cid }}">
+        <h3 class="section-title">{{ t('memory.ops.snapshot') }}</h3>
+        <p class="text-xs text-muted">{{ t('memory.ops.snapshot_hint') }}</p>
+        <select class="select input-sm" name="library">
+            {% for lib in libraries %}<option value="{{ lib.library_id }}" {{ 'selected' if lib.library_id == library }}>{{ lib.library_id }}</option>{% endfor %}
+        </select>
+        <input class="input input-sm" name="notes" placeholder="{{ t('memory.ops.snapshot_notes') }}">
+        <button class="btn btn-sm btn-soft self-start" name="action" value="snapshot">{{ t('memory.ops.run') }}</button>
+    </form>
+
+    <form method="post" action="/memory/library" class="card flex flex-col gap-2 p-4"
+          onsubmit="return confirm('{{ t('memory.ops.restore_confirm') }}')">
+        <input type="hidden" name="character" value="{{ cid }}">
+        <input type="hidden" name="confirm" value="yes">
+        <h3 class="section-title text-danger">{{ t('memory.ops.restore') }}</h3>
+        <p class="text-xs text-muted">{{ t('memory.ops.restore_hint') }}</p>
+        <select class="select input-sm" name="library">
+            {% for lib in libraries %}<option value="{{ lib.library_id }}" {{ 'selected' if lib.library_id == library }}>{{ lib.library_id }}</option>{% endfor %}
+        </select>
+        <input class="input input-sm" name="package" placeholder="{{ t('memory.ops.package') }}">
+        <button class="btn btn-sm btn-danger self-start" name="action" value="restore">{{ t('memory.ops.run') }}</button>
+    </form>
+
+    <form method="post" action="/memory/library" class="card flex flex-col gap-2 p-4">
+        <input type="hidden" name="character" value="{{ cid }}">
+        <h3 class="section-title">{{ t('memory.ops.cleanup') }}</h3>
+        <p class="text-xs text-muted">{{ t('memory.ops.cleanup_hint') }}</p>
+        <input class="input input-sm" type="number" name="days" placeholder="{{ t('memory.ops.days') }}">
+        <button class="btn btn-sm btn-soft self-start" name="action" value="cleanup">{{ t('memory.ops.run') }}</button>
+    </form>
+</div>
+
+<div class="mt-4 grid gap-4 md:grid-cols-2">
+    <div class="card p-4">
+        <h3 class="section-title mb-2">{{ t('memory.ops.snapshots') }}</h3>
+        {% for item in snapshots %}
+        <div class="border-t border-line py-1 text-xs">
+            <div class="text-muted">{{ item.created_at }} · {{ item.backend }} · {{ item.size_bytes }} B</div>
+            <div class="break-all font-mono text-[11px]">{{ item.path }}</div>
+        </div>
+        {% else %}
+        <p class="text-sm text-faint">{{ t('memory.empty') }}</p>
+        {% endfor %}
+    </div>
+    <div class="card p-4">
+        <h3 class="section-title mb-2">{{ t('memory.ops.retired') }}</h3>
+        {% for item in retired %}
+        <div class="flex justify-between border-t border-line py-1 text-xs">
+            <span class="font-mono">{{ item.schema }}</span>
+            <span class="text-muted">{{ item.created_at }}</span>
+        </div>
+        {% else %}
+        <p class="text-sm text-faint">{{ t('memory.ops.no_retired') }}</p>
+        {% endfor %}
+    </div>
+</div>
