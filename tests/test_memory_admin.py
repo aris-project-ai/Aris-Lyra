@@ -46,7 +46,15 @@ def library(tmp_path, monkeypatch):
                 kind="event",
                 content="和老张吃了顿饭",
                 occurred_from=NOW,
-            )
+            ),
+            EntryRow(
+                entry_id="",
+                cid="c2",
+                preset="mid",
+                kind="event",
+                content="另一个角色的事",
+                occurred_from=NOW,
+            ),
         ]
     )
     entity_id = backend.upsert_entity(
@@ -76,6 +84,8 @@ def test_entries_list_patch_and_stats(library) -> None:
     library_id, _entity = library
     rows = admin.list_entries(library_id, CID)
     assert len(rows) == 1
+    # 同一个库、不同 cid：各自只看到自己的条目
+    assert [row["content"] for row in admin.list_entries(library_id, "c2")] == ["另一个角色的事"]
     entry_id = rows[0]["entry_id"]
     assert rows[0]["w_eff"] > 0
 
@@ -145,6 +155,10 @@ def test_notes_roundtrip(library) -> None:
     assert admin.note_read(CID, note_id)["content"] == "标题\n正文"
     admin.note_write(CID, "标题\n改过", note_id)
     assert admin.note_read(CID, note_id)["content"] == "标题\n改过"
+    # 笔记按 cid 分文件：另一个角色看不到这条
+    other = admin.note_write("c2", "别人的笔记")["note_id"]
+    assert [n["note_id"] for n in admin.notes_list(CID)] == [note_id]
+    assert [n["note_id"] for n in admin.notes_list("c2")] == [other]
     admin.note_delete(CID, note_id)
     assert admin.notes_list(CID) == []
     assert admin.note_read(CID, note_id) is None
