@@ -123,7 +123,7 @@ def test_tavily_fallback(fake_http, monkeypatch, only_engine) -> None:
     global _calls
     _calls = []
     web_search._recent_results.clear()
-    monkeypatch.setenv("TAVILY_API_KEY", "test-key")
+    monkeypatch.setattr("aris.behavior.search.engines.secret", lambda *parts: "test-key")
     only_engine("tavily")
     out = json.loads(web_search._do_web_search("测试"))
     assert out["type"] == "web_search_results", str(out.get("type"))
