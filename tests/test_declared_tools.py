@@ -173,3 +173,21 @@ def test_runtime_collects_declared_tools(monkeypatch) -> None:
 
 class _FakeEngine:
     """最省事的假引擎：BehaviorRuntime 只存引用，不真正调用。"""
+
+
+def test_is_enabled_filters_per_context() -> None:
+    """is_enabled：按本轮上下文决定可见性；无上下文时不显示。"""
+    from aris.core.tools import ToolContext
+
+    registry = ToolRegistry()
+    registry.register_spec(
+        _spec("conditional", is_enabled=lambda ctx: ctx is not None and ctx.cid == "c1")
+    )
+    registry.register_spec(_spec("always"))
+
+    def names(context=None):
+        return [d.name for d in registry.definitions(context)]
+
+    assert names(ToolContext(cid="c1")) == ["conditional", "always"]
+    assert names(ToolContext(cid="c2")) == ["always"]
+    assert names() == ["always"]

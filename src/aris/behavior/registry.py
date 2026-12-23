@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -60,6 +60,8 @@ class RegisteredTool:
     read_only: bool = False
     timeout_s: int | None = None
     max_result_chars: int | None = None
+    # 按上下文决定可见性（None=总是可见）；执行授权仍由 execute 的闸门负责
+    is_enabled: Callable[[ToolContext | None], bool] | None = None
 
 
 class ToolRegistry:
@@ -95,6 +97,7 @@ class ToolRegistry:
         read_only: bool = False,
         timeout_s: int | None = None,
         max_result_chars: int | None = None,
+        is_enabled: Callable[[ToolContext | None], bool] | None = None,
     ) -> None:
         """登记一个工具（持锁）。重名时记 warning 后覆盖（后注册优先）。"""
         with self._lock:
@@ -117,6 +120,7 @@ class ToolRegistry:
                 read_only=read_only,
                 timeout_s=timeout_s,
                 max_result_chars=max_result_chars,
+                is_enabled=is_enabled,
             )
 
     def register_spec(self, spec: ToolSpec) -> None:
@@ -139,6 +143,7 @@ class ToolRegistry:
             read_only=spec.read_only,
             timeout_s=spec.timeout_s,
             max_result_chars=spec.max_result_chars,
+            is_enabled=spec.is_enabled,
         )
 
     @property
@@ -161,13 +166,18 @@ class ToolRegistry:
         with self._lock:
             return self._tools.get(name)
 
-    def definitions(self) -> list[ToolDefinition]:
+    def definitions(self, context: ToolContext | None = None) -> list[ToolDefinition]:
         """返回**模型可见**的工具定义（按注册顺序），供请求携带。
 
-        disabled 的工具不进请求工具面（`ToolSpec.enabled` 契约）。
+        disabled 的工具不进请求工具面（`ToolSpec.enabled` 契约）；
+        带 `is_enabled` 的再按本轮上下文判定（如未初始化记忆库时不暴露记忆工具）。
         """
         with self._lock:
-            return [t.definition for t in self._tools.values() if t.enabled]
+            return [
+                t.definition
+                for t in self._tools.values()
+                if t.enabled and (t.is_enabled is None or t.is_enabled(context))
+            ]
 
     def sync_generation(self, specs: Sequence[ToolSpec], *, owner: str) -> dict[str, int]:
         """世代同步（持锁）：旧代（同 ``owner``）全量卸下 ↔ 新代全量登记。
