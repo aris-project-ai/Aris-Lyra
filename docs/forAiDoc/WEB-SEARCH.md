@@ -19,7 +19,7 @@ fallback 顺序，429 冷却、失败换下一个、全失败返回错误 JSON �
 | `kind` | 协议参数 | 说明 |
 |---|---|---|
 | `builtin` | — | Bing 直连，**不可删除、可禁用** |
-| `api` | `base_url` + `api_key_env` | Tavily 兼容协议；`api_key_env` **只写环境变量名**，密钥仍在 `secrets.toml` |
+| `api` | `base_url` | Tavily 兼容协议；密钥在 `secrets.toml` 的 `[search.<引擎 id>] api_key`，没有则走 keyless |
 | `mcp` | `server` + `tool` | 经 MCP；未连接时该条「不可用 + 原因」，**不参与 fallback、不记成搜索失败** |
 
 - `auto` 不落盘：它是页面上的固定首行，语义是**按查询语言分流**（中文 → Tavily、其它 → Bing），

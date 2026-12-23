@@ -238,8 +238,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | 文件 | 管什么 | 读取方式 |
 |---|---|---|
 | `<data>/config/settings.toml` | 启动级参数（`[settings]` 表，非密钥） | 键映射成 `ARIS_<KEY>`，再由 pydantic-settings 读（`src/aris/infra/settings.py`） |
-| `<data>/config/secrets.toml` | 密钥：键名就是环境变量名（`DEEPSEEK_API_KEY` 等） | `setdefault` 进 `os.environ`（`src/aris/infra/settings.py`） |
-| `<data>/config/providers.toml` | LLM 提供方：base_url、key 环境变量名、超时、transport、模型 | `src/aris/core/llm/config.py`；`ARIS_LLM_PROVIDERS_FILE` 可覆盖路径 |
+| `<data>/config/secrets.toml` | 密钥：按用途分组（`[llm.deepseek] api_key`、`[platform.main] access_token`、`[webui] password_hash`） | `secret()` / `has_secret()`（`src/aris/infra/settings.py`）；`--secrets-overlay` 可临时叠加 |
+| `<data>/config/providers.toml` | LLM 提供方：base_url、api_format、超时、模型 | `src/aris/core/llm/config.py`；`ARIS_LLM_PROVIDERS_FILE` 可覆盖路径 |
 | `<data>/config/<module>.toml` | 各模块可调参数（chat / search / logging / serve / knowledge / mcp / store / webui / audit / notify / decision） | `src/aris/infra/toml.py` |
 | `<data>/config/modules.toml` | 模块开关（`[modules]`） | `aris modules` / serve 装配 |
 
@@ -248,7 +248,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
   按上面的「依赖与错误处理」处理。
 - `data_dir` 不写进 TOML：只认进程环境变量 `ARIS_DATA_DIR`（否则鸡生蛋）。
 - 收口原则：枚举 = 代码内 StrEnum；实现细节 = 模块顶部常量；真正可调的才进 toml；
-  密钥永远只在 `<data>/config/secrets.toml`（其他 toml 只写 key 的环境变量名）。
+  密钥永远只在 `<data>/config/secrets.toml`（其他 toml 不写密钥，也不写环境变量名）。
 - **可调项直接给扁平键，不做「预设 / 档位」包装**（2026-11-11 定）：配额、阈值、窗口这类行为参数
   一律以独立 TOML 键表达，不额外造「轻 / 标准 / 深」预设层——预设等于多一份要同步的真相。
   人格与表达归角色提示词（`prompt.md`），不做结构化风格开关。

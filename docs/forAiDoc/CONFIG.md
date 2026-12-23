@@ -12,8 +12,8 @@
 | 文件 | 管什么 | 读取方式 |
 |---|---|---|
 | `settings.toml` | 启动级参数（`[settings]` 表，非密钥） | 键映射成 `ARIS_<KEY>` 后由 pydantic-settings 读（`infra/settings.py`） |
-| `secrets.toml` | 密钥，键名**就是**环境变量名 | `setdefault` 进 `os.environ`（`infra/settings.py`） |
-| `providers.toml` | LLM 提供方（`api_format` / base_url / key 环境变量名 / 超时 / 模型） | `core/llm/config.py`；`ARIS_LLM_PROVIDERS_FILE` 可覆盖路径 |
+| `secrets.toml` | 密钥，按用途分组（如 `[llm.deepseek] api_key`） | `load_secrets()` / `secret()`（`infra/settings.py`），**不注入环境变量** |
+| `providers.toml` | LLM 提供方（`api_format` / base_url / 超时 / 模型） | `core/llm/config.py`；`ARIS_LLM_PROVIDERS_FILE` 可覆盖路径 |
 | `<module>.toml` | 模块可调参数（chat / search / logging / audit / notify / serve / knowledge / store / webui / mcp） | `cfgtoml.load_config`（tomllib） |
 | `modules.toml` | 模块开关（`[modules]`，7 个业务模块，缺键=true） | `modules.py`；serve 装配 / `aris modules` |
 
@@ -25,8 +25,9 @@
 
 - 缺文件、缺键、解析失败：**静默用默认值**并记 warning，不抛异常。
 - `data_dir` 不写进 TOML：只认进程环境变量 `ARIS_DATA_DIR`（否则鸡生蛋）。
-- 提供方的 `api_key_env` 直读 `os.environ`，所以 `secrets.toml` 会被 setdefault 进环境变量；
-  进程环境变量优先，可临时覆盖：`DEEPSEEK_API_KEY=... uv run aris serve`。
+- `secrets.toml` 不参与上面的优先级：`secret("llm", "<id>", "api_key")` 直接读文件；
+  临时覆盖用 `aris --secrets-overlay <path> …`（只传路径，overlay 深合并到基础文件之上）。
+- 密钥值永远不进 `os.environ`；子进程也就继承不到。
 - **不再有 `.env`**（v0.4.4 起）：配置一律 TOML，密钥只进 `secrets.toml`。
 
 ## 模块级加载（`cfgtoml.py`）
@@ -80,7 +81,7 @@ _search_config = load_config(SearchConfig(), "search.toml")
 - **CLI 只读**：`aris config path|list|show|validate|env` 不提供写命令（不设 `config edit`）；
   写配置 = 设置页（正常用户）或编辑器（救援 / 脚本化）。设置页对「调坏会明显变差」的数值项
   默认隐藏，由一个模块级「高级参数」开关放出，开关状态存 `<data>/state/ui.json`（不是配置项）。
-- **密钥永远只在 `<data>/config/secrets.toml`**；其他 toml 只写 key 的环境变量名。
+- **密钥永远只在 `<data>/config/secrets.toml`**；其他 toml 不写密钥，也不写环境变量名。
 
 ## 新增配置的步骤
 

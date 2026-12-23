@@ -144,7 +144,7 @@ aris serve v1.0.0  data=…/data  pid=12345
   正常退出删除，崩溃残留由读者按 pid 存活 + `/api/health` 判失效。**单实例下只有一份**，
   不需要每 pid 一份，也没有 primary / rescue 的选择。
 - `aris web` 走同一道探测。
-- 免鉴权模式（未配 `ARIS_WEBUI_PASSWORD` → 只绑回环）沿用既有护栏。
+- 免鉴权模式（未配 WebUI 密码 → 只绑回环）沿用既有护栏。
 
 ## 5. 失败分级、状态与退出（定案）
 

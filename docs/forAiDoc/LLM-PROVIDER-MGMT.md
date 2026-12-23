@@ -32,7 +32,7 @@
 
 ## 3. 配置
 
-`<data>/config/providers.toml`（全局，不随档）；密钥只写环境变量名，真实值在 `secrets.toml`。
+`<data>/config/providers.toml`（全局，不随档）；密钥在 `secrets.toml` 的 `[llm.<provider id>] api_key`。
 
 ```toml
 default_model = "deepseek/deepseek-flash"
@@ -44,7 +44,6 @@ id = "deepseek"
 name = "DeepSeek"
 api_format = "openai_chat"
 base_url = "https://api.deepseek.com"
-api_key_env = "DEEPSEEK_API_KEY"
 timeout = 30
 
   [[providers.provider.models]]

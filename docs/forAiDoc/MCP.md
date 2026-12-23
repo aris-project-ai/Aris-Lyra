@@ -29,7 +29,7 @@
   事件循环（AstrBot owner-task 模式搬线程），对外全部经
   `asyncio.run_coroutine_threadsafe` + Future 同步等待，超时给 `MCPToolError` 人话。
 - **transport**：`<data>/config/mcp.toml` 驱动（stdio：`command`+`args`，子进程继承环境、
-  `env_names` 声明凭据变量名；http：`url` + 可选 `bearer_env` 做 Bearer 头）。
+  `env_names` 列凭据名，值在 `secrets.toml` 的 `[mcp.<server>.env]`；http：`url` + 可选 `bearer_token` 做 Bearer 头）。
 - **工具汇入**：命名 `mcp_<server>_<tool>`（server 名约束 `[a-z0-9_-]{1,32}`，
   前缀化保证永不与内置 / 技能 / 业务工具撞名）；单工具 schema 非法只丢该工具
   （opencode 经验），不影响同 server 其他工具。
@@ -48,7 +48,7 @@
 ## 配置（`<data>/config/mcp.toml`）
 
 server 表 `[servers.<name>]` + 三组超时 + 退避参数，缺文件 = 未接任何 server
-（模块零开销，`.ai_tools` 返回空）。密钥只写环境变量名，值进 `.env`。
+（模块零开销，`.ai_tools` 返回空）。密钥值进 `secrets.toml` 的 `[mcp.<server>]`。
 
 ## 边界（明确不做）
 
