@@ -92,6 +92,7 @@ def memory_search(
     _context=None,
 ) -> dict[str, Any]:
     """查记忆:refined 查事件 / 两周记,raw 查原文块。"""
+    from .recall.query import embed_query
     from .recall.retrieve import retrieve
     from .recall.state import mark_search
 
@@ -105,6 +106,7 @@ def memory_search(
             query,
             scope=scope,
             limit=max(1, min(int(limit), 20)),
+            query_vector=embed_query(query),
             since=parse_iso(time_from),
             until=parse_iso(time_to),
         )
