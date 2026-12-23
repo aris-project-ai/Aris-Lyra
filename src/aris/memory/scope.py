@@ -40,7 +40,8 @@ class MemoryScope:
 @contextmanager
 def memory_scope(context: Any = None) -> Iterator[MemoryScope]:
     """按当前上下文给出作用域(维护运行优先,否则按 cid 开库)。"""
-    run = current()
+    # 多角色并行维护时只认当前 cid 的运行,不能拿别人的后端
+    run = current(getattr(context, "cid", None))
     if run is not None:
         yield MemoryScope(
             cid=run.cid,

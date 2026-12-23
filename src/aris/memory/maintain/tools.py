@@ -81,13 +81,15 @@ _EVENT_SCHEMA: dict[str, Any] = {
 # ------------------------------------------------------------------ 事件抽取
 
 
-def memory_write_events(events: list[dict[str, Any]]) -> dict[str, Any]:
+def memory_write_events(events: list[dict[str, Any]], _context: Any = None) -> dict[str, Any]:
     """把一批事件写进本次维护的缓冲(维护工具)。
 
     只是缓冲:真正落库在 agent loop 完整结束后由主进程一个事务提交;
     中途失败整批丢弃。超过单次上限的条目会被丢弃并计数。
+
+    `_context` 由工具注册表注入:多角色并行维护时按 `cid` 找到本次运行。
     """
-    run = require()
+    run = require(getattr(_context, "cid", None))
     if not isinstance(events, list):
         raise ValueError("events 必须是数组")
     accepted = run.add_events([event for event in events if isinstance(event, dict)])
@@ -117,6 +119,7 @@ def maintenance_tools() -> list[ToolSpec]:
             enabled=False,
             read_only=False,
             concurrency_safe=False,
+            needs_context=True,
         ),
     ]
 
@@ -124,12 +127,13 @@ def maintenance_tools() -> list[ToolSpec]:
 # ------------------------------------------------------------------ 两周记
 
 
-def memory_write_fortnightly_journal(content: str) -> dict[str, Any]:
+def memory_write_fortnightly_journal(content: str, _context: Any = None) -> dict[str, Any]:
     """写出两周记正文(两周记会话里唯一的写工具,必须调用)。
 
     多次调用**完全覆盖**(最后一次是完整正文,不追加);空正文算失败。
+    `_context` 由工具注册表注入,按 cid 找到本次运行。
     """
-    run: MaintenanceRun = require()
+    run: MaintenanceRun = require(getattr(_context, "cid", None))
     text = (content or "").strip()
     if not text:
         return {"ok": False, "error": "两周记正文为空,请给出完整正文"}
@@ -162,6 +166,7 @@ def fortnightly_tools() -> list[ToolSpec]:
             enabled=False,
             read_only=False,
             concurrency_safe=False,
+            needs_context=True,
         ),
     ]
 

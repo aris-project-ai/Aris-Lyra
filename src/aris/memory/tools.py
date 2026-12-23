@@ -52,7 +52,7 @@ def _record_hits(scope: MemoryScope, items: list[Any], now: datetime) -> None:
     """
     from .maintain.run import current
 
-    if current() is not None or scope.backend is None or scope.cid is None:
+    if current(scope.cid) is not None or scope.backend is None or scope.cid is None:
         return
     entry_ids = [item.item_id for item in items if item.entry is not None]
     if not entry_ids:
