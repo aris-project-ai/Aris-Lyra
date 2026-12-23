@@ -112,3 +112,9 @@ def test_character_cli_lifecycle(cli, data_env, monkeypatch, capsys) -> None:
     shown = capsys.readouterr().out
     assert "验收" in shown
     assert "人设为空" in shown or "(empty persona)" in shown
+
+
+def test_character_purge_subcommand_is_parsed(cli) -> None:
+    """回收站彻底删除：子命令名不能被父级默认值覆盖。"""
+    args = cli.parse_args(["character", "purge", "some-trash-name", "-y"])
+    assert args.character_command == "purge"

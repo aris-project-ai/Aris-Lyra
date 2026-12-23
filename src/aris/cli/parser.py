@@ -266,8 +266,8 @@ def _mount_memory(sub: argparse._SubParsersAction) -> None:
 
 def _mount_character(sub: argparse._SubParsersAction) -> None:
     """挂 `aris character` 子命令(生命周期 + 绑定)。"""
-    p = sub.add_parser("character", help=t("cli.help.character"))
-    p_sub = p.add_subparsers(dest="character_command")
+    p_character = sub.add_parser("character", help=t("cli.help.character"))
+    p_sub = p_character.add_subparsers(dest="character_command")
     p_new = p_sub.add_parser("new", help=t("cli.help.character.new"))
     p_new.add_argument("--cid", default=None, help=t("cli.help.character.cid"))
     p_new.add_argument("--name", default=None, help=t("cli.help.character.name"))
@@ -308,7 +308,7 @@ def _mount_character(sub: argparse._SubParsersAction) -> None:
     p.add_argument("trash_name", help=t("cli.help.character.trash_name"))
     p.add_argument("-y", "--yes", action="store_true", help=t("cli.help.yes"))
     p.set_defaults(func=_cmd_character)
-    p.set_defaults(func=_cmd_character, character_command=None)
+    p_character.set_defaults(func=_cmd_character)
 
 
 def build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.ArgumentParser]]:
