@@ -1,7 +1,7 @@
 """WebUI 密码修改（设置页）。
 
 改完**强制登出**（清 cookie，跳 /login）——旧会话对应的是旧密码，不该继续有效。
-写入的是哈希（`secrets.toml` 的 `ARIS_WEBUI_PASSWORD_HASH`），不落明文。
+写入的是哈希（`secrets.toml` 的 `[webui] password_hash`），不落明文。
 """
 
 from __future__ import annotations

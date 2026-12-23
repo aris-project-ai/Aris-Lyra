@@ -138,7 +138,7 @@ Aris 第一次「活」在外部平台：Matrix 客户端账号（非 AS），`m
     `device_id` 补全，不要求用户手填。
   - 密码用于换取 token，**并落盘**（2026-11-13 定：与 API key 同等对待，直接存 `secrets.toml`，
     如 `MATRIX_MAIN_PASSWORD`；不需要「记住密码」开关，用户删掉该键即为不存）；token 值同样只进
-    `secrets.toml`（如 `MATRIX_MAIN_TOKEN`），`platforms.toml` 只写 `access_token_env`。
+    `secrets.toml` 的 `[platform.<账号 id>] access_token` / `password`，`platforms.toml` 不写密钥引用。
   - **token 失效（401 / `M_UNKNOWN_TOKEN`）的处理**：有密码就用密码重登，**沿用已持久化的
     `device_id`**（不像 AstrBot 那样换新设备，否则 E2EE 状态接不上）；没有密码或重登失败就标记账号
     「需重新登录」并在页面提示，不静默重试到天荒地老。

@@ -59,7 +59,6 @@ id = "deepseek"                 # 创建后不可改；不能含 "/"
 name = "DeepSeek"               # 可改
 api_format = "openai_chat"      # 协议族，见下表
 base_url = "https://api.deepseek.com"
-api_key_env = "DEEPSEEK_API_KEY"
 timeout = 30                    # 单次尝试超时（秒）
 
   [[providers.provider.models]]
@@ -178,7 +177,7 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 ### 7.1 本地 provider
 
 - `inference` 在装配时把本地模型目录投影成一个 provider：
-  `id = "local"`、`name = "本地模型"`、`api_format = "local"`、无 `base_url` / `api_key_env`。
+  `id = "local"`、`name = "本地模型"`、`api_format = "local"`、无 `base_url`。
 - 不写 `providers.toml`，不进 `/models` 联网列表；在提供商页**只读展示**，管理入口跳本地模型页。
 - 模型引用 `local/<model>`。对话模型可进 `default_model` / `fallback_models` / 会话 / 角色；
   决策模型只进 `decision.model`；全双工模型（v1.x）v1.0 不进任何选择。
@@ -207,7 +206,7 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 
 - `src/aris/core/llm/message.py`：扩展 `ApiFormat`（七个取值，含 `local` 仅内部使用）。
 - `src/aris/core/llm/config.py`：
-  - `LLMProvider`：`id / name / api_format / base_url / api_key_env / timeout / models`
+  - `LLMProvider`：`id / name / api_format / base_url / timeout / models`
     + 运行期字段 `origin`（`config` / `local`，不序列化）；
   - `LLMModel`：`id / name / request_name / context_length / capabilities / thinking_default`；
   - `ProviderConfig`：`default_model / provider_order / fallback_models / providers`；
@@ -386,7 +385,7 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 | `id` | `bing` / `tavily` / `exa` / 用户新建的 `user-<slug>` |
 | `kind` | `builtin` / `api`（Tavily 兼容协议）/ `mcp`（插件来源 v1.1） |
 | `enabled` | 内置可禁用；`auto` 不可禁用 |
-| 协议参数 | `api`：`base_url` + `api_key_env`（**只写环境变量名**，密钥仍在 `secrets.toml`）；`mcp`：`server` + `tool` |
+| 协议参数 | `api`：`base_url`（密钥在 `secrets.toml` 的 `[search.<id>] api_key`）；`mcp`：`server` + `tool` |
 | 可删除性 | 内置不可删；用户新建可删 |
 
 - **顺序即 fallback 顺序**；`auto` 固定第一条（不可拖动、不可删），语义仍是「按查询语言分流」。
@@ -479,9 +478,9 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
 - **失败处理**：回传构造不做运行时探测；提供方拒绝按普通错误 / fallback 处理，不自动降级改请求。
 
 **OpenRouter 支持（2026-11-19 定）**：
-- v1 **不做官方预设**（用户手动新建连接、填 base_url / key 名 / 模型）；OpenRouter 按
+- v1 **不做官方预设**（用户手动新建连接、填 base_url / 模型）；OpenRouter 按
   OpenAI Chat Completions 兼容连接接入，`base_url = "https://openrouter.ai/api/v1"`，
-  `api_key_env = "OPENROUTER_API_KEY"`（值放 `secrets.toml`）。
+  密钥放 `secrets.toml` 的 `[llm.openrouter] api_key`。
 - 模型用 OpenRouter 的 slug 作为 provider 内的 `id` / `request_name`（如
   `deepseek/deepseek-v4-pro`）；完整标识是 `openrouter/deepseek/deepseek-v4-pro`。
   直连同名模型是 `deepseek/deepseek-v4-pro`，两者是不同模型条目；不做统一 id。
@@ -568,7 +567,7 @@ OpenRouter 手动连接）、S8（WebChat 历史渲染）。
   `openai_responses` / `anthropic_messages` / `local`；决策模型只能来自 `systemone` /
   `openai_decisions` / `local`；**全双工 v1.0 不提供**（`openai_live` 与本地双工都在 v1.x）。
 - 不再有每模型 `formats`；不再有用户可见的 `transport` 开关（SDK / httpx 是内部实现细节，本地走 IPC）。
-- **不提供官方提供商预设，也不维护官方支持列表**：用户手动新建连接、填 `base_url` / 密钥环境变量名 /
+- **不提供官方提供商预设，也不维护官方支持列表**：用户手动新建连接、填 `base_url` /
   模型。`api_format` 只描述协议，不描述厂商。
 
 **id 稳定与重命名**
@@ -602,7 +601,6 @@ id = "deepseek"
 name = "DeepSeek"
 api_format = "openai_chat"
 base_url = "https://api.deepseek.com"
-api_key_env = "DEEPSEEK_API_KEY"
 timeout = 30
 
   [[providers.provider.models]]

@@ -73,7 +73,7 @@
   配置写 `<data>/config/inference.toml` / `<data>/models/` 下的 manifest，**不写 `providers.toml`**；
   启动 / 装配时投影成内存里的 provider 条目。
 - **不设本地特权通道**：引擎不按「本地 / 远端」硬编码分支；两边都投影成同一种 provider 记录，
-  远端与本地适配器实现同一接口。`base_url` / `api_key_env` 对本地为空，不伪造。
+  远端与本地适配器实现同一接口。`base_url` 对本地为空，不伪造。
 
 ### 目录
 
@@ -723,7 +723,7 @@ chat 留给用户自行添加（不锁死、可装），双工整体延后（见
   配置写 `<data>/config/inference.toml` / `<data>/models/` 下的 manifest，**不写 `providers.toml`**；
   启动 / 装配时投影成内存里的 provider 条目。
 - **不设本地特权通道**：引擎不按「本地 / 远端」硬编码分支；两边都投影成同一种 provider 记录，
-  远端与本地适配器实现同一接口。`base_url` / `api_key_env` 对本地为空，不伪造。
+  远端与本地适配器实现同一接口。`base_url` 对本地为空，不伪造。
 - **删除引用检查同样适用**：本地模型被 `fallback_models` / 会话 / 角色 / `decision.model`
   （v1.x 再加全双工入口）引用时，`aris inference models remove` 拒绝删除并列出引用位置。
 - **不对单会话双工模型排队（v1.x）**：`supports_multi_session = false` 时，第二次会话直接返回

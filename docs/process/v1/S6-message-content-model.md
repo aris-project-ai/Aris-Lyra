@@ -511,7 +511,6 @@ uv run aris tui --help
   user_id = "@aris:example.org"
   cid = "fef3fc830e44"               # 绑定的角色；character.toml 的 platform_ids 反向记录本账号 id
   device_id = ""                     # 留空 = 首次登录由 homeserver 生成后写回；不要手填随机值
-  access_token_env = "MATRIX_MAIN_TOKEN"   # token 值只在 secrets.toml
   # 密码同样只在 secrets.toml（MATRIX_MAIN_PASSWORD）；删掉该键 = 不保存密码
   e2ee = false                       # 默认关；开启前先看 §4.4 的三条限制
   auto_join = false                  # 默认不自动接受房间邀请
