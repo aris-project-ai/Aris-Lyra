@@ -23,9 +23,9 @@
 - [] 对于发行版进行软件包打包（GUI 之后；v1：进源只走 AUR 的 `aris-project`，deb 与 Gentoo ebuild 只挂 Release / 本地 overlay）
 - [] .desktop文件（同样在GUI之后）
 - [] Live2D 支持（v1 不做，GUI 之后）
-- [] 记忆系统和角色系统
+- [x] 记忆系统和角色系统
 - [x] 迁移config至data
-- [] 全新的备份系统
+- [x] 全新的备份系统
 - [x] WebUI设置界面（单套列表 + section 分组 + 搜索；不拆简单 / 高级两套视图，2026-11-03 定）
 - [p] 项目标准化（CI 已随 v0.4.5 落地；文档重整余下部分在 v1.x）
 - [] 许可证合规（NOTICE + 第三方许可清单、发行物附 COPYING、WebUI 关于页源码链接）
@@ -34,7 +34,7 @@
 - [x] 全面取消多配置地点，配置完全归于<data>/config/*.toml（.env也迁移）
 - [x] 密码和 api key 加密（已定不做：0600 权限 + 只存 key 名 + 展示脱敏）
 - [] v1.0.0后续版本如果有破坏性更新，需支持老版本向新版本迁移（用户同意后）
-- [] memory-lite和sqlite
+- [x] memory-lite和sqlite
 - [x] 给予用户更多可设置项（2026-11-11 定方向：直接给扁平配置键，不做预设 / 档位；人格与表达归角色提示词 `prompt.md`；2026-11-22 收口：三个域逐项定完，见下面三条）
 - [x] 用户可设置项·记忆（2026-11-22 定）：配额 / 阈值 / 晋升窗口 / 人物卡上限 / 注入条数等改为 `memory.toml` 扁平键，
   **设置页默认隐藏**，由记忆 tab 的「高级记忆参数」统一放出（打开弹风险提示，原「高级检索参数」并入）；
@@ -48,7 +48,7 @@
   fallback 链在 `providers.toml`；会话复用间隔 `chat.toml` 的 `session_idle_hours`（默认 24、上限 120）。
 - [] 插件系统（参考Astrbot,由于我们使用cmcb但别人不一定，而且不一定所有人都愿意用cmcb,因此需要提供兼容层）→ **v1.1**（v1.0 不做，草案在 `docs/process/v1.1-plugin-system.md`）
 - [] autorun自动任务
-- [] 消息平台连接（v1 做 Matrix；OneBot 暂不做）
+- [x] 消息平台连接（v1 做 Matrix；OneBot 暂不做）
 - [] 多模态、全模态模型支持（v1.x 的「多模态全双工」见本文件第 30 条）
 - [] 本地模型支持与本地模型页（v1.0 做 chat + embedding + decision；决策模型托管但暂不推荐模型，本地双工延后 v1.x；施工见 `docs/process/v1/S5-local-inference.md`，契约见 `docs/process/v1.0.0-plan.md` §4.29；**界面由开发者设计**）
 - [] embedding 推荐默认切换为 `granite-embedding-97m-multilingual-r2`（384 维；Bekko a25m 不再推荐；311M@384 质量档；**旧库直接删除、不做迁移**——目前只有测试数据；需实测 CPU 延迟 / ONNX vs OpenVINO / 重索引；契约见 §4.6 / §4.29）
@@ -70,7 +70,7 @@
 - [x] 开发流程文档（从创建分支到更新版本）
 - [] 制作宣传视频
 - [] 统一连接路径&接入点
-- [] LLM连接与提供商完全重构
+- [x] LLM连接与提供商完全重构
 - [x] LLM fallback 重定（默认模型必配 → 出错发占位 → 同模型同提供方重试一次 → 全局一条链；不竞速、不粘滞，2026-11-08）
 - [] 知识库分组
 - [] 日志优化（可读性与检索）
@@ -367,7 +367,7 @@
 41. **[x] S9 消息平台 Matrix（2026-12-07 完成）**：platforms 模块（10 文件）+ Matrix 适配器（8 文件：auth/sync/send/media/naming/events/adapter/e2ee）+ manager（owner 线程/六档状态机/退避/出站队列/账号隔离）+ 别名簿白名单 + 入站准入口（门控档位/命令拦截）+ send_message 工具 + 去重表 platform_events + WebUI 消息平台页（弹窗增删改）+ 段头格式。**真机端到端全通**：connected → 工具发送 → 服务端确认 → 优雅停机。920+ passed。余：E2EE 加解密（v1.x）、媒体发送、群聊多角色（§4.22）、decision_batch（S11）。
 40. **[x] S8 设置页完整（2026-12-06 完成）**：设置页消费 config.items（分类/section/卡片/搜索/配置档切换/三可见性标记/实验室 tab/condition 显隐通用机制）；白名单保存（未登记键丢弃+审计）+ 元数据类型校验；圆圈保存钮（参考图形态）；重启编排 serve/restart.py（provide system.restart / execv 同 PID / 遮罩轮询 / 侧栏持久提醒）；单实例锁 infra/instance_lock.py（serve+reindex 共用，SIGKILL 释放，execv 延续——真机实证）。分层术语定案：serve=编排层、core=领域能力层（防 AstrBot 结构误读）。逐点验收对照 S8-settings.md；857+ passed / ruff+mypy 全绿。余：热生效留 <module>.reload 约定。
 41. **[x] S7 LLM 连接重构（2026-12-05 完成）**：T1 schema（单层 provider / 七 api_format / 引用 / 旧键拒绝）、T2 engine（单链 fallback / 删竞速 / 占位 / 空输出重试）、T2.5 工具循环（ToolSpec+4 / ToolResult / 串行+并行实验性 / 写关卡 / eager 配置）、T2.6 思考链管道、T3 三协议适配器骨架、T4 管理与 CLI（list/check/test/fetch + §6 引用扫描 fail-closed + CLI 拆分为 aris/cli/ 包）、T5 决策适配器（systemone / openai_decisions / local 占位）、T6 统一连接页骨架（完整 CRUD 随 S9）、T7 契约测试。真机验收（Ollama LFM3 / MiniCPM5）：对话 / fallback / 工具调用 / 联网搜索全链路通过。余：WebUI 完整 CRUD 随 S9；ToolCallAssembler eager 随协议适配完整接线；mypy 保持全绿。
-42. **[p] 消息平台首个实现改为 Matrix**：v1 只做 Matrix，平台抽象层保留；**OneBot v1 不做**（NapCat 停更、
+42. **[x] 消息平台首个实现改为 Matrix**：v1 只做 Matrix，平台抽象层保留；**OneBot v1 不做**（NapCat 停更、
     SnowLuma 转私有，协议端生态不稳定），将来若做目标是 OneBot v11（v12 仍在开发）。
     已定：密码 + token 登录（不做 OAuth2 / refresh token）、密码与 token 都存 `secrets.toml`（token 失效自动重登、
     沿用 device_id）、device_id 由 homeserver 生成且不轮换、别名默认不拼完整 id（用户可手填短别名）、
