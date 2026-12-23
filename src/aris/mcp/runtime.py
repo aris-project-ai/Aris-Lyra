@@ -201,21 +201,23 @@ class McpRuntime:
         """按 transport 建 client + session（startup_timeout 兜底）。"""
         cfg = st.cfg
         if cfg.transport == "stdio":
-            # 子进程继承当前环境（.env 已被 config 层 setdefault 进 os.environ，
-            # env_names 声明的凭据因而在内）；显式再拷一份避免被 SDK 的安全默认裁掉
+            # 子进程继承当前环境；env_names 声明的凭据从 secrets.toml 取，
+            # 不经过 Aris 进程的环境变量
+            from ..infra.settings import secret
+
             env = dict(os.environ)
-            env.update({key: os.environ[key] for key in cfg.env_names if key in os.environ})
+            for key in cfg.env_names:
+                value = secret("mcp", name, "env", key)
+                if value:
+                    env[key] = value
             params = StdioServerParameters(command=cfg.command, args=list(cfg.args), env=env)
             read, write = await stack.enter_async_context(stdio_client(params))
         else:
+            from ..infra.settings import secret
+
             headers = None
-            if cfg.bearer_env:
-                token = os.environ.get(cfg.bearer_env)
-                if not token:
-                    raise MCPToolError(
-                        f"mcp: {name} 的鉴权环境变量 {cfg.bearer_env} 未设置"
-                        "（写进 <data>/config/secrets.toml）"
-                    )
+            token = secret("mcp", name, "bearer_token")
+            if token:
                 headers = {"Authorization": f"Bearer {token}"}
             http_client = create_mcp_http_client(headers=headers)
             read, write, _sid = await stack.enter_async_context(

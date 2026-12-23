@@ -8,9 +8,9 @@ toml：`load_config` 会把 `servers` 整表读进 dataclass 字段，再在这�
 server 名会进入工具名（`mcp_<server>_<tool>`），约束是为了防撞、防注入
 （AGENTS.md §6：调用方拿到 `None` 不能直接属性访问，这里同样在源头拒绝脏名字）。
 
-密钥不进 toml：stdio 服务试进程环境变量名（`env_names`）与 http 鉴权头
-（`bearer_env`）都只写**环境变量名**，值从 <data>/config/secrets.toml（已 setdefault 进
-`os.environ`）取。
+密钥不进 toml：stdio 服务的凭据按 `env_names` 列出的名字从
+`<data>/config/secrets.toml` 的 `[mcp.<server>.env]` 取；http 的 Bearer token 取
+`[mcp.<server>] bearer_token`。
 """
 
 from __future__ import annotations
@@ -34,20 +34,18 @@ TRANSPORTS = ("stdio", "http")
 class McpServerConfig:
     """一个 MCP server 的接入配置（`<data>/config/mcp.toml` 的 `[servers.<name>]`）。
 
-    stdio：`command` + `args` 启动子进程（`env_names` 转发环境变量里的凭据）；
-    http：`url` 指向 MCP streamable-http 端点（`bearer_env` 可选，做 Bearer 头）。
+    stdio：`command` + `args` 启动子进程（`env_names` 列出要转发的凭据名）；
+    http：`url` 指向 MCP streamable-http 端点（secrets 里有 bearer_token 就带 Bearer 头）。
     """
 
     transport: str = "stdio"
     # stdio 专用
     command: str = ""
     args: list[str] = field(default_factory=list)
-    # 环境变量名列表：把这些环境变量原样转发给子进程（只名字，不写值）
+    # 凭据名列表：值从 secrets.toml 的 [mcp.<server>.env] 取，转发给子进程
     env_names: list[str] = field(default_factory=list)
     # http 专用
     url: str = ""
-    # Bearer token 的环境变量名（None = 不带鉴权头）
-    bearer_env: str | None = None
 
 
 @dataclass
@@ -91,7 +89,6 @@ def _normalize(raw: object, *, where: str) -> dict[str, McpServerConfig]:
             args=[str(a) for a in (item.get("args") or [])],
             env_names=[str(n) for n in (item.get("env_names") or [])],
             url=str(item.get("url", "")),
-            bearer_env=str(item["bearer_env"]) if item.get("bearer_env") else None,
         )
         if cfg.transport not in TRANSPORTS:
             logger.warning(f"mcp 配置：{where_name} transport={cfg.transport} 不支持，已忽略")
