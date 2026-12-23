@@ -34,13 +34,9 @@
           <span class="field-desc">绑定角色 cid（可空）</span>
           <input class="input" type="text" name="cid" id="pf-cid">
         </label>
-        <label class="flex flex-col gap-1">
-          <span class="field-desc">Token 环境变量名</span>
-          <input class="input" type="text" name="access_token_env" id="pf-token-env" placeholder="MATRIX_MAIN_TOKEN">
-        </label>
       </div>
-      <p class="field-desc">Token / 密码的值请写在 <code>data/config/secrets.toml</code>：
-        <code>MATRIX_MAIN_TOKEN</code> 或 <code>MATRIX_MAIN_PASSWORD</code>（账号 id 大写、连字符变下划线）。</p>
+      <p class="field-desc">Token / 密码请写在 <code>&lt;data&gt;/config/secrets.toml</code> 的
+        <code>[platform.&lt;账号 id&gt;]</code>：<code>access_token</code> 或 <code>password</code>。</p>
       <div class="grid grid-cols-2 gap-3">
         <label class="flex flex-col gap-1">
           <span class="field-desc">离线回放（分钟，0 = 不回放）</span>

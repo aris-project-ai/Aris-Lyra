@@ -95,7 +95,6 @@ function editPlatform(a) {
     document.getElementById('pf-homeserver').value = a.homeserver || '';
     document.getElementById('pf-user').value = a.user_id || '';
     document.getElementById('pf-cid').value = a.cid || '';
-    document.getElementById('pf-token-env').value = a.access_token_env || '';
     document.getElementById('pf-enabled').checked = !!a.enabled;
     showPlatformModal();
     document.getElementById('pf-id').value = a.id;

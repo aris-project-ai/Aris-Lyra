@@ -117,7 +117,6 @@ async def platforms_save(
     target["homeserver"] = str(form.get("homeserver", "")).strip()
     target["user_id"] = str(form.get("user_id", "")).strip()
     target["cid"] = str(form.get("cid", "")).strip()
-    target["access_token_env"] = str(form.get("access_token_env", "")).strip()
     target["e2ee"] = str(form.get("e2ee", "")) == "true"
     target["offline_replay_minutes"] = int(str(form.get("offline_replay_minutes", "60")))
     target["max_media_bytes"] = int(str(form.get("max_media_bytes", "20971520")))

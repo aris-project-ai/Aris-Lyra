@@ -58,7 +58,6 @@ class MatrixAccount:
     user_id: str = ""
     cid: str = ""  # 绑定角色（character.toml.platform_ids 反向校验）
     device_id: str = ""  # 空 = 首登由 homeserver 生成后写回
-    access_token_env: str = ""
     e2ee: bool = False
     auto_join: bool = False
     offline_replay_minutes: int = 60
@@ -108,7 +107,6 @@ def parse_platforms(data: dict) -> PlatformsConfig:
             user_id=str(raw.get("user_id", "")),
             cid=str(raw.get("cid", "")),
             device_id=str(raw.get("device_id", "")),
-            access_token_env=str(raw.get("access_token_env", "")),
             e2ee=bool(raw.get("e2ee", False)),
             auto_join=bool(raw.get("auto_join", False)),
             offline_replay_minutes=int(raw.get("offline_replay_minutes", 60)),

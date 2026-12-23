@@ -1,5 +1,5 @@
 # 消息平台配置（S9；全局、不随档）。密钥（token / 密码）只在 secrets.toml，
-# 本文件只写环境变量名（access_token_env）。完整契约见 docs/process/v1.0.0-plan.md §4.4。
+# 密钥不写这里：access_token / password 放 <data>/config/secrets.toml 的 [platform.<账号 id>]。完整契约见 docs/process/v1.0.0-plan.md §4.4。
 
 allow_mention = true               # 顶层：允许 @（私聊永不 @，见 §4.4）
 allow_quote = true                 # 顶层：允许引用回复
@@ -15,7 +15,7 @@ allow_quote = true                 # 顶层：允许引用回复
 # user_id = "@aris:example.org"
 # cid = ""                          # 绑定角色 cid（character.toml.platform_ids 反向记录）
 # device_id = ""                    # 留空 = 首次登录由 homeserver 生成后写回
-# access_token_env = "MATRIX_MAIN_TOKEN"
+# [platform.main] 在 secrets.toml 里：access_token = "..." 或 password = "..."
 # e2ee = false                      # 默认关；开启前看 §4.4 三条限制
 # auto_join = false
 # offline_replay_minutes = 60

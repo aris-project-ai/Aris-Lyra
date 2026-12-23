@@ -129,7 +129,6 @@ def test_parse_platforms_full() -> None:
                     "id": "main",
                     "homeserver": "http://localhost:8008",
                     "user_id": "@aris_test:localhost",
-                    "access_token_env": "MATRIX_MAIN_TOKEN",
                     "whitelist": {"enabled": True, "allow_users": ["@bob:x"]},
                     "gate_defaults": {
                         "private": "always",
