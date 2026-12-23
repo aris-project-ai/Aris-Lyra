@@ -535,9 +535,9 @@ class LiteBackend(MemoryBackend):
             chunk_id = chunk.chunk_id or str(uuid.uuid4())
             ids.append(chunk_id)
             self._conn.execute(
-                "INSERT INTO memory_chunks (chunk_id, cid, session_id, content, source_ref,"
-                " message_from, message_to, message_count, embedding_model, created_at,"
-                " deleted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR IGNORE INTO memory_chunks (chunk_id, cid, session_id, content,"
+                " source_ref, message_from, message_to, message_count, embedding_model,"
+                " created_at, deleted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     chunk_id,
                     chunk.cid,

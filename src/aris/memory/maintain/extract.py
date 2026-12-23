@@ -50,6 +50,16 @@ _ENTITY_TYPES = ("person", "place", "thing", "org", "world")
 _MOOD_MAX_CHARS = 12
 
 
+def _write_chunks(backend: MemoryBackend, cid: str, segments: Sequence[ExtractSegment]) -> None:
+    """原文块与事件同事务写入；块失败不拖垮已抽取的事件（记 warning）。"""
+    from ..chunks import write_chunks
+
+    try:
+        write_chunks(backend, cid, segments)
+    except Exception as exc:  # noqa: BLE001 —— 原文档案是派生数据,失败不整轮回滚
+        logger.warning(f"语义块写入失败(cid={cid}):{type(exc).__name__}: {exc}")
+
+
 class MemoryUnavailable(RuntimeError):
     """记忆库不存在 / 未初始化(调用方决定降级还是失败)。"""
 
@@ -530,6 +540,7 @@ def extract_events(
                     important_threshold=cfg.weight.important_threshold,
                     fallback=fallback,
                 )
+                _write_chunks(backend, cid, segments)
                 sqlite_conn.commit()
             except Exception:
                 sqlite_conn.rollback()
@@ -543,6 +554,7 @@ def extract_events(
                     important_threshold=cfg.weight.important_threshold,
                     fallback=fallback,
                 )
+                _write_chunks(backend, cid, segments)
         result.tool_calls = tool_calls
         return result
 

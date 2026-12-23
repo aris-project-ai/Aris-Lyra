@@ -102,6 +102,14 @@ class FortnightlyConfig:
 
 
 @dataclass
+class ChunkConfig:
+    """语义块切分信号（MEMORY.md §10）：条数或 token 到线就回退最近安全边界。"""
+
+    max_messages: Annotated[int, Item(advanced=True, min=1)] = 30
+    max_tokens: Annotated[int, Item(advanced=True, min=1)] = 4000
+
+
+@dataclass
 class MemoryConfig:
     """记忆模块配置根（`memory.toml`）。"""
 
@@ -113,6 +121,7 @@ class MemoryConfig:
     notes: NotesConfig = field(default_factory=NotesConfig)
     storage: StorageConfig = field(default_factory=StorageConfig)
     fortnightly: FortnightlyConfig = field(default_factory=FortnightlyConfig)
+    chunks: ChunkConfig = field(default_factory=ChunkConfig)
 
 
 @lru_cache
@@ -123,6 +132,7 @@ def get_memory_config() -> MemoryConfig:
 
 __all__ = [
     "CardConfig",
+    "ChunkConfig",
     "ExtractConfig",
     "FortnightlyConfig",
     "InjectConfig",

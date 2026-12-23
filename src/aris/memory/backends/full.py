@@ -561,7 +561,8 @@ class FullBackend(MemoryBackend):
                 " (chunk_id, cid, session_id, content, content_tsv, source_ref,"
                 " message_from, message_to, message_count, embedding_model, embedding)"
                 " VALUES (COALESCE(%s::uuid, gen_random_uuid()), %s, %s, %s,"
-                " %s::tsvector, %s::jsonb, %s, %s, %s, %s, %s::vector) RETURNING chunk_id",
+                " %s::tsvector, %s::jsonb, %s, %s, %s, %s, %s::vector)"
+                " ON CONFLICT (chunk_id) DO NOTHING RETURNING chunk_id",
                 (
                     chunk.chunk_id or None,
                     chunk.cid,
@@ -577,7 +578,8 @@ class FullBackend(MemoryBackend):
                     _vector_literal(chunk.embedding) if chunk.embedding else None,
                 ),
             ).fetchone()
-            ids.append(str(row[0]))
+            # 冲突(重试)时不返回行;id 已存在,照样记进结果
+            ids.append(str(row[0]) if row is not None else str(chunk.chunk_id))
         return ids
 
     def search_entries_by_vector(
