@@ -24,7 +24,7 @@ git switch -c feat/add-knowledge-pdf
 
 标准：
 
-- Python 3.14+；变量 / 函数 / 类名英文，注释与 docstring 中文；行宽不超过 100。
+- Python 3.15+；变量 / 函数 / 类名英文，注释与 docstring 中文；行宽不超过 100。
 - 公开函数 / 类写全类型标注；新代码尽量带类型。
 - 运行时数据只进 `<data>/`，密钥只进 `<data>/config/secrets.toml`，两者都不入 git。
 
@@ -37,6 +37,15 @@ uv run aris db start           # 依赖真库的用例需要；未启动会自�
 uv run aris doctor             # 环境与装配自检
 uv run aris serve --dry-run    # 改启动 / 配置 / 路径时跑
 ```
+
+测试分档（与 `pyproject.toml` 的 marker 一致）：
+
+- **普通档**（本地 / 普通 PR）：`uv run pytest -q`；缺 PG 或 embedding 时自动 skip。
+- **轻量档**（alpha / fork PR）：`uv run pytest -q -m "not pg and not embedding and not live"`。
+- **集成档**（beta / 正式）：起 PG、装好 embedding 后跑全量；CI 设
+  `ARIS_REQUIRE_PG=1` / `ARIS_REQUIRE_EMBEDDING=1`，缺服务直接失败而不是静默跳过。
+- **真模型 / 记忆回归**（手动，不进 CI）：`ARIS_LIVE=1` 跑 `tests/live`；
+  `ARIS_MEMORY_REGRESSION=1` 跑 `tests/regression/memory_extract`，模型用 `ARIS_LIVE_MODEL` 指定。
 
 标准：
 
@@ -100,8 +109,6 @@ git push origin --delete feat/add-knowledge-pdf
 > **积攒多少功能发 + 哪些功能哪个版本发** 见 `docs/process/v1.0.0-plan.md` §5 + `todolist.md`（§9 同步）。
 > **`v1.0.0` changelog `v0.4.5.1...v1.0.0`**；**v1.0.0 本身 PR 发版**。
 > 不绕过推送限制 / 不强推 / 不改 ssh / 不换 remote / 不伪造 token / 不删不覆盖不认识改动。
-
-## 6. 发版
 
 先记住三条硬规则：
 
