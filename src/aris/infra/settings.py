@@ -60,8 +60,78 @@ def _load_config_into_environ() -> None:
                 continue
             os.environ.setdefault(f"ARIS_{key.upper()}", str(value))
     for key, value in _read_toml("secrets.toml").items():
-        if isinstance(key, str) and key and value is not None:
+        if isinstance(key, str) and key and value is not None and not isinstance(value, dict):
             os.environ.setdefault(key, str(value))
+
+
+# ---------- 密钥：结构化读取（不注入环境变量） ----------
+
+# 调试覆盖：`--secrets-overlay <path>` 指定的 TOML 会深合并到 secrets.toml 之上。
+# 只存路径，不把密钥值放进环境变量或命令行。
+_overlay_path: Path | None = None
+
+
+def set_secrets_overlay(path: Path | None) -> None:
+    """设置 / 清除调试用的密钥覆盖文件（清缓存，下一次读取即生效）。"""
+    global _overlay_path
+    _overlay_path = Path(path) if path is not None else None
+    load_secrets.cache_clear()
+
+
+def secrets_overlay() -> Path | None:
+    """当前生效的覆盖文件路径（诊断 / 测试用）。"""
+    return _overlay_path
+
+
+def _merge_secrets(base: dict, extra: dict) -> dict:
+    """递归合并：同名的表深合并，其余以 overlay 为准。"""
+    merged = dict(base)
+    for key, value in extra.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _merge_secrets(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+@lru_cache
+def load_secrets() -> dict:
+    """读 `secrets.toml`（全局配置，不随档），有 overlay 时合并。
+
+    结构按「谁用」分组，例如 `[llm.deepseek] api_key = "..."`；
+    不做大小写转换，也不把值写进环境变量。
+    """
+    data = _read_toml("secrets.toml")
+    if _overlay_path is None:
+        return data
+    try:
+        with _overlay_path.open("rb") as handle:
+            overlay = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        logger.warning(f"密钥覆盖文件读取失败（{_overlay_path}），只用 secrets.toml：{exc}")
+        return data
+    logger.info(f"密钥覆盖已启用：{_overlay_path}")
+    return _merge_secrets(data, overlay)
+
+
+def secret(*parts: str) -> str | None:
+    """按路径取一个密钥值：`secret("llm", "deepseek", "api_key")`。
+
+    任何一级缺失都返回 None（调用方自己决定是降级还是报错）；表节点不当值返回。
+    """
+    node: object = load_secrets()
+    for part in parts:
+        if not isinstance(node, dict):
+            return None
+        node = node.get(part)
+    if node is None or isinstance(node, dict | list):
+        return None
+    return str(node)
+
+
+def has_secret(*parts: str) -> bool:
+    """该密钥是否已配置（只回布尔，永不回显值）。"""
+    return bool(secret(*parts))
 
 
 def ensure_config_loaded() -> None:

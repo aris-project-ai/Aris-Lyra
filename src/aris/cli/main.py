@@ -27,6 +27,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(parse_argv)
     if psql_args:
         args.psql_args = psql_args
+    # 密钥覆盖只传路径（不传值）；必须在任何配置 / 模块加载之前设好
+    if args.secrets_overlay:
+        from pathlib import Path
+
+        from aris.infra.settings import set_secrets_overlay
+
+        overlay = Path(args.secrets_overlay).expanduser()
+        if not overlay.is_file():
+            print(t("cli.secrets_overlay_missing", path=overlay))
+            return 2
+        set_secrets_overlay(overlay)
     settings = get_settings()
     # doctor / db / store / knowledge / serve / web 是环境与运维命令，始终显示 INFO
     # 级别——serve 的启动清单本身就是输出，web 的监听地址也要看得见

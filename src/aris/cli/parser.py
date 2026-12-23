@@ -300,6 +300,12 @@ def build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argument
     parser = argparse.ArgumentParser(prog="aris", description=t("cli.app.description"))
     parser.add_argument("--version", action="version", version=f"Aris {__version__}")
     parser.add_argument("--verbose", action="store_true", help=t("cli.help.verbose"))
+    parser.add_argument(
+        "--secrets-overlay",
+        default=None,
+        metavar="PATH",
+        help=t("cli.help.secrets_overlay"),
+    )
     sub = parser.add_subparsers(dest="command")
 
     p_doctor = sub.add_parser("doctor", help=t("cli.help.doctor"))
