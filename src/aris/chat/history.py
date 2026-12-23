@@ -440,12 +440,170 @@ def latest_history_ref(cid: str) -> str | None:
     return f"{row[0]}:{row[1]}" if row else None
 
 
+# ---------- WebUI /history 的读服务（S10 T18） ----------
+
+SESSION_PAGE_DEFAULT = 30
+MESSAGE_PAGE_DEFAULT = 50
+MESSAGE_PAGE_MAX = 200
+
+
+def _tools_summary(raw: object) -> list[dict]:
+    """工具小标签：只给名字与成败，**参数与结果永不出服务**（S6 §7）。"""
+    if not isinstance(raw, list):
+        return []
+    out: list[dict] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        out.append({"name": str(item.get("name", "")), "ok": bool(item.get("ok", True))})
+    return out
+
+
+def _message_dict(row: object, *, include_tools: bool) -> dict:
+    """消息行 → 页面字典（思考链 / 工具参数一律不出）。"""
+    data = {
+        "session_id": str(row[0]),
+        "seq": int(row[1]),
+        "kind": str(row[2]),
+        "speaker": str(row[3]),
+        "sender_label": str(row[4]),
+        "source": dict(row[5] or {}),
+        "content": str(row[6]),
+        "occurred_at": row[7],
+        "covers_upto_seq": int(row[8]) if row[8] is not None else None,
+        "tools": _tools_summary(row[9]) if include_tools else [],
+    }
+    return data
+
+
+def list_sessions(cid: str, *, limit: int = SESSION_PAGE_DEFAULT, before: object = None) -> dict:
+    """`chat.sessions.list`：某角色的会话列表（最后活跃倒序，keyset 分页）。
+
+    一行给页面要的字段：起止时间、消息数、涉及来源、状态（active 即「当前」）。
+    """
+    limit = max(1, min(int(limit), 100))
+    sql = [
+        "SELECT s.session_id::text, s.sources, s.started_at, s.last_active, s.turn_count,"
+        " s.status,"
+        " (SELECT count(*) FROM " + MESSAGES_TABLE + " m WHERE m.session_id = s.session_id)"
+        " AS message_count"
+        " FROM " + SESSIONS_TABLE + " s WHERE s.cid = %s"
+    ]
+    params: list[object] = [cid]
+    if before is not None:
+        sql.append("AND s.last_active < %s")
+        params.append(before)
+    sql.append("ORDER BY s.last_active DESC LIMIT %s")
+    params.append(limit + 1)
+    with call("store.connect") as conn:
+        rows = conn.execute(" ".join(sql), params).fetchall()
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    sessions = [
+        {
+            "session_id": str(row[0]),
+            "sources": list(row[1] or []),
+            "started_at": row[2],
+            "last_active": row[3],
+            "turn_count": int(row[4] or 0),
+            "status": str(row[5]),
+            "message_count": int(row[6] or 0),
+        }
+        for row in rows
+    ]
+    # 游标取分页查询的最后一条（last_active 单调）；展示时当前会话置顶
+    next_cursor = sessions[-1]["last_active"] if has_more and sessions else None
+    sessions.sort(key=lambda s: (s["status"] == "active", s["last_active"]), reverse=True)
+    return {"sessions": sessions, "next": next_cursor}
+
+
+def session_messages(
+    cid: str,
+    session_id: str,
+    *,
+    before_seq: int | None = None,
+    limit: int = MESSAGE_PAGE_DEFAULT,
+    include_tools: bool = True,
+    kinds: tuple[str, ...] = ("user", "assistant", "compact"),
+) -> dict:
+    """`chat.history.session`：小会话消息（按 seq 倒序取一页，返回时正序）。
+
+    `next` 是最早一条的 seq，页面向上滚动时原样传回 `before_seq`。
+    """
+    limit = max(1, min(int(limit), MESSAGE_PAGE_MAX))
+    sql = [
+        "SELECT session_id::text, seq, kind, speaker, sender_label, source, content,"
+        " occurred_at, covers_upto_seq, tools"
+        " FROM " + MESSAGES_TABLE + " WHERE cid = %s AND session_id = %s::uuid"
+        " AND kind = ANY(%s)"
+    ]
+    params: list[object] = [cid, session_id, list(kinds)]
+    if before_seq is not None:
+        sql.append("AND seq < %s")
+        params.append(int(before_seq))
+    sql.append("ORDER BY seq DESC LIMIT %s")
+    params.append(limit + 1)
+    with call("store.connect") as conn:
+        rows = conn.execute(" ".join(sql), params).fetchall()
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    messages = [_message_dict(row, include_tools=include_tools) for row in reversed(rows)]
+    return {"messages": messages, "next": messages[0]["seq"] if has_more and messages else None}
+
+
+def recent_messages(
+    cid: str,
+    *,
+    since: object = None,
+    until: object = None,
+    before: tuple | None = None,
+    limit: int = MESSAGE_PAGE_DEFAULT,
+    include_tools: bool = False,
+    kinds: tuple[str, ...] = ("user", "assistant", "compact"),
+) -> dict:
+    """`chat.history.recent`：大会话视图的跨会话消息（时间正序返回，默认停在段尾）。
+
+    `next` 是最早一条的排序键 `(occurred_at, session_id, seq)`，向上滚动时原样传回。
+    """
+    limit = max(1, min(int(limit), MESSAGE_PAGE_MAX))
+    sql = [
+        "SELECT session_id::text, seq, kind, speaker, sender_label, source, content,"
+        " occurred_at, covers_upto_seq, tools"
+        " FROM " + MESSAGES_TABLE + " WHERE cid = %s AND kind = ANY(%s)"
+    ]
+    params: list[object] = [cid, list(kinds)]
+    if since is not None:
+        sql.append("AND occurred_at >= %s")
+        params.append(since)
+    if until is not None:
+        sql.append("AND occurred_at < %s")
+        params.append(until)
+    if before is not None:
+        sql.append("AND (occurred_at, session_id, seq) < (%s, %s::uuid, %s)")
+        params.extend([before[0], before[1], int(before[2])])
+    sql.append("ORDER BY occurred_at DESC, session_id DESC, seq DESC LIMIT %s")
+    params.append(limit + 1)
+    with call("store.connect") as conn:
+        rows = conn.execute(" ".join(sql), params).fetchall()
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    messages = [_message_dict(row, include_tools=include_tools) for row in reversed(rows)]
+    next_cursor = None
+    if has_more and messages:
+        first = messages[0]
+        next_cursor = (first["occurred_at"], first["session_id"], first["seq"])
+    return {"messages": messages, "next": next_cursor}
+
+
 def register() -> None:
-    """注册 chat 的历史读服务（S10 T8b / T14；chat 在 `register()` 里 provide）。"""
+    """注册 chat 的历史读服务（S10 T8b / T14 / T18；chat 在 `register()` 里 provide）。"""
     from ..core import provide
 
     provide("chat.history.read", read_history)
     provide("chat.history.latest", latest_history_ref)
+    provide("chat.sessions.list", list_sessions)
+    provide("chat.history.session", session_messages)
+    provide("chat.history.recent", recent_messages)
 
 
 # ---------- reindex 完整版（正向重放 + 反向补写 + 损坏检测） ----------
