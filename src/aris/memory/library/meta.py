@@ -75,6 +75,16 @@ class LibraryMeta:
         return f"{self.name}（{model}，{dim}）"
 
 
+def _as_datetime(value: object) -> datetime | None:
+    """lite 的时间列是 ISO8601 TEXT，full 是 timestamptz；统一成 datetime。"""
+    if value is None or isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
 def row_to_meta(row: dict[str, Any]) -> LibraryMeta:
     """把查询出来的一行转成 `LibraryMeta`（列名与 DDL 一致）。"""
     return LibraryMeta(
@@ -85,8 +95,8 @@ def row_to_meta(row: dict[str, Any]) -> LibraryMeta:
         embedding_model=row.get("embedding_model"),
         embedding_revision=row.get("embedding_revision"),
         embedding_dim=row.get("embedding_dim"),
-        created_at=row.get("created_at"),
-        updated_at=row.get("updated_at"),
+        created_at=_as_datetime(row.get("created_at")),
+        updated_at=_as_datetime(row.get("updated_at")),
     )
 
 

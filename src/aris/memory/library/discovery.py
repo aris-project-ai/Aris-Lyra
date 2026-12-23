@@ -156,7 +156,9 @@ def list_all_libraries(*, conn: Any | None = None) -> list[LibraryMeta]:
             metas.extend(list_full_libraries(conn))
         except Exception as exc:  # noqa: BLE001 —— PG 不可用只影响 full 库可见性
             logger.warning(f"列出 full 记忆库失败（PG 不可用？）：{exc}")
-    metas.sort(key=lambda m: m.created_at or 0, reverse=True)
+    # 两后端的时间列类型不同（TEXT / timestamptz），meta 层已统一成 datetime；
+    # 这里再按时间戳比较，None 不参与排序
+    metas.sort(key=lambda m: m.created_at.timestamp() if m.created_at else 0.0, reverse=True)
     return metas
 
 
