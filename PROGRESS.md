@@ -86,7 +86,7 @@ S1–S14 施工顺序已重评（顺序不变，只补批次内容，见 `v1.0.0
 - **import 边界守门**：`tests/test_import_boundaries.py`；**禁跨业务模块直接 import**；放行 `core`/`infra`/`cli`/`serve`/迁移登记/运行时注入；`serve` 仅 `cli`/测试；**不扩 mypy**；**`scripts/check.sh` 全绿**。
 - **i18n / 文案**：`t()` `zh-CN` 兜底；S1 全填；**v1 zh-CN**；**用户可见文案不硬编码**；**对外文案 `branding.py`**；**文案不做人味**。
 - **配置**：`<data>/config/` + seed；**扁平键不做预设**；**`S4` 前不新增随档模块配置文件**；**改配置 CLI 不加写命令**；`settings` `memory`...
-- **文档**：**`AGENTS > forAiDoc > PROGRESS/todolist`**；**`docs/forAiDoc` 只契约**；**状态→PROGRESS、待办→todolist、过程→archive**；**彻底抛弃增量式文档**；**`MEMORY.md` AI 改需批准**；**`README`/`Aris-Project.md` 要开发者同意**；**全面消除歧义 + 开工前文档重整**；`docs/dev-flow.md` 已改发版。
+- **文档**：**`AGENTS > forAiDoc > PROGRESS/todolist`**；**`docs/forAiDoc` 只契约**；**状态→PROGRESS、待办→todolist、过程→archive**；**彻底抛弃增量式文档**；**`MEMORY.md` AI 改需批准**；**`README`/`Aris-Lyra.md` 要开发者同意**；**全面消除歧义 + 开工前文档重整**；`docs/dev-flow.md` 已改发版。
 
 ## 功能开工前
 

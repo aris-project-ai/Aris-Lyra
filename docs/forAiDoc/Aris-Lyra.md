@@ -1,8 +1,8 @@
-# Aris Project
+# Aris Lyra
 
 ## 简述
 
-Aris Project 是一个基于大语言模型、类似 Neuro-sama 的**赛博生命**。
+Aris Lyra 是一个基于大语言模型、类似 Neuro-sama 的**赛博生命**。
 
 项目始于 2026-07，在 AI 辅助下开发。
 

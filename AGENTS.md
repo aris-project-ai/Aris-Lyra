@@ -25,7 +25,7 @@
 - **面向未来（i18n 远景）**：将来可能做多语言，现在不引框架、不做翻译，但**新增用户可见文案
   不要硬编码在业务逻辑里**（集中到常量 / 资源处），避免到时候满地改。
 - **两份文件不要乱动**：`README.md` 面向使用者（简介 + 快速开始），
-  `docs/forAiDoc/Aris-Project.md` 是全项目的信念与蓝图（定位与大致形态）。改这两份要先
+  `docs/forAiDoc/Aris-Lyra.md` 是全项目的信念与蓝图（定位与大致形态）。改这两份要先
   得到开发者同意；日常开发只在确有必要时补一句，不要重写、不要把它们当索引用（索引由本文件负责）。
 - **必须读进度**：每次开工前先读 `PROGRESS.md`，确认当前版本、模块状态与阻塞；
   不要凭记忆或聊天记录判断项目状态。读完再按 §10 取对应模块文档。
@@ -409,7 +409,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | 当前状态与下一步 | `PROGRESS.md` |
 | 待办与阶段计划（唯一真相源） | `todolist.md` |
 | 当前阶段施工文档（过程性） | `docs/process/`（阶段结束后移入 `docs/archive/`） |
-| 项目蓝图 | `docs/forAiDoc/Aris-Project.md` |
+| 项目蓝图 | `docs/forAiDoc/Aris-Lyra.md` |
 | embedding（`store/` 侧） | `docs/forAiDoc/EMBEDDING.md` |
 | **依赖版本管理（锁什么 / 不锁什么）** | `docs/forAiDoc/DEPENDENCIES.md` |
 | **本地模型 / `inference` / 本地推理 / 本地 embedding** | `docs/process/v1/S5-local-inference.md` + `docs/forAiDoc/EMBEDDING.md` + `docs/process/v1.0.0-plan.md` §4.6 / §4.29 + §3.8 组件清单；**`inference` 不是只为 embedding**；**当前 Bekko，将要被 Granite R2 `granite-embedding-97m-multilingual-r2` 取代，不锁死单一模型；不定死 384；`Bekko provider 退役`→`inference`；`S1`/`S5` 对齐** |

@@ -9,10 +9,12 @@
 
 ### 更名
 
-- **项目对外名从 `Aris Project` 改为 `Aris Lyra`**：生态名仍是 `Aris Project`（GitHub 组织 `aris-project-ai` 不变），
-  `aris` 命令、`import aris`、`ARIS_` 前缀与 `<data>` 布局均不变。
+- **项目对外名从 `Aris Project` 改为 `Aris Lyra`**：`aris` 命令、`import aris`、`ARIS_` 前缀与 `<data>` 布局均不变；
+  GitHub 组织 `aris-project-ai` 不变。
+- 发行包名 `aris-project` → **`aris-lyra`**（安装路径、图标、Gentoo atom、AUR 源码包等一并同步）。
 - 安装态数据目录 `~/.aris-project` → **`~/.aris-lyra`**（不做旧目录兼容：目前还没有发布过包安装）。
 - 打包命令 `arisp` / `arisp-gui` → **`arisl` / `arisl-gui`**。
+- 蓝图文档 `docs/forAiDoc/Aris-Project.md` → `Aris-Lyra.md`。
 
 ### 新增
 

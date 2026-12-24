@@ -1,5 +1,5 @@
 [project]
-name = "aris-project"
+name = "aris-lyra"
 dynamic = ["version"]
 description = "Aris Lyra —— 基于大语言模型、类似 Neuro-sama 的赛博生命"
 readme = "README.md"

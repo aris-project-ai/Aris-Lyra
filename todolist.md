@@ -9,7 +9,7 @@
   **必做**=Sx 出口 + `check.sh` + `serve` 实跑 + `MEMORY`/`docs` 同步 + `CLI≥前端`；**可砍**=仅 `S12`/填缝可插空 + v1.x，**v1.0 必做不砍**；
   **开工前 spike**=只 `S5 local decision 绑定` + `S10 local/memory binding` + `S13 MyGO API`（其余不加 spike）；
   **结果不改 §5 顺序，无需重写 `v1.0.0-plan.md` §5**。
-- [x] **开工前 2：文档当前切面化**——全仓现行文档只保留当前有效结论（现在是什么、决定了什么、还没定什么），删除被覆盖的旧结论、重复叙事与过期版本 / 日期 / 批次口径；历史过程进 `docs/archive/`，不留在现行文档。范围含 `AGENTS.md`、`docs/forAiDoc/`、`docs/process/`、`PROGRESS.md`、`todolist.md` 与人类文档；`README.md` / `Aris-Project.md` 改前单独确认；**`MEMORY.md` 现已授权可改、功能不变**；`docs/archive/`、`changelogs/` 与 `CHANGELOG.md` 历史段不动。验收：同一事实只剩一处、无互相矛盾的版本 / 批次 / 状态、链接与命令可用、每份文档头部状态与代码入口准确。**开发者口头解释的原因/取舍也必须当场写进对应文档，不只留在对话；`S14` `CONTRIBUTING/SECURITY` `S14` 原因、`SERVE` `S14`、menu、no-increment、`MEMORY allowed`、`API-CALL`、`S13 Python`、`raw` 等不能只解释不落地；再次出现同样歧义视为文档整顿未完成。**
+- [x] **开工前 2：文档当前切面化**——全仓现行文档只保留当前有效结论（现在是什么、决定了什么、还没定什么），删除被覆盖的旧结论、重复叙事与过期版本 / 日期 / 批次口径；历史过程进 `docs/archive/`，不留在现行文档。范围含 `AGENTS.md`、`docs/forAiDoc/`、`docs/process/`、`PROGRESS.md`、`todolist.md` 与人类文档；`README.md` / `Aris-Lyra.md` 改前单独确认；**`MEMORY.md` 现已授权可改、功能不变**；`docs/archive/`、`changelogs/` 与 `CHANGELOG.md` 历史段不动。验收：同一事实只剩一处、无互相矛盾的版本 / 批次 / 状态、链接与命令可用、每份文档头部状态与代码入口准确。**开发者口头解释的原因/取舍也必须当场写进对应文档，不只留在对话；`S14` `CONTRIBUTING/SECURITY` `S14` 原因、`SERVE` `S14`、menu、no-increment、`MEMORY allowed`、`API-CALL`、`S13 Python`、`raw` 等不能只解释不落地；再次出现同样歧义视为文档整顿未完成。**
 
 - [] Bug fix
 - [] WebUI重整，分为Dashboard与WebChat
@@ -18,9 +18,10 @@
   **工具**：`工具 `/tools` / 技能 `/skills` / MCP `/mcp` / 任务 `/autorun`**；**日志**：`日志 `/logs` / 审计 `/audit`（默认 hidden，`webui.show_audit=true` 才显示）**；
   **设置 `/settings` / 关于 `/about`**；Chat 侧栏换角色列表（No sessions）；`hidden`/`advanced`/`experimental` 实验室；`memory` 与 `history` 分开；`provider` 与 `models` 分开。
 - [] WebUI 关于页（功能与彩蛋表已定，见 `docs/process/v1.0.0-plan.md` §4.23；布局等开发者画图）
+- [] 重做横幅图片（开发者本人制作，`assets/banner.png` 与 `src/aris/webui/static/banner.png` 同步替换）：当前图上仍是 `Aris Project`，需改为 `Aris Lyra`
 - [x] 宣布项目公开
 - [] 基于MyGO框架的GUI
-- [] 对于发行版进行软件包打包（GUI 之后；v1：进源只走 AUR 的 `aris-project`，deb 与 Gentoo ebuild 只挂 Release / 本地 overlay）
+- [] 对于发行版进行软件包打包（GUI 之后；v1：进源只走 AUR 的 `aris-lyra`，deb 与 Gentoo ebuild 只挂 Release / 本地 overlay）
 - [] .desktop文件（同样在GUI之后）
 - [] Live2D 支持（v1 不做，GUI 之后）
 - [x] 记忆系统和角色系统
@@ -119,7 +120,7 @@
 ### 仓库形态（2026-10-29 定）
 - **单仓多构建单元**：`src/aris/` 后端；`gui/` 桌面 / 前端（独立 `package.json` 与 lock）；`docs/` 文档站（VitePress，独立 lock）；`packaging/` 发行配方。GUI、文档站都不拆仓库。
 - **构建隔离**：普通 `uv sync` 不装 Node、不构建 GUI；仅发版时设 `ARIS_BUILD_GUI=1`，通过构建钩子把 `gui/dist` 打进发行物（参照 AstrBot 的 dashboard）。
-- **发行包**：包名 `aris-project`，两个命令 `arisl`（后端）/ `arisl-gui`（桌面壳，依赖后端）；
+- **发行包**：包名 `aris-lyra`，两个命令 `arisl`（后端）/ `arisl-gui`（桌面壳，依赖后端）；
   `arisl` 入口显式注入 `ARIS_DATA_DIR`。同仓、同 CI、共用 `__version__`。
   安装布局与首启流程见 `v1.0.0-plan.md` §4.15 与 `docs/process/v1/S13-packaging.md`。
 - **何时升级 workspace**：GUI 拆成多个 JS 包、或后端确需拆 `core` / `store` 时，改用 uv workspace / pnpm workspace，仍是单仓，不拆多仓。
@@ -244,7 +245,7 @@
 16. **mypy 范围**：v1 维持 `core` + `store`；扩不扩按长期收益评估，v1.x 再定。
 17. **tests 分组**：按模块分 `tests/<module>/`，`tests/support/` 留共享 mock，跨模块用例放
     `tests/integration/`；S14 前完成。
-18. **GUI 深链**：v1 **不做**（`.desktop` 不注册 handler）；将来若做，scheme 用 `aris-project://`。
+18. **GUI 深链**：v1 **不做**（`.desktop` 不注册 handler）；将来若做，scheme 用 `aris-lyra://`。
     托盘 / 通知 / 自动更新 / 全局快捷键 v1.x。
 19. **`except Exception`**：继续用 ruff BLE001，降级日志固定带异常类型与上下文，不加自定义 lint。
 20. **CONTRIBUTING / SECURITY**：`S14`，见 `todolist.md` `#48`；**时机 `S14`，正文程度 `S14` 再定；现在不知道怎么写，S14 根据 v1 实际开发 + 其他项目写；不阻塞 `S1`**。
@@ -430,7 +431,7 @@
 ## 2026-11-17 新记：项目定义与待议
 
 48. **[x] 项目定义用词（2026-11-17 定）**：把「赛博生命体」中的「体」去掉，统一为「**赛博生命**」。
-    只改定义处（`AGENTS.md` §3、`docs/forAiDoc/Aris-Project.md`）；代码内 prompt / API 示例 /
+    只改定义处（`AGENTS.md` §3、`docs/forAiDoc/Aris-Lyra.md`）；代码内 prompt / API 示例 /
     `.desktop` 文案**保留旧词**，不改。
 49. **开发代号（已定，2026-11-17）**：v1 整个开发周期（v0.4.6 起、v2.0 之前）= **跨越（Cross）**；
     **v1.0.0 本身就叫「跨越」**，不另起中版本代号。中版本代号从 **v1.1** 起，**各自版本开发周期开始时再议**、

@@ -135,7 +135,7 @@ wheels = [
 ]
 
 [[package]]
-name = "aris-project"
+name = "aris-lyra"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
