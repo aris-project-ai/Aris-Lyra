@@ -145,8 +145,9 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - **加依赖**：用 `uv add`；重依赖进 dependency-group `embedding`（默认安装，
   `uv sync --no-default-groups` 可要轻量环境）。
 - **对外文案**：项目显示名与仓库地址只在 `src/aris/infra/branding.py` 定义（模板经渲染上下文取
-  `app_name` / `github_url`），新增用户可见文案同样收成常量。**代码标识不随品牌改名**：
-  `import aris`、命令 `aris`、`ARIS_` 前缀、数据目录名保持稳定。
+  `app_name` / `github_url`），新增用户可见文案同样收成常量。**生态名与产品名刻意区分**：
+  GitHub 组织 `aris-project-ai` 代表生态，产品名为 `Aris Lyra`，组织不随产品改名。
+  **代码标识不随品牌改名**：`import aris`、命令 `aris`、`ARIS_` 前缀、数据目录名保持稳定。
 
 ## 6. 架构约束
 
