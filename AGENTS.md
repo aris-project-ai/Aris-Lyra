@@ -319,8 +319,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - **footer**：可选，body 后空一行写 `Refs: #123` / `Closes #123` /
   `BREAKING CHANGE: ...` / `Co-authored-by: ...`；没有可关联内容不写，不硬凑。
 - **一次提交只做一件事**（代码与文档分开）；同一文件的改动一次改完。
-- **Fork + PR 模式**：上游 `aris-project-ai/Aris-Project`，日常推到 fork
-  `kasamorin/Aris-Project` 的 `develop`；攒够后向上游 `develop` 提 PR，不直接推上游。**但 v1.0.0 开发期间特批（见下）：直推不用 PR，也可两个仓库都推；非要 PR 也可以**（已配 `gh`，AI 可自行提交 PR + 自行通过）。
+- **Fork + PR 模式**：上游 `aris-project-ai/Aris-Lyra`，日常推到 fork
+  `kasamorin/Aris-Lyra` 的 `develop`；攒够后向上游 `develop` 提 PR，不直接推上游。**但 v1.0.0 开发期间特批（见下）：直推不用 PR，也可两个仓库都推；非要 PR 也可以**（已配 `gh`，AI 可自行提交 PR + 自行通过）。
 - **推送由开发者执行**：默认 AI 只做本地提交，**不执行 `git push`**；需要推送时提醒开发者，由其本人推送。**v1.0.0 开发期间特批**：AI 可 `git push`。
 - **发版由开发者决定**：bump / tag / GitHub Release / 合并 main 等发版动作，AI 必须先征得开发者明确同意，
   不得私自执行发版流程。**v1.0.0 开发期间特批**：AI 可发版。

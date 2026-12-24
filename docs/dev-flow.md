@@ -97,8 +97,8 @@ git push origin --delete feat/add-knowledge-pdf
 - 先验证再合并；合并用 `--no-ff`，保留分支历史。
 - 合并后删本地与远程 feature 分支。
 - 合并冲突尽量不要用「强制覆盖」解决。
-- **推送到 fork**（`kasamorin/Aris-Project`），不要直接推上游；攒够一批再向上游
-  `aris-project-ai/Aris-Project` 的 `develop` 提 PR。
+- **推送到 fork**（`kasamorin/Aris-Lyra`），不要直接推上游；攒够一批再向上游
+  `aris-project-ai/Aris-Lyra` 的 `develop` 提 PR。
 
 ## 6. 发版
 
@@ -211,8 +211,8 @@ git push origin release/vX.Y.Z
 
 ### 6.4 约定与 CI
 
-- 远端约定：`origin` = 日常 fork（`kasamorin/Aris-Project`），`upstream` = 上游
-  （`aris-project-ai/Aris-Project`）；代码只推 `origin`，PR 开在 `upstream`。
+- 远端约定：`origin` = 日常 fork（`kasamorin/Aris-Lyra`），`upstream` = 上游
+  （`aris-project-ai/Aris-Lyra`）；代码只推 `origin`，PR 开在 `upstream`。
 - 渠道与分支：alpha 不走 release 分支，直接在 `develop` 打 `alpha-vX.Y.Z`；beta 用
   `release/beta-vX.Y.Z`；正式版用 `release/vX.Y.Z`。tag 与分支一一对应，号码全线唯一。
 - tag 在 fork 与上游各保留一份：alpha tag 指向 develop 的 bump 提交（等提交进入

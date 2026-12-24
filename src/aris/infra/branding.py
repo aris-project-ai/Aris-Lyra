@@ -9,7 +9,7 @@ from __future__ import annotations
 APP_NAME = "Aris Lyra"
 """显示名：WebUI 标题 / 侧栏 / FastAPI title。"""
 
-GITHUB_URL = "https://github.com/aris-project-ai/Aris-Project"
+GITHUB_URL = "https://github.com/aris-project-ai/Aris-Lyra"
 """仓库地址。迁入 GitHub 组织后改这一行，`pyproject.toml` 的 URL 同步。"""
 
 DATA_DIR_NAME = ".aris-lyra"
