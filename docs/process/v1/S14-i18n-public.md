@@ -159,7 +159,7 @@ GitHub 的 `latest` 自动指向最新非 pre-release；alpha / beta 不会抢 l
 - **宣传与公开节奏（2026-11-03 定）**：**正式版发布时一次性公开**（公告 + 视频），alpha / beta 阶段
   不对外宣传；**宣传视频由开发者本人制作**，不外包、不找素材拼贴。**域名与文档站 → v1.1**。
 - 彩蛋见 §4.23。
-- 组织与改名已完成（`aris-project-ai` / `Aris Project`），只剩 URL 与元数据尾巴。
+- 组织与对外名已定为 `aris-project-ai` / `Aris Lyra`（仓库 `Aris-Lyra`），URL 与元数据已同步。
 - **许可合规（2026-11-01 定）**：本项目设计**大量借鉴 AstrBot（AGPL-3.0）**，PDF 用 **PyMuPDF（AGPL）**，
   因此采用 AGPL-3.0-or-later 是合规选择；`NOTICE` 除第三方依赖外，增加「设计来源与参考项目」一节；
   WebUI 关于页放源码链接与参考项目清单（§13 网络交互要求）。

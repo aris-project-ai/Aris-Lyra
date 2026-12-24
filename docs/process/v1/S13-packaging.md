@@ -31,7 +31,7 @@
 | 包名（Arch / deb） | `aris-project` | Arch 官方 / AUR / Debian / PyPI 均无占用 |
 | 桌面 app-id | `dev.arisproject.aris` | 发布后不可改 |
 | 显示名（`.desktop` 的 `Name=`） | `Aris Lyra` | 与 `branding.APP_NAME` 一致；产品名 Aris Lyra，生态名 Aris Project（组织 aris-project-ai 不改） |
-| PATH 命令 | `arisl`（后端）、`aris-gui`（GUI） | `aris` 已被 GNU Aris 占用，不能上 PATH |
+| PATH 命令 | `arisl`（后端）、`arisl-gui`（GUI） | `aris` 已被 GNU Aris 占用，不能上 PATH |
 | venv 内入口 | `aris`（`[project.scripts]`） | 只在 `<data>/runtime/venv/bin/` 里，不外露 |
 | 产物 | `.pkg.tar.zst`、`.deb`、`SHA256SUMS` | 源码 tarball 由 GitHub 自动附 |
 | Gentoo atom | `sci-ml/aris-project` | 先例：主树 `sci-ml/ollama`、GURU `sci-ml/aichat`；`net-im` 是 IM 本体 / 桥接，不适用 |
@@ -41,7 +41,7 @@
   **GURU 等第二个维护者 / 贡献者再提**，Debian / Ubuntu 不建 apt 仓库（v1.x 有需求再上 OBS）。
 
 - **`arisl` 只是壳**：找 uv → 建/校验环境 → `exec` venv 里的 `aris`。
-- **双名规则（2026-11-06 定，硬性）**：`arisl` / `aris-gui` **只**用于「以包形式安装的 Aris Project」；
+- **双名规则（2026-11-06 定，硬性）**：`arisl` / `arisl-gui` **只**用于「以包形式安装的 Aris Project」；
   源码树、开发、CI、绝大多数文档一律写 `aris`。任何地方出现 `arisl`，都必须能明确回答
   「此处指的是安装包环境」。
 - 平台：v1.0 只出 **x86_64 Linux**（Arch + Debian 13 + Gentoo）。AppImage / Windows / aarch64 归 v1.1。
@@ -52,9 +52,9 @@
 |---|---|---|
 | `/usr/share/aris-project/` | 源码、`pyproject.toml`、`uv.lock`、`.python-version`、`COPYING` | 只读、架构无关 |
 | `/usr/lib/aris-project/uv` | deb 内置的 uv（Arch 不装，走系统包） | 架构相关 |
-| `/usr/lib/aris-project/aris-gui` | Go GUI 二进制 | 架构相关 |
+| `/usr/lib/aris-project/arisl-gui` | Go GUI 二进制 | 架构相关 |
 | `/usr/bin/arisl` | 启动器（脚本） | 两个包都有 |
-| `/usr/bin/aris-gui` | 软链到 `/usr/lib/aris-project/aris-gui` | 两个包都有 |
+| `/usr/bin/arisl-gui` | 软链到 `/usr/lib/aris-project/arisl-gui` | 两个包都有 |
 | `/usr/share/applications/dev.arisproject.aris.desktop` | 桌面入口 | |
 | `/usr/share/icons/hicolor/scalable/apps/aris-project.svg` | 图标 | |
 | `/usr/share/doc/aris-project/copyright` | 许可证（本体的 AGPL 全文 + uv 的 MIT / Apache-2.0） | deb 必需；Arch 放 `/usr/share/licenses/aris-project/` |
@@ -170,8 +170,8 @@ exec "<data>/runtime/venv/bin/aris" "$@"
   如果将来引入 `webui/` 工作区，再补 `nodejs` / `pnpm`。
 - `build()`：`go build`（在 `gui/`）；`package()`：
   - `/usr/share/aris-project/` 放源码 + `uv.lock` + `.python-version` + `COPYING`；
-  - `/usr/lib/aris-project/aris-gui`；
-  - `/usr/bin/arisl`（启动器）、`/usr/bin/aris-gui`（软链）；
+  - `/usr/lib/aris-project/arisl-gui`；
+  - `/usr/bin/arisl`（启动器）、`/usr/bin/arisl-gui`（软链）；
   - `.desktop`、图标、`/usr/share/licenses/aris-project/`。
 - **实测验证**：`makepkg -s --noconfirm` 后 `pacman -U`，跑 DoD 1 / 3 / 4 / 6。
 
@@ -207,7 +207,7 @@ exec "<data>/runtime/venv/bin/aris" "$@"
 Type=Application
 Name=Aris Lyra
 Comment=基于大语言模型的赛博生命体
-Exec=aris-gui
+Exec=arisl-gui
 Icon=aris-project
 Terminal=false
 Categories=Utility;
@@ -289,7 +289,7 @@ StartupWMClass=dev.arisproject.aris
 - [ ] 重装同版本后首启 < 5 s
 - [ ] 卸载后残留只剩 `<data>/`
 - [ ] `.desktop` 在 KDE / GNOME 都能启动，任务栏只有一个图标
-- [ ] `aris-gui` 在无后端时能拉起后端（等待超时后给连接页）
+- [ ] `arisl-gui` 在无后端时能拉起后端（等待超时后给连接页）
 - [ ] deb 在 `debian:trixie` 容器里 `dpkg -i` 无缺依赖
 - [ ] ebuild 过 `pkgcheck scan`，`Manifest` 可生成（不要求真机 `emerge`）
 
@@ -303,7 +303,7 @@ StartupWMClass=dev.arisproject.aris
 
 ## 契约正文（自 `v1.0.0-plan.md` §4.15 搬入，一字未改）
 
-**结论**：GUI 用 **MyGO（Go）** 写薄壳，与后端**同包分发、两个程序**（`arisl` / `aris-gui`）；
+**结论**：GUI 用 **MyGO（Go）** 写薄壳，与后端**同包分发、两个程序**（`arisl` / `arisl-gui`）；
 打包走**运行时 uv**（包内不带 Python 与业务依赖）。命名 / 布局 / 启动器 / GUI 行为 / 分发配方的
 施工细节全部在 `docs/process/v1/S13-packaging.md`，这里只记决策与边界。
 
@@ -315,7 +315,7 @@ GUI 部分开工前需按 1.0 重新商议一部分决策**（S13 开工入口�
 
 **形态（2026-11-01 定）**：同一安装包、两个程序——
 - `arisl`：后端（Python，可独立运行；无 GUI 的机器也能只装后端）；
-- `aris-gui`：GUI（Go，`gui/` 独立 `go.mod`，**不 import 后端代码**，只认「后端 URL」）。
+- `arisl-gui`：GUI（Go，`gui/` 独立 `go.mod`，**不 import 后端代码**，只认「后端 URL」）。
 代码上几乎完全解耦，只在发行时捆在一个包里。
 
 **打包路线 = 运行时 uv（2026-11-01 定 M1，2026-11-06 复核）**：包只装项目源码 + `uv.lock`
@@ -332,7 +332,7 @@ GUI 部分开工前需按 1.0 重新商议一部分决策**（S13 开工入口�
 - **S13 评估将软件包推向独立维护源（如 GURU）或 Gentoo 官方源**（提交门槛与维护要求——开发者 2026-12-04 提出考虑）。
   （GURU / ::gentoo 的提交门槛与维护要求，开发者 2026-12-04 提出考虑）。
 
-**命名**：包名 `aris-project`，桌面 app-id `dev.arisproject.aris`，PATH 命令 `arisl` / `aris-gui`
+**命名**：包名 `aris-project`，桌面 app-id `dev.arisproject.aris`，PATH 命令 `arisl` / `arisl-gui`
 （`aris` 被 GNU Aris 占用），venv 内入口仍是 `aris`。双名规则：`arisl` 只用于「以包形式安装」
 的语境，源码 / 开发 / CI / 绝大多数文档一律写 `aris`。
 

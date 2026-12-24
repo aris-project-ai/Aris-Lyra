@@ -23,7 +23,7 @@
 | 2 | 元数据与代码不漂移 | `tests/test_config_items.py` 全绿（覆盖 / 唯一 / 默认值） |
 | 3 | 新文案都能走 `t()`，切换语言生效 | `ARIS_LANGUAGE=en aris info` 输出英文（`doctor` 自身行同理；模块探针行 S1 不翻）；缺 key 回退 `zh-CN` 并记 DEBUG |
 | 4 | 工具开关能持久化并影响工具面 | `aris tools list` 显示启停；关掉的工具不出现在 `definitions()`，`tools.execute` 拒绝 |
-| 5 | 品牌只在一处 | `grep -rn "Aris Project" src/ pyproject.toml` 只剩 `branding.py`（模板渲染点、`*.egg-info/` 构建产物除外） |
+| 5 | 品牌只在一处 | `grep -rn "Aris Lyra" src/ pyproject.toml` 只剩 `branding.py` 与 `pyproject.toml` 的 `description`（模板渲染点、`*.egg-info/` 构建产物除外） |
 | 6 | 外部组件版本只在一处 | `grep -rn "bekko-embedding" src/` 只剩 `infra/components.py` 与 `seed/config/store.toml`（种子模板的用户默认值，不是版本常量）；`store/bootstrap.py` 里无版本 / 校验常量；`aris components list --json` 可解析；**S1 不钉 `BEKKO_A25M` 唯一、不定死 384**；**当前 Bekko 将要被 Granite R2 取代，`S5` 切 `inference` + Granite + `Bekko provider 退役` + 重命名 + 影子表重建，`S1`/`S5` 不冲突** |
 | 7 | 全检通过 | `bash scripts/check.sh` |
 | 8 | 关闭模块的 import 不产生注册副作用 | `tests/test_import_isolation.py`：import `aris.store` / `aris.knowledge` / `aris.mcp` / `aris.webui` / `aris.character` / `aris.behavior` 后，`services()` 不含这些模块的服务；`knowledge` 迁移未登记 |
@@ -386,7 +386,7 @@ S1 不碰这块。
 
 - **独立顶层包 `src/aris/cli/`**，**不放 `src/aris/core/`**，**不做 `modules.toml` 可开关 CMCB 模块**。CLI 是**组装根 / 入口**，**不走总线**（`CLI 组装根` 不走 CMCB）。
 - `aris = "aris.cli:main"` **不变**（`cli/__init__.py` 导出 `main`）；`src/aris/cli.py`→`src/aris/cli/`。
-- **`arisl` / `aris-gui` 双名不动**（`AGENTS` §8 + `S13`）；**`aris` 已被 GNU Aris 占用**；`arisl`=`aris`+`project`；**包安装 `arisl` + `aris-gui`，源码 `aris`**；`arisl` 只是壳→uv→exec `aris`；不另起缩写。
+- **`arisl` / `arisl-gui` 双名不动**（`AGENTS` §8 + `S13`）；**`aris` 已被 GNU Aris 占用**；`arisl`=`aris`+`project`；**包安装 `arisl` + `arisl-gui`，源码 `aris`**；`arisl` 只是壳→uv→exec `aris`；不另起缩写。
 - **不改任何 `_cmd_*` 名 / 参数 / 输出 / 退出码**；`hooks` 不变；`arisl` 逻辑不变。
 
 ### 结构

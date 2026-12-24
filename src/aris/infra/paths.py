@@ -3,7 +3,7 @@
 优先级：ARIS_DATA_DIR（进程环境）> 开发树 ./data > 安装 ~/.aris-lyra。
 
 开发树判定：仓库根同时存在 pyproject.toml 与 src/aris。打包后的入口
-（arisl / aris-gui）会显式注入 ARIS_DATA_DIR，不依赖这个猜测。
+（arisl / arisl-gui）会显式注入 ARIS_DATA_DIR，不依赖这个猜测。
 
 本模块只回答「东西放哪」，不做业务；配置内容见 aris.infra.settings 与 aris.infra.toml。
 """
