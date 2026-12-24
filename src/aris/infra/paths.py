@@ -1,9 +1,9 @@
 """统一数据目录解析（唯一来源）。
 
-优先级：ARIS_DATA_DIR（进程环境）> 开发树 ./data > 安装 ~/.aris-project。
+优先级：ARIS_DATA_DIR（进程环境）> 开发树 ./data > 安装 ~/.aris-lyra。
 
 开发树判定：仓库根同时存在 pyproject.toml 与 src/aris。打包后的入口
-（arisp / arisp-gui）会显式注入 ARIS_DATA_DIR，不依赖这个猜测。
+（arisl / aris-gui）会显式注入 ARIS_DATA_DIR，不依赖这个猜测。
 
 本模块只回答「东西放哪」，不做业务；配置内容见 aris.infra.settings 与 aris.infra.toml。
 """
@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+
+from . import branding
 
 
 def _is_dev_tree(root: Path) -> bool:
@@ -67,7 +69,7 @@ def data_root() -> Path:
         except OSError, RuntimeError, ValueError:
             pass
 
-    return (Path.home() / ".aris-project").expanduser().resolve()
+    return (Path.home() / branding.DATA_DIR_NAME).expanduser().resolve()
 
 
 def config_dir() -> Path:

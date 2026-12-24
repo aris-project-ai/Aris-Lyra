@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.png" alt="Aris Project" width="720">
+  <img src="assets/banner.png" alt="Aris Lyra" width="720">
 </p>
 
 <p align="center">
@@ -7,10 +7,10 @@
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.14%2B-blue" alt="Python"></a>
 </p>
 
-> ## 当前 `0.4.7`（`alpha-v0.4.7`；上一个正式版 `0.4.5.1`；`v1.0.0` 「跨越」施工）
+> ## 当前 `0.8.0`（`alpha-v0.8.0`；上一个正式版 `0.4.5.1`；`v1.0.0` 「跨越」施工）
 >
 > uv sync && uv run aris serve : 一键启动
-> 本版修好首次发版暴露的 CI 问题并清理文档债，不含功能变更；第三方许可清单见 `NOTICE`
+> 本版完成记忆系统（AMS）与角色系统；第三方许可清单见 `NOTICE`
 > v1.0 前接口与数据格式可能变动，介意的话先别接自己的数据。
 
 ## 简介

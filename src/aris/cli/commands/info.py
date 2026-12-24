@@ -18,6 +18,7 @@ from ._common import _MIN_PYTHON
 def _cmd_info(args: argparse.Namespace) -> int:
     """版本 / 路径 / 模块开关等环境事实（只读；健康检查用 `aris doctor`）。"""
     from aris.infra import paths
+    from aris.infra.branding import DATA_DIR_NAME
     from aris.infra.modules import MODULES, load_modules, resolve_modules
 
     env = os.environ.get("ARIS_DATA_DIR", "").strip()
@@ -28,7 +29,7 @@ def _cmd_info(args: argparse.Namespace) -> int:
     elif paths._find_dev_root_via_file() is not None:
         source = t("cli.info.source.dev_file")
     else:
-        source = t("cli.info.source.install", path="~/.aris-project")
+        source = t("cli.info.source.install", path=f"~/{DATA_DIR_NAME}")
 
     settings = get_settings()
     state = resolve_modules(load_modules())

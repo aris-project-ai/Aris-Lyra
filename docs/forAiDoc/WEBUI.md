@@ -25,7 +25,7 @@
 
 ## 3. 布局
 
-- 三段式响应式；**不引入 SPA**；桌面/平板展开 + 折叠图标轨 + 手机覆盖抽屉；品牌 `Aris Project` + **`Dashboard | Chat`**；
+- 三段式响应式；**不引入 SPA**；桌面/平板展开 + 折叠图标轨 + 手机覆盖抽屉；品牌 `Aris Lyra` + **`Dashboard | Chat`**；
   底部外链；`«`；状态持久化。
 - 切到 Chat：侧栏换**角色列表**（一行一角色；头像位 v1.x）；点角色切会话。
 - WebChat 与 Dashboard 同一外壳；顶部 **No sessions**；**先拆壳后长肉**；**S11 渲染**；先 P1–P4 + 外壳。
@@ -97,7 +97,7 @@
 
 ## 7. CLI 拆分 + 共享底层 + `<data>`
 
-- **CLI 拆分** `aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块；`parser/main/commands/*`；`--version`(唯一源 `__version__`)+`--help`；`aris.cli:main`；**S1 后纯搬运**；`arisp/arisp-gui`；**`aris web` → `cli/commands/*`**。
+- **CLI 拆分** `aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块；`parser/main/commands/*`；`--version`(唯一源 `__version__`)+`--help`；`aris.cli:main`；**S1 后纯搬运**；`arisl/aris-gui`；**`aris web` → `cli/commands/*`**。
 - **「CLI 拆分」vs「不为复用改 CLI→共享底层」分开**：拆包 + **共享底层函数**（`load_providers`/`fetch.*`/`audit.*`/`core.call`），**不为 WebUI 改 CLI**。
 - **`<data>`**，不写 `data/`；运行时数据不进 git；`assets/`（项目根图标/横幅）不是 `<data>`；`tmp/` 项目根参考不进 `<data>`。
 
