@@ -5,7 +5,7 @@
 #   integration  PR → main（正式版 release/vX.Y.Z、beta release/beta-vX.Y.Z）
 #                与 push 到 main：真起便携 PostgreSQL + 装 inference 运行时并下载
 #                Granite R2 embedding 模型，跑全量测试、嵌入冒烟与冷启动自检
-#   smoke        alpha-v* tag（只在 develop 打）：不装 embedding 组，
+#   smoke        alpha-v* tag（只在 develop 打）：不装任何依赖组，
 #                只验证 CLI 与 serve --dry-run
 #
 # alpha 不进 main；渠道由 tag 前缀与 release 分支名表达（beta 分支带 beta- 前缀）。
@@ -88,7 +88,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
-      - name: 同步依赖（全量，含 embedding 组）
+      - name: 同步依赖（dev 组；推理运行时在下一步装进 inference 的 worker 环境）
         run: uv sync --frozen
 
       # 便携 PostgreSQL 的二进制装在 data/pg（数据目录 data/pgdata 不进缓存，
@@ -161,7 +161,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
-      # alpha 只验启动链路，不装 embedding 组（torch 等重依赖）
+      # alpha 只验启动链路：不装任何依赖组（连 dev 都不装，所以下面用 --no-sync 跑命令）
       - name: 同步依赖（轻量）
         run: uv sync --frozen --no-default-groups
 
