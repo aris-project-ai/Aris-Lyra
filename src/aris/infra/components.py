@@ -3,7 +3,8 @@
 定位（2026-11-06 定，见 `docs/process/v1.0.0-plan.md` §3.8）：
 
 - **代码事实，不是配置**：不进设置页、不随配置档；升级 = 改这里 + 发版。
-- **只收运行期真的要获取的东西**：便携 PostgreSQL、pgvector、micromamba、embedding 模型。
+- **只收运行期真的要获取的东西**：便携 PostgreSQL、pgvector、micromamba。
+  embedding 等本地模型由 `inference` 的模型目录管理（`aris inference models`），不在这里。
   uv 是打包时的构建工具（deb 里随包分发），运行期一次都不用，故**不收**——它归 S13 打包脚本。
 - **缺校验即失败**：可下载条目的 ``sha256`` 缺失或对不上时抛 :class:`ComponentsError`，
   不允许「跳过校验继续装」。
@@ -73,18 +74,7 @@ class CondaPackage:
     channel: str
 
 
-@dataclass(frozen=True, slots=True)
-class Model:
-    """Hugging Face 模型：用 commit 锁死，不跟 ``main`` 或 tag。"""
-
-    id: str
-    repo: str
-    revision: str
-    dimension: int
-    license: str
-
-
-type Component = Archive | CondaPackage | Model
+type Component = Archive | CondaPackage
 
 
 # ---------------------------------------------------------------------------
@@ -104,7 +94,7 @@ type Component = Archive | CondaPackage | Model
 # - `PGVECTOR.version = "0.8.7"` **conda-forge 上还不存在**。本地是手工 `make install`
 #   到 `<data>/pg` 的（`PG_CONFIG=data/pg/bin/pg_config make CC=gcc with_llvm=no`）。
 # - `ensure_pg_env()` 见到 `<prefix>/bin/postgres` 存在就跳过 conda 安装，所以本地能跑；
-#   **但全新机器 bootstap 会在这一步失败**（conda 解不出 pgvector=0.8.7）。
+#   **但全新机器 bootstrap 会在这一步失败**（conda 解不出 pgvector=0.8.7）。
 # - **v1.0.0 正式发布前必须确认 conda-forge 已发布 pgvector 0.8.7**，否则新用户装不起来。
 #   等它发布后这里不用改代码，重新 `aris db init` 即可。
 # - 自编译需要的 `postgresql-devel`（头文件）在 conda-forge 上有 19 版，已装进 `<data>/pg`。
@@ -148,15 +138,7 @@ MICROMAMBA = Archive(
     },
 )
 
-BEKKO_A25M = Model(
-    id="bekko-a25m",
-    repo="hotchpotch/bekko-embedding-v1-a25m",
-    revision="44f0b8af0f487acd0ccf1a7cb7ae7a29a6dfc09c",
-    dimension=384,
-    license="MIT",
-)
-
-COMPONENTS: tuple[Component, ...] = (MICROMAMBA, POSTGRESQL, PG_DEVEL, PGVECTOR, BEKKO_A25M)
+COMPONENTS: tuple[Component, ...] = (MICROMAMBA, POSTGRESQL, PG_DEVEL, PGVECTOR)
 
 
 # ---------------------------------------------------------------------------
@@ -236,25 +218,15 @@ def as_dict(component: Component) -> dict[str, object]:
             "urls": {p: component.url(p) for p in component.files},
             "sha256": dict(component.sha256),
         }
-    if isinstance(component, CondaPackage):
-        return {
-            "id": component.id,
-            "kind": "conda",
-            "version": component.version,
-            "channel": component.channel,
-        }
     return {
         "id": component.id,
-        "kind": "model",
-        "repo": component.repo,
-        "revision": component.revision,
-        "dimension": component.dimension,
-        "license": component.license,
+        "kind": "conda",
+        "version": component.version,
+        "channel": component.channel,
     }
 
 
 __all__ = [
-    "BEKKO_A25M",
     "COMPONENTS",
     "MICROMAMBA",
     "PGVECTOR",
@@ -265,7 +237,6 @@ __all__ = [
     "Component",
     "ComponentsError",
     "CondaPackage",
-    "Model",
     "Platform",
     "all_components",
     "as_dict",
