@@ -170,3 +170,26 @@ def test_assembly_failure_is_visible_in_probe(monkeypatch) -> None:
     monkeypatch.undo()
     reset_runtime()
     assemble()  # 恢复一份装配好的运行时给后续用例
+
+
+def test_restart_service_survives_behavior_failure(monkeypatch) -> None:
+    """behavior 装配失败时 WebUI 仍要能起来：重启服务不能被提前 return 跳过。"""
+    import aris.behavior.runtime as runtime_module
+    from aris.infra.modules import module_enabled
+
+    if not module_enabled("behavior"):
+        pytest.skip("behavior 模块已关闭，走不到装配失败分支")
+    reset_runtime()
+
+    def _boom():
+        raise RuntimeError("provider 配置坏了")
+
+    monkeypatch.setattr(runtime_module, "build_engine", _boom)
+    try:
+        assemble()
+        assert assembly_error() == "provider 配置坏了", "用例没走到装配失败分支"
+        assert has_service("system.restart"), "降级路径丢了重启入口"
+    finally:
+        monkeypatch.undo()
+        reset_runtime()
+        assemble()  # 给后续用例留一份装配好的运行时

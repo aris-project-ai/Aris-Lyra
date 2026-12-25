@@ -95,6 +95,14 @@ def assemble() -> None:
         if callable(register):
             register()
         logger.debug(f"模块已装配：{module_name}（{import_path}）")
+
+    # 重启编排（S8 T3）：webui 经 call("system.restart") 触发，不 import serve。
+    # 必须先于 behavior 运行时注册：下面装配失败会提前返回，而那种降级下 WebUI
+    # 仍要能起来——重启入口不能跟着一起缺。
+    from .restart import request_restart
+
+    provide("system.restart", request_restart)
+
     if state.enabled.get("behavior"):
         try:
             runtime = get_runtime()
@@ -102,11 +110,6 @@ def assemble() -> None:
             logger.warning(f"behavior 运行时未装配（LLM 配置不可用？）：{exc}")
             return
         logger.debug(f"behavior 运行时已装配（{runtime.tool_count()} 个工具）")
-
-    # 重启编排（S8 T3）：webui 经 call("system.restart") 触发，不 import serve
-    from .restart import request_restart
-
-    provide("system.restart", request_restart)
 
 
 def select_steps(

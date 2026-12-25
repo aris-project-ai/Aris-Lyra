@@ -87,7 +87,7 @@ def test_tool_respects_top_k(registry: ToolRegistry, ingested_doc: Path) -> None
 def test_tool_reports_distance_for_weak_hits(registry: ToolRegistry, ingested_doc: Path) -> None:
     """不设相似度阈值（C4 定案）：无关查询也会返回最近片段，故必须给出距离供模型判断。"""
     unrelated_raw = registry.execute("knowledge_search", {"query": "量子纠缠退相干"}).content
-    unrelated = json.loads(unrelated_raw.content)
+    unrelated = json.loads(unrelated_raw)
 
     assert unrelated["type"] == "knowledge_search_results"
     assert unrelated["count"] >= 1

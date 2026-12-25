@@ -52,6 +52,23 @@ def _require_external_services() -> None:
     require_services()
 
 
+@pytest.fixture(autouse=True)
+def _skip_unprovisioned_embedding(request: pytest.FixtureRequest) -> None:
+    """带 embedding 标记的用例：运行时或模型没装就跳过；装了却坏不跳，让用例自己失败。
+
+    放在 setup 而不是收集期：判断只在真要跑这类用例时才做，`--collect-only`（IDE 的
+    测试发现）与 `-m` / `-k` 筛掉的用例都不触发。
+    """
+    if request.node.get_closest_marker("embedding") is None:
+        return
+
+    from support.embedding import embedding_skip_reason
+
+    reason = embedding_skip_reason()
+    if reason is not None:
+        pytest.skip(reason)
+
+
 @pytest.fixture
 def llm_server() -> Iterator[MockLLMServer]:
     """干净的 mock LLM 端点：测试自行 register 场景，teardown 关闭。"""

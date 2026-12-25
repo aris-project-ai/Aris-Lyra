@@ -14,6 +14,7 @@ from aris.backup.models import (
     BackupError,
     Manifest,
 )
+from aris.store.migrate import DB_SCHEMA_VERSION
 
 
 @pytest.fixture(autouse=True)
@@ -82,6 +83,9 @@ def test_create_backup_writes_manifest_and_checksum(data_dir: Path) -> None:
 
     manifest = service.read_package_manifest(result.path)
     assert manifest.format_version == FORMAT_VERSION
+    # schema 版本必须真写进去：曾经因为导入了不存在的名字而被静默吞成 None，
+    # 「备份比当前程序新就拒绝恢复」的保护因此从未生效过
+    assert manifest.db_schema_version == DB_SCHEMA_VERSION
     assert manifest.cfid == "normalconfig"
     assert manifest.full is False
     assert manifest.notes == "单元测试"
@@ -204,6 +208,46 @@ def test_check_versions_allows_old_schema_with_warning() -> None:
     errors, warnings = check_versions(_manifest(db_schema_version=None), current_schema=3)
     assert not errors
     assert warnings
+
+
+def test_check_versions_rejects_schema_newer_than_the_running_program() -> None:
+    """走真实取值（不再手传 current_schema）：比当前程序新就必须拒绝恢复。"""
+    errors, _ = check_versions(
+        _manifest(db_schema_version=DB_SCHEMA_VERSION + 1), current_schema=DB_SCHEMA_VERSION
+    )
+    assert any("高于当前程序" in item for item in errors)
+
+
+def _schema_known_by_every_owner() -> int:
+    """把所有 owner 的迁移都登记上，算出程序认识的 schema 规模。
+
+    全局登记表（`store.migrate`）里的条目数，加上各自独立迁移链的最新版本号
+    （memory 逐库迁移不在全局登记表里）。按文件发现 owner，新增模块不用改这里。
+    """
+    import importlib
+
+    import aris
+    from aris.store.migrate import all_migrations
+
+    total = 0
+    for path in sorted((Path(aris.__file__).parent).glob("*/migrations.py")):
+        module = importlib.import_module(f"aris.{path.parent.name}.migrations")
+        register = getattr(module, "register_migrations", None)
+        if callable(register):
+            register()
+        total += int(getattr(module, "LATEST_VERSION", 0))
+    return len(all_migrations()) + total
+
+
+def test_db_schema_version_tracks_every_owner() -> None:
+    """`DB_SCHEMA_VERSION` 必须跟得上全部 owner 的迁移（它是手写常量，原因见 store.migrate）。
+
+    漏改的后果不是报错，而是保护悄悄失效：新程序做的备份，旧程序也敢恢复。
+    """
+    expected = _schema_known_by_every_owner()
+    assert expected == DB_SCHEMA_VERSION, (
+        f"迁移登记有变化：请把 store.migrate.DB_SCHEMA_VERSION 改成 {expected}"
+    )
 
 
 def test_manifest_missing_field_rejected(data_dir: Path) -> None:
