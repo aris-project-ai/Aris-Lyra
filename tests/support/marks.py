@@ -16,7 +16,7 @@ import os
 
 import pytest
 
-from support.embedding import embedding_available, requires_embedding
+from support.embedding import embedding_probe_error, requires_embedding
 
 
 def pg_available() -> bool:
@@ -48,12 +48,13 @@ def require_services() -> None:
     """集成 job 的保险：声明需要就不许静默 skip。"""
     if os.environ.get("ARIS_REQUIRE_PG") == "1" and not pg_available():
         pytest.exit("ARIS_REQUIRE_PG=1 但 PostgreSQL 不可用", returncode=1)
-    if os.environ.get("ARIS_REQUIRE_EMBEDDING") == "1" and not embedding_available():
-        pytest.exit("ARIS_REQUIRE_EMBEDDING=1 但本地 embedding 不可用", returncode=1)
+    if os.environ.get("ARIS_REQUIRE_EMBEDDING") == "1":
+        error = embedding_probe_error()
+        if error is not None:
+            pytest.exit(f"ARIS_REQUIRE_EMBEDDING=1 但本地 embedding 不可用：{error}", returncode=1)
 
 
 __all__ = [
-    "embedding_available",
     "pg_available",
     "pg_marks",
     "require_services",
