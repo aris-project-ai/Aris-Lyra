@@ -27,6 +27,7 @@ from loguru import logger
 
 from .. import __version__
 from ..infra import paths
+from ..store.migrate import DB_SCHEMA_VERSION
 from .archive import (
     ALWAYS_EXCLUDED,
     REBUILDABLE_PATHS,
@@ -202,17 +203,6 @@ def read_package_manifest(package: Path) -> Manifest:
 # ---------------------------------------------------------------------------
 
 
-def _schema_version() -> int | None:
-    """当前程序认识的数据库 schema 版本（迁移登记表的最大版本）。"""
-    try:
-        from ..store.migrate import registry
-
-        versions = [migration.version for migration in registry()]
-        return max(versions) if versions else None
-    except Exception:  # noqa: BLE001 —— 拿不到就记 None（manifest 允许缺失）
-        return None
-
-
 def _current_cfid(root: Path) -> str:
     """当前配置档 cfid（S4 之前固定 normalconfig）。"""
     active = root / "config" / "active"
@@ -346,7 +336,7 @@ def create_backup(
         format_version=FORMAT_VERSION,
         created_at=stamp.isoformat(timespec="seconds"),
         app_version=__version__,
-        db_schema_version=_schema_version(),
+        db_schema_version=DB_SCHEMA_VERSION,
         platform=platform.system().lower(),
         arch=platform.machine().lower(),
         cfid=cfid,
@@ -533,7 +523,7 @@ def restore_backup(
     root = data_dir or paths.data_root()
     start_time = time.monotonic()
     manifest = read_package_manifest(package)
-    errors, warnings = check_versions(manifest, current_schema=_schema_version())
+    errors, warnings = check_versions(manifest, current_schema=DB_SCHEMA_VERSION)
     if errors:
         raise BackupError("；".join(errors))
 
@@ -678,7 +668,7 @@ def delete_backup(package: Path) -> None:
 def verify_backup(package: Path) -> list[str]:
     """校验一个备份包，返回警告列表（失败抛 `BackupError`）。"""
     manifest = read_package_manifest(package)
-    errors, warnings = check_versions(manifest, current_schema=_schema_version())
+    errors, warnings = check_versions(manifest, current_schema=DB_SCHEMA_VERSION)
     if errors:
         raise BackupError("；".join(errors))
     if not manifest.full:

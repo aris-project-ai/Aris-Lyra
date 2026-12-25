@@ -26,6 +26,16 @@ if TYPE_CHECKING:  # 仅类型标注用，运行时不导入 psycopg
 
 TRACKING_TABLE = "store_schema_migrations"
 
+# 当前程序认识的数据库 schema 版本号：写进备份 manifest 的 `db_schema_version`，
+# 恢复时「备份比当前程序新」就拒绝（`backup.manifest.check_versions`）。
+#
+# 为什么是手写常量、不在运行期从登记表算：登记表里有什么，取决于**本进程 import 了
+# 哪些 owner 模块**——`aris backup` 只装配 store / knowledge，serve 全装配，同一份程序
+# 在两个入口会算出不同的数，判定就失效了。
+# 取值 = 全局登记表条目数 + memory 逐库迁移链的 `LATEST_VERSION`，两者都只增不减
+# （历史迁移不许改写）。`tests/test_backup.py` 守着这层关系：新增迁移后那边会报出应改成的数。
+DB_SCHEMA_VERSION = 16
+
 _TRACKING_DDL = f"""
 CREATE TABLE IF NOT EXISTS {TRACKING_TABLE} (
     owner      text        NOT NULL,
