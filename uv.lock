@@ -197,14 +197,6 @@ dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.17.2" },
 ]
-embedding-legacy = [
-    { name = "openvino", marker = "python_full_version < '3.15'", specifier = ">=2025" },
-    { name = "optimum", extras = ["openvino"], marker = "python_full_version < '3.15'", specifier = ">=1.20" },
-    { name = "sentence-transformers", marker = "python_full_version < '3.15'", specifier = ">=5" },
-    { name = "torch", marker = "python_full_version < '3.15'", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "torchvision", marker = "python_full_version < '3.15'", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "transformers", marker = "python_full_version < '3.15'", specifier = "<5.1" },
-]
 
 [[package]]
 name = "ast-serialize"

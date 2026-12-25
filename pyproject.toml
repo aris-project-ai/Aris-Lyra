@@ -51,17 +51,6 @@ Homepage = "https://github.com/aris-project-ai/Aris-Lyra"
 Repository = "https://github.com/aris-project-ai/Aris-Lyra"
 Issues = "https://github.com/aris-project-ai/Aris-Lyra/issues"
 
-[tool.uv.sources]
-# torch / torchvision 在 Linux 默认拉 CUDA wheel（本机无 NVIDIA GPU，纯浪费体积），
-# 且两者必须同源同版本，否则 torchvision::nms 算子缺失导致 transformers 导入失败
-torch = { index = "pytorch-cpu" }
-torchvision = { index = "pytorch-cpu" }
-
-[[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
-explicit = true
-
 # 开发依赖（uv sync 默认安装 dev group；测试运行：uv run pytest）
 [dependency-groups]
 dev = [
@@ -69,26 +58,15 @@ dev = [
     "pytest>=8",
     "ruff>=0.17.2",
 ]
-# 本地 embedding 的重依赖（sentence-transformers / OpenVINO / torch）**不进主进程**：
-# 主进程 Python 3.15 没有 cp315 wheel（OpenVINO 只到 cp314），向量计算改由
-# inference 的独立 worker（Python 3.13）承担，见 docs/process/v1/S5-local-inference.md §3/§8。
-#
-# 本组只在「主进程内直接跑 embedding」的过渡期用得上；S5b 切换完成后该组退役。
-# 用环境标记把它们限定在 3.14 及以下：3.15 上没有 cp315 wheel，锁文件才能解析。
-embedding-legacy = [
-    "sentence-transformers>=5; python_version < '3.15'",
-    "optimum[openvino]>=1.20; python_version < '3.15'",
-    "openvino>=2025; python_version < '3.15'",
-    "transformers<5.1; python_version < '3.15'",
-    "torch; python_version < '3.15'",
-    "torchvision; python_version < '3.15'",
-]
+# 本地模型（embedding / chat / decision）的重依赖**不进主依赖**：主进程 Python 3.15 没有
+# cp315 wheel（OpenVINO 只到 cp314），向量与文本计算由 inference 的独立 worker
+# （Python 3.13）承担，运行时按需装进 `<data>/runtime`，见 docs/process/v1/S5-local-inference.md。
 
 [tool.uv]
 # 版本号唯一源是 src/aris/__init__.py（pyproject 用 dynamic version）；
 # 不声明 cache-key 的话 uv 只按 pyproject.toml 判定缓存，改了 __init__.py 也不会重建
 cache-keys = [{ file = "src/aris/__init__.py" }]
-# 默认把 embedding 组也装上：避免「uv run 隐式把重依赖卸掉」的坑
+# 只有 dev 组是默认组：`uv sync --no-default-groups` 即轻量环境（alpha 的 smoke 档用它）
 default-groups = ["dev"]
 
 [build-system]

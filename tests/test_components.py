@@ -103,9 +103,19 @@ def test_by_id_unknown_lists_available() -> None:
         comp.by_id("nope")
 
 
-def test_model_revision_is_commit_not_ref() -> None:
-    assert len(comp.BEKKO_A25M.revision) == 40
-    assert all(ch in "0123456789abcdef" for ch in comp.BEKKO_A25M.revision)
+def test_components_are_only_what_runtime_downloads() -> None:
+    """清单只收运行期真要下载 / 安装的东西；已退役的 Bekko 模型不再在里面。
+
+    本地模型（含 embedding）的身份归 `inference` 的模型目录，`aris components list`
+    不再列它们。
+    """
+    assert [item.id for item in comp.COMPONENTS] == [
+        "micromamba",
+        "postgresql",
+        "postgresql-devel",
+        "pgvector",
+    ]
+    assert not hasattr(comp, "BEKKO_A25M")
 
 
 # ---------------------------------------------------------------------------
@@ -149,7 +159,8 @@ def test_cli_list_json_is_parseable(capsys: pytest.CaptureFixture[str]) -> None:
     assert _cmd_components(_ns(json=True)) == 0
     data = json.loads(capsys.readouterr().out)
     ids = {item["id"] for item in data}
-    assert {"micromamba", "postgresql", "pgvector", "bekko-a25m"} <= ids
+    assert {"micromamba", "postgresql", "pgvector"} <= ids
+    assert "bekko-a25m" not in ids
 
 
 def test_cli_list_human_shows_versions(capsys: pytest.CaptureFixture[str]) -> None:
@@ -157,7 +168,7 @@ def test_cli_list_human_shows_versions(capsys: pytest.CaptureFixture[str]) -> No
     out = capsys.readouterr().out
     assert "micromamba" in out
     assert "sha256" in out
-    assert comp.BEKKO_A25M.revision in out
+    assert "postgresql-devel" in out
 
 
 # ---------------------------------------------------------------------------
@@ -171,11 +182,12 @@ def test_bootstrap_has_no_duplicated_component_constants() -> None:
         assert needle not in source, f"bootstrap.py 里仍有版本事实：{needle}"
 
 
-def test_model_identity_only_in_components() -> None:
+def test_retired_bekko_model_is_gone_from_source() -> None:
+    """Bekko a25m 已退役：仓库号不再出现在任何源文件里（模型身份归 inference 的 catalog）。"""
     hits = [
         path.relative_to(REPO_ROOT).as_posix()
         for path in SRC.rglob("*.py")
-        if path.name != "components.py" and "bekko-embedding" in path.read_text(encoding="utf-8")
+        if "bekko-embedding" in path.read_text(encoding="utf-8")
     ]
     assert hits == []
 

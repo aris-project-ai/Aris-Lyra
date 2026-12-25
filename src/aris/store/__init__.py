@@ -8,20 +8,19 @@
 
 总线服务：
 - ``store.health`` —— 数据库探活（服务端版本 / vector 扩展版本 / 当前库）
-- ``store.embed`` —— 文本 → 向量（懒加载本地 provider）
+- ``store.embed`` —— 文本 → 向量（门面：转调 ``inference.embed``，本模块不算向量）
 - ``store.migrate.run`` / ``store.migrate.pending`` —— 迁移执行与待办查询
 - ``store.vector.search`` / ``upsert`` / ``ensure_index`` / ``dimension`` ——
   pgvector 通用动作（业务语义留在 `knowledge/` / `memory/`）
 - ``store.start`` / ``store.stop`` —— 启动编排用（确保可用并迁移；只停自己拉起的实例）
 - ``store.embed_preload`` / ``store.embed_status`` —— 后台预热与就绪状态
 
-实现进度：环境探测、便携实例获取、连接与探活、embedding 抽象与本地 provider、
-迁移机制与向量检索 helper 均已就位；落地首个业务表时即可验证端到端。
+实现进度：环境探测、便携实例获取、连接与探活、迁移机制与向量检索 helper 均已就位；
+向量计算归 ``inference`` 的独立 worker（本地 provider 已退役）。
 """
 
 from __future__ import annotations
 
-from threading import Thread
 from typing import Any
 
 from loguru import logger
@@ -48,7 +47,8 @@ def _embed_dimension() -> int:
     """总线服务：当前 embedding 的向量维度（建表前要先问它）。
 
     S5b 起向量计算归 `inference`，这里只做门面：`inference.embed.dimension`
-    不加载模型就能给维度；inference 关闭时退回本地 provider 的静态维度。
+    不加载模型就能给维度。inference 关闭时 `get_provider()` 会抛出可操作的错误——
+    本地 provider 已退役，维度是模型的身份，拿不到就报错，不猜。
     """
     dimension = call("inference.embed.dimension")
     if dimension:
@@ -308,38 +308,6 @@ def _embed_preload() -> dict[str, Any]:
         status=str(state.get("status", "idle")),
         detail=str(state.get("detail", "")),
     )
-    return dict(_embed_state)
-
-
-def _embed_preload_local() -> dict[str, Any]:
-    """总线服务：后台预热 embedding（立即返回，不阻塞启动流程）。
-
-    懒加载会让首个检索/工具调用等约 20s，容易顶穿调用方 timeout；本地模型
-    反正迟早要常驻，故由 serve 在启动阶段就放到后台线程去加载。预热失败不致命
-    （真正调用时会重试加载并抛出可读错误）。
-    """
-    if _embed_state["status"] in ("warming", "ready"):
-        return dict(_embed_state)
-    provider = get_provider()
-    warmup = getattr(provider, "warmup", None)
-    if warmup is None:  # 未来云端 provider 无需预热
-        _embed_state.update(status="skipped", detail=f"{provider.name} 无需预热")
-        return dict(_embed_state)
-    _embed_state.update(status="warming", detail=f"{provider.name} 预热中")
-
-    def _work() -> None:
-        try:
-            warmup()
-        except Exception as exc:  # 预热失败只记日志，不阻断 serve  # noqa: BLE001
-            logger.warning(f"embedding 预热失败：{exc}")
-            _embed_state.update(status="failed", detail=str(exc))
-        else:
-            logger.success(f"embedding 预热就绪：{provider.name}（{provider.dimension} 维）")
-            _embed_state.update(
-                status="ready", detail=f"{provider.name}（{provider.dimension} 维）"
-            )
-
-    Thread(target=_work, name="aris-embed-preload", daemon=True).start()
     return dict(_embed_state)
 
 
