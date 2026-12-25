@@ -13,8 +13,8 @@ from types import SimpleNamespace
 import pytest
 
 import aris.core.bus as bus
-from aris.platforms.aliases import AliasBook
-from aris.platforms.config import MatrixAccount, PlatformsConfig
+from aris.platforms.aliases import AliasBook, RuntimeChat
+from aris.platforms.config import ChatOverride, MatrixAccount, PlatformsConfig
 from aris.platforms.manager import PlatformsManager
 
 
@@ -100,3 +100,128 @@ def test_inbound_reaches_chat_submit(monkeypatch: pytest.MonkeyPatch) -> None:
     manager._on_inbound(_inbound())
     assert len(submitted) == 1, "入站没有被投递到 chat.submit"
     assert submitted[0].cid == "cid1"
+
+
+# ---------- 别名簿接线：房间快照 → 别名簿 → send_message 能解析 ----------
+
+
+def _config(*chats: ChatOverride) -> PlatformsConfig:
+    return PlatformsConfig(accounts=[_account()], chats=list(chats))
+
+
+def test_rooms_callback_rebuilds_book_in_place() -> None:
+    """房间快照到了别名簿才有内容，且必须还是 send_message 的 ToolSpec 抓住的那一个对象。"""
+    manager = PlatformsManager()
+    manager._config = _config()
+    manager._book = AliasBook(platform_label="Matrix")
+    held_by_tool = manager._book  # 模拟装配时被 ToolSpec 抓住的引用
+
+    manager._on_rooms("main", [RuntimeChat("main", "!r:x", "private", ["小明"])])
+    assert manager._book is held_by_tool
+    entry = held_by_tool.resolve("Matrix·小明")
+    assert entry is not None and (entry.account, entry.chat_id, entry.chat_type) == (
+        "main",
+        "!r:x",
+        "private",
+    )
+
+    # 房间改名：新快照到达后旧别名消失
+    manager._on_rooms("main", [RuntimeChat("main", "!r:x", "private", ["小红"])])
+    assert held_by_tool.resolve("Matrix·小明") is None
+    assert held_by_tool.resolve("Matrix·小红") is not None
+
+
+def test_manual_override_applies_when_rebuilding() -> None:
+    manager = PlatformsManager()
+    manager._config = _config(ChatOverride(account="main", id="!r:x", type="group", name="老地方"))
+    manager._book = AliasBook(platform_label="Matrix")
+    manager._on_rooms("main", [RuntimeChat("main", "!r:x", "private", ["小明"])])
+    entry = manager._book.resolve("Matrix·老地方")
+    assert entry is not None and (entry.chat_type, entry.source) == ("group", "manual")
+
+
+def test_send_resolves_alias_through_book(monkeypatch: pytest.MonkeyPatch) -> None:
+    """只给别名也要能发出去（此前这里直接返回「target 解析未接线」）。"""
+    manager = PlatformsManager()
+    manager._config = _config()
+    manager._book = AliasBook(platform_label="Matrix")
+    manager._on_rooms("main", [RuntimeChat("main", "!r:x", "group", ["摸鱼群"])])
+    sent: list = []
+    monkeypatch.setattr(
+        manager,
+        "_send_direct",
+        lambda account_id, chat_id, text, *, reply_to=None: (
+            sent.append((account_id, chat_id, text, reply_to)) or {"ok": True}
+        ),
+    )
+
+    assert manager.send("Matrix·摸鱼群", "hi") == {"ok": True}
+    assert sent == [("main", "!r:x", "hi", None)]
+
+    failed = manager.send("不存在的别名", "hi")
+    assert failed["ok"] is False and "不存在的别名" in failed["error"]
+
+    # 调用方已解析过（send_message 工具）：直传账号 + 房间，跳过别名解析
+    assert manager.send("随便", "hi", account_id="main", chat_id="!r:x") == {"ok": True}
+    assert sent[-1] == ("main", "!r:x", "hi", None)
+
+
+def test_start_one_wires_rooms_callback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """适配器启动时必须挂上房间快照回调，否则别名簿永远没人填。"""
+    import aris.platforms.manager as manager_module
+
+    class _FakeAdapter:
+        def __init__(self) -> None:
+            self.callbacks: dict = {}
+
+        def set_inbound_callback(self, callback) -> None:
+            self.callbacks["inbound"] = callback
+
+        def set_rooms_callback(self, callback) -> None:
+            self.callbacks["rooms"] = callback
+
+        async def login(self) -> str:
+            return "device"
+
+        def bind_loop(self, loop) -> None: ...
+
+        def start_sync(self, loop) -> None: ...
+
+    fake = _FakeAdapter()
+    monkeypatch.setattr(manager_module, "create_adapter", lambda account: fake)
+    manager = PlatformsManager()
+    monkeypatch.setattr(manager, "_submit", lambda coro, *, timeout: coro.close())
+
+    manager._start_one(_account())
+
+    assert fake.callbacks["rooms"] == manager._on_rooms
+    assert fake.callbacks["inbound"] == manager._on_inbound
+
+
+def test_send_message_tool_reaches_adapter_through_alias(monkeypatch: pytest.MonkeyPatch) -> None:
+    """整条链：房间快照 → 别名簿 → send_message 解析目标 → 适配器发送。
+
+    ToolSpec 在装配时抓住别名簿对象，所以快照必须在**那个对象**上生效。
+    """
+    from aris.core.tools import ToolContext
+
+    manager = PlatformsManager()
+    manager._config = _config()
+    spec = manager.tool_specs()[0]
+    sent: list = []
+    monkeypatch.setattr(
+        manager,
+        "_send_direct",
+        lambda account_id, chat_id, text, *, reply_to=None: (
+            sent.append((account_id, chat_id, text)) or {"ok": True}
+        ),
+    )
+
+    # 还没同步到任何房间：解析不了，但要把「没有可用别名」告诉模型
+    before = spec.fn(text="在吗", target="Matrix·摸鱼群", _context=ToolContext())
+    assert not before.ok and "目标别名无法解析" in before.content
+
+    manager._on_rooms("main", [RuntimeChat("main", "!r:x", "group", ["摸鱼群"])])
+    after = spec.fn(text="在吗", target="Matrix·摸鱼群", _context=ToolContext())
+    assert after.ok and after.content == "已发送至 Matrix·摸鱼群"
+    assert sent == [("main", "!r:x", "在吗")]

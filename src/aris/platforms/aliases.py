@@ -25,6 +25,19 @@ class AliasEntry:
     source: str  # "manual" | "auto"
 
 
+@dataclass(frozen=True)
+class RuntimeChat:
+    """同步后从平台房间得出的运行时信息（适配器产出 → manager 汇总进别名簿）。
+
+    `candidates` 是自动名候选，按优先级排；用户手填的 `[[chats]].name` 优先于全部候选。
+    """
+
+    account: str
+    chat_id: str
+    chat_type: str  # group | private（`[[chats]].type` 可覆盖）
+    candidates: list[str]  # 自动名候选
+
+
 @dataclass
 class AliasBook:
     """一个角色（cid）的别名簿：注册（sync 后重建）→ 解析（send_message 用）。"""
@@ -97,25 +110,29 @@ class AliasBook:
 def build_book(
     *,
     platform_label: str,
-    accounts: list[Any],  # MatrixAccount（含手填 [[chats]].name）
-    runtime_names: dict[str, list[str]],  # chat_id → 自动名候选（naming 层产出）
+    config: Any,  # PlatformsConfig：手填名 / 类型覆盖在 [[chats]]，账号显示名在 [[accounts]]
+    runtime_chats: Any,  # Iterable[RuntimeChat]：各账号同步到的房间
 ) -> AliasBook:
-    """从配置 + 运行时状态重建别名簿（Matrix 初始 /sync 后调用）。"""
+    """从配置 + 同步到的房间清单重建别名簿（每次房间快照更新后调用）。
+
+    手填名（`[[chats]].name`）优先于运行时自动名；`[[chats]].type` 覆盖同步判出的聊天类型。
+    一个房间只注册一次：先到的账号拿到别名，其余账号再进同一房间沿用。
+    """
     book = AliasBook(platform_label=platform_label)
-    manual_by_chat: dict[str, str] = {}
-    for chat in getattr(accounts, "chats", []) or []:
-        if chat.name.strip():
-            manual_by_chat[chat.id] = chat.name.strip()
-    for account in getattr(accounts, "accounts", []) or []:
-        for chat_id, cands in runtime_names.items():
-            book.register(
-                account=account.id,
-                account_display=account.name or account.id,
-                chat_id=chat_id,
-                chat_type="group",  # 调用方按 m.direct / 成员数判定后传入
-                manual_name=manual_by_chat.get(chat_id, ""),
-                auto_candidates=cands,
-            )
+    manual = {(chat.account, chat.id): chat for chat in getattr(config, "chats", None) or []}
+    account_names = {
+        acc.id: (acc.name or acc.id) for acc in getattr(config, "accounts", None) or []
+    }
+    for chat in runtime_chats:
+        override = manual.get((chat.account, chat.chat_id))
+        book.register(
+            account=chat.account,
+            account_display=account_names.get(chat.account, chat.account),
+            chat_id=chat.chat_id,
+            chat_type=override.type if override is not None else chat.chat_type,
+            manual_name=override.name if override is not None else "",
+            auto_candidates=chat.candidates,
+        )
     return book
 
 
@@ -133,4 +150,4 @@ def whitelist_allows(
     return sender in whitelist.allow_users
 
 
-__all__ = ["AliasBook", "AliasEntry", "build_book", "whitelist_allows"]
+__all__ = ["AliasBook", "AliasEntry", "RuntimeChat", "build_book", "whitelist_allows"]
