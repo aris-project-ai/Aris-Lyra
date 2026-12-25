@@ -35,13 +35,15 @@ def deliver(
         (ch for ch in config.chats if ch.id == inbound.chat.chat_id and ch.account == account.id),
         None,
     )
+    # `[[chats]].type` 可手工覆盖同步判出的聊天类型（§4.4 私聊判定）
+    chat_type = override.type if override is not None else inbound.chat.chat_type
     gate, probability = resolve_gate(
-        chat_type=inbound.chat.chat_type,
+        chat_type=chat_type,
         gate_override=override.gate if override else None,
         defaults=account.gate_defaults,
     )
     trigger = classify(
-        chat_type=inbound.chat.chat_type,
+        chat_type=chat_type,
         is_mention=inbound.is_mention,
         is_reply_to_bot=inbound.is_reply_to_bot,
         is_slash=inbound.text.strip().startswith("/#"),
@@ -86,7 +88,7 @@ def deliver(
         platform="matrix",
         account_id=inbound.account,
         chat_id=inbound.chat.chat_id,
-        chat_type=inbound.chat.chat_type,
+        chat_type=chat_type,
         chat_label=chat_label,
         sender_id=inbound.sender,
         sender_label=inbound.sender_name,

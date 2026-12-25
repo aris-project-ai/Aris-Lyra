@@ -48,7 +48,7 @@ class MatrixAdapter:
             self.client,
             self.account,
             on_inbound=self._on_inbound,
-            on_reauth=lambda: None,
+            on_rooms=self._on_rooms,
             seen=self._seen,
             load_since=lambda: state.get("next_batch", ""),
             save_since=lambda token: save_state(
@@ -56,10 +56,11 @@ class MatrixAdapter:
                 {"next_batch": token, "status": "connected", "last_sync_at": int(time.time())},
             ),
             load_state=lambda: state,
+            save_state=lambda patch: save_state(self.account.id, patch),
         )
 
     def _on_inbound(self, inbound: Any) -> None:
-        """适配器 → manager 注入的回调（T5 接线；当前占位打印）。"""
+        """同步循环 → manager 注入的入站回调（→ 白名单 → 门控 → chat.submit）。"""
         if self._inbound_callback is not None:
             self._inbound_callback(inbound)
 
@@ -68,6 +69,17 @@ class MatrixAdapter:
     def set_inbound_callback(self, callback: Any) -> None:
         """manager 注入入站回调（→ chat.submit）。"""
         self._inbound_callback = callback
+
+    def _on_rooms(self, chats: Any) -> None:
+        """同步循环 → manager 注入的房间快照回调（带上账号 id，manager 汇总进别名簿）。"""
+        if self._rooms_callback is not None:
+            self._rooms_callback(self.account.id, chats)
+
+    _rooms_callback: Any = None
+
+    def set_rooms_callback(self, callback: Any) -> None:
+        """manager 注入房间快照回调（→ 重建别名簿）。"""
+        self._rooms_callback = callback
 
     def start_sync(self, loop: Any) -> None:
         """把同步任务提交到 owner loop（manager 持有；跨线程 create_task 安全）。"""

@@ -21,7 +21,7 @@ from typing import Any
 
 from loguru import logger
 
-from .aliases import AliasBook
+from .aliases import AliasBook, RuntimeChat, build_book
 from .config import MatrixAccount, PlatformsConfig, PlatformsConfigError, load_platforms
 from .contract import Inbound, Outbound
 from .registry import create_adapter
@@ -74,6 +74,8 @@ class PlatformsManager:
         # 入站准入口（deliver）要用的配置与别名簿；start() 时重建
         self._config: PlatformsConfig | None = None
         self._book: AliasBook | None = None
+        # 各账号最近一次同步到的房间（账号 → chat_id → 运行时信息）；别名簿由它 + 配置重建
+        self._runtime: dict[str, dict[str, RuntimeChat]] = {}
         # send_message 的每轮护栏（按 turn_id 自动换轮；跨轮保留 target 回溯表）
         self._gate = SendGate()
         self._cid = ""
@@ -145,6 +147,7 @@ class PlatformsManager:
             self._adapters[account.id] = adapter
             self._accounts[account.id] = account
             adapter.set_inbound_callback(self._on_inbound)
+            adapter.set_rooms_callback(self._on_rooms)
             self._submit(adapter.login(), timeout=30)
             adapter.bind_loop(self._loop)
             adapter.start_sync(self._loop)
@@ -209,14 +212,41 @@ class PlatformsManager:
         ]
 
     def send(self, target: str, text: str, **kwargs: Any) -> dict:
-        """发送（T4 别名解析接线；当前按 account_id/chat_id 直发）。"""
+        """发送一条：`target` 是别名，经别名簿解析成账号 + 房间。
+
+        调用方已经解析过（如 send_message 工具）可以直传 `account_id` / `chat_id` 跳过解析。
+        """
         account_id = str(kwargs.get("account_id", ""))
         chat_id = str(kwargs.get("chat_id", ""))
         if not account_id or not chat_id:
-            return {"ok": False, "error": "target 解析未接线（T4）"}
+            entry = self._book.resolve(target) if self._book is not None else None
+            if entry is None:
+                return {"ok": False, "error": f"目标别名无法解析：{target}"}
+            account_id, chat_id = entry.account, entry.chat_id
         return self._send_direct(account_id, chat_id, text, reply_to=kwargs.get("reply_to"))
 
     # ---------- 内部 ----------
+
+    def _on_rooms(self, account_id: str, chats: list[RuntimeChat]) -> None:
+        """适配器房间快照回调（owner 线程）：记下这个账号的房间，重建别名簿。"""
+        self._runtime[account_id] = {chat.chat_id: chat for chat in chats}
+        self._rebuild_book()
+
+    def _rebuild_book(self) -> None:
+        """用「手填配置 + 各账号同步到的房间」重建别名簿。
+
+        必须**原地换表**：send_message 的 ToolSpec 在装配时抓住了这一个 AliasBook 对象，
+        换成新对象会让工具继续拿着空簿。整表赋值是原子的，别的线程正在解析时读到的
+        要么是旧表要么是新表，不会是半张。
+        """
+        if self._config is None or self._book is None:
+            return
+        fresh = build_book(
+            platform_label=self._book.platform_label,
+            config=self._config,
+            runtime_chats=[chat for rooms in self._runtime.values() for chat in rooms.values()],
+        )
+        self._book.entries = fresh.entries
 
     def _on_inbound(self, inbound: Inbound) -> None:
         """适配器入站回调（owner 线程）→ 白名单 → 门控 → chat.submit（T5）。"""

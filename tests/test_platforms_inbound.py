@@ -139,3 +139,17 @@ def test_alias_used_as_chat_label(fake_bus: FakeBus) -> None:
         inbound=_inbound(text="hi", is_mention=True), account=_acc(), config=_config(), book=book
     )
     assert fake_bus.submitted[0].chat_label == "Matrix·摸鱼群"
+
+
+def test_chats_type_override_applies_to_gating_and_submit(fake_bus: FakeBus) -> None:
+    """`[[chats]].type` 手工覆盖同步判出的聊天类型（§4.4 私聊判定）。"""
+    # 同步判成 group：没有 mention / 触发词，被 only_trigger 挡下
+    gated = deliver(inbound=_inbound(), account=_acc(), config=_config(), book=AliasBook())
+    assert gated["reason"] == "gated"
+
+    override = SimpleNamespace(
+        account="main", id="!r1:x", type="private", name="", gate=None, probability=None
+    )
+    r = deliver(inbound=_inbound(), account=_acc(), config=_config([override]), book=AliasBook())
+    assert r["accepted"] is True
+    assert fake_bus.submitted[0].chat_type == "private"

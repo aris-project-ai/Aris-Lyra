@@ -21,20 +21,26 @@ def to_inbound(
     account: str,
     bot_user_id: str,
     chat_type: str,
+    display_name: str = "",
     image_path: str | None = None,
     allow_image: bool = True,
 ) -> Inbound | None:
-    """把一条 timeline 事件转成 Inbound；不认识的事件返回 None（跳过）。"""
+    """把一条 timeline 事件转成 Inbound；不认识的事件返回 None（跳过）。
+
+    `chat_type` / `display_name` 由 sync 循环按房间快照算好传入（naming 层）。
+    """
     if isinstance(event, UnknownBadEvent):
         return None
     if not isinstance(event, RoomMessageText):
         # v1 只自动下载图片（m.image）；视频 / 音频 / 文件只给占位（§4.4）
-        image_path = _maybe_image(event, account=account, allow_image=allow_image)
         if image_path is not None or _is_image_event(event):
             return Inbound(
                 account=account,
                 chat=ChatRef(
-                    account=account, chat_id=room.room_id, chat_type=chat_type, display_name=""
+                    account=account,
+                    chat_id=room.room_id,
+                    chat_type=chat_type,
+                    display_name=display_name,
                 ),
                 sender=event.sender,
                 sender_name=_sender_name(room, event.sender),
@@ -58,7 +64,7 @@ def to_inbound(
             account=account,
             chat_id=room.room_id,
             chat_type=chat_type,
-            display_name="",  # naming 层回填
+            display_name=display_name,
         ),
         sender=event.sender,
         sender_name=_sender_name(room, event.sender),
@@ -114,12 +120,3 @@ def _is_image_event(event: Event) -> bool:
     source = getattr(event, "source", {}) or {}
     content = source.get("content", {}) if isinstance(source, dict) else {}
     return content.get("msgtype") == "m.image"
-
-
-def _maybe_image(event: Event, *, account: str, allow_image: bool = True) -> str | None:
-    """图片事件 → 本地路径（v1 同步下载；超限 / 关闭时 None）。
-
-    下载本体在 media.py（async）——sync 循环里调用方是 async 的，这里只做
-    同步判空，实际下载由 sync.py 的 `_download_if_image` 完成后回填。
-    """
-    return None  # 由 sync.py 下载后回填（保持 events 纯同步 / 可测）
