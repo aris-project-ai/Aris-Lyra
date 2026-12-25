@@ -15,6 +15,9 @@
 - 任何模块 import `aris.serve`（`cli` 入口与测试除外）。
 
 实现：AST 静态扫描，处理绝对 import（`from aris.xxx`）与相对 import（`from ..xxx`）。
+
+另有一条同类的守门 `test_relative_imports_resolve`：相对导入的**层级**必须对——
+逐条真实解析到模块与名字。边界检查只看「越没越界」，看不出「多写了一个点」。
 """
 
 from __future__ import annotations
@@ -156,3 +159,61 @@ def _record(
 def test_import_boundaries(file: Path) -> None:
     violations = _check_file(file)
     assert not violations, "\n".join(violations)
+
+
+def _type_checking_spans(tree: ast.AST) -> list[tuple[int, int]]:
+    """`if TYPE_CHECKING:` 块的行号区间——那里的名字运行期不存在，不核对。"""
+    spans: list[tuple[int, int]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.If):
+            continue
+        test = node.test
+        guarded = (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+            isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+        )
+        if guarded:
+            spans.append((node.lineno, node.end_lineno or node.lineno))
+    return spans
+
+
+@pytest.mark.parametrize("file", sorted(SRC.rglob("*.py")))
+def test_relative_imports_resolve(file: Path) -> None:
+    """相对导入必须真的解析得到：模块导得进、名字取得到。
+
+    ruff 不解析导入，mypy 只查 core + store，层级写错（`from ....x import y` 多一个点）
+    没有任何检查能拦——Matrix 同步循环就因此一条入站都处理不了。这里逐条用 importlib
+    真实解析，不靠字面推断。
+    """
+    import importlib
+    import importlib.util
+
+    tree = ast.parse(file.read_text(encoding="utf-8"), filename=str(file))
+    guarded = _type_checking_spans(tree)
+    pkg_parts = file.relative_to(SRC).parts[:-1]
+    package = "aris" + ("." + ".".join(pkg_parts) if pkg_parts else "")
+    problems: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom) or not node.level:
+            continue
+        if any(start <= node.lineno <= end for start, end in guarded):
+            continue
+        text = f"from {'.' * node.level}{node.module or ''} import ..."
+        try:
+            target = importlib.util.resolve_name("." * node.level + (node.module or ""), package)
+            module = importlib.import_module(target)
+        except Exception as exc:  # noqa: BLE001 —— 导入失败本身就是这里要报的问题
+            problems.append(f"{file}:{node.lineno}: {text} -> {exc!r}")
+            continue
+        for alias in node.names:
+            if alias.name == "*":
+                continue
+            if hasattr(module, alias.name):
+                continue
+            # `from . import submodule`：子模块在被 import 前还不是包属性，再试一次按模块导
+            try:
+                importlib.import_module(f"{target}.{alias.name}")
+            except Exception as exc:  # noqa: BLE001
+                problems.append(
+                    f"{file}:{node.lineno}: {text} -> {target} 里没有 {alias.name}（{exc!r}）"
+                )
+    assert not problems, "\n".join(problems)
