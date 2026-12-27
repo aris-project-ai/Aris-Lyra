@@ -39,7 +39,7 @@
 
 ## 质量基线
 
-`bash scripts/check.sh` 全绿（含真 PG + 真 embedding）：1683 passed / 2 skipped / 9 deselected（live 默认排除），ruff + mypy 全绿。
+`bash scripts/check.sh` 全绿（含真 PG + 真 embedding）：1687 passed / 2 skipped / 9 deselected（live 默认排除），ruff + mypy 全绿。
 
 ## 已收口（当前有效；完整契约在对应文档，这里不重复）
 
