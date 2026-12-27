@@ -33,10 +33,10 @@
   `docs/process/v1.0.0-plan.md` → **对应 `docs/process/v1/Sx-<主题>.md`** → **对应 `docs/forAiDoc/<MODULE>.md`**；
   **`Sx` 已开写就必须读**，**`Sx` 没开写就看 §4 + §5 再说**。**不凭记忆 / 聊天记录判断**，**不确认不当成已定**，
   **找不到对应文档或有歧义就停下来问开发者**。
-- **重大功能开工前必须停下来告诉开发者，不是每个小改动都问**：不只是歧义；`WebUI`、`WebChat`、`memory`（AMS）、`character`、`GUI`（`S13`）、`S1-S14`、`Sx`、`S2/S8/S11`、`S10`、`decision`、`S5 inference`、`S9`、`S13`、`S14` 等**功能/模块/施工批次**实现前必须先读契约 + 说清计划 + **等开发者确认后再动手**；文档整顿不是开始功能实现；`Sx` 不代替拍板；**文档整顿 `open1/open2` 已完成 + `S1` 进行中（T6 已落地，只验收）**。
+- **重大功能开工前必须停下来告诉开发者，不是每个小改动都问**：不只是歧义；`WebUI`、`WebChat`、`memory`（AMS）、`character`、`GUI`（`S13`）、`S1-S14`、`Sx`、`S2/S8/S11`、`S10`、`decision`、`S5 inference`、`S9`、`S13`、`S14` 等**功能/模块/施工批次**实现前必须先读契约 + 说清计划 + **等开发者确认后再动手**；文档整顿不是开始功能实现；`Sx` 不代替拍板；**各批次的进度只记在 `PROGRESS.md`，本文件不记状态**。
   **不需要为 trivial 停**：纯事实查找、无争议文档清理 / no-increment / `PROGRESS/todolist` 对齐、小修小补、本地可撤销、跑测试/`check.sh`、`MEMORY` 功能不变的授权修改、已定 `S1-S14 order`、已拍 `menu`、已收 `SERVE` 等不重复打断；但仍不擅删/不绕过保护项/不替开发者拍板。
 - **不擅自删不认识的改动**：看到不理解的代码、文档、未提交改动，先问，不要当垃圾清掉。
-- 对话中称「开发者」；。
+- 对话中称「开发者」。
 - **极为建议：先消歧义、再商议、拍板后动手。** 需求有歧义时先列出歧义点问开发者，
   不要按自己的理解直接写文档或改代码；未定的事留作待定，不要替开发者做决定。
 - **运行时不改代码**：用户拿到分发包就该能直接跑，**不出现「你自己改个版本号 / 自己编译一下」这类要求**。
@@ -73,6 +73,8 @@
 | `uv run aris knowledge add\|list\|remove\|search\|reindex` | 知识库摄入与检索 |
 | `uv run aris llm list\|check\|test\|fetch\|missing` | 提供方与模型管理 / 缺失记录（只读） |
 | `uv run aris store info\|embed` | embedding 自检 / 试算 |
+| `uv run aris inference status\|hardware\|backends\|runtime\|load\|unload\|ps\|models` | 本地推理：后端 / 运行时 / 模型管理（探测类命令只读、不落盘） |
+| `uv run aris backup create\|list\|restore\|delete\|verify` | 备份与恢复（tar.zst + manifest；恢复是整体覆盖，先停服务） |
 | `uv run pytest [-q] [tests/test_x.py]` | 测试 |
 | `bash scripts/check.sh` | 本地全检：ruff check / format + mypy + pytest（提交前跑） |
 | `bash scripts/release.sh [--beta] <版本\|patch>` | 发版准备：切 `release/` 分支并 bump（只改文件，不推送） |
@@ -100,25 +102,31 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 | 路径 | 职责 |
 |---|---|
-| `src/aris/infra/` | 项目基础设施：`paths` 数据目录 / `settings` 启动配置 / `toml` 模块配置 / `modules` 模块开关 / `logging` / `branding`；不 import 业务模块 |
+| `src/aris/infra/` | 项目基础设施：`paths` 数据目录 / `settings` 启动配置 / `toml` 模块配置 / `profile` 配置档 / `config_items` 配置项元数据 / `modules` 模块开关 / `logging` / `branding`；不 import 业务模块 |
 | `src/aris/core/` | CMCB 总线（服务注册 + 事件 + 审计）、LLM 提供方抽象（fallback / 流式 / 工具调用） |
-| `src/aris/store/` | 存储基础设施：便携 PG + pgvector、embedding 抽象、迁移机制、向量检索 helper；不认识业务语义 |
-| `src/aris/knowledge/` | 知识库：外部资料的 RAG（摄入 / 分块 / 检索），本地 embedding（维度随模型，不定死 384；当前 Bekko，将要被 Granite R2 取代）；不做 skill，只经总线暴露；摄入走 CLI，agent 只给检索工具 |
+| `src/aris/store/` | 存储基础设施：便携 PG + pgvector、连接池、迁移机制、向量检索 helper、embedding 门面（转调 `inference`，本模块不算向量）；不认识业务语义 |
+| `src/aris/inference/` | 本地模型推理（不只为 embedding）：模型目录与下载、后端 / 运行时安装（独立 worker 环境）、加载调度；向量与文本计算都在这里，不进主进程 |
+| `src/aris/knowledge/` | 知识库：外部资料的 RAG（摄入 / 分块 / 检索）；向量经总线取自 `inference`（维度随模型，不定死）；不做 skill，只经总线暴露；摄入走 CLI，agent 只给检索工具 |
 | `src/aris/mcp/` | 通用 MCP 客户端：官方 `mcp` SDK + `<data>/config/mcp.toml` 驱动 transport；owner 线程 asyncio，同步总线服务（见 `docs/forAiDoc/MCP.md`） |
-| `src/aris/memory/` | Aris 的个人记忆（对外名 **AMS**，代码仍叫 memory）；v1 P4 开工；详见 `docs/forAiDoc/MEMORY.md` |
-| `src/aris/character/` | 角色载体：`<data>/characters/<cid>/`（`character.toml` + 世界观 / 关系 / 成长占位）；`cid` 创建时可手填、留空自动生成（12 位十六进制），**创建后不可改**；改名 / 改人设不影响 |
+| `src/aris/memory/` | Aris 的个人记忆（对外名 **AMS**，代码仍叫 memory）：事件抽取、事实与人物卡、两周记、大会话时间轴、注入四块；full（PG + pgvector）/ lite（SQLite）双后端；详见 `docs/forAiDoc/MEMORY.md` |
+| `src/aris/character/` | 角色载体：`<data>/characters/<cid>/`（`prompt.md` 人设 + `character.toml` + `notes.sqlite` 角色笔记）；`cid` 创建时可手填、留空自动生成（12 位十六进制），**创建后不可改**；改名 / 改人设不影响 |
 | `src/aris/behavior/` | 行为：工具注册表（含世代同步）、agent loop、内置工具、skills 系统；联网搜索是**引擎池**（`behavior/search/`：Bing 直连 / Tavily 含 keyless / Exa 经 mcp，见 `docs/forAiDoc/WEB-SEARCH.md`） |
-| `src/aris/chat/` | 文字对话 + TUI（`aris tui`，开发调试用） |
+| `src/aris/chat/` | 文字对话：会话状态机、入站队列与攒批、agent 轮次执行、历史落库；TUI（`aris tui`，开发调试用） |
+| `src/aris/platforms/` | 消息平台接入：入站管线（去重 / 门控 / 段头）、出站管理与别名簿、平台适配器（`adapters/matrix/`） |
+| `src/aris/backup/` | 备份与恢复（tar.zst + manifest，带版本与校验、可回滚） |
 | `src/aris/cli/` | CLI 组装根 / 入口（**独立顶层包，不放 `core/`、不做可开关 CMCB 模块**）：`parser.py` + `main.py` + `commands/*`；`aris.cli:main` |
 | `src/aris/serve/` | 启动编排：唯一组装根，按序拉起各模块；单向、非守护、不含 TUI（约束见 §6「CMCB」） |
-| `src/aris/webui/` | 管理后台：鉴权 / 仪表盘 / 审计 / 提供商 / 技能 / 配置 / 日志 / 知识库 |
-| `src/aris/voice/` | STT / TTS：TTS 已定 Edge TTS 起步（Azure 备选），STT 选型未定 |
+| `src/aris/config_registry.py` | 配置事实入口：按固定清单 import 各模块的配置声明（触发 `@config_file` 登记）并提供 `config.items`；只 import，不跑启动步骤、不连库 |
+| `src/aris/webui/` | 管理后台（Jinja SSR + Alpine.js）：鉴权 / 仪表盘 / 审计 / 连接与提供商 / 技能 / MCP / 配置 / 日志 / 知识库 / 记忆 / 历史 / 角色 / 备份 / 消息平台 / 本地模型 |
+| `src/aris/i18n/` + `src/aris/locales/` | 文案本地化：`t()` 取 `locales/<语言>/<域>.json`，`zh-CN` 兜底；新增用户可见文案走这里，不硬编码 |
+| `src/aris/voice/` | STT / TTS：占位（v1.0 不做）；TTS 已定 Edge TTS 起步（Azure 备选），STT 选型未定 |
 | `src/aris/autorun/` | 定时与主动任务（规划中，目录尚未创建） |
 | `src/aris/seed/config/` | 随包配置模板：首次启动幂等播种到 `<data>/config/`（只补缺失，不覆盖用户改动） |
-| `<data>/` | 运行时数据：`config/`（含密钥）`pgdata/` `state/` `knowledge/` `characters/` `skills/` `autorun/` `logs/` `models/` `pg/` `bin/`（不进 git） |
+| `webui/`（仓库根） | WebUI 前端工具链（UnoCSS + Alpine.js，pnpm）：只产出 `src/aris/webui/static/app.css`；产物入库，不装 Node 也能跑 |
+| `<data>/` | 运行时数据（不进 git）：**必须带** `config/`（含密钥）`pgdata/` `knowledge/` `characters/` `skills/` `autorun/`；其余运行期生成（`state/` `logs/` `memory/` `chat/` `backups/` 与可重建的 `models/` `runtime/` `pg/` `bin/`），分层清单见 `infra/paths.py` |
 | `docs/forAiDoc/` | 设计与契约文档（为什么这么设计、接口是什么） |
 | `docs/dev-flow.md` | 人类开发流程（分支 → 提交 → 合并 → 发版） |
-| `tests/` | pytest 用例与测试支持（`tests/support/` 提供 mock LLM / HTTP） |
+| `tests/` | pytest 用例与测试支持（`tests/support/` 提供 mock LLM / HTTP）；`tests/live/` 放需真模型的用例，默认不跑 |
 | `scripts/` | 本地检修与发版脚本（`check.sh` / `release-check.sh` / `release.sh` / `bump-version.sh` / `install-git-hooks.sh`） |
 | `changelogs/` | 历史版本变更记录归档（最新版本在根 `CHANGELOG.md`） |
 | `CHANGELOG.md` | 最新版本与未发布改动（`[Unreleased]` 置顶） |
@@ -142,8 +150,9 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - **重构态度**：核心 / 基础模块尽早重构；外围模块记账延后。能跑就不动，除非它开始阻碍开发或影响正确性。
 - **技术栈（已定，勿自行更改）**：Python 为主、C 辅助（性能敏感处）、必要时 TypeScript；
   pydantic-settings 配配置；loguru 记日志；pytest 写测试；ruff + mypy 做静态检查。
-- **加依赖**：用 `uv add`；重依赖进 dependency-group `embedding`（默认安装，
-  `uv sync --no-default-groups` 可要轻量环境）。
+- **加依赖**：用 `uv add`；主进程依赖保持轻量，推理 / 模型类重依赖不进 `[project.dependencies]`，
+  由 `inference` 的 worker 环境按需安装；默认依赖组只有 `dev`，`uv sync --no-default-groups` 即轻量环境。
+  锁什么 / 不锁什么见 `docs/forAiDoc/DEPENDENCIES.md`。
 - **对外文案**：项目显示名与仓库地址只在 `src/aris/infra/branding.py` 定义（模板经渲染上下文取
   `app_name` / `github_url`），新增用户可见文案同样收成常量。**生态名与产品名刻意区分**：
   GitHub 组织 `aris-project-ai` 代表生态，产品名为 `Aris Lyra`，组织不随产品改名。
@@ -177,14 +186,16 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
   **不设 `call_required()` 之类的双方法**：可选性边界由模块开关决定，不由调用点各自声明。
 - **事件**：`emit(event, payload)` / `subscribe(event, handler)`，同步执行；
   无订阅者时静默丢弃，单个订阅者异常不影响其他订阅者。
-  **现状**：只有 `mcp.tools_changed` 一个发布者、**没有总线订阅者**（WebUI 的 SSE 走自有 broker）；
-  首个真实订阅者随 memory / voice 落地，别把事件面当既有能力用。
+  **现状**：发布者有 `chat.turn_finished`（轮末维护窗口）、`system.freeze` / `system.thaw`（备份前后）、
+  `mcp.tools_changed`、`audit.event`；总线订阅者只有 memory（听 `chat.turn_finished`）；
+  WebUI 的 SSE 走自有 broker，不经总线事件。事件面是点到点使用，别把它当通用能力铺开。
 - **审计**：每次 `call` / `emit` 记一条流水（`audit.recent` / `audit.summary` 本身也是总线服务），
   审计失败不影响业务调用。
 - **不走总线的边界**：对象构造 / 依赖注入、同模块内部调用、纯类型引用（如 `Message`）、CLI 组装根。
 - **serve 是启动器，不是库**：任何模块不得 import `serve`（`cli` 入口与测试除外）；运行期单例（engine / registry / runtime）归 `behavior/runtime.py`。
 - **import 边界有守门**：`tests/test_import_boundaries.py`（AST 扫绝对 + 相对 import）禁止**跨业务模块直接 import**，
-  放行 `core` / `infra` / 组装根 `cli` / `serve` / **迁移登记** / **运行时依赖注入**（`chat → behavior`）；
+  放行 `core` / `infra` / 组装根 `cli` / `serve` / `config_registry` / **迁移登记** / **运行时依赖注入**（`chat → behavior`）；
+  同一文件还把每条相对导入**真实解析**一遍（层级写错没有静态检查能拦，见 §11）。
   `scripts/check.sh` 的 `pytest` 已包含。**不扩 mypy 范围**。
 - **依赖声明与核验**：各模块声明自己的 `REQUIRED_SERVICES`，由 `serve` 的 `services` 步骤
   （required）统一核验；`serve.assemble()` 是**唯一**的 import 触发点，别在别处 import 所有者模块。
@@ -241,7 +252,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | `<data>/config/settings.toml` | 启动级参数（`[settings]` 表，非密钥） | 键映射成 `ARIS_<KEY>`，再由 pydantic-settings 读（`src/aris/infra/settings.py`） |
 | `<data>/config/secrets.toml` | 密钥：按用途分组（`[llm.deepseek] api_key`、`[platform.main] access_token`、`[webui] password_hash`） | `secret()` / `has_secret()`（`src/aris/infra/settings.py`）；`--secrets-overlay` 可临时叠加 |
 | `<data>/config/providers.toml` | LLM 提供方：base_url、api_format、超时、模型 | `src/aris/core/llm/config.py`；`ARIS_LLM_PROVIDERS_FILE` 可覆盖路径 |
-| `<data>/config/<module>.toml` | 各模块可调参数（chat / search / logging / serve / knowledge / mcp / store / webui / audit / notify / decision） | `src/aris/infra/toml.py` |
+| `<data>/config/<module>.toml` | 各模块可调参数（清单看 `aris config list`；随档 / 全局分流见 `docs/forAiDoc/CONFIG.md`） | `src/aris/infra/toml.py`；配置项元数据在 `src/aris/infra/config_items.py` |
 | `<data>/config/modules.toml` | 模块开关（`[modules]`） | `aris modules` / serve 装配 |
 
 - 优先级：代码内 dataclass 默认值 < 种子模板 < `<data>/config/*.toml` < 进程环境变量。
@@ -284,11 +295,11 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 |---|---|
 | 新的跨模块能力 | 在模块 `register()` 里 `provide` 服务（清单用 `aris services list` 查，文档不再列服务表） |
 | 新的内置工具 | `behavior/tools/<name>.py`（提供 `register(registry)`）+ 在 `tools/__init__.py` 汇总注册 |
-| 业务模块的 agent 工具 | 壳声明在**能力归属模块**：模块内 `tools.py` 构造 `ToolSpec`（`core/tools.py`），`register()` 里 `provide("<模块>.ai_tools", tool_specs)`；behavior 装配时探询收编，behavior / serve 零改动。工具 fn 不 provide 成总线服务。`ToolSpec` 除 `name/description/parameters/fn/owner/needs_context/enabled` 外**契约已定加** `concurrency_safe`（可选，不写不可并行）/ `read_only` / `timeout_s` / `max_result_chars`（S7 落地）；统一 `ToolResult`；默认串行 + 并行实验性 `tool_call_concurrency`；**eager** `chat.toml eager`（`wait|native|auto|manual`，默认 `native`）；不加确认/破坏性/幂等/任务/排他；契约 §3.9。**文案不做人味**（不拟人、无第一人称）：只有 HTTP 报错给映射成「限流 / 鉴权失败」等人话 |
-| 新的数据库表 | `store/migrate.py` 的 `register([Migration(...)])`：owner 内 version 递增，历史迁移不许改写 |
-| 新的可调参数 | 模块 dataclass 默认值 + `<data>/config/<module>.toml`（模板进 `src/aris/seed/config/`）+ `CONFIG.md`；密钥不进来 |
-| 新的 CLI 子命令 | `cli/commands/<域>.py` 的 subparsers（含 `-h` 文案；`--version` / `--help` 在 `cli/parser.py`） |
-| 新的模块 | `serve/__init__.py` 的 `assemble()` 加 import + `serve/steps.py` 加步骤 + 声明 `REQUIRED_SERVICES` |
+| 业务模块的 agent 工具 | 壳声明在**能力归属模块**：模块内 `tools.py` 构造 `ToolSpec`（`core/tools.py`），`register()` 里 `provide("<模块>.ai_tools", tool_specs)`；behavior 装配时探询收编，behavior / serve 零改动。工具 fn 不 provide 成总线服务。`ToolSpec` 除 `name/description/parameters/fn/owner/needs_context/enabled` 外**契约已定加** `concurrency_safe`（可选，不写不可并行）/ `read_only` / `timeout_s` / `max_result_chars`（均已落地）；统一 `ToolResult`；默认串行 + 并行实验性 `tool_call_concurrency`；**eager** `chat.toml eager`（`wait|native|auto|manual`，默认 `native`）；不加确认/破坏性/幂等/任务/排他；契约 §3.9。**文案不做人味**（不拟人、无第一人称）：只有 HTTP 报错给映射成「限流 / 鉴权失败」等人话 |
+| 新的数据库表 | owner 模块自己的 `migrations.py`（`register([Migration(...)])`）：owner 内 version 递增，历史迁移不许改写；备份的库版本常量由守卫测试对照全部 owner，漏改会红 |
+| 新的可调参数 | 模块配置 dataclass 加字段（`Annotated` 元数据）+ `<data>/config/<module>.toml`（模板进 `src/aris/seed/config/`）；新配置类在 `src/aris/config_registry.py` 登记（随档 / 全局）；密钥不进来 |
+| 新的 CLI 子命令 | `cli/commands/<域>.py` 的 subparsers（含 `-h` 文案；`--version` / `--help` 在 `cli/parser.py`）；用户可见文案进 `locales/` |
+| 新的模块 | `infra/modules.py` 登记 `ModuleSpec`（开关 / 服务前缀 / `needs`）+ `serve/__init__.py` 的 `assemble()` 加 import + `serve/steps.py` 加步骤 + 声明 `REQUIRED_SERVICES` |
 | WebUI 页面 | `webui/routes/` + `webui/templates/` + `webui/static/`；路由一律走 `core.call` |
 
 ## 7. 验证
@@ -300,8 +311,11 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - **开发闭环**：改代码 → 跑测试 / 起服务实测 → 更新文档（契约变化写模块文档，状态变化写
   `PROGRESS.md`）→ 提交。
 - **测试细节**：用例在 `tests/`；`tests/support/` 提供 mock LLM / mock HTTP；
-  `tests/conftest.py` 会调用 `serve.assemble()` 注册全部服务。依赖真库的用例在 PG 未运行时自动 skip，
-  跑全量前先 `aris db start`。单跑一个文件：`uv run pytest tests/test_xxx.py -q`。
+  `tests/conftest.py` 会调用 `serve.assemble()` 注册全部服务。依赖真库的用例（marker `pg`）在 PG 未运行时自动 skip，
+  跑全量前先 `aris db start`；依赖 embedding 的用例（marker `embedding`）只在**没配置**时 skip
+  （模块关闭 / 运行时未装 / 模型未下载）——配置了却算不出向量直接失败，不静默跳过；
+  集成档用 `ARIS_REQUIRE_PG=1` / `ARIS_REQUIRE_EMBEDDING=1` 要求「缺了就失败」。
+  单跑一个文件：`uv run pytest tests/test_xxx.py -q`。
 
 ## 8. Git 流程
 
@@ -310,7 +324,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
   随后删除本地与远程 feature 分支（远程操作由开发者执行）。日常开发不直接碰 main。
 - **`main` 只进发布**：正式版从 `release/vX.Y.Z`、beta 从 `release/beta-vX.Y.Z` 向上游 `main`
   开 PR（`--no-ff` 合并）并打 tag，合并后 `main` 再回合并 `develop`；发版 PR 用原生 auto-merge
-  （检查全绿自动合并）。**合并后同步回 fork**：`git fetch upstream && git switch develop && git pull upstream develop && git push origin develop`。
+  （检查全绿自动合并）。**`develop` 不得直接合并进 `main`**（不发版的合并一律不做，v1.0.0 特批也不含这一条）。
+  **合并后同步回 fork**：`git fetch upstream && git switch develop && git pull upstream develop && git push origin develop`。
   完整流程与自查见 `docs/dev-flow.md` §6。
 - `oldWish` 已迁出主仓库（独立仓库在 `tmp/oldWish`，带完整历史）；主仓库不再保留该分支。
 - **提交信息**：`<type>(<scope>): 简短中文描述`，type 取
@@ -330,7 +345,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
   **`v1.0.0` 正式版本发布前必须停下来告诉开发者**；**`v1.0.0` 发版操作本身需要使用 PR**（`release/v1.0.0 → main` + tag + main→develop + 合并回 fork + 同步）。
   范围：**仅 v1.0.0 开发期间**，到 v1.0.0 发布为止；**v1.0.0 正式发布那一刻停**。
 - **不绕过推送限制**：不得用改动 ssh 配置、替换 remote、伪造 token 等手段绕过 push / 分支保护；**不 `git push --force` / 不强推**；
-  **不直接推 `main` 绕过 `release/vX.Y.Z` + PR**（除 v1.0.0 特批口径另议）；遇到推送受限就停下来告诉开发者；
+  **不直接推 `main` 绕过 `release/vX.Y.Z` + PR**；遇到推送受限就停下来告诉开发者；
   **不删除 / 不覆盖不认识的改动。**
 - 版本号攒到**阶段性发布**再 bump，不要为了「有进展」频繁 bump；**每个功能只做一遍**（见 `docs/process/v1.0.0-plan.md` §5.2.1 防返工）。
 - **「跨越」横跨多个小版本 + AI 发版**：**v1.0.0 开发期间 AI 自主发版（特批），不要求每个小版本都由开发者指挥。**
@@ -397,7 +412,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | 跨模块通讯总线 CMCB | `docs/forAiDoc/CMCB.md` |
 | 配置体系 | `docs/forAiDoc/CONFIG.md` |
 | 启动编排 `serve/` | `docs/forAiDoc/SERVE.md` |
-| 记忆系统（AMS） | `docs/forAiDoc/MEMORY.md` + `docs/process/v1.0.0-plan.md` §4.7 + `docs/process/v1/S10-*.md`（未开工）；**AI 改 `MEMORY.md` 需开发者批准** |
+| 记忆系统（AMS） | `docs/forAiDoc/MEMORY.md` + `docs/process/v1.0.0-plan.md` §4.7 + `docs/process/v1/S10-memory-character.md`；**AI 改 `MEMORY.md` 需开发者批准** |
 | **决策模型（门控）** | `docs/process/v1.0.0-plan.md` §4.12——**决策模型不是 LLM，是单独一类（`decision provider`），不是对话模型/主模型，不是小模型兜底，不是 `openai_chat`/`openai_responses`/`anthropic_messages`，不是 `llm_error_mode`，不是 `thinking`，不是 `openai_live`/`full_duplex`**；**与 LLM 提供商同一套基础设施但独立类型**；输出概率分布而非文本、**不生成文本、不调工具、不流式、不 fallback 到 LLM、不与 chat fallback 混**；`/v1/systemone`（TypeSafe / HF Transformers / llama.cpp decision GGUF）与 OpenAI Decisions 两套协议；**`api_format systemone/openai_decisions/local` + `decision.model` `provider/model`；不是 `default_model`；不是 `fallback_models`；不参与 `memory`/`chat`**；**本地决策模型 = Aris 托管、暂不推荐具体模型**；任何功能不得以「存在决策模型」为前提。**动这块之前必须先读该节，不要把它当成小模型或聊天补全** |
 | 知识库 | `docs/forAiDoc/KNOWLEDGE-BASE.md` |
 | 通用 MCP 客户端 | `docs/forAiDoc/MCP.md` |
@@ -406,15 +421,15 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | WebUI 管理后台 | `docs/forAiDoc/WEBUI.md` |
 | 可迁移性 / 单一会话 | `docs/forAiDoc/PORTABILITY-AND-SINGLE-SESSION.md` |
 | **v1.0 施工总纲与验收（施工入口，v1 construction master）** | `docs/process/v1.0.0-plan.md` |
-| **当前 `Sx` 施工文档（每批开工前必读）** | `docs/process/v1/Sx-<主题>.md`（`S1-foundation.md` / `S5-local-inference.md` / `S7-llm-connection.md` / `S13-packaging.md`；未开工看 §4/§5；**动模块前先读对应 `Sx`**） |
+| **当前 `Sx` 施工文档（每批开工前必读）** | `docs/process/v1/Sx-<主题>.md`，S1–S14 均已开写，状态看各文档头部与 `PROGRESS.md`；**动模块前先读对应 `Sx`**。按主题找：基础 / S1，WebUI 外壳 / S2 + S5.5，备份 / S3，配置档 / S4，本地推理与连接池 / S5（S5a、S5b），会话与消息内容模型 / S6，LLM 连接 / S7，设置页 / S8，消息平台 / S9，记忆与角色 / S10，WebChat · 决策 · autorun / S11，知识库二期与 skills / S12，打包 / S13，i18n 与公开 / S14 |
 | 当前状态与下一步 | `PROGRESS.md` |
 | 待办与阶段计划（唯一真相源） | `todolist.md` |
 | 当前阶段施工文档（过程性） | `docs/process/`（阶段结束后移入 `docs/archive/`） |
 | 项目蓝图 | `docs/forAiDoc/Aris-Lyra.md` |
-| embedding（`store/` 侧） | `docs/forAiDoc/EMBEDDING.md` |
+| embedding（`store/` 门面侧） | `docs/forAiDoc/EMBEDDING.md` |
 | **依赖版本管理（锁什么 / 不锁什么）** | `docs/forAiDoc/DEPENDENCIES.md` |
-| **本地模型 / `inference` / 本地推理 / 本地 embedding** | `docs/process/v1/S5-local-inference.md` + `docs/forAiDoc/EMBEDDING.md` + `docs/process/v1.0.0-plan.md` §4.6 / §4.29 + §3.8 组件清单；**`inference` 不是只为 embedding**；**当前 Bekko，将要被 Granite R2 `granite-embedding-97m-multilingual-r2` 取代，不锁死单一模型；不定死 384；`Bekko provider 退役`→`inference`；`S1`/`S5` 对齐** |
-| **CLI 拆分** | `docs/process/v1.0.0-plan.md` §5.2 + `todolist` + `AGENTS` §4/§6（`aris/cli/`）；**CLI 组装根，不做可开关模块** |
+| **本地模型 / `inference` / 本地推理 / 本地 embedding** | `docs/process/v1/S5-local-inference.md` + `docs/process/v1/S5b-inference.md` + `docs/forAiDoc/EMBEDDING.md` + `docs/process/v1.0.0-plan.md` §4.6 / §4.29 + §3.8 组件清单；**`inference` 不是只为 embedding**；向量计算全在 `inference` 的 worker；推荐 `granite-embedding-97m-multilingual-r2`，不锁死单一模型、不定死维度（模型的属性不写死，见 §6） |
+| **CLI 拆分** | `docs/process/v1.0.0-plan.md` §5.2 + §4/§6（`aris/cli/`）；**CLI 组装根，不做可开关模块** |
 
 ### 文档规范（`docs/forAiDoc/`）
 
@@ -490,7 +505,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 ### 依赖 / 打包
 
-- torch 与 torchvision 必须同锁 `pytorch-cpu` 源，否则 torchvision 装成 CUDA wheel。
+- 主进程不依赖 torch / onnxruntime 这类重依赖：推理包装进 `inference` 的 worker 环境（Python 3.13），
+  没有 cp315 wheel 的包进不了主进程环境，别往 `[project.dependencies]` 里加。
 - 缓存与 HOME 要收进 `<data>/`（`MAMBA_ROOT_PREFIX` / `CONDA_PKGS_DIRS` / `XDG_CACHE_HOME` / `HF_HOME`）。
 - 只读 `~/.cache` 的环境给 uv 加 `UV_CACHE_DIR=$PWD/data/.uv-cache`。
 - KDE Baloo 默认索引整个 `$HOME`，批量下载后可能吃满内存；本机已关闭内容索引
@@ -503,6 +519,9 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 ### 命名 / 导入
 
 - 函数与模块同名会被包重导出遮蔽（`bootstrap()` vs `bootstrap.py`）→ 函数改名 `bootstrap_env`。
+- 相对导入按**所在包**起算（N 个点 = 往上 N-1 层），不按模块全名猜：`aris/platforms/adapters/matrix/sync.py` 里
+  `from ...dedup` 指向 `aris.platforms.dedup`，多写一个点就成了不存在的 `aris.dedup`；ruff 不解析导入、
+  mypy 只查 `core` + `store`，要到运行才炸——靠 `tests/test_import_boundaries.py` 逐条真实解析来拦。
 - 可关模块的 `__init__.py` 不 `provide()` / 不 import 迁移；注册收进 `register()`，否则
   `load_all()` 会把关闭模块的服务 / 迁移带进来。
 

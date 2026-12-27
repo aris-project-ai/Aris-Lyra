@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="COPYING"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-76bad9" alt="License"></a>
-  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.14%2B-blue" alt="Python"></a>
+  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.15%2B-blue" alt="Python"></a>
 </p>
 
 > ## 当前 `0.8.0`（`alpha-v0.8.0`；上一个正式版 `0.4.5.1`；`v1.0.0` 「跨越」施工）
@@ -19,7 +19,7 @@
 
 ## 快速开始
 
-环境要求：Python >= 3.14、uv（Python 由 uv 自动准备，不需要手动安装）
+环境要求：Python >= 3.15、uv（Python 由 uv 自动准备，不需要手动安装）
 
 ### 启动
 ``` bash
@@ -64,7 +64,7 @@ aris web                      # 仅启动 WebUI
 - `<data>/models/` —— 本地 embedding 模型
 - `<data>/logs/` `<data>/state/` —— 日志与运行时状态
 
-备份只需把 `<data>/` 整个拷到新位置（配置、密钥、数据库、模型都在里面）；新机 `git clone` 后覆盖 `<data>/` 再 `uv run aris serve` 即可。
+正式备份用 `uv run aris backup create`（带版本与校验，恢复用 `aris backup restore`）；也可把 `<data>/` 整个拷到新位置（配置、密钥、数据库、模型都在里面）；新机 `git clone` 后覆盖 `<data>/` 再 `uv run aris serve` 即可。
 
 ## 文档与参与
 
