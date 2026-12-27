@@ -1,11 +1,10 @@
 # Aris WebUI（Dashboard + WebChat）
 
 > 状态：契约
-> 代码入口：`src/aris/webui/`（当前实现 = 旧 v3；`aris web`）
+> 代码入口：`src/aris/webui/`（`aris web`）
 > 事实查看：`aris web`、`aris doctor`、`aris serve`、`aris modules list|status`、`aris config list|show`、`aris services list`、`aris info`
 > 契约真相在 `docs/process/v1.0.0-plan.md` §4.1 + §3.3 + §4.27 + §4.4 + §4.26 + `docs/process/v1.0.0-plan.md`（CLI 拆分 `S1`）+
-> `todolist.md` 49/50；本文只收 WebUI 专属约束 + 当前实现，**不重复 §4.1**；**当前代码 vs 目标 v1.0 / `S2`/`S8`/`S11` 待做分清**；
-> **不写 service/config 表/文件名清单；v1.x 文档重置之前本文件不完全可信。**
+> 本文只收 WebUI 专属约束，**不重复 §4.1**；**不写 service/config 表/文件名清单**。
 
 ## 1. 定位与边界
 
@@ -97,13 +96,13 @@
 
 ## 7. CLI 拆分 + 共享底层 + `<data>`
 
-- **CLI 拆分** `aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块；`parser/main/commands/*`；`--version`(唯一源 `__version__`)+`--help`；`aris.cli:main`；**S1 后纯搬运**；`arisl/arisl-gui`；**`aris web` → `cli/commands/*`**。
+- **CLI 拆分** `aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块；`parser/main/commands/*`；`--version`(唯一源 `__version__`)+`--help`；`aris.cli:main`；**`aris web` → `cli/commands/*`**。
 - **「CLI 拆分」vs「不为复用改 CLI→共享底层」分开**：拆包 + **共享底层函数**（`load_providers`/`fetch.*`/`audit.*`/`core.call`），**不为 WebUI 改 CLI**。
 - **`<data>`**，不写 `data/`；运行时数据不进 git；`assets/`（项目根图标/横幅）不是 `<data>`；`tmp/` 项目根参考不进 `<data>`。
 
 ## 8. 当前实现 vs 待做
 
 - **已实现**：Jinja SSR 外壳（三段式 / 折叠轨 / 手机抽屉）；`Dashboard | Chat` 分段；侧栏导航分组；主题与强调色（`ui.json`）；`_state_*.html` 三态；providers / skills / config / logs / audit / knowledge / history / memory / characters / backup / password / about 页面；SSE（日志、审计）；密码鉴权；`core.call` 全部走总线；**`S5.5` 已把样式层换成 UnoCSS**。
-- **骨架页（S5.5 建，未接数据）**：`/local-models`（S8 接 `inference.page.overview`）、`/mcp`（接 `mcp.tools` 总线服务）。只渲染空列表 + 空态，**不编造假数据**。
-- **待做**：WebChat 全部（S11）；报错文案四态（S9）；设置页完整（S8）；`secrets.toml` 迁移收口（已成）；角色侧栏数据（S11）。
+- **骨架页（未接数据）**：`/local-models`（待接 `inference.page.overview`）、`/mcp`（待接 `mcp.tools` 总线服务）；只渲染空列表 + 空态，不编造假数据。
+- **待做**：WebChat 全部（S11）；角色侧栏数据（S11）。
 - **不建 `/models` 页**：提供商页已含「允许模型列表 / 联网模型列表」，同一份事实不设两处；**`S5.5` 已删该死链**。

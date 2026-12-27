@@ -2,7 +2,7 @@
 
 > 状态：契约（v1.0 施工输入）
 > 代码入口：`src/aris/memory/`
-> 事实查看：`aris memory list`（规划中）
+> 事实查看：`aris memory list`
 
 ## 0. 定位
 

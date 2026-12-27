@@ -1,5 +1,9 @@
 # MCP 模块契约（`src/aris/mcp/`）
 
+> 状态：契约
+> 代码入口：`src/aris/mcp/`
+> 事实查看：`aris services list`、`aris config show`
+
 > 通用 MCP 客户端：一个客户端接所有 server，官方 `mcp` SDK + 配置驱动 transport。
 > 形状调研自 AstrBot / deepseek-harness / opencode——三家都是「一个通用客户端 +
 > 配置驱动 transport」，不为单个端点手写适配。

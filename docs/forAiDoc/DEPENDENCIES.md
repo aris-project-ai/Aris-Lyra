@@ -1,7 +1,7 @@
 # 依赖版本管理策略
 
 > 状态：契约
-> 适用范围：主进程依赖（`pyproject.toml` + `uv.lock`）与本地推理 worker 依赖
+> 代码入口：`pyproject.toml`、`<data>/runtime/`
 > 事实查看：`uv tree`、`uv lock --dry-run`、worker 的 `runtime.json`
 
 ## 1. 为什么要分层
@@ -23,7 +23,7 @@
 - `requires-python = ">=3.15"`；升级 Python 版本时同步改 CI 与 `.python-version`。
 - **重依赖不进主进程**：`onnxruntime` / `openvino` / `torch` / `sentence-transformers` 一律不在
   `[project.dependencies]` 里；需要它们的地方走 worker（见 §3）。
-  `embedding-legacy` 组只为「Python 3.14 及以下临时跑主进程推理」保留，默认不装，**不再往里加功能**。
+  默认依赖组只有 `dev`，`uv sync --no-default-groups` 即轻量环境。
 
 ## 3. AI 推理依赖（worker，不锁精确版本）
 

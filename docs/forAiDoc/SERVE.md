@@ -1,8 +1,8 @@
 # serve 模块 —— 启动编排（`aris serve`）
 
-> **状态：方案定案 + 首期已实现（2026-09-19）。**
-> 本文是 serve 的唯一权威设计；商讨结论逐条落在下面；**不 no-increment；当前 `S1` 已定 + `v1.x` 另列**。
-> 首期实现范围见 §10「实现次序」（步骤 1–2 已完成，3–5 待做）。
+> 状态：契约
+> 代码入口：`src/aris/serve/`
+> 事实查看：`aris serve --dry-run`、`aris services list`、`aris doctor`
 
 ## 1. 定位与边界（定案）
 
@@ -91,7 +91,7 @@ aris serve v1.0.0  data=…/data  pid=12345
   serve 启动完就退出，此时**不执行收尾停止**——否则「起了又立刻停」等于白折腾，
   `aris serve --only store.db` 这种用法也会彻底没用。日志会说明库保持运行。
 
-#### 换机与启动幂等（D14，2026-10-01 M0 落地）
+#### 换机与启动幂等
 
 换机 = 新机 `git clone` → 拷 `<data>/` → `uv run aris serve`。四个缺口依次在这条路径上处理
 （实现全在 `store/pgenv.py` + `store/bootstrap.py`，不落任何"已验证状态"进库）：
@@ -116,7 +116,7 @@ aris serve v1.0.0  data=…/data  pid=12345
 - 开关：`preload_embedding`（配置 + `--no-preload`），默认开。首次下载模型
   2–3 分钟进度**尽力而为最简单百分比 + 阶段，不假造精确**。
 
-### 单实例：内核文件锁（2026-11-22 改定）
+### 单实例：内核文件锁
 
 - **仲裁范围是 `<data>`，不是整台机器**：不同 `ARIS_DATA_DIR` 的实例互不影响；同一 `<data>`
   只有一个主写者，避免 Matrix `/sync` 互踩、会话双写与维护任务重复执行。
@@ -285,7 +285,7 @@ serve 只管「启不启」。
   启动动作）、编排（选步骤 / 依赖闭包 / 失败分级 / 清单 / 收尾）
 - `core.bus.services()`：列出已注册服务（清单与自检用）
 - store 侧新增 `store.start` / `store.stop` / `store.db_status` / `store.embed_preload`
-  / `store.embed_status`，以及 `LocalBekkoProvider.warmup()`
+  / `store.embed_status`，以及 `inference.embed` 的预热
 - knowledge 侧新增 `knowledge.start`；webui 侧新增 `webui.probe` / `webui.start` 与
   `port_in_use()`（`aris web` 也走同一道端口探测）
 - CLI 新增 `aris serve [--only] [--skip] [--dry-run]`；并把 serve / web 的控制台日志

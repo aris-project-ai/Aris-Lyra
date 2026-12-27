@@ -1,6 +1,9 @@
 # v1.0 两条硬目标：可迁移性 + 单一会话原则
 
-> 2026-09-28 商讨定案（补充 D14/D15 的后续结论已并入本文）。
+> 状态：契约
+> 代码入口：`src/aris/infra/paths.py`、`src/aris/chat/`
+> 事实查看：`aris info`、`aris backup --help`
+
 > 这两条是**更新目标（v1.0 必须满足）**，不是"以后再说"——凡与它们冲突的既有设计，
 > 实现时以本文为准。
 
@@ -109,7 +112,7 @@
 | `WEBUI.md` 会话模型（D2 修订版） | 补：小会话可**跨天**存在（空闲上限默认 1 天），"一段连续对话"属大会话 |
 | `ChatSession`（CLI 每次新建） | 改为**取最新小会话续用**；无则新建 |
 | `memory_sessions` 表 | 补 `scene` / `channel` / `last_active_at`（空闲上限判定用） |
-| `memory_messages` 表 | 改为语义块 `memory_chunks`：逐条原文归 `chat_messages`，`source` / `speaker` / `kind` 也在那边（2026-11-13 定） |
+| `memory_messages` 表 | 改为语义块 `memory_chunks`：逐条原文归 `chat_messages`，`source` / `speaker` / `kind` 也在那边 |
 | D11 autorun | 补：主动任务类带 `kind=system` 进当前会话；内部维护类走系统场合 |
 | `aris doctor` | 补「迁移自检」项 |
 | `<data>/config/chat.toml` | 补 `channels.*`（场合风格）与 `session_cooldown_days` |

@@ -71,7 +71,7 @@ _search_config = load_config(SearchConfig(), "search.toml")
 - `needs` 只决定启动顺序与 `--only` 闭包，不再「依赖失败就跳过依赖方」。
 - 每个模块都必须能单独运行（功能可以残缺），见 `AGENTS.md` §6 与 `SERVE.md` §5。
 
-## 收口原则（2026-08-12 定案，2026-10 沿用）
+## 收口原则
 
 - **枚举 → 代码内 `StrEnum`**（逻辑类型，不进配置）：`MessageRole` / `LoopEventType` /
   `TransportKind` / `ApiFormat` / `FinishReason` / `WebSearchResultType` / `AuditKind`。
