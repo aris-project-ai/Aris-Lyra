@@ -73,13 +73,29 @@ def _cmd_db(args: argparse.Namespace) -> int:
 
     if action == "start":
         from aris.store import align_user, choose_port
+        from aris.store.bootstrap import ensure_database, pgvector_outdated, upgrade_pgvector
 
+        # pgvector 的版本钉变了：趁实例没起来就地重新编译，起库后把库里的扩展版本也跟上
+        upgraded = False
+        if pgvector_outdated(env) is not None and not is_running(env):
+            try:
+                upgrade_pgvector(env)
+            except BootstrapError as e:
+                print(t("cli.web.error", error=e))
+                return 1
+            upgraded = True
         env = choose_port(env)  # 端口被占则换一个可用端口（不写配置）
         started = start(env)
         try:
             env = align_user(env)  # 换机后角色名可能与宿主用户名不同，在线复核并写标记
         except BootstrapError as e:
             print(t("cli.db.role_probe_failed", error=e))
+        if upgraded:
+            try:
+                ensure_database(env)  # 把库里的 vector 扩展升到刚装好的版本
+            except BootstrapError as e:
+                print(t("cli.web.error", error=e))
+                return 1
         print(
             t("cli.db.started", port=env.port, user=env.user)
             if started

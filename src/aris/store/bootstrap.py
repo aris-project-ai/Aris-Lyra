@@ -127,15 +127,6 @@ def ensure_micromamba(env: PgEnv) -> Path:
     return dest
 
 
-def _pgvector_installed(prefix: Path) -> bool:
-    """该环境里有没有装好的 pgvector 扩展（以 `vector.control` 为准）。
-
-    用于「源码编译」路径：扩展由 `make install` 直接放进环境，此时不该再让
-    conda 去解一个可能不存在的包。
-    """
-    return (prefix / "share" / "extension" / "vector.control").is_file()
-
-
 def _conda_install(env: PgEnv, mamba: Path, *, packages: list[str]) -> None:
     """在 `env.prefix` 里装 conda 包（create 或 install 由环境是否存在决定）。
 
@@ -168,21 +159,20 @@ def _conda_install(env: PgEnv, mamba: Path, *, packages: list[str]) -> None:
 
 
 def ensure_pg_env(env: PgEnv, mamba: Path) -> None:
-    """确保 conda 环境内已装 postgresql + pgvector（已装则跳过）。
+    """确保 conda 环境内已装 postgresql + pgvector，且 pgvector 与清单钉的版本一致。
 
-    **pgvector 不进 conda 依赖**（2026-12-08 定）：上游渠道的它落后于发行版，
-    而它的版本必须跟 PG 主版本配套。改成「conda 只装 PG + 服务端头文件，
-    pgvector 由本函数从源码 `make install` 进同一个环境」——两条路径都归这里管，
-    版本不一致时一眼能看出来。
+    **pgvector 不进 conda 依赖**：上游渠道的它落后于发行版，而它的版本必须跟 PG 主版本配套。
+    conda 只装 PG + 服务端头文件，pgvector 由 `install_pgvector_from_source()` 源码编译进
+    同一个环境——首装与升级两条路径都归这里管，版本不一致时一眼能看出来。
 
     三种情况：
 
-    1. `bin/postgres` 与 `vector.control` 都在 → 直接返回；
-    2. `bin/postgres` 在但扩展不在 → 只补编译安装；
+    1. `bin/postgres` 在，且 pgvector 已是清单版本 → 直接返回；
+    2. `bin/postgres` 在但扩展缺失或版本落后 → 只补编译安装；
     3. 都没有 → conda 装 PG，再编译安装扩展。
     """
     has_pg = (env.prefix / "bin" / "postgres").exists()
-    if has_pg and _pgvector_installed(env.prefix):
+    if has_pg and _pgvector_extension_version(env.prefix) == PGVECTOR.version:
         return
     if not has_pg:
         logger.info(f"安装 PostgreSQL {POSTGRESQL.version} 到 {env.prefix}（首次约 40MB）...")
@@ -194,9 +184,35 @@ def ensure_pg_env(env: PgEnv, mamba: Path) -> None:
         if not (env.prefix / "bin" / "postgres").exists():
             raise BootstrapError(f"conda 安装 PostgreSQL 后仍找不到 {env.prefix}/bin/postgres")
     install_pgvector_from_source(env)
-    if not _pgvector_installed(env.prefix):
-        raise BootstrapError(f"pgvector {PGVECTOR.version} 编译安装后仍找不到 vector.control")
-    # 先只装 PostgreSQL：pgvector 由 _conda_install 单独处理——
+    if _pgvector_extension_version(env.prefix) != PGVECTOR.version:
+        raise BootstrapError(
+            f"pgvector {PGVECTOR.version} 编译安装后仍找不到对应版本的 vector.control"
+        )
+
+
+def pgvector_outdated(env: PgEnv) -> str | None:
+    """便携实例里的 pgvector 与清单版本不一致时返回已装版本（扩展没装给空串）。
+
+    版本一致、PG 本体没装、或不是便携实例时返回 None。
+    """
+    if env.source is not PgSource.PROJECT or not (env.prefix / "bin" / "postgres").exists():
+        return None
+    installed = _pgvector_extension_version(env.prefix)
+    return None if installed == PGVECTOR.version else (installed or "")
+
+
+def upgrade_pgvector(env: PgEnv) -> None:
+    """把便携实例里的 pgvector 更新到清单版本（源码编译；已是该版本则无操作）。
+
+    **只能在实例停止时调用**：`make install` 会替换 `vector.so`，运行中的实例与新起的
+    连接会各加载一个版本。调用方负责保证实例已停；装完由 `ensure_database()` 把库里的
+    扩展版本跟上（`ALTER EXTENSION vector UPDATE`）。
+    """
+    outdated = pgvector_outdated(env)
+    if outdated is None:
+        return
+    logger.info(f"升级 pgvector {outdated or '未装'} → {PGVECTOR.version}（源码编译，约 30 秒）...")
+    ensure_pg_env(env, mamba_path(env))
 
 
 def _pgvector_extension_version(prefix: Path) -> str | None:
@@ -213,13 +229,13 @@ def _pgvector_extension_version(prefix: Path) -> str | None:
 def install_pgvector_from_source(env: PgEnv) -> None:
     """从源码编译并安装 pgvector 到 `env.prefix`（幂等：已装同版本则跳过）。
 
-    **为什么不用二进制包**：上游仓库的 pgvector 发布早于二进制渠道（0.8.7 尚未打包），
-    而它的版本必须与 PG 主版本配套（0.8.6 的 libpq 约束 `<19.0a0` 直接排除 PG 19）。
-    自己编译只依赖 PG 的 `pg_config` 与系统编译器，不受 conda 发布节奏牵制。
+    **为什么不用二进制包**：上游仓库的 pgvector 发布早于二进制渠道（1.0.0 尚未打包），
+    而它的版本必须与 PG 主版本配套（上游二进制渠道现有的 0.8.6，其 libpq 约束 `<19.0a0`
+    直接排除 PG 19）。自己编译只依赖 PG 的 `pg_config` 与系统编译器，不受发布节奏牵制。
 
-    **这是过渡方案**（2026-12-08 记录）：需要用户机器有 gcc/make，对普通用户不友好。
-    长期应改成「我们自己构建好各平台产物、作为 Archive 组件分发」——
-    与 micromamba 同一套 sha256 校验，用户无需编译器。见 components.py 的 TODO。
+    **这是过渡方案**：需要机器上有 git / make / gcc，不是给普通用户的路径。
+    分发方式的决策（等上游二进制，或自建各平台产物、与 micromamba 同一套 sha256 校验）
+    见 `docs/process/v1/S13-packaging.md` §4.1 与 `infra/components.py` 的 PGVECTOR 注释。
 
     两个已知坑（换机重装还会遇到）：
 
@@ -594,7 +610,7 @@ def stop(env: PgEnv) -> bool:
 
 
 def ensure_database(env: PgEnv) -> None:
-    """建库 + 建 ``vector`` 扩展（幂等）。"""
+    """建库 + 建 ``vector`` 扩展 + 把库里的扩展版本跟到已装版本（幂等）。"""
     psql = str(env.tool("psql"))
     tool_env = env.tool_env()
     probe_env = {**tool_env, "PGDATABASE": "postgres"}  # 目标库可能尚不存在
@@ -609,6 +625,49 @@ def ensure_database(env: PgEnv) -> None:
         [psql, "-d", env.dbname, "-c", "CREATE EXTENSION IF NOT EXISTS vector"],
         env=tool_env,
     )
+    _align_vector_extension(env, psql, tool_env)
+
+
+def _align_vector_extension(env: PgEnv, psql: str, tool_env: dict[str, str]) -> None:
+    """库里的 ``vector`` 扩展落后于已装文件时升级（``ALTER EXTENSION ... UPDATE``）。
+
+    新库由 ``CREATE EXTENSION`` 直接建成当前版本，**已有库不会自己跟上**：换了 pgvector
+    版本后不执行这一步，查询仍按旧的函数定义跑，升级脚本里修的东西照样在。只认便携
+    实例——外部 / 系统 PG 的扩展归管理员管，我们不替人改。
+    """
+    if env.source is not PgSource.PROJECT:
+        return
+    target = _pgvector_extension_version(env.prefix)
+    if not target:
+        return
+    current = _run(
+        [
+            psql,
+            "-d",
+            env.dbname,
+            "-tAc",
+            "SELECT extversion FROM pg_extension WHERE extname = 'vector'",
+        ],
+        env=tool_env,
+    ).strip()
+    if not current or current == target:
+        return
+    if _version_key(current) > _version_key(target):
+        # 库里的版本比已装文件还新：没有降级脚本，`ALTER EXTENSION UPDATE` 只会报错，原样留着
+        logger.debug(f"库 {env.dbname} 的 vector 扩展（{current}）比已装文件（{target}）新，不处理")
+        return
+    logger.info(f"升级库 {env.dbname} 里的 vector 扩展：{current} → {target}")
+    _run([psql, "-d", env.dbname, "-c", "ALTER EXTENSION vector UPDATE"], env=tool_env)
+    logger.success(f"vector 扩展已升到 {target}")
+
+
+def _version_key(version: str) -> tuple[int, ...]:
+    """把 `1.0.0` 这样的版本串变成可比较的元组（非数字段按 0 计）。"""
+    parts: list[int] = []
+    for piece in version.split("."):
+        digits = "".join(ch for ch in piece if ch.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
 
 
 def write_versions(env: PgEnv) -> Path:
@@ -663,6 +722,10 @@ def bootstrap_env(env: PgEnv, *, force: bool = False) -> PgEnv:
     else:
         try:
             mamba = ensure_micromamba(env)
+            if pgvector_outdated(env) is not None and is_running(env):
+                # 替换 vector.so 必须在实例停止时做；本函数随后会把它重新拉起来
+                logger.info("升级 pgvector 需要先停止数据库（随后自动重启）...")
+                stop(env)
             ensure_pg_env(env, mamba)
         except BootstrapError as exc:
             # 网络不通时 conda 只会给一串 Timeout：换成可操作的提示（S5a）
