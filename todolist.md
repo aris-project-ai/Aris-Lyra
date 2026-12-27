@@ -9,32 +9,32 @@
   **必做**=Sx 出口 + `check.sh` + `serve` 实跑 + `MEMORY`/`docs` 同步 + `CLI≥前端`；**可砍**=仅 `S12`/填缝可插空 + v1.x，**v1.0 必做不砍**；
   **开工前 spike**=只 `S5 local decision 绑定` + `S10 local/memory binding` + `S13 MyGO API`（其余不加 spike）；
   **结果不改 §5 顺序，无需重写 `v1.0.0-plan.md` §5**。
-- [x] **开工前 2：文档当前切面化**——全仓现行文档只保留当前有效结论（现在是什么、决定了什么、还没定什么），删除被覆盖的旧结论、重复叙事与过期版本 / 日期 / 批次口径；历史过程进 `docs/archive/`，不留在现行文档。范围含 `AGENTS.md`、`docs/forAiDoc/`、`docs/process/`、`PROGRESS.md`、`todolist.md` 与人类文档；`README.md` / `Aris-Lyra.md` 改前单独确认；**`MEMORY.md` 现已授权可改、功能不变**；`docs/archive/`、`changelogs/` 与 `CHANGELOG.md` 历史段不动。验收：同一事实只剩一处、无互相矛盾的版本 / 批次 / 状态、链接与命令可用、每份文档头部状态与代码入口准确。**开发者口头解释的原因/取舍也必须当场写进对应文档，不只留在对话；`S14` `CONTRIBUTING/SECURITY` `S14` 原因、`SERVE` `S14`、menu、no-increment、`MEMORY allowed`、`API-CALL`、`S13 Python`、`raw` 等不能只解释不落地；再次出现同样歧义视为文档整顿未完成。**
+- [x] **开工前 2：文档当前切面化**——全仓现行文档只保留当前有效结论（现在是什么、决定了什么、还没定什么），删除被覆盖的旧结论、重复叙事与过期版本 / 日期 / 批次口径；历史过程进 `docs/archive/`，不留在现行文档。范围含 `AGENTS.md`、`docs/forAiDoc/`、`docs/process/`、`PROGRESS.md`、`todolist.md` 与人类文档；`README.md` / `Aris-Lyra.md` 改前单独确认；**`MEMORY.md` 当次已授权可改、功能不变（授权仅限这次切面化，平时改前仍需开发者批准）**；`docs/archive/`、`changelogs/` 与 `CHANGELOG.md` 历史段不动。验收：同一事实只剩一处、无互相矛盾的版本 / 批次 / 状态、链接与命令可用、每份文档头部状态与代码入口准确。**开发者口头解释的原因/取舍也必须当场写进对应文档，不只留在对话；`S14` `CONTRIBUTING/SECURITY` `S14` 原因、`SERVE` `S14`、menu、no-increment、`MEMORY allowed`、`API-CALL`、`S13 Python`、`raw` 等不能只解释不落地；再次出现同样歧义视为文档整顿未完成。**
 
-- [] Bug fix
-- [] WebUI重整，分为Dashboard与WebChat
+- [ ] Bug fix
+- [ ] WebUI重整，分为Dashboard与WebChat
 - [x] WebUI 侧栏菜单清单（采用建议；不过度设计；代码先做外壳与分组容器）：
   `Dashboard | Chat`；Dashboard：**总览 `/` / 记忆 `/memory` / 历史 `/history` / 知识库 `/knowledge` / 连接 `/providers` / 模型管理 `/models`**；
   **工具**：`工具 `/tools` / 技能 `/skills` / MCP `/mcp` / 任务 `/autorun`**；**日志**：`日志 `/logs` / 审计 `/audit`（默认 hidden，`webui.show_audit=true` 才显示）**；
   **设置 `/settings` / 关于 `/about`**；Chat 侧栏换角色列表（No sessions）；`hidden`/`advanced`/`experimental` 实验室；`memory` 与 `history` 分开；`provider` 与 `models` 分开。
-- [] WebUI 关于页（功能与彩蛋表已定，见 `docs/process/v1.0.0-plan.md` §4.23；布局等开发者画图）
-- [] 重做横幅图片（开发者本人制作，`assets/banner.png` 与 `src/aris/webui/static/banner.png` 同步替换）：当前图上仍是 `Aris Project`，需改为 `Aris Lyra`
+- [ ] WebUI 关于页（功能与彩蛋表已定，见 `docs/process/v1.0.0-plan.md` §4.23；布局等开发者画图）
+- [ ] 重做横幅图片（开发者本人制作，`assets/banner.png` 与 `src/aris/webui/static/banner.png` 同步替换）：当前图上仍是 `Aris Project`，需改为 `Aris Lyra`
 - [x] 宣布项目公开
-- [] 基于MyGO框架的GUI
-- [] 对于发行版进行软件包打包（GUI 之后；v1：进源只走 AUR 的 `aris-lyra`，deb 与 Gentoo ebuild 只挂 Release / 本地 overlay）
-- [] .desktop文件（同样在GUI之后）
-- [] Live2D 支持（v1 不做，GUI 之后）
+- [ ] 基于MyGO框架的GUI
+- [ ] 对于发行版进行软件包打包（GUI 之后；v1：进源只走 AUR 的 `aris-lyra`，deb 与 Gentoo ebuild 只挂 Release / 本地 overlay）
+- [ ] .desktop文件（同样在GUI之后）
+- [ ] Live2D 支持（v1 不做，GUI 之后）
 - [x] 记忆系统和角色系统
 - [x] 迁移config至data
 - [x] 全新的备份系统
 - [x] WebUI设置界面（单套列表 + section 分组 + 搜索；不拆简单 / 高级两套视图，2026-11-03 定）
 - [p] 项目标准化（CI 已随 v0.4.5 落地；文档重整余下部分在 v1.x）
-- [] 许可证合规（NOTICE + 第三方许可清单、发行物附 COPYING、WebUI 关于页源码链接）
-- [] 文档重整（含两类当前缺失的文档：面向插件的**行为文档**、面向贡献者的**核心开发文档**——如何开发新模块 / 如何在现有模块上扩展。内容不止这些，具体范围到时再定；**动笔前先调研优秀文档架构**（如 Diátaxis、Write the Docs、成熟项目的 `docs/` 组织）并给出建议，再决定怎么写。v1 不做，随文档重构一起）
+- [ ] 许可证合规（NOTICE + 第三方许可清单、发行物附 COPYING、WebUI 关于页源码链接）
+- [ ] 文档重整（含两类当前缺失的文档：面向插件的**行为文档**、面向贡献者的**核心开发文档**——如何开发新模块 / 如何在现有模块上扩展。内容不止这些，具体范围到时再定；**动笔前先调研优秀文档架构**（如 Diátaxis、Write the Docs、成熟项目的 `docs/` 组织）并给出建议，再决定怎么写。v1 不做，随文档重构一起）
 - [x] git中取消跟踪docs/archive
 - [x] 全面取消多配置地点，配置完全归于<data>/config/*.toml（.env也迁移）
 - [x] 密码和 api key 加密（已定不做：0600 权限 + 只存 key 名 + 展示脱敏）
-- [] v1.0.0后续版本如果有破坏性更新，需支持老版本向新版本迁移（用户同意后）
+- [ ] v1.0.0后续版本如果有破坏性更新，需支持老版本向新版本迁移（用户同意后）
 - [x] memory-lite和sqlite
 - [x] 给予用户更多可设置项（2026-11-11 定方向：直接给扁平配置键，不做预设 / 档位；人格与表达归角色提示词 `prompt.md`；2026-11-22 收口：三个域逐项定完，见下面三条）
 - [x] 用户可设置项·记忆（2026-11-22 定）：配额 / 阈值 / 晋升窗口 / 人物卡上限 / 注入条数等改为 `memory.toml` 扁平键，
@@ -47,43 +47,53 @@
 - [x] 用户可设置项·模型与成本（2026-11-22 定）：输出预算 `chat.toml` 的 `max_tokens`（空 = 提供方默认）
   v1 只做全局，逐模型覆盖归模型元信息、留 v1.x；上下文长度来自模型元信息不给键；
   fallback 链在 `providers.toml`；会话复用间隔 `chat.toml` 的 `session_idle_hours`（默认 24、上限 120）。
-- [] 插件系统（参考Astrbot,由于我们使用cmcb但别人不一定，而且不一定所有人都愿意用cmcb,因此需要提供兼容层）→ **v1.1**（v1.0 不做，草案在 `docs/process/v1.1-plugin-system.md`）
-- [] autorun自动任务
+- [ ] 插件系统（参考Astrbot,由于我们使用cmcb但别人不一定，而且不一定所有人都愿意用cmcb,因此需要提供兼容层）→ **v1.1**（v1.0 不做，草案在 `docs/process/v1.1-plugin-system.md`）
+- [ ] autorun自动任务
 - [x] 消息平台连接（v1 做 Matrix；OneBot 暂不做）
-- [] 多模态、全模态模型支持（v1.x 的「多模态全双工」见本文件第 30 条）
-- [] 本地模型支持与本地模型页（v1.0 做 chat + embedding + decision；决策模型托管但暂不推荐模型，本地双工延后 v1.x；施工见 `docs/process/v1/S5-local-inference.md`，契约见 `docs/process/v1.0.0-plan.md` §4.29；**界面由开发者设计**）
-- [] embedding 推荐默认切换为 `granite-embedding-97m-multilingual-r2`（384 维；Bekko a25m 不再推荐；311M@384 质量档；**旧库直接删除、不做迁移**——目前只有测试数据；需实测 CPU 延迟 / ONNX vs OpenVINO / 重索引；契约见 §4.6 / §4.29）
-- [] 双工协议适配层（**v1.x**；v1.0 不做全双工，只保留 `full_duplex` 能力名 + `FullDuplexAdapter` 接口文档，`openai_live` 加载器拒绝；v1.x 只做 **`openai_live`** 协议族 / GPT-Live，模型由用户维护、代码不硬编码版本，mock / 契约测试；OpenAI Realtime / 本地 vLLM-Omni / Gemini Live 留更后；契约见 `docs/process/v1.0.0-plan.md` §4.28）
-- [] 决策模型支持（自主回复 / 自主操作门控；远端 + **Aris 托管本地决策模型**，标准 `/v1/systemone`；不做主模型兜底，密集消息攒批；**暂不推荐具体模型（未实测）**；契约见 `docs/process/v1.0.0-plan.md` §4.12，本地落点见 `docs/process/v1/S5-local-inference.md` T10）
-- [] v1.x：借鉴 SurfCore（Mieksido/surfcore，v1.0 之后到 v2 之前，不进 v1.0 核心决策）
-- [] v1.x：主管理员账户（人格化管理员提示注入）
-- [] v1.x 评估：生活化主动联系（状态/日程/关系 → 行为候选；v1.0 的主动联系只走 autorun + 决策模型）
-- [] v1.x：群聊全量历史持久化 + 工具查询
-- [] v1.x 参考：重看「我会永远陪着你」插件（v7.1.3，已 clone 到 `tmp/plugin-private-companion`）——上轮只取了 6 条，记忆侧不采纳；消息投递 / autorun / 提醒还没细看
+- [ ] 多模态、全模态模型支持（v1.x 的「多模态全双工」见本文件第 30 条）
+- [ ] 本地模型支持与本地模型页（v1.0 做 chat + embedding + decision；决策模型托管但暂不推荐模型，本地双工延后 v1.x；施工见 `docs/process/v1/S5-local-inference.md`，契约见 `docs/process/v1.0.0-plan.md` §4.29；**界面由开发者设计**）
+  - **本地模型页（S8，不在 S5）**：S5 只交数据接口 `inference.page.overview`（已完成），
+    **页面由开发者设计**（`docs/process/assets/local-models-2026-11-18.png` +
+    `tmp/webui-reference/local-models.html` 草图）。S8「设置页完整」时按图落地，含：
+    - 主页面：标题 + 刷新 / 新建，卡片网格（名称 / 类型徽章 / 当前文件与后端 / 状态行 / 两个圆形按钮）；
+    - 卡片外三样：运行时折叠一行、下载进度条与队列入口、硬件一行（可点开明细）；
+    - 管理弹窗：来源三选一（推荐 / 网络下载 / 文件导入）、类型、量化版本列表、运行参数、
+      加载方式、高级选项（折叠 + 风险确认）、限制说明、动作按钮；
+    - 必须覆盖 9 种状态：首次四空、加载中、下载中、校验中、显存不足、运行时损坏、下载失败、离线、无 GPU。
+    - **自定义模型界面**：网络下载 / 本地文件导入两条路径都要有，字段对齐
+      `aris inference models add` 的 CLI 参数（kind / dimension / pooling / 前缀 / max_length）。
+- [ ] embedding 推荐默认切换为 `granite-embedding-97m-multilingual-r2`（384 维；Bekko a25m 不再推荐；311M@384 质量档；**旧库直接删除、不做迁移**——目前只有测试数据；需实测 CPU 延迟 / ONNX vs OpenVINO / 重索引；契约见 §4.6 / §4.29）
+- [ ] 双工协议适配层（**v1.x**；v1.0 不做全双工，只保留 `full_duplex` 能力名 + `FullDuplexAdapter` 接口文档，`openai_live` 加载器拒绝；v1.x 只做 **`openai_live`** 协议族 / GPT-Live，模型由用户维护、代码不硬编码版本，mock / 契约测试；OpenAI Realtime / 本地 vLLM-Omni / Gemini Live 留更后；契约见 `docs/process/v1.0.0-plan.md` §4.28）
+- [ ] 决策模型支持（自主回复 / 自主操作门控；远端 + **Aris 托管本地决策模型**，标准 `/v1/systemone`；不做主模型兜底，密集消息攒批；**暂不推荐具体模型（未实测）**；契约见 `docs/process/v1.0.0-plan.md` §4.12，本地落点见 `docs/process/v1/S5-local-inference.md` T10）
+- [ ] v1.x：借鉴 SurfCore（Mieksido/surfcore，v1.0 之后到 v2 之前，不进 v1.0 核心决策）
+- [ ] v1.x：主管理员账户（人格化管理员提示注入）
+- [ ] v1.x 评估：生活化主动联系（状态/日程/关系 → 行为候选；v1.0 的主动联系只走 autorun + 决策模型）
+- [ ] v1.x：群聊全量历史持久化 + 工具查询
+- [ ] v1.x 参考：重看「我会永远陪着你」插件（v7.1.3，已 clone 到 `tmp/plugin-private-companion`）——上轮只取了 6 条，记忆侧不采纳；消息投递 / autorun / 提醒还没细看
 - [x] 回复拆多条（模型分段）——提前进 v1.0（2026-12-03 定：平台回复走 send_message 工具，多次调用即分段，见 v1.0.0-plan §4.4）
-- [] v1.x 候选：情绪/状态记忆
-- [] v1.x：插件 LLM/结果钩子扩到 AstrBot 全量（on_waiting、工具前后、agent 开始/结束、消息发送后等）
-- [] v1.x：知识库 rerank（成本敏感，v1 只留接口默认关）
-- [] v1.x：通知开关与通知功能完善（notify 推送现随 LLM 连接异常等事件触发且无总开关；细化事件类型与配置——2026-12-04 开发者提出）
-- [] v1.1：文档站（VitePress）+ 域名（v1.0 不做，§4.16）
-- [] v1.1：aarch64 / 交叉编译、deb / AppImage / Windows 打包
+- [ ] v1.x 候选：情绪/状态记忆
+- [ ] v1.x：插件 LLM/结果钩子扩到 AstrBot 全量（on_waiting、工具前后、agent 开始/结束、消息发送后等）
+- [ ] v1.x：知识库 rerank（成本敏感，v1 只留接口默认关）
+- [ ] v1.x：通知开关与通知功能完善（notify 推送现随 LLM 连接异常等事件触发且无总开关；细化事件类型与配置——2026-12-04 开发者提出）
+- [ ] v1.1：文档站（VitePress）+ 域名（v1.0 不做，§4.16）
+- [ ] v1.1：aarch64 / 交叉编译、deb / AppImage / Windows 打包
 - [p] 制作图标与更改项目定义
 - [x] 开发流程文档（从创建分支到更新版本）
-- [] 制作宣传视频
-- [] 统一连接路径&接入点
+- [ ] 制作宣传视频
+- [ ] 统一连接路径&接入点
 - [x] LLM连接与提供商完全重构
 - [x] LLM fallback 重定（默认模型必配 → 出错发占位 → 同模型同提供方重试一次 → 全局一条链；不竞速、不粘滞，2026-11-08）
-- [] 知识库分组
-- [] 日志优化（可读性与检索）
-- [] 加强路径守卫测试（只白名单 `paths.py`；覆盖 f-string / 字符串拼接；扫描 templates 与脚本）
-- [] 知识库二期
-- [] 知识库-lite（不依赖 embedding 的纯关键词版；方案未定，v1 不做）
-- [] 从zip导入skills
+- [ ] 知识库分组
+- [ ] 日志优化（可读性与检索）
+- [ ] 加强路径守卫测试（只白名单 `paths.py`；覆盖 f-string / 字符串拼接；扫描 templates 与脚本）
+- [ ] 知识库二期
+- [ ] 知识库-lite（不依赖 embedding 的纯关键词版；方案未定，v1 不做）
+- [ ] 从zip导入skills
 - [x] 切换项目许可证为AGPL
 - [x] 增加只在develop发布的alpha-渠道
-- [] 彩蛋（外链表形态已定，见 `docs/process/v1.0.0-plan.md` §4.23；S14）
-- [p] 模块开关&工具开关
-- [] 取消models.dev获取元信息，直接从提供商获取（以及参考astrbot）
+- [ ] 彩蛋（外链表形态已定，见 `docs/process/v1.0.0-plan.md` §4.23；S14）
+- [x] 模块开关&工具开关（模块开关随 v0.4.4 落地；工具开关 S1 T3，`tools.toml` 的 `[disabled].tools`）
+- [x] 取消models.dev获取元信息，直接从提供商获取（S7：`aris llm fetch` 只问提供商，`models.dev` 依赖已删）
 - [x] 将项目对外名定为 Aris Lyra（与 Project AIRI 作出区别），并将项目移入 Github 组织
 - [x] 定v1大版本开发代号为"跨越"("Cross")
 
@@ -148,7 +158,7 @@
 
 ### B. 文档
 - [x] changelogs（README + 0.4.4 + unreleased）
-- [ ] CONTRIBUTING.md / SECURITY.md **保留 0 字节占位**，v1 P7 按「面向人类、不引用 AI 文档」重写正文
+- [ ] CONTRIBUTING.md / SECURITY.md **保留 0 字节占位**，S14 按「面向人类、不引用 AI 文档」重写正文（见 #51）
 - [ ] 用户文档体系：docs/zh（与 docs/en）→ **v1.1 随文档站一起做**
 - [x] README 升级：简介、快速开始、许可证与徽章（v0.4.5）；截图与文档索引 → v1.1
 - [x] forAiDoc 清理：skills-backup、discuss-2026-09-28.md、Project-Aris.drawy、PLUGIN、DOCS-SITE、
@@ -159,7 +169,7 @@
 ### C. 项目结构
 - [x] datadir.py 并入 paths.py（数据目录只有一处来源）
 - [x] 顶层基础设施收进 `src/aris/infra/`：paths / settings（原 config）/ toml（原 cfgtoml）/ modules / logging / branding
-- [ ] tests/ 按模块分组或加 README；测试支持代码收口到 tests/support → **v1 P7**
+- [ ] tests/ 按模块分组或加 README；测试支持代码收口到 tests/support → **S14 前**（见 #17）
 - [x] docs/ 目录边界：`forAiDoc`（AI 契约）/ `process`（阶段过程）/ `archive`（本机存档，不随仓库）；
       用户/开发文档语言结构随 v1 文档站一起规范（docs/zh、docs/en）
 - [x] oldWish 迁出主仓库：独立仓库在 `tmp/oldWish`（带历史），主仓库与 fork 已删除该分支
@@ -171,8 +181,8 @@
 - [ ] CD：tag 触发构建与发布（等发行包形态稳定）
 
 ### E. i18n（v1 期间）
-- [ ] 用户可见文案集中到常量 / 资源（先做后端，不引框架）→ **v1 P7**
-- [ ] 至少支持中 / 英；后续再评估其它语言 → **v1 P7**
+- [x] 用户可见文案集中到常量 / 资源（先做后端，不引框架）—— S1 T2：`t()` + `src/aris/locales/`
+- [ ] 至少支持中 / 英；后续再评估其它语言 → **S14（i18n 收口，CLI 中英走查）**
 
 ### v0.4.5 施工进度（已发布）
 
@@ -189,7 +199,7 @@
 - [x] `PROGRESS.md`：刷新到 0.4.5 / 0.4.5.1
 - [x] `todolist.md`：结算 v0.4.5（文档体系与 i18n 移交 v1.x）
 - [x] `V1.0-PLAN.md` 归档，AGENTS §10 / §12 同步
-- [ ] 发版：`bash scripts/release.sh 0.4.5.1` → 归档 `[0.4.5]`、封 `[0.4.5.1]` → PR → tag
+- [x] 发版：`bash scripts/release.sh 0.4.5.1` → 归档 `[0.4.5]`、封 `[0.4.5.1]` → PR → tag（tag `v0.4.5.1` 已打）
 
 - v1.0 决策收敛（2026-11-03）：记忆系统对外名 AMS（2026-11-16 由 APEMS 改名）、插件推迟 v1.1、决策模型去掉 `main_llm`、
   记忆晋升与共享额度、配置档 `serve`/`webui` 不随档等，详见 `docs/process/v1.0.0-plan.md`。
@@ -204,16 +214,17 @@
    `raw` 直接报错（服务端映射后的摘要，去掉敏感内容）/ `custom` 自定义（默认 `help`）；
    只管 **LLM 输出相关错误**，不是任意异常。现 `settings.llm_error_message`（Morin 那句）退役，
    想保留就填进自定义文本。契约见 `v1.0.0-plan.md` §4.27 ⑬，随 S9 平台接线落地。
-2. **记忆原文存储**：已确认**原文全量保留 + 向量化**，`raw` 检索走向量 + 关键词混合
-   （禁止裸 LIKE）；`MEMORY.md` 的设计正确，代码尚未实现（`src/aris/memory/` 仍是 stub）。
+2. **[x] 记忆原文存储（S10 已落地）**：**原文全量保留 + 向量化**，`raw` 检索走向量 + 关键词混合
+   （禁止裸 LIKE）；契约以 `MEMORY.md` 为准。
    检索参数（RRF k / λ / MMR）做成配置项（`advanced`），设置页默认隐藏，随「高级记忆参数」开关放出。
 3. **多角色同时运行**：**v1 做**。每个角色独立会话 + 串行队列，文本可同时处理；
    音频独立 TTS 队列 + 全局混音，**默认允许重叠、不 ducking**；角色间对话互相注入发言；
    每角色可绑自己的 LLM 提供商 / 模型。详见 `docs/process/v1.0.0-plan.md` §4.8。
+   （会话 / 队列 / 记忆隔离已随 S10 落地；音频混音随 v1.x 语音批次）
 5. **Live2D**：远景，已有条目（v1 不做，GUI 之后）。
-6. **core 模块大优化**：**v1 做**，范围已定：LLM 引擎拆分、工具循环可控性（可中断 / 统一超时 /
+6. **[x] core 模块大优化（S7 已落地）**：范围：LLM 引擎拆分、工具循环可控性（可中断 / 统一超时 /
    错误归一）、工具循环并行调用；fallback 最终口径另记（第 15 条）。见 `v1.0.0-plan.md` §3.9。
-7. **[x] `cli.py` 拆分（2026-11-28 已定：独立顶层包 `aris/cli/`）**：**v1 做**，S1 后填缝；**不放 `core/`、不做可开关 CMCB 模块**；
+7. **[x] `cli.py` 拆分（2026-11-28 已定：独立顶层包 `aris/cli/`）**：**v1 做**，S1 后填缝（S7 填缝已落地）；**不放 `core/`、不做可开关 CMCB 模块**；
     结构 = `cli/__init__.py`（只导出 `main`）+ `__main__.py`（转发）+ `parser.py`（顶层 argparse，含 **`--version` / `--help`**）
     + `main.py`（只分发）+ `commands/*`（**一个命令域一个文件**，各自带 subparser 注册函数，`main.py` 只 import + 调用）；
     分组按 `cli.py` 现有 1302 行 57 `_cmd_*`：info(含 version/doctor/services) / config / modules / serve / db / store /
@@ -236,10 +247,10 @@
 13. **skills 导入（S12）**：同名拒绝、要更新先删；体积上限做成 `skills.toml [import]` 配置项
     （默认 10 MB / 500 条 / 2 MB，按解压后算）；导入 / 删除后标 `prompt_dirty`、下一轮重建
     system prompt；**不做**技能级开关。
-14. **会话生命周期**：`/#new` = 上下文到阈值时的行为（事件总结 + compact 两次调用），
+14. **[x] 会话生命周期（S6 已落地）**：`/#new` = 上下文到阈值时的行为（事件总结 + compact 两次调用），
     不是清空；新增 `/#new-s` 强制开新会话。工具开关 / 技能变更 / 模型绑定统一标 `prompt_dirty`，
     下一轮重建 `history[0]`（一次性 cache miss）。
-15. **fallback 最终口径**：**已定（2026-11-08）**——默认模型必配；出错先发 `llm_error_message`
+15. **[x] fallback 最终口径**：**已定（2026-11-08），S7 已落地**——默认模型必配；出错先发 `llm_error_message`
     占位 → 同模型同提供方重试一次 → 全局一条 `fallback_models` 链逐个尝试 → 全失败 / 无链就停在
     占位等下一次请求；不粘滞、不竞速、已输出内容后不切换。删除「同模型换提供方」与每模型自带链。
 16. **mypy 范围**：v1 维持 `core` + `store`；扩不扩按长期收益评估，v1.x 再定。
@@ -248,12 +259,12 @@
 18. **GUI 深链**：v1 **不做**（`.desktop` 不注册 handler）；将来若做，scheme 用 `aris-lyra://`。
     托盘 / 通知 / 自动更新 / 全局快捷键 v1.x。
 19. **`except Exception`**：继续用 ruff BLE001，降级日志固定带异常类型与上下文，不加自定义 lint。
-20. **CONTRIBUTING / SECURITY**：`S14`，见 `todolist.md` `#48`；**时机 `S14`，正文程度 `S14` 再定；现在不知道怎么写，S14 根据 v1 实际开发 + 其他项目写；不阻塞 `S1`**。
+20. **CONTRIBUTING / SECURITY**：`S14`，见 `todolist.md` `#51`；**时机 `S14`，正文程度 `S14` 再定；现在不知道怎么写，S14 根据 v1 实际开发 + 其他项目写；不阻塞 `S1`**。
 
 ## 2026-11-10 新记：笔记系统与人物卡
 
-21. **删除测试 note skill**：`src/aris/behavior/skills/note/` 是早期测试直接进库的，**v1 前删掉**；
-    它写的 `<data>/notes/` 是运行时数据，先确认有没有用户内容，再决定是否清理。
+21. **[x] 删除测试 note skill（已删）**：`src/aris/behavior/skills/note/` 是早期测试直接进库的；
+    仓库里已无该目录，`<data>/notes/` 不存在，无需清理。
 22. **角色笔记系统（已定稿；2026-11-13 补时间戳）**：每角色（`cid`）一份，存 `<data>/characters/<cid>/notes.sqlite`
     （独立 SQLite，**不进记忆库**，切 full / lite / 换库都不丢，随角色目录备份与软删）；
     做成记忆系统里的**常驻工具**（不是 skill）：`memory_note_write` / `memory_note_read` /
@@ -272,16 +283,16 @@
     时加权（**不改普通 `memory_search` 排序**）；抽取时能匹配前 15 别名的优先归并，减少裂卡。
 25. **人物卡用户可改（已定稿）**：v1 明确「人物卡全部可编辑」——印象 / 重要度 / 固定位 / 槽位事实，
     用户 WebUI + CLI 都能改；模型可改印象与重要度。
-28. **人物卡读写工具补齐**：新增 `memory_find_person(name, limit=5)`（补上「写完看不到、所以改不了」的闭环，
-    返回 `entity_id` / 重要度 / 槽位 / 印象 / 最近互动，前 15 加权）与 `memory_update_fact(fact_id, ...)`
-    （只改既有事实，新事实仍只由抽取产生；更正 = 新行 + 旧行标 `superseded`，返回新 `fact_id`；
-    记 `updated_by`）。防编造：工具描述写「不确定就不要写」，注入人物块注明「过往记录，可能过时，
-    以对方当前所说为准」。
 26. **清理 SnowLuma 引用**：SnowLuma 已停，文档中相关描述（`v1.0.0-plan` §4.4 / §4.22）后续统一删；
     现在先别删，留待办。
 27. **人物卡防污染（已定稿）**：不做 stub / active / archived 状态机；**卡是派生的**——纯提及只建身份
     （`memory_entities`），**有事实 或 有直接对话**才算有卡，由查询现算、不存字段。列表按重要度降序，
     低于阈值（默认 20，可配）折叠进「其他」组，可展开；这是视图，不是数据库状态。
+28. **人物卡读写工具补齐**：新增 `memory_find_person(name, limit=5)`（补上「写完看不到、所以改不了」的闭环，
+    返回 `entity_id` / 重要度 / 槽位 / 印象 / 最近互动，前 15 加权）与 `memory_update_fact(fact_id, ...)`
+    （只改既有事实，新事实仍只由抽取产生；更正 = 新行 + 旧行标 `superseded`，返回新 `fact_id`；
+    记 `updated_by`）。防编造：工具描述写「不确定就不要写」，注入人物块注明「过往记录，可能过时，
+    以对方当前所说为准」。
 29. **`assets/aris-icon.png` 是开发者设计的项目图标**（2000×2000，黑体 `ARIS` + 左红右米色竖分，上下大留白）。
     **2026-11-10 定**：它是 **wordmark / 封面型**，不是应用图标——16~48px 下四个字母糊成一团，
     方形应用图标与 favicon 需要另做紧凑标记（单字母 `A` / 红米分色方块，由开发者设计）。
@@ -365,16 +376,15 @@
     provider = connection（单层）、`api_format` 在 provider 层、引用统一 `provider/model`、id 创建后不可改、
     fallback 只保留顶层一条链；契约见 `docs/process/v1.0.0-plan.md` §4.2 / §3.9，
     施工见 `docs/process/v1/S7-llm-connection.md`。
-41. **[x] S9 消息平台 Matrix（2026-12-07 完成）**：platforms 模块（10 文件）+ Matrix 适配器（8 文件：auth/sync/send/media/naming/events/adapter/e2ee）+ manager（owner 线程/六档状态机/退避/出站队列/账号隔离）+ 别名簿白名单 + 入站准入口（门控档位/命令拦截）+ send_message 工具 + 去重表 platform_events + WebUI 消息平台页（弹窗增删改）+ 段头格式。**真机端到端全通**：connected → 工具发送 → 服务端确认 → 优雅停机。920+ passed。余：E2EE 加解密（v1.x）、媒体发送、群聊多角色（§4.22）、decision_batch（S11）。
+39. **[x] S7 LLM 连接重构（2026-12-05 完成）**：T1 schema（单层 provider / 七 api_format / 引用 / 旧键拒绝）、T2 engine（单链 fallback / 删竞速 / 占位 / 空输出重试）、T2.5 工具循环（ToolSpec+4 / ToolResult / 串行+并行实验性 / 写关卡 / eager 配置）、T2.6 思考链管道、T3 三协议适配器骨架、T4 管理与 CLI（list/check/test/fetch + §6 引用扫描 fail-closed + CLI 拆分为 aris/cli/ 包）、T5 决策适配器（systemone / openai_decisions / local 占位）、T6 统一连接页骨架（完整 CRUD 随 S9）、T7 契约测试。真机验收（Ollama LFM3 / MiniCPM5）：对话 / fallback / 工具调用 / 联网搜索全链路通过。余：WebUI 完整 CRUD 随 S9；ToolCallAssembler eager 随协议适配完整接线；mypy 保持全绿。
 40. **[x] S8 设置页完整（2026-12-06 完成）**：设置页消费 config.items（分类/section/卡片/搜索/配置档切换/三可见性标记/实验室 tab/condition 显隐通用机制）；白名单保存（未登记键丢弃+审计）+ 元数据类型校验；圆圈保存钮（参考图形态）；重启编排 serve/restart.py（provide system.restart / execv 同 PID / 遮罩轮询 / 侧栏持久提醒）；单实例锁 infra/instance_lock.py（serve+reindex 共用，SIGKILL 释放，execv 延续——真机实证）。分层术语定案：serve=编排层、core=领域能力层（防 AstrBot 结构误读）。逐点验收对照 S8-settings.md；857+ passed / ruff+mypy 全绿。余：热生效留 <module>.reload 约定。
-41. **[x] S7 LLM 连接重构（2026-12-05 完成）**：T1 schema（单层 provider / 七 api_format / 引用 / 旧键拒绝）、T2 engine（单链 fallback / 删竞速 / 占位 / 空输出重试）、T2.5 工具循环（ToolSpec+4 / ToolResult / 串行+并行实验性 / 写关卡 / eager 配置）、T2.6 思考链管道、T3 三协议适配器骨架、T4 管理与 CLI（list/check/test/fetch + §6 引用扫描 fail-closed + CLI 拆分为 aris/cli/ 包）、T5 决策适配器（systemone / openai_decisions / local 占位）、T6 统一连接页骨架（完整 CRUD 随 S9）、T7 契约测试。真机验收（Ollama LFM3 / MiniCPM5）：对话 / fallback / 工具调用 / 联网搜索全链路通过。余：WebUI 完整 CRUD 随 S9；ToolCallAssembler eager 随协议适配完整接线；mypy 保持全绿。
+41. **[x] S9 消息平台 Matrix（2026-12-07 完成）**：platforms 模块（10 文件）+ Matrix 适配器（8 文件：auth/sync/send/media/naming/events/adapter/e2ee）+ manager（owner 线程/六档状态机/退避/出站队列/账号隔离）+ 别名簿白名单 + 入站准入口（门控档位/命令拦截）+ send_message 工具 + 去重表 platform_events + WebUI 消息平台页（弹窗增删改）+ 段头格式。**真机端到端全通**：connected → 工具发送 → 服务端确认 → 优雅停机。920+ passed。余：E2EE 加解密（v1.x）、媒体发送、群聊多角色（§4.22）、decision_batch（S11）。
 42. **[x] 消息平台首个实现改为 Matrix**：v1 只做 Matrix，平台抽象层保留；**OneBot v1 不做**（NapCat 停更、
     SnowLuma 转私有，协议端生态不稳定），将来若做目标是 OneBot v11（v12 仍在开发）。
     已定：密码 + token 登录（不做 OAuth2 / refresh token）、密码与 token 都存 `secrets.toml`（token 失效自动重登、
     沿用 device_id）、device_id 由 homeserver 生成且不轮换、别名默认不拼完整 id（用户可手填短别名）、
     自动进房 / E2EE 默认关、离线回放 60 分钟 / 每房间 50 条、入站图片上限 20 MB（均可配）、
-    适配器目录 `platforms/adapters/`。
-    余下：落文档收尾 + S9 施工。
+    适配器目录 `platforms/adapters/`。（S9 已完成，见 #41。）
 43. **[x] 自动检测新版本（2026-11-13 已定，进 v1.0）**：只查 GitHub Releases 的 `latest`（即正式版，
     天然不含 beta / alpha）；提示 = 侧栏品牌区一行 + 关于页一行，**点版本号那一行就是手动检查**；
     CLI 不加入口（源码用户 `git pull`、包用户走包管理器）；`update.toml` 的 `mode = auto|manual|off`
@@ -411,10 +421,10 @@
       Anthropic Messages `POST /anthropic/v1/messages`；官方要求用 `deepseek-flash`。
     - 联网工具是**服务端 tool**：请求里声明 `deepseek_web_search` / `deepseek_read_url`，结果以
       `server_tool_use` + `web_search_tool_result` / `web_fetch_tool_result` 内容块返回，下一轮原样回传。
-      与 #42 的独立 Search / Fetch 是两条路，别混。
+      与 #45 的独立 Search / Fetch 是两条路，别混。
     - 开了联网工具 / `safety_check=high` / `title` 后，temperature、top_p、stop、seed 等由服务端接管；
       三种协议被忽略的参数清单不同，以官方表为准。
-    - 对 Aris 的映射：联网工具会绑死 DeepSeek 且要回传结果块，破坏自有引擎池抽象 → 仍走 #42；
+    - 对 Aris 的映射：联网工具会绑死 DeepSeek 且要回传结果块，破坏自有引擎池抽象 → 仍走 #45；
       文件输入涉及隐私与计费，知识库继续本地摄入；`safety_check` / `title` / 用户元信息个人项目用不上；
       TTS / ASR 留语音批次评估（TTS 可作 Edge TTS 后备，ASR 进 STT 候选）。
     - 结论：**v1.0 不接这套**；Chat Completions 本来就支持，另两种协议不必为它去适配。
@@ -448,7 +458,7 @@
     文本研究原型，不作运行时。
     **普通 chat 模型同样允许用户添加**；模型目录面向 chat / embedding / decision（本地 duplex 目录预留到 v1.x）。
 51. **发布前补齐协作文档与模板（S14）**：`CONTRIBUTING.md` / `SECURITY.md` 正文、Issue / PR 模板；
-    **CONTRIBUTING/SECURITY 时机已定 `S14`，正文程度 `S14` 再定；现在不知道怎么写，S14 根据 v1 实际开发 + 其他项目写；0 字节占位；不阻塞 `S1`；`S14` 不是 `S1` `v1.0.0-plan` undefined**；
+    **CONTRIBUTING/SECURITY 时机已定 `S14`，正文程度 `S14` 再定；现在不知道怎么写，S14 根据 v1 实际开发 + 其他项目写；0 字节占位；不阻塞 `S1`–`S13`**；
     CODEOWNERS 与 Dependabot 按需要再定（个人项目可选）。流程本体（CI 三档、rulesets 必需检查、hooks、release 脚本）已具备，缺的只是文档与模板。
 
 ## 2026-11-26 新记：待商议
@@ -471,7 +481,7 @@
     `time_awareness_show_timezone`（默认 **false**）——开启后若最近一次「知道当前时间」超过 X 分钟，
     下一轮在末条 user 消息最前插一行 `[当前时间 … 周X]`（可加时区）；「知道时间」三个来源 =
     主动调工具 / 被动插时间 / 本注入，历史时间戳不算；注入只进请求副本、system 保持静态、不进历史；
-    不做主动问候（那属 autorun）。契约见 `docs/process/v1.0.0-plan.md` §4.4，落 S6。
+    不做主动问候（那属 autorun）。契约见 `docs/process/v1/S6-message-content-model.md`（S6 已落地）。
 55. **[x] 工具系统改造（2026-11-27 已定）**：`ToolSpec` 加 4 个字段 `concurrency_safe`(可选/不写串行) +
     `read_only` + `timeout_s` + `max_result_chars`；砍掉确认 / 破坏性 / 幂等 / 任务 / 排他；`http_request` 算写；
     统一 `ToolResult(ok/content/error_code/truncated)`；`tool_timeout_s`(120,`0`不限) +
@@ -490,25 +500,18 @@
     **禁止跨业务模块直接 import**；放行 `core` / `infra` / 组装根 `cli` / `serve` / **迁移登记**（`knowledge`/`memory`→`store`）
     / **运行时依赖注入**（`chat → behavior`）；**`serve` 只有 `cli` 入口与测试可 import**；
     **不扩 mypy**；`scripts/check.sh` 的 `pytest` 已包含（376 passed）。
-57. **发版流程改革已定（2026-11-27，见 #55 落地）；版本号规则待重返**：
+57. **发版流程改革已定（2026-11-27）**，流程见 `docs/dev-flow.md` §6 与 `AGENTS.md` §8/§9：
     交付流程 = **提交版本发布 PR → 合并 → 提交 `main`→`develop` 合并回 PR → 合并 → 同步回 fork 仓库 → `git pull upstream`（或 `git pull`）→ push**；
-    **人工润色 CHANGELOG** 固定一步；**不加** prepare workflow / release-gate / build-before-tag / dry-run workflow / nightly /
+    **人工润色 CHANGELOG** 固定一步；**不加** prepare workflow / release-gate / build-before-tag / dry-run workflow / nightly / 第三方 / 签名分离 / 双语 / 日历版本；
+    **版本号**：纯数字 `X.Y.Z(.W)` + 三渠道 tag + 号码全线唯一 + 「跨越」+ `bump-version.sh` + `__version__` 唯一源（规则已定，见 `AGENTS.md` §9）；
+    **推送与发版默认由开发者执行**，v1.0.0 开发期间特批 AI 可做（`AGENTS.md` §8）；**迁移兼容性 v1.0.0 后**。
+    （后半条原文在「nightly /」处截断，按 `PROGRESS.md` 里同一件事的已收口条目补全。）
 
 
 ## 2026-12-01 新记
 
 58. **[ ] 模型输入封禁词列表（v1.x，2026-12-01 定）**：**可开关、可配置**，发给模型前对
-
-- **本地模型页（S8，不在 S5）**：S5 只交数据接口 `inference.page.overview`（已完成），
-  **页面由开发者设计**（`docs/process/assets/local-models-2026-11-18.png` +
-  `tmp/webui-reference/local-models.html` 草图）。S8「设置页完整」时按图落地，含：
-  - 主页面：标题 + 刷新 / 新建，卡片网格（名称 / 类型徽章 / 当前文件与后端 / 状态行 / 两个圆形按钮）；
-  - 卡片外三样：运行时折叠一行、下载进度条与队列入口、硬件一行（可点开明细）；
-  - 管理弹窗：来源三选一（推荐 / 网络下载 / 文件导入）、类型、量化版本列表、运行参数、
-    加载方式、高级选项（折叠 + 风险确认）、限制说明、动作按钮；
-  - 必须覆盖 9 种状态：首次四空、加载中、下载中、校验中、显存不足、运行时损坏、下载失败、离线、无 GPU。
-  - **自定义模型界面**（本次新增）：网络下载 / 本地文件导入两条路径都要有，字段对齐
-    `aris inference models add` 的 CLI 参数（kind / dimension / pooling / 前缀 / max_length）。
+    （原文在此截断，待开发者补全。）
 
 ## 2026-12-12 新记
 
@@ -526,3 +529,27 @@
 67. **[ ] 待议:情绪加权**(2026-12-22 记,做完 T16b 再商讨):事件带 `mood` 七档预设,是否让情绪在检索 / 注入 / 衰减里加权(如强情绪事件更难忘)。先讨论再动代码。
 68. **[ ] v1.0 发布后研究幂律衰减**(2026-12-23 记):人类遗忘数据更符合幂律(Wixted & Ebbesen 1991;Anderson & Schooler 1991),我们现在是固定半衰期的指数衰减。换形状要连同三档半衰期、关键/消失阈值、封顶一起重调,且要有真实使用数据,所以 v1.0 发布后再研究。
 69. **[ ] v1.x：两周记生成稳定性**（2026-12-24 记）：构造 14 活跃天场景时，DeepSeek Flash 第一次成功写出两周记，第二次两轮都没调用 `memory_write_fortnightly_journal`（一直调不在白名单里的只读工具）。机制本身（轮末、节流、写工具、不建会话）已验证；下一步调提示词或重问策略，并用回归样例观察，不要靠单次运行下结论。
+
+## 2026-12-26 新记
+
+> 编号 4 空缺（原条目已不在），不复用。
+
+70. **[ ] S9 别名链路真机验收**（2026-12-26 记）：同步循环、`m.direct` 私聊识别、入站显示名回填、
+    别名簿重建、`send` 别名解析、图片下载、自动入群都已接线并有单元测试，但没在真实 Matrix 服务器上跑过。
+    用本地联调服（见 `docs/process/v1/S9-message-platform.md`）逐项过一遍。
+71. **[ ] `ToolContext.trigger` 无人赋值**（2026-12-26 记）：chat 的轮次执行路径构造 `ToolContext` 时从不传
+    `trigger`，于是 `send_message` 的 `quote` 是空操作、`source_alias` 回退永不生效。
+    补它要动 chat 的轮次执行路径，先读契约（§3.9 / S9）再定形态。
+72. **[ ] platforms 别名簿按角色分账**（2026-12-26 记）：现在是一本全局别名簿，跨账号、跨 `cid` 共用，
+    且会把不在白名单里的房间也登记进去。多角色场景（§4.22）落地前要定形态。
+73. **[ ] 测试隔离：数据目录被指到临时路径时按默认端口连库**（2026-12-26 记）：
+    部分 WebUI / 记忆用例把数据目录打到临时目录，`detect()` 在那里探不到实例，就按默认端口 55432 连——
+    平时那正好是真实库，所以看不出来。把库换到别的端口跑全量时，出现了直连与连接池指向不同库的失败
+    （定位到这一层；具体哪个用例让连接池重建，没细查）。
+74. **[ ] 全新库上 PG 用例依赖库表预先存在**（2026-12-26 记）：`aris db init` / `db migrate` 只建 knowledge 表，
+    `tests/test_chat_history.py` 有 8 例默认 `chat_sessions` 已存在，全新库上直接失败。
+    CI 的 integration 档就是这个顺序，首次真跑可能红；夹具应自己保证 schema。
+75. **[ ] `test_decision_timeout_comes_from_config` 偶发失败**（2026-12-26 记）：全量里偶发返回 `None`
+    （`_decision_same` 没走到决策），单文件跑稳定通过；依赖前面用例留下的状态，原因未查清。
+76. **[ ] 补 `alpha-v0.5.4`（S5a）与 `alpha-v0.6.1`（S6）的 changelog 归档**（2026-12-26 记）：
+    tag 已打，`changelogs/` 里没有对应文件（S6 的条目并进了 0.6.2）。是否补写由开发者定。
