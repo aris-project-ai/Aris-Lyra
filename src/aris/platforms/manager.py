@@ -21,7 +21,7 @@ from typing import Any
 
 from loguru import logger
 
-from .aliases import AliasBook, RuntimeChat, build_book
+from .aliases import AliasBook, RuntimeChat, build_book, whitelist_allows
 from .config import MatrixAccount, PlatformsConfig, PlatformsConfigError, load_platforms
 from .contract import Inbound, Outbound
 from .registry import create_adapter
@@ -74,6 +74,8 @@ class PlatformsManager:
         # 入站准入口（deliver）要用的配置与别名簿；start() 时重建
         self._config: PlatformsConfig | None = None
         self._book: AliasBook | None = None
+        # 按角色（cid）分账的别名簿；_book 保留为装配期抓住的兼容视图（各 cid 的并集）
+        self._books: dict[str, AliasBook] = {}
         # 各账号最近一次同步到的房间（账号 → chat_id → 运行时信息）；别名簿由它 + 配置重建
         self._runtime: dict[str, dict[str, RuntimeChat]] = {}
         # send_message 的每轮护栏（按 turn_id 自动换轮；跨轮保留 target 回溯表）
@@ -234,8 +236,14 @@ class PlatformsManager:
         self._runtime[account_id] = {chat.chat_id: chat for chat in chats}
         self._rebuild_book()
 
+    def book_for(self, cid: str | None) -> AliasBook | None:
+        """按角色取别名簿；没有 cid 时退回装配期抓住的兼容视图。"""
+        if cid and cid in self._books:
+            return self._books[cid]
+        return self._book
+
     def _rebuild_book(self) -> None:
-        """用「手填配置 + 各账号同步到的房间」重建别名簿。
+        """按角色（cid）重建别名簿，并只登记白名单内的房间。
 
         必须**原地换表**：send_message 的 ToolSpec 在装配时抓住了这一个 AliasBook 对象，
         换成新对象会让工具继续拿着空簿。整表赋值是原子的，别的线程正在解析时读到的
@@ -243,12 +251,29 @@ class PlatformsManager:
         """
         if self._config is None or self._book is None:
             return
-        fresh = build_book(
-            platform_label=self._book.platform_label,
-            config=self._config,
-            runtime_chats=[chat for rooms in self._runtime.values() for chat in rooms.values()],
-        )
-        self._book.entries = fresh.entries
+        accounts = {acc.id: acc for acc in self._config.accounts}
+        cids = sorted({acc.cid for acc in self._config.accounts if acc.cid}) or [""]
+        merged: dict[str, object] = {}
+        for cid in cids:
+            chats: list[RuntimeChat] = []
+            for acc_id, rooms in self._runtime.items():
+                acc = accounts.get(acc_id)
+                if acc is None or (acc.cid or "") != cid:
+                    continue
+                chats.extend(
+                    room
+                    for room in rooms.values()
+                    if whitelist_allows(whitelist=acc.whitelist, chat_id=room.chat_id, sender="")
+                )
+            fresh = build_book(
+                platform_label=self._book.platform_label,
+                config=self._config,
+                runtime_chats=chats,
+            )
+            self._books[cid] = fresh
+            for alias, entry in fresh.entries.items():
+                merged.setdefault(alias, entry)
+        self._book.entries = merged  # type: ignore[assignment]
 
     def _on_inbound(self, inbound: Inbound) -> None:
         """适配器入站回调（owner 线程）→ 白名单 → 门控 → chat.submit（T5）。"""
@@ -268,7 +293,7 @@ class PlatformsManager:
                 inbound=inbound,
                 account=account,
                 config=self._config,
-                book=self._book,
+                book=self.book_for(account.cid) or self._book,
             )
         except Exception as exc:  # noqa: BLE001 —— 单条入站异常不能让同步循环整条挂
             logger.exception(f"[{inbound.account}] 入站处理异常（本条丢弃）：{exc}")

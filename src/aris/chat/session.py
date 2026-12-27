@@ -514,6 +514,8 @@ class ChatSession:
         on_tool: Callable[[str, str], None] | None = None,
         on_stall: Callable[[str], None] | None = None,
         on_degraded: Callable[[str], None] | None = None,
+        turn_id: str | None = None,
+        tool_trigger: dict | None = None,
     ) -> Iterator[str]:
         """发送一条用户消息，流式返回 Aris 回复。
 
@@ -552,6 +554,7 @@ class ChatSession:
         reply = ""
         produced = False
         attempts: list[float | None] = [None, *fallback_ratios()]
+        tool_context = ToolContext(cid=self.cid, turn_id=turn_id, trigger=tool_trigger)
         for index, ratio in enumerate(attempts):
             # 被提供方拒绝超长:按 85/70/50/35% 逐级压缩后重试(契约 §4.21 第三手)
             if index > 0:
@@ -570,6 +573,7 @@ class ChatSession:
                     thinking=self._resolve_thinking(),
                     error_text=self._resolve_error_text(),
                     should_stop=should_stop,
+                    tool_context=tool_context,
                 ):
                     if event.type == LoopEventType.DELTA:
                         produced = True

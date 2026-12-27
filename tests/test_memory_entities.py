@@ -269,5 +269,7 @@ def test_decision_timeout_comes_from_config(tmp_path, monkeypatch) -> None:
         return {"same": decision_mod.DecisionAnswer(qid="same", qtype="noul", value=0.9)}
 
     monkeypatch.setattr(decision_mod, "decide", fake_decide)
+    # decide 已 fake，providers 内容无关；隔离掉 get_settings 缓存里的 providers.toml 路径
+    monkeypatch.setattr("aris.core.llm.config.load_providers", lambda path: object())
     assert entities._decision_same("a", "b") is True
     assert captured["timeout_s"] == 42.0

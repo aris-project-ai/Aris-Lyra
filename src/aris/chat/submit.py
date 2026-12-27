@@ -52,6 +52,27 @@ def set_executors(
     _control_executor = control_executor
 
 
+def _trigger_of(batch: object) -> dict | None:
+    """本轮触发来源快照：合批时取第一个 direct / mention 源，其次第一个平台消息。
+
+    `send_message` 用它拿 `event_id`（quote）与 `alias`（省略 target 时回落本轮来源）。
+    """
+    msgs = list(batch.messages)
+    picked = next((m for m in msgs if m.trigger in ("direct", "mention")), None)
+    if picked is None:
+        picked = next((m for m in msgs if m.account_id and m.platform != "TUI"), None)
+    if picked is None:
+        return None
+    return {
+        "platform": picked.platform,
+        "account_id": picked.account_id,
+        "chat_id": picked.chat_id,
+        "alias": picked.chat_label,
+        "event_id": picked.event_id,
+        "sender_label": picked.sender_label,
+    }
+
+
 def _default_batch_executor(batch: object) -> None:
     """内置批次执行器：复用现有引擎跑一轮（S6 临时路径，S9 统一投递）。"""
 
@@ -60,8 +81,9 @@ def _default_batch_executor(batch: object) -> None:
     )
     session = _session_for(batch.cid)
     overflow = batch.overflow_block()
+    trigger = _trigger_of(batch)
     for message in batch.messages:
-        reply = "".join(session.ask(message.text))
+        reply = "".join(session.ask(message.text, turn_id=batch.batch_id, tool_trigger=trigger))
         if overflow is not None:
             # 溢出系统块随本批首个回复来源送达（S9 接线后由平台层发出）
             logger.info(f"溢出系统块待投递（S9）：{overflow[:60]}…")

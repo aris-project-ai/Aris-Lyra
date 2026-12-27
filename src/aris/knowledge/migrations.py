@@ -26,17 +26,20 @@ OWNER = "knowledge"
 def embedding_dimension() -> int:
     """当前 embedding 的维度（不加载模型，经总线问 inference）。
 
-    S5b 起向量计算归 `inference`：`store.embedding` 的 Bekko provider 正在退役，
-    建表维度必须问「真正算向量的那一方」，否则表宽会和实际向量长度对不上。
+    维度是模型属性，拿不到就报可操作错误，不设兜底默认值、不回落到已退役的
+    `store.embedding.get_provider()`。
     """
-    from ..core import call
+    from ..core import call, has_service
 
+    if not has_service("inference.embed.dimension"):
+        raise RuntimeError(
+            "推理模块未装配或 embedding 未配置：请先运行 `aris serve` "
+            "或 `aris inference models add` 安装模型"
+        )
     dimension = call("inference.embed.dimension")
-    if dimension:
-        return int(dimension)
-    from ..store.embedding import get_provider
-
-    return get_provider().dimension
+    if not dimension:
+        raise RuntimeError("拿不到 embedding 维度：请检查已安装的 embedding 模型")
+    return int(dimension)
 
 
 def _create_docs(conn: Any) -> None:

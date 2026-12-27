@@ -110,9 +110,11 @@ def build_tool_spec(
                 content="[无可用发送目标：本轮无来源且未指定 target]",
                 error_code="bad_arguments",
             )
-        entry = book.resolve(wanted)
+        active_book = manager.book_for(ctx.cid) if hasattr(manager, "book_for") else None
+        target_book = active_book or book
+        entry = target_book.resolve(wanted)
         if entry is None:
-            candidates = "、".join(book.candidates())
+            candidates = "、".join(target_book.candidates())
             return ToolResult(
                 ok=False,
                 content=f"[目标别名无法解析：{wanted}。可用别名：{candidates}]",

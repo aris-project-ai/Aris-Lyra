@@ -537,19 +537,16 @@
 70. **[x] S9 别名链路真机验收**（本地 Synapse `tmp/matrix-server/`）：自动入群、`m.direct` 私聊判定、
     入站显示名回填、别名簿重建、`send` 别名解析、图片附件落盘全部通过；
     过程中修掉别名簿对象被 `start()` 另建、matrix-nio 下载参数废弃两个真 bug（见 `docs/process/v1/S9-message-platform.md`）。
-71. **[ ] `ToolContext.trigger` 无人赋值**（2026-12-26 记）：chat 的轮次执行路径构造 `ToolContext` 时从不传
-    `trigger`，于是 `send_message` 的 `quote` 是空操作、`source_alias` 回退永不生效。
-    补它要动 chat 的轮次执行路径，先读契约（§3.9 / S9）再定形态。
-72. **[ ] platforms 别名簿按角色分账**（2026-12-26 记）：现在是一本全局别名簿，跨账号、跨 `cid` 共用，
-    且会把不在白名单里的房间也登记进去。多角色场景（§4.22）落地前要定形态。
-73. **[ ] 测试隔离：数据目录被指到临时路径时按默认端口连库**（2026-12-26 记）：
-    部分 WebUI / 记忆用例把数据目录打到临时目录，`detect()` 在那里探不到实例，就按默认端口 55432 连——
-    平时那正好是真实库，所以看不出来。把库换到别的端口跑全量时，出现了直连与连接池指向不同库的失败
-    （定位到这一层；具体哪个用例让连接池重建，没细查）。
-74. **[ ] 全新库上 PG 用例依赖库表预先存在**（2026-12-26 记）：`aris db init` / `db migrate` 只建 knowledge 表，
-    `tests/test_chat_history.py` 有 8 例默认 `chat_sessions` 已存在，全新库上直接失败。
-    CI 的 integration 档就是这个顺序，首次真跑可能红；夹具应自己保证 schema。
-75. **[ ] `test_decision_timeout_comes_from_config` 偶发失败**（2026-12-26 记）：全量里偶发返回 `None`
-    （`_decision_same` 没走到决策），单文件跑稳定通过；依赖前面用例留下的状态，原因未查清。
+71. **[x] `ToolContext.trigger` 接线**：`chat.submit` 批次执行器取第一个 direct / mention 触发源快照，
+    `ChatSession.ask` 经 `ToolContext(turn_id, trigger)` 传给 `loop.run`；`send_message` 的 `quote` 与来源别名回退
+    已通过本地 Synapse 真机端到端验证（含 `m.in_reply_to`）。
+72. **[x] platforms 别名簿按角色分账**：`PlatformsManager` 按 `cid` 建簿、只登记白名单房间；
+    `send_message` 按 `ToolContext.cid` 选簿，跨角色别名不可解析。
+73. **[x] 测试隔离**：连接池按 DSN 重建（数据目录 / 端口变化不串库）；conftest 在临时数据目录钉隔离端口，
+    `pg` 用例显式钉真实运行端口，不再静默连默认 55432 真实库。
+74. **[x] 全新库迁移**：`aris db migrate` 导入并登记全部 owner 迁移；`test_chat_history.py` 夹具自建 schema；
+    顺带修掉 `knowledge:002` 回落到已退役 `store.embedding.get_provider()` 的残留。
+75. **[x] `test_decision_timeout_comes_from_config` 偶发失败**：隔离 `load_providers`，
+    避免 `get_settings` 缓存里的 `providers.toml` 路径导致 `_decision_same` 降级返回 `None`。
 76. **[ ] 补 `alpha-v0.5.4`（S5a）与 `alpha-v0.6.1`（S6）的 changelog 归档**（2026-12-26 记）：
     tag 已打，`changelogs/` 里没有对应文件（S6 的条目并进了 0.6.2）。是否补写由开发者定。
