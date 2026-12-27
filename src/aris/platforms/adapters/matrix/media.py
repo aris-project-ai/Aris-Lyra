@@ -25,8 +25,7 @@ async def download_image(
     client: AsyncClient, mxc_uri: str, dest: Path, max_bytes: int
 ) -> Path | None:
     """鉴权下载 mxc 图片到 dest；超限（明文 size 或实际字节数）返回 None。"""
-    server, media_id = parse_mxc(mxc_uri)
-    resp = await client.download(mxc=mxc_uri, server_name=server, media_id=media_id)
+    resp = await client.download(mxc=mxc_uri)
     if isinstance(resp, DownloadError):
         raise RuntimeError(f"图片下载失败：{getattr(resp, 'status_code', '?')}")
     assert isinstance(resp, DownloadResponse)

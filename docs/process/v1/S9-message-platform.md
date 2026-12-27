@@ -104,7 +104,12 @@ Aris 第一次「活」在外部平台：Matrix 客户端账号（非 AS），`m
 - 房间快照回调 → 别名簿原地重建（手填名优先于运行时自动名）、`m.direct` 私聊识别（joined 恰好 2 人）、入站显示名回填、首同步不回放、图片下载接线、自动入群；
 - `send()` 按别名解析目标，54 个平台单测通过（含走完整条链的用例）。
 
-**待真机复验**：上述链路尚无真实 Matrix 服务器端到端验证（见 `todolist.md` #70）；
+**真机复验（本地 Synapse `tmp/matrix-server/`）**：以真实账号向私聊与群聊发消息，逐项通过——
+自动入群、`m.direct` + joined==2 私聊判定、显示名回填、别名簿重建、`send_message` 按别名真发回 Matrix、
+图片附件落盘。复验同时暴露两个单测未覆盖的真 bug 并已修复：
+① `tool_specs()` 先于 `start()` 装配时 `start()` 另建 `AliasBook` 对象，导致工具永远拿着空簿；
+② `media.download_image` 同时传 `mxc` 与已废弃的 `server_name`/`media_id`，触发 matrix-nio TypeError，收图必失败。
+
 `ToolContext.trigger` 无人赋值导致 `quote` 与来源别名回退为空操作（#71）、别名簿跨账号 / 跨角色共用（#72）另记待办。
 
 ## 5. 不在本批

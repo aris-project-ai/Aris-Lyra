@@ -198,6 +198,25 @@ def test_start_one_wires_rooms_callback(monkeypatch: pytest.MonkeyPatch) -> None
     assert fake.callbacks["inbound"] == manager._on_inbound
 
 
+def test_start_reuses_book_held_by_tool_spec(monkeypatch: pytest.MonkeyPatch) -> None:
+    """真实装配顺序：tool_specs() 先于 start()；start 不得另建 AliasBook 对象。"""
+    cfg = _config()
+    monkeypatch.setattr("aris.platforms.manager.load_platforms", lambda: cfg)
+    manager = PlatformsManager()
+    monkeypatch.setattr(manager, "_ensure_started", lambda: None)
+    monkeypatch.setattr(manager, "_start_one", lambda account: None)
+    monkeypatch.setattr(manager, "_send_direct", lambda *a, **kw: {"ok": True})
+    spec = manager.tool_specs()[0]
+    book = manager._book
+    assert book is not None
+
+    manager.start()
+    assert manager._book is book
+    manager._on_rooms("main", [RuntimeChat("main", "!r:x", "private", ["小明"])])
+    result = spec.fn(text="在吗", target="Matrix·小明")
+    assert result.ok and result.content == "已发送至 Matrix·小明"
+
+
 def test_send_message_tool_reaches_adapter_through_alias(monkeypatch: pytest.MonkeyPatch) -> None:
     """整条链：房间快照 → 别名簿 → send_message 解析目标 → 适配器发送。
 

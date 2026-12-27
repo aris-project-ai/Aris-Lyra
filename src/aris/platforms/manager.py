@@ -131,7 +131,9 @@ class PlatformsManager:
             return
         self._config = config
         self._cid = next((a.cid for a in config.accounts if a.cid), "")
-        self._book = AliasBook(platform_label="Matrix")
+        # 复用 tool_specs() 在装配期抓住的 AliasBook；换新对象会让 send_message 永远拿着空簿
+        if self._book is None:
+            self._book = AliasBook(platform_label="Matrix")
         for account in config.accounts:
             if only is not None and account.id not in only:
                 continue
