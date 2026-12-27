@@ -26,6 +26,7 @@ from typing import Any
 from loguru import logger
 
 from ..core import call, provide
+from ..infra.components import PGVECTOR
 from .bootstrap import (
     BootstrapError,
     align_user,
@@ -33,10 +34,12 @@ from .bootstrap import (
     choose_port,
     ensure_database,
     is_running,
+    pgvector_outdated,
     probe_relocatable,
     probe_runnable,
     start,
     stop,
+    upgrade_pgvector,
 )
 from .conf import StoreConfig, get_store_config
 from .embedding import EmbeddingError, EmbeddingProvider, get_provider
@@ -205,6 +208,9 @@ def _start(*, autostart: bool = True, init_if_missing: bool = True) -> dict[str,
     2. **数据目录属主**检查 → 属主不是当前用户时报可操作错误（不自动 chown）
     3. **端口**被占 → 换一个可用端口（不落配置）
     4. **角色名**在线对齐（换机后角色名可能与宿主用户名不同）→ 写 ``pgdata/aris-role``
+
+    pgvector 的版本钉变了（``infra/components.py``）时：实例停着就在起库前就地重新编译，
+    起库后把库里的扩展版本跟上；实例在跑则不替换运行中的库文件，报可操作错误。
     """
     global _db_started_by_serve
     env = detect()
@@ -239,16 +245,25 @@ def _start(*, autostart: bool = True, init_if_missing: bool = True) -> dict[str,
         _db_started_by_serve = True
 
     running = is_running(env)
+    # pgvector 的版本钉变了（升级）：趁实例停着就地重新编译；在跑则不替换运行中的库文件
+    outdated = pgvector_outdated(env)
+    if outdated is not None and running:
+        raise BootstrapError(
+            f"pgvector 需要升级（已装 {outdated or '未装'}，当前要求 {PGVECTOR.version}）："
+            "先执行 `aris db stop`，再次启动时会自动重新编译"
+        )
     if not running:
         if not autostart:
             raise BootstrapError("数据库未运行，且已禁用自启：先执行 `aris db start`")
+        if outdated is not None:
+            upgrade_pgvector(env)
         env = choose_port(env)  # ③ 端口被占则换端口
         logger.info(f"数据库未运行，正在自启便携实例（端口 {env.port}）...")
         start(env)
         _db_started_by_serve = True
 
     env = align_user(env)  # ④ 角色名在线复核（写 pgdata/aris-role）
-    ensure_database(env)  # 幂等：建库 + 建 vector 扩展
+    ensure_database(env)  # 幂等：建库 + 建 vector 扩展 + 库内扩展版本跟上已装版本
     applied = _migrate_run()
     return {
         "created": not installed,
