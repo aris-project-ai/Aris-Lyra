@@ -244,3 +244,62 @@ def test_send_message_tool_reaches_adapter_through_alias(monkeypatch: pytest.Mon
     after = spec.fn(text="在吗", target="Matrix·摸鱼群", _context=ToolContext())
     assert after.ok and after.content == "已发送至 Matrix·摸鱼群"
     assert sent == [("main", "!r:x", "在吗")]
+
+
+# ---------- 别名簿按账号 / 角色分账，白名单房间过滤 ----------
+
+
+def test_alias_book_scoped_by_cid_and_whitelist() -> None:
+    from aris.core.tools import ToolContext
+    from aris.platforms.config import Whitelist
+
+    acc_a = MatrixAccount(
+        id="a",
+        cid="cidA",
+        homeserver="http://localhost:8008",
+        user_id="@a:localhost",
+        whitelist=Whitelist(enabled=False),
+    )
+    acc_b = MatrixAccount(
+        id="b",
+        cid="cidB",
+        homeserver="http://localhost:8008",
+        user_id="@b:localhost",
+        whitelist=Whitelist(enabled=True, allow_rooms=["!allowed:x"]),
+    )
+    manager = PlatformsManager()
+    manager._config = PlatformsConfig(accounts=[acc_a, acc_b], chats=[])
+    manager._book = AliasBook(platform_label="Matrix")
+    spec = manager.tool_specs()[0]
+    sent: list = []
+    manager._send_direct = lambda *a, **kw: sent.append((a, kw)) or {"ok": True}  # type: ignore[method-assign]
+
+    manager._on_rooms(
+        "a",
+        [
+            RuntimeChat("a", "!a1:x", "private", ["甲"]),
+            RuntimeChat("a", "!a2:x", "private", ["乙"]),
+        ],
+    )
+    manager._on_rooms(
+        "b",
+        [
+            RuntimeChat("b", "!allowed:x", "group", ["白名单群"]),
+            RuntimeChat("b", "!blocked:x", "group", ["黑名单群"]),
+        ],
+    )
+
+    book_a = manager.book_for("cidA")
+    book_b = manager.book_for("cidB")
+    assert book_a is not None and book_b is not None
+    assert book_a.resolve("Matrix·甲") is not None
+    assert book_a.resolve("Matrix·白名单群") is None
+    assert book_b.resolve("Matrix·白名单群") is not None
+    assert book_b.resolve("Matrix·黑名单群") is None
+    assert book_b.resolve("Matrix·甲") is None
+
+    # send_message 按 ToolContext.cid 选簿，不能跨角色发送
+    ok = spec.fn(text="hi", target="Matrix·白名单群", _context=ToolContext(cid="cidB"))
+    assert ok.ok and sent[-1][0][1] == "!allowed:x"
+    cross = spec.fn(text="hi", target="Matrix·甲", _context=ToolContext(cid="cidB"))
+    assert not cross.ok and "目标别名无法解析" in cross.content

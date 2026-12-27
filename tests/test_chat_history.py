@@ -26,8 +26,17 @@ from support.marks import requires_pg
 
 @pytest.fixture()
 def data_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """<data>/ 重定向到临时目录（JSONL 与 instance.lock 都落在里面）。"""
+    """<data>/ 重定向到临时目录（JSONL 与 instance.lock 都落在里面）。
+
+    全新库上不假设 `chat_sessions` 已存在：PG 用例自己保证 schema
+    （CI integration 档的 `aris db init` → `db migrate` 之后库表可能仍不全）。
+    """
     monkeypatch.setattr(paths, "data_root", lambda: tmp_path)
+    from aris.store.db import connect
+    from aris.store.migrate import run as run_migrations
+
+    with closing(connect()) as conn:
+        run_migrations(conn)
     return tmp_path
 
 

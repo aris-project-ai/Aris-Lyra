@@ -42,6 +42,7 @@ class StoreUnavailable(RuntimeError):
 
 _lock = threading.Lock()
 _pool: Any = None
+_pool_dsn: str | None = None  # 当前池对应的 DSN：数据目录 / 端口变了就重建
 
 
 def _configure(conn: Any) -> None:
@@ -78,21 +79,23 @@ def _create(env: PgEnv) -> Any:
 
 def get_pool(env: PgEnv | None = None, *, rebuild: bool = False) -> Any:
     """取进程级连接池（首次调用时建；`rebuild=True` 丢弃旧的重新建）。"""
-    global _pool
+    global _pool, _pool_dsn
+    env = env or detect()
     with _lock:
-        if _pool is not None and not rebuild:
+        if _pool is not None and not rebuild and _pool_dsn == env.dsn:
             return _pool
         if _pool is not None:
             close_pool()
-        _pool = _create(env or detect())
+        _pool = _create(env)
+        _pool_dsn = env.dsn
         return _pool
 
 
 def close_pool() -> None:
     """关池（幂等）。备份流程「关池 → 停库」用；关完下次 `get_pool` 会重建。"""
-    global _pool
+    global _pool, _pool_dsn
     with _lock:
-        pool, _pool = _pool, None
+        pool, _pool, _pool_dsn = _pool, None, None
     if pool is None:
         return
     try:

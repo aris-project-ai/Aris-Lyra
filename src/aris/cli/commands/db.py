@@ -108,11 +108,21 @@ def _cmd_db(args: argparse.Namespace) -> int:
         return 0
 
     if action == "migrate":
+        import importlib
         from contextlib import closing
+        from pathlib import Path
 
+        import aris
         from aris.store.db import connect
         from aris.store.migrate import MigrationError
         from aris.store.migrate import run as run_migrations
+
+        # 组装根负责导入并登记全部 owner 的迁移：单跑本命令时不能只登记 CLI 链上的那几个
+        for path in sorted((Path(aris.__file__).parent).glob("*/migrations.py")):
+            module = importlib.import_module(f"aris.{path.parent.name}.migrations")
+            register = getattr(module, "register_migrations", None)
+            if callable(register):
+                register()
 
         if not is_running(env):
             print(t("cli.db.error.not_running"))

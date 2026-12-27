@@ -98,7 +98,11 @@ def _is_reply_to(room: MatrixRoom, event: RoomMessageText, bot_user_id: str) -> 
     replied = str(rel.get("event_id", ""))
     if not replied:
         return False
-    return replied in {getattr(m, "event_id", "") for m in room.messages.values()}
+    # matrix-nio 0.26 的 MatrixRoom 不缓存 timeline 消息：不依赖 room.messages
+    if rel.get("user_id") == bot_user_id:
+        return True
+    messages = getattr(room, "messages", None) or {}
+    return replied in {getattr(m, "event_id", "") for m in messages.values()}
 
 
 def _sender_name(room: MatrixRoom, sender: str) -> str:
