@@ -117,11 +117,6 @@ def test_slash_unrecognized_strips(fake_bus: FakeBus) -> None:
         inbound=_inbound(text="/#hello 你好"), account=_acc(), config=_config(), book=AliasBook()
     )
     assert r["trigger"] == "slash"
-    import aris.core.bus as _b
-
-    print("has_service 身份:", _b.has_service)
-    print("has_service(chat.control) 现值:", _b.has_service("chat.control"))
-    print("REASON:", r["reason"], "| SUBMITTED:", len(fake_bus.submitted))
     assert fake_bus.submitted, "submitted 为空"
     assert fake_bus.submitted[0].text == "hello 你好"
 

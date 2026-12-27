@@ -68,7 +68,8 @@
 
 **现状**：`infra/components.py` 里 `postgresql` / `postgresql-devel` 走 conda-forge 二进制，
 而 **pgvector 由 `bootstrap.install_pgvector_from_source()` 从源码编译**（conda-forge 的 pgvector
-落后于上游：0.8.6 的 libpq 约束 `<19.0a0` 直接排除 PG 19）。
+最高到 0.8.6，libpq 约束 `<19.0a0` 直接排除 PG 19）。项目钉的是 **pgvector 1.0.0**：
+上游在 0.8.7 之后直接发了 1.0.0，conda-forge 两个都没打包。
 
 **问题**：源码编译要求用户机器有 `git` / `make` / `gcc`——**对普通用户不可接受**。
 打包出的发行包不该假设用户会装编译器。
@@ -84,11 +85,19 @@
 **决策规则（2026-12-08 定）**：**优先 B**——S13 开工时先查 conda-forge；
 **到那时还没有就上 A**。C 只在开发树里保留（`aris db init` 的兜底路径）。
 
+**复查（2026-12-26）**：conda-forge 仍是 0.8.6，0.8.7 与 1.0.0 都没打包；上游源码已到 1.0.x。
+方案 B 能等到的大概率是 1.0.x 而不是 0.8.7。项目已把版本钉升到 **1.0.0**（开发者拍板）：
+源码编译、全量测试、升级前建的 HNSW 索引在 1.0.0 下检索，都验证通过。
+版本钉变更后的自动升级路径已落地（实例停着时下次启动重编译并 `ALTER EXTENSION vector UPDATE`；
+实例在跑则拒绝启动、提示先停库）。**S13 无论选 A 还是 B，这条路都保留**——它管的是
+「已有环境跟上版本钉」，与产物从哪来无关。
+
 **选 A 时的落地要点**：
 
-- 产物命名带 PG 主版本与架构：`pgvector-0.8.7-pg19-linux-64.tar.gz`；
+- 产物命名带 PG 主版本与架构：`pgvector-1.0.0-pg19-linux-64.tar.gz`；
 - 组件清单里每个 `(PG 主版本, 平台)` 组合一条，`sha256` 逐条给；
 - 升级 PG 主版本时**必须同步发布对应 pgvector 产物**，否则用户装完起不来；
+  换 pgvector 版本同理，用户侧走上面的自动升级路径（换产物 + `ALTER EXTENSION`）；
 - CI 里加一步「产物可用性检查」：下载 → 解包 → `CREATE EXTENSION vector` → 查 `extversion`。
 
 **为何不能忽略**：`aris db init` 是**首次启动的必经步骤**（便携 PG 由它获取）。

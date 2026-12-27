@@ -80,32 +80,26 @@ type Component = Archive | CondaPackage
 # ---------------------------------------------------------------------------
 # 清单本体
 #
-# **PostgreSQL 19 + pgvector 0.8.7（2026-12-08 定）**。
+# **PostgreSQL 19 + pgvector 1.0.0**。
 #
 # 为什么是这两个数字：
 #
+# - PostgreSQL 19 是上游当前最新的大版本（conda-forge 同步到 19.0，支持期到 2031-11）。
 # - conda-forge 上 pgvector 最高只到 0.8.6，而 0.8.6 的 libpq 约束是
-#   `>=18.6,<19.0a0`——**明确排除 PG 19**。想在 19 上用 pgvector，只能自己编译。
-# - 0.8.7 相对 0.8.6 修的是 IVFFlat 的 buffer overflow；我们用 HNSW，碰不到，
-#   但既然要自编译，直接用最新版没有额外代价。
+#   `>=18.6,<19.0a0`——**明确排除 PG 19**。想在 19 上用 pgvector，只能自己编译；
+#   既然要自编译，就用上游正式版（上游在 0.8.7 之后直接发了 1.0.0，两个都没被打包）。
 #
 # 当前状态（重要）：
 #
-# - `PGVECTOR.version = "0.8.7"` **conda-forge 上还不存在**。本地是手工 `make install`
-#   到 `<data>/pg` 的（`PG_CONFIG=data/pg/bin/pg_config make CC=gcc with_llvm=no`）。
-# - `ensure_pg_env()` 见到 `<prefix>/bin/postgres` 存在就跳过 conda 安装，所以本地能跑；
-#   **但全新机器 bootstrap 会在这一步失败**（conda 解不出 pgvector=0.8.7）。
-# - **v1.0.0 正式发布前必须确认 conda-forge 已发布 pgvector 0.8.7**，否则新用户装不起来。
-#   等它发布后这里不用改代码，重新 `aris db init` 即可。
-# - 自编译需要的 `postgresql-devel`（头文件）在 conda-forge 上有 19 版，已装进 `<data>/pg`。
+# - pgvector **不进 conda 依赖**：`bootstrap.ensure_pg_env()` 只用 conda 装 PG + 服务端头文件，
+#   再由 `install_pgvector_from_source()` 源码编译进同一个 `<data>/pg`。
+# - 全新环境的首次引导因此多两个前提：机器上有 git / make / gcc，且能联网取源码；
+#   已装且版本一致就整体跳过，已有环境不受影响。
+# - 这里改了版本号，已有环境会自动跟上：实例停着时下次启动就地重新编译，起库后把库里的
+#   扩展版本也升到新版本（`ALTER EXTENSION vector UPDATE`）；实例在跑则拒绝启动并提示先停库。
+# - 源码编译是开发期的过渡路径，给普通用户的分发方式见下方 PGVECTOR 处与 S13 §4.1。
 #
-# 编译踩过的两个坑（换机重装时还会遇到）：
-#
-# 1. PGXS 里写死了 conda 的交叉编译器名 `x86_64-conda-linux-gnu-cc`，系统上没有；
-#    必须显式 `make CC=gcc`。
-# 2. 系统 glibc 删了 `xlocale.h`，而 PG 的 `c.h` 还在 include 它；
-#    需要一个只含 `#include <locale.h>` 的 shim 目录，用 `CFLAGS=-I<shim>` 传进去。
-#    另外要 `with_llvm=no`（conda 包的 PG 带 JIT bitcode 目标，但没带 clang）。
+# 编译踩过的两个坑写在 `install_pgvector_from_source()` 的 docstring 里，不在这里重复。
 # ---------------------------------------------------------------------------
 
 POSTGRESQL = CondaPackage(id="postgresql", version="19", channel="conda-forge")
@@ -120,7 +114,12 @@ PG_DEVEL = CondaPackage(id="postgresql-devel", version="19", channel="conda-forg
 #
 # 宗旨（开发者 2026-12-08）：**运行时不改代码**。用户拿到包就能跑，
 # 不该出现「你自己改个版本号 / 自己编译一下」这种要求。
-PGVECTOR = CondaPackage(id="pgvector", version="0.8.7", channel="conda-forge")
+#
+# 1.0.0 的行为变化：HNSW 默认开启 iterative index scan（`strict_order`）——带过滤条件的
+# 近邻查询会补满 `LIMIT` 条，不再因为候选被过滤掉而返回不足。我们的检索都是
+# `ORDER BY distance LIMIT k`、不带距离过滤，上游升级说明点名的「距离过滤 + iterative scan」
+# 性能回退场景不涉及。
+PGVECTOR = CondaPackage(id="pgvector", version="1.0.0", channel="conda-forge")
 
 _MICROMAMBA_VERSION = "2.9.0-0"
 _MICROMAMBA_BASE = (
