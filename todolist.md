@@ -534,9 +534,9 @@
 
 > 编号 4 空缺（原条目已不在），不复用。
 
-70. **[ ] S9 别名链路真机验收**（2026-12-26 记）：同步循环、`m.direct` 私聊识别、入站显示名回填、
-    别名簿重建、`send` 别名解析、图片下载、自动入群都已接线并有单元测试，但没在真实 Matrix 服务器上跑过。
-    用本地联调服（见 `docs/process/v1/S9-message-platform.md`）逐项过一遍。
+70. **[x] S9 别名链路真机验收**（本地 Synapse `tmp/matrix-server/`）：自动入群、`m.direct` 私聊判定、
+    入站显示名回填、别名簿重建、`send` 别名解析、图片附件落盘全部通过；
+    过程中修掉别名簿对象被 `start()` 另建、matrix-nio 下载参数废弃两个真 bug（见 `docs/process/v1/S9-message-platform.md`）。
 71. **[ ] `ToolContext.trigger` 无人赋值**（2026-12-26 记）：chat 的轮次执行路径构造 `ToolContext` 时从不传
     `trigger`，于是 `send_message` 的 `quote` 是空操作、`source_alias` 回退永不生效。
     补它要动 chat 的轮次执行路径，先读契约（§3.9 / S9）再定形态。
