@@ -25,7 +25,30 @@ from typing import Any
 
 from loguru import logger
 
-from ..core import call, provide
+from aris.core.bus.inference.embed import dimension as bus_inference_embed_dimension
+from aris.core.bus.inference.embed import preload as bus_inference_embed_preload
+from aris.core.bus.inference.embed import run as bus_inference_embed_run
+from aris.core.bus.inference.embed import status as bus_inference_embed_status
+from aris.core.bus.store import connect as bus_store_connect
+from aris.core.bus.store import db_status as bus_store_db_status
+from aris.core.bus.store import health as bus_store_health
+from aris.core.bus.store import likely_running as bus_store_likely_running
+from aris.core.bus.store import pool_close as bus_store_pool_close
+from aris.core.bus.store import ready as bus_store_ready
+from aris.core.bus.store import start as bus_store_start
+from aris.core.bus.store import stop as bus_store_stop
+from aris.core.bus.store.embed import dimension as bus_store_embed_dimension
+from aris.core.bus.store.embed import preload as bus_store_embed_preload
+from aris.core.bus.store.embed import run as bus_store_embed_run
+from aris.core.bus.store.embed import status as bus_store_embed_status
+from aris.core.bus.store.migrate import pending as bus_store_migrate_pending
+from aris.core.bus.store.migrate import run as bus_store_migrate_run
+from aris.core.bus.store.vector import count as bus_store_vector_count
+from aris.core.bus.store.vector import dimension as bus_store_vector_dimension
+from aris.core.bus.store.vector import ensure_index as bus_store_vector_ensure_index
+from aris.core.bus.store.vector import search as bus_store_vector_search
+from aris.core.bus.store.vector import upsert as bus_store_vector_upsert
+
 from ..infra.components import PGVECTOR
 from .bootstrap import (
     BootstrapError,
@@ -53,7 +76,7 @@ def _embed_dimension() -> int:
     不加载模型就能给维度。inference 关闭时 `get_provider()` 会抛出可操作的错误——
     本地 provider 已退役，维度是模型的身份，拿不到就报错，不猜。
     """
-    dimension = call("inference.embed.dimension")
+    dimension = bus_inference_embed_dimension()
     if dimension:
         return int(dimension)
     return get_provider().dimension
@@ -86,14 +109,13 @@ def _embed(texts: list[str]) -> list[list[float]]:
     inference 关闭时给出可读错误（而不是 ServiceMissing），因为调用方
     期望的是「向量不可用」，不是「装配 bug」。
     """
-    from ..core import has_service
 
-    if not has_service("inference.embed"):
+    if not bus_inference_embed_run.bound:
         raise EmbeddingError(
             "本地推理模块未启用：知识库与记忆需要它来算向量"
             "（在 modules.toml 里把 inference 设为 true 后重启）"
         )
-    return call("inference.embed", texts)
+    return bus_inference_embed_run(texts)
 
 
 def _migrate_run() -> list[str]:
@@ -313,12 +335,11 @@ def _pool_close() -> bool:
 
 def _embed_preload() -> dict[str, Any]:
     """总线服务：后台预热 embedding（委托 inference；S5b 起它是真实现方）。"""
-    from ..core import has_service
 
-    if not has_service("inference.embed_preload"):
+    if not bus_inference_embed_preload.bound:
         _embed_state.update(status="skipped", detail="inference 模块未启用")
         return dict(_embed_state)
-    state = call("inference.embed_preload") or {}
+    state = bus_inference_embed_preload() or {}
     _embed_state.update(
         status=str(state.get("status", "idle")),
         detail=str(state.get("detail", "")),
@@ -331,10 +352,9 @@ def _embed_status() -> dict[str, Any]:
 
     inference 启用时读它的事实（真状态机在那里），否则退回本地状态。
     """
-    from ..core import has_service
 
-    if has_service("inference.embed_status"):
-        return dict(call("inference.embed_status") or _embed_state)
+    if bus_inference_embed_status.bound:
+        return dict(bus_inference_embed_status() or _embed_state)
     return dict(_embed_state)
 
 
@@ -344,25 +364,25 @@ def register() -> None:
     可关模块的 `__init__.py` 只做定义 / re-export，不在此处 `provide()`：
     否则「关掉 store 只 import 一下」也会把服务注册进去（AGENTS §6）。
     """
-    provide("store.health", _health)
-    provide("store.embed", _embed)
-    provide("store.embed_dimension", _embed_dimension)
-    provide("store.connect", _connect)
-    provide("store.migrate.run", _migrate_run)
-    provide("store.migrate.pending", _migrate_pending)
-    provide("store.vector.search", _vector_search)
-    provide("store.vector.upsert", _vector_upsert)
-    provide("store.vector.ensure_index", _vector_ensure_index)
-    provide("store.vector.dimension", _vector_dimension)
-    provide("store.vector.count", _vector_count)
-    provide("store.start", _start)
-    provide("store.db_status", _db_status)
-    provide("store.stop", _stop)
-    provide("store.ready", _ready)
-    provide("store.likely_running", _likely_running)
-    provide("store.pool_close", _pool_close)
-    provide("store.embed_preload", _embed_preload)
-    provide("store.embed_status", _embed_status)
+    bus_store_health.bind(_health)
+    bus_store_embed_run.bind(_embed)
+    bus_store_embed_dimension.bind(_embed_dimension)
+    bus_store_connect.bind(_connect)
+    bus_store_migrate_run.bind(_migrate_run)
+    bus_store_migrate_pending.bind(_migrate_pending)
+    bus_store_vector_search.bind(_vector_search)
+    bus_store_vector_upsert.bind(_vector_upsert)
+    bus_store_vector_ensure_index.bind(_vector_ensure_index)
+    bus_store_vector_dimension.bind(_vector_dimension)
+    bus_store_vector_count.bind(_vector_count)
+    bus_store_start.bind(_start)
+    bus_store_db_status.bind(_db_status)
+    bus_store_stop.bind(_stop)
+    bus_store_ready.bind(_ready)
+    bus_store_likely_running.bind(_likely_running)
+    bus_store_pool_close.bind(_pool_close)
+    bus_store_embed_preload.bind(_embed_preload)
+    bus_store_embed_status.bind(_embed_status)
 
 
 __all__ = [

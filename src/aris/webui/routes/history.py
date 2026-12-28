@@ -13,12 +13,20 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from loguru import logger
 
-from ...core import call, has_service
+from aris.core.bus.character import list as bus_character_list
+from aris.core.bus.chat.history import recent as bus_chat_history_recent
+from aris.core.bus.chat.history import session as bus_chat_history_session
+from aris.core.bus.chat.sessions import list as bus_chat_sessions_list
+from aris.core.bus.memory.entries import list as bus_memory_entries_list
+from aris.core.bus.memory.notes import list as bus_memory_notes_list
+from aris.core.bus.memory.timeline import conversations as bus_memory_timeline_conversations
+
 from ..templates import render
 
 router = APIRouter()
@@ -29,10 +37,10 @@ DOM_LIMIT = 300
 
 
 def _characters() -> list[dict]:
-    if not has_service("character.list"):
+    if not bus_character_list.bound:
         return []
     try:
-        return call("character.list") or []
+        return bus_character_list() or []
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"历史页读取角色列表失败：{exc}")
         return []
@@ -78,13 +86,13 @@ def _cursor_text(cursor: tuple | None) -> str:
     return f"{moment.isoformat()}|{session}|{seq}"
 
 
-def _safe(service: str, *args, default=None, **kwargs):
-    if not has_service(service):
+def _safe(contract: Any, *args: Any, default: Any = None, **kwargs: Any) -> Any:
+    if not contract.bound:
         return default
     try:
-        return call(service, *args, **kwargs)
+        return contract(*args, **kwargs)
     except Exception as exc:  # noqa: BLE001
-        logger.warning(f"{service} 失败：{type(exc).__name__}: {exc}")
+        logger.warning(f"{contract.path} 失败：{type(exc).__name__}: {exc}")
         return default
 
 
@@ -117,7 +125,7 @@ def history_page(
 
     if view == "small":
         before = _parse_time(before_session)
-        page = _safe("chat.sessions.list", cid, limit=SESSION_PAGE, before=before, default=None)
+        page = _safe(bus_chat_sessions_list, cid, limit=SESSION_PAGE, before=before, default=None)
         if page is None:
             context["error"] = "无法读取会话列表（数据库未运行或 chat 未装配）"
             return render(request, "history.html", context, active_page="history")
@@ -125,9 +133,9 @@ def history_page(
         chosen = session or (sessions[0]["session_id"] if sessions else "")
         messages: list[dict] = []
         next_seq = None
-        if chosen and has_service("chat.history.session"):
+        if chosen and bus_chat_history_session.bound:
             payload = _safe(
-                "chat.history.session",
+                bus_chat_history_session,
                 cid,
                 chosen,
                 before_seq=before_seq or None,
@@ -155,7 +163,7 @@ def history_page(
         return render(request, "history.html", context, active_page="history")
 
     # ---- 大会话视图
-    conversations = _safe("memory.timeline.conversations", cid, default=[]) or []
+    conversations = _safe(bus_memory_timeline_conversations, cid, default=[]) or []
     chosen_conv = next(
         (item for item in conversations if item["conversation_id"] == conversation),
         conversations[0] if conversations else None,
@@ -174,13 +182,13 @@ def history_page(
         return render(request, "history.html", context, active_page="history")
     start = _parse_time(chosen_conv["started_at"])
     end = _parse_time(chosen_conv["ended_at"])
-    before = _cursor(before_time)
+    before_cursor = _cursor(before_time)
     payload = _safe(
-        "chat.history.recent",
+        bus_chat_history_recent,
         cid,
         since=start,
         until=end,
-        before=before,
+        before=before_cursor,
         limit=MESSAGE_PAGE,
         include_tools=True,
         default=None,
@@ -197,7 +205,7 @@ def history_page(
     if library:
         context["events"] = (
             _safe(
-                "memory.entries.list",
+                bus_memory_entries_list,
                 library,
                 cid,
                 kind="event",
@@ -208,7 +216,7 @@ def history_page(
             )
             or []
         )
-        all_notes = _safe("memory.notes.list", cid, default=[]) or []
+        all_notes = _safe(bus_memory_notes_list, cid, default=[]) or []
         context["notes"] = [note for note in all_notes if _in_range(note, start, end)]
     return render(request, "history.html", context, active_page="history")
 

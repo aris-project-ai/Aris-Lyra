@@ -19,12 +19,11 @@ import tempfile
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from loguru import logger
 from psycopg.rows import dict_row
 
-from ...core import call, has_service
 from ...infra import instance_lock
 from ..backends import dialect
 from ..migrations import MigrationContext
@@ -32,6 +31,13 @@ from . import upgrade
 from .discovery import discover
 from .layout import locate, validate_library_id
 from .meta import BACKEND_FULL, BACKEND_LITE
+
+if TYPE_CHECKING:
+    from ..backends.lite import LiteBackend
+from aris.core.bus.backup import snapshot as bus_backup_snapshot
+from aris.core.bus.inference.embed import dimension as bus_inference_embed_dimension
+from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
+from aris.core.bus.inference.embed import run as bus_inference_embed_run
 
 # 搬家的表(顺序 = 依赖:库元信息 → 条目 / 实体 → 关联 → 索引)
 _TABLES = (
@@ -65,6 +71,12 @@ _JSON_COLUMNS = {
 
 class ConvertError(RuntimeError):
     """互转前置条件不满足或校验失败(源库不动)。"""
+
+
+class _Closable(Protocol):
+    """可关闭的锁句柄（`instance_lock.held_handle` 的返回物）。"""
+
+    def close(self) -> None: ...
 
 
 # ------------------------------------------------------------------ 方言小工具
@@ -212,22 +224,20 @@ def convert_library(
         raise ConvertError(f"记忆库不存在或未初始化:{lib}")
     if found.backend == to_backend:
         raise ConvertError(f"记忆库已经是 {to_backend},无需转换")
-    if backup and not has_service("backup.snapshot"):
+    if backup and not bus_backup_snapshot.bound:
         raise ConvertError("备份模块不可用:互转不可逆,必须先启用备份再转换")
     if to_backend == BACKEND_FULL and conn is None:
         raise ConvertError("转到 full 需要 PG 连接")
     handle = instance_lock.acquire()
     if handle is None:
         raise ConvertError("应用正在运行(instance.lock 被占用),先停止再转换")
-    lock = instance_lock.held_handle(handle)
+    lock = cast(_Closable, instance_lock.held_handle(handle))
     target_lite = None
     source_dropped = False
     try:
         if backup:
             # 库级快照(部分备份):只备份这一个记忆库,不用停 PG
-            done = call(
-                "backup.snapshot", lib, notes=backup_notes or f"convert {lib} → {to_backend}"
-            )
+            done = bus_backup_snapshot(lib, notes=backup_notes or f"convert {lib} → {to_backend}")
             logger.info(f"互转前备份完成:{done.get('path') if isinstance(done, dict) else done}")
         else:
             logger.info("调用方已完成互转前备份,跳过内部备份")
@@ -257,7 +267,7 @@ def convert_library(
         lock.close()
 
 
-def _prepare_target(lib: str, to_backend: str, conn: Any):
+def _prepare_target(lib: str, to_backend: str, conn: Any) -> LiteBackend | None:
     """建目标存储(full schema / lite 文件)并跑到最新结构。"""
     if to_backend == BACKEND_LITE:
         from ..backends.lite import LiteBackend
@@ -275,7 +285,7 @@ def _prepare_target(lib: str, to_backend: str, conn: Any):
     ).fetchone()
     if row is not None:
         raise ConvertError(f"目标 schema 已存在:{schema}(源库可能仍在,先处理)")
-    dim = int(call("inference.embed.dimension"))
+    dim = int(bus_inference_embed_dimension())
     conn.execute(f'CREATE SCHEMA "{schema}"')
     conn.commit()
     upgrade.run(conn, MigrationContext(backend=BACKEND_FULL, embedding_dim=dim, schema=schema))
@@ -287,8 +297,8 @@ def _import_jsonl(
     conn: Any, lib: str, to_backend: str, target_lite: Any, path: Path
 ) -> dict[str, int]:
     """把 JSONL 写进目标;库元信息按目标后端改写。"""
-    identity = call("inference.embed.identity") or {}
-    dim = int(call("inference.embed.dimension")) if to_backend == BACKEND_FULL else None
+    identity = bus_inference_embed_identity() or {}
+    dim = int(bus_inference_embed_dimension()) if to_backend == BACKEND_FULL else None
     target_conn = target_lite._conn if target_lite is not None else conn
     schema = locate(lib).schema if to_backend == BACKEND_FULL else None
     written: dict[str, int] = {}
@@ -335,7 +345,7 @@ def _embed_imported(conn: Any, lib: str) -> None:
     from .. import tokenize
     from .rebuild import _model_label, _vector_literal
 
-    identity = call("inference.embed.identity") or {}
+    identity = bus_inference_embed_identity() or {}
     label = _model_label(identity)
     schema = locate(lib).schema
     for table, id_column in (("memory_entries", "entry_id"), ("memory_chunks", "chunk_id")):
@@ -343,7 +353,7 @@ def _embed_imported(conn: Any, lib: str) -> None:
         for start in range(0, len(rows), 16):
             batch = rows[start : start + 16]
             texts = [str(row[1] or "") for row in batch]
-            vectors = call("inference.embed", texts)
+            vectors = bus_inference_embed_run(texts)
             for index, (row, vector) in enumerate(zip(batch, vectors, strict=True)):
                 conn.execute(
                     f'UPDATE "{schema}"."{table}" SET embedding = %s::vector,'

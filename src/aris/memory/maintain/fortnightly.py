@@ -23,7 +23,12 @@ from typing import Any
 
 from loguru import logger
 
-from ...core import call, has_service
+from aris.core.bus.behavior.loop import run as bus_behavior_loop_run
+from aris.core.bus.character import fortnightly_model as bus_character_fortnightly_model
+from aris.core.bus.character import model as bus_character_model
+from aris.core.bus.chat.history import read as bus_chat_history_read
+from aris.core.bus.store import connect as bus_store_connect
+
 from ...core.llm.message import Message, MessageRole
 from ...core.tools import ToolContext
 from ..backends.base import EntryRow, MemoryBackend
@@ -80,15 +85,14 @@ def _human_since(cid: str, since: datetime, until: datetime) -> list[dict[str, A
 
     活跃天与密集判定都用它:真人消息由 `speaker` 决定,不看正文里的段头文字。
     """
-    if not has_service("chat.history.read"):
+    if not bus_chat_history_read.bound:
         logger.debug("chat.history.read 不可用,两周记判定跳过")
         return []
     messages: list[dict[str, Any]] = []
     cursor: tuple[datetime, str, int] | None = None
     while True:
         page = (
-            call(
-                "chat.history.read",
+            bus_chat_history_read(
                 cid,
                 since=since,
                 until=until,
@@ -131,10 +135,10 @@ def _journal_model(cid: str) -> str | None:
     """两周记模型解析链:角色两周记模型 → 角色模型 → 全局两周记 → 全局默认。"""
     cfg = get_memory_config()
     candidates: list[str | None] = []
-    if has_service("character.fortnightly_model"):
-        candidates.append(call("character.fortnightly_model", cid))
-    if has_service("character.model"):
-        candidates.append(call("character.model", cid))
+    if bus_character_fortnightly_model.bound:
+        candidates.append(bus_character_fortnightly_model(cid))
+    if bus_character_model.bound:
+        candidates.append(bus_character_model(cid))
     candidates.extend([cfg.fortnightly.model or None, _global_default_model()])
     return next((ref for ref in candidates if ref), None)
 
@@ -216,7 +220,7 @@ def maybe_run(
         logger.debug(f"角色 {cid} 未绑定记忆库,两周记跳过")
         return None
 
-    with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
+    with bus_store_connect() as conn, open_library(library_id, conn=conn) as backend:
         if backend is None:
             return None
         anchor = _anchor(backend, cid)
@@ -285,7 +289,7 @@ def _journal_loop(run: MaintenanceRun, *, model_id: str, runner: Any, max_rounds
         stream = (
             runner(messages, **_loop_kwargs(run, model_id, max_rounds))
             if runner
-            else call("loop.run", messages, **_loop_kwargs(run, model_id, max_rounds))
+            else bus_behavior_loop_run(messages, **_loop_kwargs(run, model_id, max_rounds))
         )
         final = ""
         for event in stream:
@@ -349,15 +353,15 @@ def _commit(
 # ------------------------------------------------------------------ 轮末入口
 
 
-def on_turn_finished(payload: dict[str, Any]) -> None:
+def on_turn_finished(cid: str | None, model_id: str, session_id: str) -> None:
     """订阅 `chat.turn_finished`:回复已落库后做一次两周记检查。
 
     事件订阅者异常会被总线隔离,这里再兜一层:两周记绝不能影响对话。
     """
-    cid = str(payload.get("cid") or "")
+    role = cid or ""
     journal = None
     try:
-        journal = maybe_run(cid, model_id=str(payload.get("model_id") or ""))
+        journal = maybe_run(role, model_id=model_id)
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"两周记轮末检查失败:{type(exc).__name__}: {exc}")
     if journal:
@@ -365,7 +369,7 @@ def on_turn_finished(payload: dict[str, Any]) -> None:
     try:
         from ..recall.spontaneous import maybe_recall
 
-        maybe_recall(cid)
+        maybe_recall(role)
     except Exception as exc:  # noqa: BLE001 —— 随机回忆失败不影响对话
         logger.warning(f"随机回忆失败:{type(exc).__name__}: {exc}")
 

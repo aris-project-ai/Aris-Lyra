@@ -22,6 +22,12 @@ from pathlib import Path
 
 from loguru import logger
 
+from aris.core.bus.behavior.skills import create as bus_behavior_skills_create
+from aris.core.bus.behavior.skills import delete as bus_behavior_skills_delete
+from aris.core.bus.behavior.skills import detail as bus_behavior_skills_detail
+from aris.core.bus.behavior.skills import list as bus_behavior_skills_list
+from aris.core.bus.behavior.skills import save as bus_behavior_skills_save
+
 from ..registry import ToolRegistry
 from .frontmatter import SkillMeta, read_skill_meta
 
@@ -54,9 +60,6 @@ class SkillManager:
         self.skills_dir = skills_dir or SKILLS_DIR
         self._skills: dict[str, Skill] = {}
         self._activated: set[str] = set()
-        from aris.core import provide
-
-        provide("skills.menu", self.menu)
         self._discover()
         registry.register(
             "activate_skill",
@@ -284,10 +287,9 @@ def skills_delete(name: str) -> bool:
 
 def register_skills_services() -> None:
     """注册技能 CRUD 总线服务（由 `behavior.register()` 调用，import 不注册）。"""
-    from aris.core.bus import provide
 
-    provide("skills.list", skills_list)
-    provide("skills.detail", skills_detail)
-    provide("skills.create", skills_create)
-    provide("skills.save", skills_save)
-    provide("skills.delete", skills_delete)
+    bus_behavior_skills_list.bind(skills_list)
+    bus_behavior_skills_detail.bind(skills_detail)
+    bus_behavior_skills_create.bind(skills_create)
+    bus_behavior_skills_save.bind(skills_save)
+    bus_behavior_skills_delete.bind(skills_delete)

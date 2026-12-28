@@ -18,11 +18,13 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import IO, Any, cast
 
 from loguru import logger
 
-from ..core import call
+from aris.core.bus.memory import library_location as bus_memory_library_location
+from aris.core.bus.store import connect as bus_store_connect
+
 from ..infra import instance_lock, paths
 from ..store import external
 
@@ -53,11 +55,10 @@ def snapshots_dir() -> Path:
 
 def _location(library_id: str) -> dict[str, Any]:
     """库的物理位置(记忆模块的服务;模块关掉时明确报错)。"""
-    from ..core import has_service
 
-    if not has_service("memory.library_location"):
+    if not bus_memory_library_location.bound:
         raise SnapshotError("记忆模块不可用,无法定位记忆库")
-    return call("memory.library_location", library_id)
+    return bus_memory_library_location(library_id)
 
 
 def _snapshot_sqlite(source: Path, target: Path) -> None:
@@ -187,7 +188,7 @@ def restore_snapshot(library_id: str, package: str | Path) -> dict[str, Any]:
     handle = instance_lock.acquire()
     if handle is None:
         raise SnapshotError("应用正在运行(instance.lock 被占用),先停止再恢复")
-    lock = instance_lock.held_handle(handle)
+    lock = cast(IO[str], instance_lock.held_handle(handle))
     try:
         location = _location(library_id)
         if str(location["backend"]) == "lite":
@@ -198,7 +199,7 @@ def restore_snapshot(library_id: str, package: str | Path) -> dict[str, Any]:
             _snapshot_sqlite(path, target)
         else:
             schema = str(location["schema"])
-            with call("store.connect") as conn, conn.transaction():
+            with bus_store_connect() as conn, conn.transaction():
                 # 有别的连接持有锁时宁可报错，也不无限等
                 conn.execute("SET LOCAL lock_timeout = '30s'")
                 conn.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')

@@ -357,7 +357,7 @@ class WorkerClient:
             raise WorkerNotReady("worker 未连接")
         frame_type, payload = read_frame(reader)
         if frame_type is not FrameType.CONTROL:
-            raise ProtoError("握手阶段收到非控制帧", code="proto.unexpected")
+            raise WorkerError("握手阶段收到非控制帧", code="proto.unexpected")
         return decode_control(payload)
 
     def _read_loop(self) -> None:

@@ -12,13 +12,38 @@
 
 from __future__ import annotations
 
+from typing import Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from loguru import logger
 
-from ...core import call, has_service
+from aris.core.bus.character import list as bus_character_list
+from aris.core.bus.memory import owner_label as bus_memory_owner_label
+from aris.core.bus.memory.admin import cleanup as bus_memory_admin_cleanup
+from aris.core.bus.memory.admin import convert as bus_memory_admin_convert
+from aris.core.bus.memory.admin import migrate as bus_memory_admin_migrate
+from aris.core.bus.memory.admin import overview as bus_memory_admin_overview
+from aris.core.bus.memory.admin import rebuild as bus_memory_admin_rebuild
+from aris.core.bus.memory.admin import restore as bus_memory_admin_restore
+from aris.core.bus.memory.admin import retired as bus_memory_admin_retired
+from aris.core.bus.memory.admin import snapshot as bus_memory_admin_snapshot
+from aris.core.bus.memory.admin import snapshots as bus_memory_admin_snapshots
+from aris.core.bus.memory.entries import get as bus_memory_entries_get
+from aris.core.bus.memory.entries import list as bus_memory_entries_list
+from aris.core.bus.memory.entries import patch as bus_memory_entries_patch
+from aris.core.bus.memory.entries import search as bus_memory_entries_search
+from aris.core.bus.memory.entries import stats as bus_memory_entries_stats
+from aris.core.bus.memory.facts import remove as bus_memory_facts_remove
+from aris.core.bus.memory.facts import update as bus_memory_facts_update
+from aris.core.bus.memory.libraries import create as bus_memory_libraries_create
+from aris.core.bus.memory.notes import delete as bus_memory_notes_delete
+from aris.core.bus.memory.notes import list as bus_memory_notes_list
+from aris.core.bus.memory.notes import read as bus_memory_notes_read
+from aris.core.bus.memory.notes import write as bus_memory_notes_write
+from aris.core.bus.memory.people import list as bus_memory_people_list
+
 from ..templates import render
 
 router = APIRouter()
@@ -30,10 +55,10 @@ TABS = ("events", "people", "statistics", "notes", "more")
 
 
 def _characters() -> list[dict]:
-    if not has_service("character.list"):
+    if not bus_character_list.bound:
         return []
     try:
-        return call("character.list") or []
+        return bus_character_list() or []
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"读取角色列表失败：{exc}")
         return []
@@ -59,14 +84,14 @@ def _back(tab: str, cid: str, *, notice: str = "", error: str = "", **extra: str
     return "/memory?" + urlencode(params)
 
 
-def _safe(service: str, *args, default=None, **kwargs):
-    """调一个可选服务；模块没装 / 库没起 / 参数错都记 warning 后降级。"""
-    if not has_service(service):
+def _safe(contract: Any, *args: Any, default: Any = None, **kwargs: Any) -> Any:
+    """调一个可选契约；模块没装 / 库没起 / 参数错都记 warning 后降级。"""
+    if not contract.bound:
         return default
     try:
-        return call(service, *args, **kwargs)
+        return contract(*args, **kwargs)
     except Exception as exc:  # noqa: BLE001 —— 管理页宽容降级
-        logger.warning(f"{service} 失败：{type(exc).__name__}: {exc}")
+        logger.warning(f"{contract.path} 失败：{type(exc).__name__}: {exc}")
         return default
 
 
@@ -110,7 +135,7 @@ def memory_page(
         "tab": tab,
         "notice": notice,
         "error": error,
-        "enabled": has_service("memory.entries.list"),
+        "enabled": bus_memory_entries_list.bound,
         "kinds": [],
         "presets": [],
     }
@@ -128,7 +153,7 @@ def memory_page(
     if tab == "events":
         rows = (
             _safe(
-                "memory.entries.list",
+                bus_memory_entries_list,
                 library,
                 cid,
                 kind=kind,
@@ -141,7 +166,13 @@ def memory_page(
         if q:
             found = (
                 _safe(
-                    "memory.entries.search", library, cid, q, scope="refined", limit=20, default=[]
+                    bus_memory_entries_search,
+                    library,
+                    cid,
+                    q,
+                    scope="refined",
+                    limit=20,
+                    default=[],
                 )
                 or []
             )
@@ -181,11 +212,11 @@ def memory_page(
             }
         )
         if entry:
-            context["entry"] = _safe("memory.entries.get", library, cid, entry)
+            context["entry"] = _safe(bus_memory_entries_get, library, cid, entry)
     elif tab == "people":
         people = (
             _safe(
-                "memory.people.list",
+                bus_memory_people_list,
                 library,
                 cid,
                 with_card_only=not people_all,
@@ -206,19 +237,19 @@ def memory_page(
             }
         )
     elif tab == "statistics":
-        context["stats"] = _safe("memory.entries.stats", library, cid)
+        context["stats"] = _safe(bus_memory_entries_stats, library, cid)
     elif tab == "notes":
-        notes = _safe("memory.notes.list", cid, note_q, default=[]) or []
+        notes = _safe(bus_memory_notes_list, cid, note_q, default=[]) or []
         context.update({"notes": notes, "note_q": note_q})
         if note:
-            context["note"] = _safe("memory.notes.read", cid, note)
+            context["note"] = _safe(bus_memory_notes_read, cid, note)
     elif tab == "more":
-        context["libraries"] = _safe("memory.admin.overview", default=[]) or []
+        context["libraries"] = _safe(bus_memory_admin_overview, default=[]) or []
         context["snapshots"] = (
-            _safe("memory.admin.snapshots", library, default=[]) or [] if library else []
+            _safe(bus_memory_admin_snapshots, library, default=[]) or [] if library else []
         )
         context["retired"] = (
-            _safe("memory.admin.retired", library, default=[]) or [] if library else []
+            _safe(bus_memory_admin_retired, library, default=[]) or [] if library else []
         )
     return render(request, "memory.html", context, active_page="memory")
 
@@ -226,7 +257,7 @@ def memory_page(
 def _owner_label() -> str:
     """归属人称谓经总线取（webui 不直接 import 业务模块）。"""
     try:
-        return call("memory.owner_label") or "主人"
+        return bus_memory_owner_label() or "主人"
     except Exception:  # noqa: BLE001
         return "主人"
 
@@ -245,8 +276,7 @@ def memory_entry(
     """单条目操作（权重 / 标重要 / 钉住 / 可见性 / 硬删除）。"""
     try:
         library = _library_of(character)
-        call(
-            "memory.entries.patch",
+        bus_memory_entries_patch(
             library,
             character,
             entry_id,
@@ -283,8 +313,7 @@ def memory_batch(
     try:
         library = _library_of(character)
         rows = (
-            call(
-                "memory.entries.list",
+            bus_memory_entries_list(
                 library,
                 character,
                 kind=kind,
@@ -295,8 +324,7 @@ def memory_batch(
         )
         done = 0
         for row in rows:
-            call(
-                "memory.entries.patch",
+            bus_memory_entries_patch(
                 library,
                 character,
                 row["entry_id"],
@@ -324,30 +352,24 @@ def memory_person(
     other: str = Form(""),
 ) -> RedirectResponse:
     """人物卡操作：印象 / 重要度 / 归属 / 固定 / 改名 / 合并。"""
-    service = {
-        "impression": "memory.people.impression",
-        "importance": "memory.people.importance",
-        "owner": "memory.people.owner",
-        "pin": "memory.people.pin",
-        "rename": "memory.people.rename",
-        "merge": "memory.people.merge",
-    }.get(action)
+    from ...core.bus.memory import people as people_contract
+
     try:
         library = _library_of(character)
-        if service is None:
-            raise ValueError(f"未知操作：{action}")
         if action == "impression":
-            call(service, library, character, who, value)
+            people_contract.impression(library, character, who, value)
         elif action == "importance":
-            call(service, library, character, who, int(value))
+            people_contract.importance(library, character, who, int(value))
         elif action == "owner":
-            call(service, library, character, who or None)
+            people_contract.owner(library, character, who or None)
         elif action == "pin":
-            call(service, library, character, who, value != "0")
+            people_contract.pin(library, character, who, value != "0")
         elif action == "rename":
-            call(service, library, character, who, value)
+            people_contract.rename(library, character, who, value)
+        elif action == "merge":
+            people_contract.merge(library, character, who, [other])
         else:
-            call(service, library, character, who, [other])
+            raise ValueError(f"未知操作：{action}")
         return RedirectResponse(
             _back("people", character, notice="人物卡已更新", person=who), status_code=303
         )
@@ -370,7 +392,7 @@ def memory_fact(
     try:
         library = _library_of(character)
         if action == "remove":
-            call("memory.facts.remove", library, character, fact_id)
+            bus_memory_facts_remove(library, character, fact_id)
         else:
             changes: dict = {}
             if object_literal:
@@ -379,7 +401,7 @@ def memory_fact(
                 changes["confidence"] = float(confidence)
             if status:
                 changes["status"] = status
-            call("memory.facts.update", library, character, fact_id, **changes)
+            bus_memory_facts_update(library, character, fact_id, **changes)
         return RedirectResponse(_back("people", character, notice="事实已更新"), status_code=303)
     except Exception as exc:  # noqa: BLE001
         return RedirectResponse(_back("people", character, error=_error_text(exc)), status_code=303)
@@ -398,11 +420,16 @@ def memory_note(
     """笔记新建 / 更新 / 删除（每角色独立 SQLite）。"""
     try:
         if action == "delete":
-            call("memory.notes.delete", character, note_id)
+            bus_memory_notes_delete(character, note_id)
             return RedirectResponse(_back("notes", character, notice="笔记已删除"), status_code=303)
-        result = call("memory.notes.write", character, content, note_id or None)
+        result = bus_memory_notes_write(character, content, note_id or None)
         return RedirectResponse(
-            _back("notes", character, notice="笔记已保存", note=result.get("note_id")),
+            _back(
+                "notes",
+                character,
+                notice="笔记已保存",
+                note=str(result.get("note_id") or ""),
+            ),
             status_code=303,
         )
     except Exception as exc:  # noqa: BLE001
@@ -430,7 +457,7 @@ def memory_library(
     """库级运维：迁移 / 重建 / 互转 / 快照 / 恢复 / 清理旧库。"""
     try:
         if action == "create":
-            info = call("memory.libraries.create", library_name, backend)
+            info = bus_memory_libraries_create(library_name, backend)
             return RedirectResponse(
                 _back("more", character, notice=f"已创建记忆库：{info['library_id']}"),
                 status_code=303,
@@ -439,22 +466,23 @@ def memory_library(
         if action in ("convert", "restore", "rebuild") and confirm != "yes":
             raise ValueError("该操作需要确认")
         if action == "migrate":
-            result = call("memory.admin.migrate", target or None)
-            text = f"已迁移 {len(result)} 个库"
+            migrated = bus_memory_admin_migrate(target or None)
+            text = f"已迁移 {len(migrated)} 个库"
         elif action == "rebuild":
-            result = call("memory.admin.rebuild", target)
-            text = f"重建完成：维度 {result.get('dimension')}，旧库 {result.get('retired')}"
+            rebuilt = bus_memory_admin_rebuild(target)
+            text = f"重建完成：维度 {rebuilt.get('dimension')}，旧库 {rebuilt.get('retired')}"
         elif action == "convert":
-            result = call("memory.admin.convert", target, to_backend)
-            text = f"互转完成：{result.get('backend')}"
+            converted = bus_memory_admin_convert(target, to_backend)
+            text = f"互转完成：{converted.get('backend')}"
         elif action == "snapshot":
-            result = call("memory.admin.snapshot", target, notes)
-            text = f"快照完成：{result.get('path')}"
+            snap = bus_memory_admin_snapshot(target, notes)
+            text = f"快照完成：{snap.get('path')}"
         elif action == "restore":
-            text = call("memory.admin.restore", target, package)
+            restored = bus_memory_admin_restore(target, package)
+            text = f"快照恢复完成：{restored.get('library_id', target)}"
         elif action == "cleanup":
-            result = call("memory.admin.cleanup", int(days) if days else None)
-            text = f"清理了 {result.get('count', 0)} 个旧库"
+            cleaned = bus_memory_admin_cleanup(int(days) if days else None)
+            text = f"清理了 {cleaned.get('count', 0)} 个旧库"
         else:
             raise ValueError(f"未知操作：{action}")
         return RedirectResponse(_back("more", character, notice=text), status_code=303)

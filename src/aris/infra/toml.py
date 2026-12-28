@@ -86,6 +86,8 @@ def _apply(instance: object, data: dict, *, prefix: str = "") -> None:
     - 类型不匹配（用户写了错类型）→ warning + 保留默认值，不抛异常；
     - 只覆盖文件里出现的键，没写的保持代码默认。
     """
+    if not is_dataclass(instance):
+        raise TypeError(f"_apply 需要 dataclass 实例，得到 {type(instance)!r}")
     for field in fields(instance):
         if field.name not in data:
             continue

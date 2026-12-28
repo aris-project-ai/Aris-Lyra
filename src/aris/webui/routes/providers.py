@@ -12,7 +12,14 @@ from urllib.parse import quote
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from aris.core import call
+from aris.core.bus.core.llm.fetch import apply as bus_core_llm_fetch_apply
+from aris.core.bus.core.llm.fetch import plan as bus_core_llm_fetch_plan
+from aris.core.bus.core.llm.missing import list as bus_core_llm_missing_list
+from aris.core.bus.core.llm.providers import add as bus_core_llm_providers_add
+from aris.core.bus.core.llm.providers import delete as bus_core_llm_providers_delete
+from aris.core.bus.core.llm.providers import load as bus_core_llm_providers_load
+from aris.core.bus.core.llm.providers import model_add as bus_core_llm_providers_model_add
+from aris.core.bus.core.llm.providers import model_delete as bus_core_llm_providers_model_delete
 from aris.infra.settings import has_secret
 
 from ..templates import render
@@ -57,7 +64,7 @@ async def provider_add(
         return RedirectResponse(
             url="/providers?error=ID%E6%A0%BC%E5%BC%8F%E9%94%99%E8%AF%AF", status_code=303
         )
-    ok = call("llm.providers.add", id, name or id, base_url)
+    ok = bus_core_llm_providers_add(id, name or id, base_url)
     if ok:
         return RedirectResponse(url=f"/providers?selected={quote(id)}", status_code=303)
     return RedirectResponse(
@@ -68,7 +75,7 @@ async def provider_add(
 @router.post("/providers/{pid}/delete", response_model=None)
 async def provider_delete(pid: str) -> RedirectResponse:
     """删除提供方。"""
-    call("llm.providers.delete", pid)
+    bus_core_llm_providers_delete(pid)
     return RedirectResponse(url="/providers", status_code=303)
 
 
@@ -80,7 +87,7 @@ async def provider_add_model(
     context_length: int = Form(0),
 ) -> RedirectResponse:
     """添加模型到提供方。"""
-    call("llm.providers.model_add", pid, model_id, model_name, context_length)
+    bus_core_llm_providers_model_add(pid, model_id, model_name, context_length)
     return RedirectResponse(url=f"/providers?selected={quote(pid)}", status_code=303)
 
 
@@ -90,7 +97,7 @@ async def provider_delete_model(
     model_id: str = Form(...),
 ) -> RedirectResponse:
     """从提供方删除模型。"""
-    call("llm.providers.model_delete", pid, model_id)
+    bus_core_llm_providers_model_delete(pid, model_id)
     return RedirectResponse(url=f"/providers?selected={quote(pid)}", status_code=303)
 
 
@@ -100,7 +107,7 @@ async def provider_fetch_page(
     pid: str,
 ) -> HTMLResponse:
     """fetch 审核页面：拉取端点模型 → 对比 → 勾选 → 写回。"""
-    result = call("llm.fetch.plan", pid) or {"error": f"提供方 {pid} 不存在"}
+    result = bus_core_llm_fetch_plan(pid) or {"error": f"提供方 {pid} 不存在"}
     if "error" in result:
         return render(
             request,
@@ -133,7 +140,7 @@ async def provider_fetch_apply(
     selected: list[str] = Form([]),  # noqa: B008  # FastAPI 依赖注入
 ) -> RedirectResponse:
     """应用 fetch 结果：勾选的候选写入 providers.toml。"""
-    call("llm.fetch.apply", pid, selected)
+    bus_core_llm_fetch_apply(pid, selected)
     return RedirectResponse(url=f"/providers?selected={quote(pid)}", status_code=303)
 
 
@@ -143,7 +150,7 @@ def _load_providers() -> list[dict]:
     外围展示功能：配置文件缺/损坏时宽容降级为空列表，不中断页面。
     """
     try:
-        cfg = call("llm.providers.load")
+        cfg = bus_core_llm_providers_load()
     except Exception as e:  # noqa: BLE001
         from loguru import logger
 
@@ -184,7 +191,7 @@ def _load_providers() -> list[dict]:
 
 def _load_missing() -> list[dict]:
     """加载缺失模型记录（只读；无此服务时返回空列表）。"""
-    entries = call("llm.missing.list")
+    entries = bus_core_llm_missing_list()
     if entries is None:
         return []
     return [{"model": e.model, "provider": e.provider, "last_seen": e.last_seen} for e in entries]

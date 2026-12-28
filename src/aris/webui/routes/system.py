@@ -5,6 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from aris.core.bus.system import restart as bus_system_restart
+
 from ..templates import render
 
 router = APIRouter()
@@ -22,13 +24,12 @@ def restart(request: Request) -> JSONResponse:
 
     成功 = 进程被替换（本响应大概率发不出去）；失败 = OSError，给「请手动重启」。
     """
-    from ...core import call, has_service
 
-    if not has_service("system.restart"):
+    if not bus_system_restart.bound:
         return JSONResponse(
             {"ok": False, "detail": "restart 服务未装配（serve 未运行？）"},
             status_code=503,
         )
     # call 不返回（进程被替换）；异常经总线原样上抛 → FastAPI 500 + 前端遮罩超时
-    call("system.restart")
+    bus_system_restart()
     return JSONResponse({"ok": True})

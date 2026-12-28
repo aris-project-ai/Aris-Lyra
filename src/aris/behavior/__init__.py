@@ -10,6 +10,7 @@
 - register_declared_tools：探询收编各模块经 `<模块名>.ai_tools` 声明的工具
 """
 
+from ..core.bus.core.http import request as http_request_contract
 from .loop import AgentLoop, LoopEvent, LoopEventType
 from .registry import (
     RegisteredTool,
@@ -42,7 +43,7 @@ def register() -> None:
 
 # behavior 依赖的外部总线服务（本模块声明；serve 的 `services` 步骤启动时统一核验）。
 # 只列**别的模块**提供的：`tools.*` / `loop.*` / `skills.*` 是本模块自注册，不列。
-REQUIRED_SERVICES = ("http.request",)
+REQUIRED_SERVICES: tuple[object, ...] = (http_request_contract,)
 
 __all__ = [
     "REQUIRED_SERVICES",

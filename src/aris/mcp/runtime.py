@@ -36,7 +36,8 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
-from ..core import call, emit
+from aris.core.bus.behavior.tools import sync_generation as bus_behavior_tools_sync_generation
+
 from .conf import McpConfig, McpServerConfig
 
 # 连续失败超过该次数后状态进「已失败」（超过后仍按上限间隔重试，不钉死 server）
@@ -125,9 +126,11 @@ class McpRuntime:
 
     async def _boot(self) -> None:
         """建状态、拉起每个 server 的维护协程。"""
+        assert self._loop is not None
+        loop = self._loop
         for st in self._states.values():
             st.arm()
-            self._loop.create_task(self._maintain(st.name), name=f"mcp-maintain-{st.name}")
+            loop.create_task(self._maintain(st.name), name=f"mcp-maintain-{st.name}")
 
     def _submit(self, coro: Any, *, timeout: float) -> Any:
         """把协程交给 owner loop 同步等待结果（超时即报 MCPToolError）。"""
@@ -220,7 +223,7 @@ class McpRuntime:
             if token:
                 headers = {"Authorization": f"Bearer {token}"}
             http_client = create_mcp_http_client(headers=headers)
-            read, write, _sid = await stack.enter_async_context(
+            read, write = await stack.enter_async_context(
                 streamable_http_client(cfg.url, http_client=http_client)
             )
         session = await stack.enter_async_context(
@@ -300,17 +303,16 @@ class McpRuntime:
             specs.extend(self._specs_of(name, st))
         if not specs and not any(st.status == "已连接" for st in self._states.values()):
             try:
-                call("tools.sync_generation", specs=[], owner="mcp")
+                bus_behavior_tools_sync_generation(specs=[], owner="mcp")
             except Exception as exc:  # noqa: BLE001 —— 服务没起/没变化都只是状态问题
                 logger.debug(f"mcp: 世代同步跳过（{exc}）")
             return
         try:
-            outcome = call("tools.sync_generation", specs=specs, owner="mcp")
+            outcome = bus_behavior_tools_sync_generation(specs=specs, owner="mcp")
         except Exception as exc:  # noqa: BLE001 —— behavior 未装配时保旧代
             logger.warning(f"mcp: 世代同步失败，注册表保持旧代：{_humanize(exc)}")
             return
         registered = (outcome or {}).get("registered", len(specs))
-        emit("mcp.tools_changed", {"owner": "mcp", "count": registered})
         logger.debug(f"mcp: 世代同步完成（{registered} 个工具）")
 
     def _specs_of(self, name: str, st: _ServerState) -> list[Any]:
@@ -452,7 +454,7 @@ def _normalize_result(result: mcp_types.CallToolResult, media_dir: Path) -> str:
             if text:
                 parts.append(str(text))
             else:
-                parts.append(f"[资源输出（{block.uri}）：非文本内容，此处略]")
+                parts.append(f"[资源输出（{resource.uri}）：非文本内容，此处略]")
         else:
             parts.append(f"[未识别的输出块：{type(block).__name__}，已省略]")
     text = "\n\n".join(p for p in parts if p)

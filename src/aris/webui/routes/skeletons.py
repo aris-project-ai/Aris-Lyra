@@ -16,6 +16,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
+from aris.core.bus.behavior.mcp import status as bus_behavior_mcp_status
+
 from ..templates import render
 
 router = APIRouter()
@@ -35,13 +37,12 @@ def local_models(request: Request) -> HTMLResponse:
 @router.get("/mcp", response_class=HTMLResponse)
 def mcp(request: Request) -> HTMLResponse:
     """MCP 管理页：读 `mcp.status` 快照（server / 状态 / 工具数）。"""
-    from ...core import call, has_service
 
     servers: list[dict] = []
     error: str | None = None
-    if has_service("mcp.status"):
+    if bus_behavior_mcp_status.bound:
         try:
-            info = call("mcp.status") or {}
+            info = bus_behavior_mcp_status() or {}
             for name, st in (info.get("servers") or {}).items():
                 servers.append(
                     {

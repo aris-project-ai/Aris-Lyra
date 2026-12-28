@@ -25,7 +25,7 @@ from dataclasses import replace
 
 from loguru import logger
 
-from ..bus import call, provide
+from ..bus.inference import chat as inference_chat
 from .adapters.base import StreamDelta
 from .config import LLMModel, LLMProvider, ProviderConfig, ProviderConfigError
 from .errors import ContextOverflowError, LLMError, is_retryable
@@ -100,8 +100,6 @@ class LLMEngine:
         self.error_mode = error_mode  # 四态：off / raw / auto / custom（§4.27⑬）
         self.error_text = error_text  # custom 的全局文案（角色级由调用方传入覆盖）
         # 注册为统一服务（实例自注册，重名覆盖会记警告）
-        provide("llm.stream", self.stream)  # 纯文本流式（简单场景）
-        provide("llm.deltas", self.stream_deltas)  # 完整增量流式（agent loop 用）
 
     # ------------------------------------------------------------------ 服务入口
 
@@ -337,8 +335,7 @@ class _LocalRunner:
         try:
             deadline = time.monotonic() + timeout
             model_id = request.model_id.split("/", 1)[1]
-            for delta in call(
-                "inference.chat",
+            for delta in inference_chat(
                 model_id,
                 [
                     {

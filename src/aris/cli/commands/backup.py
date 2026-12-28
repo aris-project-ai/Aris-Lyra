@@ -60,11 +60,11 @@ def _cmd_backup(args: argparse.Namespace) -> int:
                 if answer.strip().lower() not in ("y", "yes"):
                     print(t("cli.backup.cancelled"))
                     return 0
-            result = restore_backup(package)
-            print(t("cli.backup.restored", path=result.restored_from))
-            if result.pre_restore_snapshot:
-                print(t("cli.backup.snapshot", path=result.pre_restore_snapshot))
-            for warning in result.warnings:
+            restored = restore_backup(package)
+            print(t("cli.backup.restored", path=restored.restored_from))
+            if restored.pre_restore_snapshot:
+                print(t("cli.backup.snapshot", path=restored.pre_restore_snapshot))
+            for warning in restored.warnings:
                 print(t("cli.backup.warning", text=warning))
             return 0
 

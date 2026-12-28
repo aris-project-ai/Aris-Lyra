@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import TypedDict, Unpack, cast
 
 from loguru import logger
 
@@ -32,6 +33,25 @@ _UPDATABLE = (
     "valid_to",
     "status",
 )
+
+
+class _FactFields(TypedDict, total=False):
+    """`replace` 可直接覆盖的事实字段（`status` 由调用点固定写 active）。"""
+
+    predicate: str
+    object_entity_id: str | None
+    object_literal: str | None
+    confidence: float
+    evidence: str | None
+    valence: float | None
+    valid_from: datetime
+    valid_to: datetime | None
+
+
+class _FactUpdate(_FactFields, total=False):
+    """经 `update_fact` 允许更正的字段（`_UPDATABLE` 的类型视图）。"""
+
+    status: str
 
 
 def _same_object(fact: FactRow, object_entity_id: str | None, object_literal: str | None) -> bool:
@@ -109,7 +129,7 @@ def update_fact(
     fact_id: str,
     *,
     updated_by: str = "model",
-    **changes: object,
+    **changes: Unpack[_FactUpdate],
 ) -> str:
     """更正一条既有事实:旧行标 superseded,新行 active,返回新 `fact_id`。
 
@@ -127,10 +147,11 @@ def update_fact(
         values["predicate"] = validate(str(values["predicate"]))
     moment = datetime.now(UTC)
     backend.supersede_fact(cid, fact_id, when=moment)
+    patch = cast(_FactFields, values)
     new = replace(
         old,
         fact_id="",
-        **values,
+        **patch,
         status="active",
         superseded_at=None,
         confirm_count=0,

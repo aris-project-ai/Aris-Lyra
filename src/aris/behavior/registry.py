@@ -23,7 +23,6 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.bus import call, provide, services
 from aris.core.llm.message import ToolDefinition
 from aris.core.tools import (
     ERROR_BAD_ARGUMENTS,
@@ -78,10 +77,6 @@ class ToolRegistry:
         # 每轮 `register_declared_tools` 重置；WebUI 工具页据此醒目展示
         # 「声明了但没收编上」的条目（日志是时间线，这里是状态面）。
         self.declaration_failures: list[tuple[str, str]] = []
-        # 注册为统一服务：工具执行统一走 core.call("tools.execute", ...)
-        provide("tools.execute", self.execute)
-        # 世代同步：动态工具提供方（mcp）经它做「旧代↔新代」两相式换装
-        provide("tools.sync_generation", self.sync_generation)
 
     def register(
         self,
@@ -235,8 +230,9 @@ class ToolRegistry:
         **直接拒绝、不执行**；名单内的工具越过 `tools.toml` 的关闭检查。
         闸门只管执行，不改 `definitions()`——请求里的工具面保持稳定（缓存前缀不破）。
         """
-        scoped = isinstance(context, ToolContext) and context.allowed_tools is not None
-        if scoped and name not in context.allowed_tools:  # type: ignore[union-attr]
+        allowed_tools = context.allowed_tools if isinstance(context, ToolContext) else None
+        scoped = allowed_tools is not None
+        if allowed_tools is not None and name not in allowed_tools:
             logger.warning(f"工具 {name} 不在本轮允许集内，拒绝执行")
             return ToolResult(
                 ok=False,
@@ -353,12 +349,23 @@ def register_declared_tools(registry: ToolRegistry) -> None:
     失败宽容降级：单提供方失败不连坐不炸启动，逐条记 warning 并写入
     `registry.declaration_failures`（供 WebUI / CLI 展示）。
     """
+    from aris.core.bus.behavior.tools import knowledge as knowledge_contract
+    from aris.core.bus.behavior.tools import mcp as mcp_contract
+    from aris.core.bus.behavior.tools import memory as memory_contract
+    from aris.core.bus.behavior.tools import platforms as platforms_contract
+
+    declarations = (
+        ("behavior.tools.knowledge.ai_tools", knowledge_contract.ai_tools),
+        ("behavior.tools.mcp.ai_tools", mcp_contract.ai_tools),
+        ("behavior.tools.memory.ai_tools", memory_contract.ai_tools),
+        ("behavior.tools.platforms.ai_tools", platforms_contract.ai_tools),
+    )
     registry.declaration_failures = []
-    for name in services():
-        if not name.endswith(DECLARATION_SUFFIX):
+    for name, contract in declarations:
+        if not contract.bound:
             continue
         try:
-            specs = call(name)
+            specs = contract()
         except Exception as exc:  # noqa: BLE001 —— 单提供方失败不连坐
             _record_failure(registry, name, exc)
             continue

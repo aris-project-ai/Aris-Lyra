@@ -19,8 +19,30 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from aris.core.bus.behavior.mcp import status as bus_behavior_mcp_status
+from aris.core.bus.behavior.skills import list as bus_behavior_skills_list
+from aris.core.bus.character import list as bus_character_list
+from aris.core.bus.character import resolve as bus_character_resolve
+from aris.core.bus.character import system_prompt as bus_character_system_prompt
+from aris.core.bus.core.llm.providers import check as bus_core_llm_providers_check
+from aris.core.bus.inference import status as bus_inference_status
+from aris.core.bus.knowledge import start as bus_knowledge_start
+from aris.core.bus.knowledge import status as bus_knowledge_status
+from aris.core.bus.memory import start as bus_memory_start
+from aris.core.bus.memory import status as bus_memory_status
+from aris.core.bus.platforms import start as bus_platforms_start
+from aris.core.bus.platforms import status as bus_platforms_status
+from aris.core.bus.platforms import stop as bus_platforms_stop
+from aris.core.bus.store import db_status as bus_store_db_status
+from aris.core.bus.store import start as bus_store_start
+from aris.core.bus.store import stop as bus_store_stop
+from aris.core.bus.store.embed import dimension as bus_store_embed_dimension
+from aris.core.bus.store.embed import preload as bus_store_embed_preload
+from aris.core.bus.store.embed import status as bus_store_embed_status
+from aris.core.bus.webui import probe as bus_webui_probe
+from aris.core.bus.webui import start as bus_webui_start
+
 from ..behavior.runtime import assembly_error, get_runtime, peek_runtime
-from ..core import call, has_service
 from ..infra.settings import get_settings
 from .conf import ServeConfig
 
@@ -38,7 +60,7 @@ class ServeStep:
     label: str
     probe: Callable[[], str]
     level: str = "optional"  # fatal / required / optional
-    start: Callable[[], str] | None = None  # None = import 即就绪，无启动动作
+    start: Callable[[], str | None] | None = None  # None = import 即就绪，无启动动作
     stop: Callable[[], object] | None = None  # 收尾动作（幂等；失败只记 warning）
     needs: tuple[str, ...] = ()  # 只排序 / 闭包，不级联跳过
     blocks: bool = False  # True = 阻塞步骤（WebUI），编排方最后调用
@@ -64,7 +86,7 @@ def _probe_services() -> str:
         module = importlib.import_module(spec.import_path)
         required = tuple(getattr(module, "REQUIRED_SERVICES", ()))
         checked += len(required)
-        missing.extend(name for name in required if not has_service(name))
+        missing.extend(contract.path for contract in required if not contract.bound)
 
     if missing:
         raise RuntimeError(f"缺少服务：{', '.join(missing)}——检查组装根是否 import 到了所有者模块")
@@ -80,10 +102,17 @@ def _probe_llm() -> str:
         raise RuntimeError("providers.toml 里没有可用提供方，请检查 data/config/providers.toml")
     models = sum(len(p.models) for p in config.providers)
     default = config.default_model or "未设"
-    missing = [s for s in ("audit.recent", "audit.summary", "http.request") if not has_service(s)]
+    from ..core.bus.core import audit as audit_contract
+    from ..core.bus.core import http as http_contract
+
+    missing = [
+        contract.path
+        for contract in (audit_contract.recent, audit_contract.summary, http_contract.request)
+        if not contract.bound
+    ]
     if missing:
         raise RuntimeError(f"缺少服务：{', '.join(missing)}")
-    issues = call("llm.providers.check") or []
+    issues = bus_core_llm_providers_check() or []
     errors = [message for level, message in issues if level == "error"]
     if errors:
         raise RuntimeError(f"LLM 配置 {len(errors)} 个错误：{errors[0]}（详情 `aris llm check`）")
@@ -94,17 +123,17 @@ def _probe_llm() -> str:
 
 def _probe_character() -> str:
     """探针：角色服务已注册，并报现有角色数（只读，不播种）。"""
-    if not has_service("character.system_prompt") or not has_service("character.list"):
+    if not bus_character_system_prompt.bound or not bus_character_list.bound:
         raise RuntimeError("character 服务未注册")
-    roles = call("character.list") or []
+    roles = bus_character_list() or []
     names = "、".join(str(role.get("name")) for role in roles) or "无"
     return f"{len(roles)} 个角色（{names}）"
 
 
 def _start_character() -> str:
     """启动动作：确保至少有一个角色（空目录首次播种默认角色，幂等）。"""
-    cid = call("character.resolve")
-    roles = call("character.list") or []
+    cid = bus_character_resolve()
+    roles = bus_character_list() or []
     return f"{len(roles)} 个角色，默认 {cid}"
 
 
@@ -116,7 +145,7 @@ def _probe_behavior() -> str:
     装配失败的原因在这里如实报错，而不是只留一条 assemble 的 warning。
     探针**只读**：用 `peek_runtime()` 看状态，不触发构建。
     """
-    if not has_service("skills.list"):
+    if not bus_behavior_skills_list.bound:
         raise RuntimeError("skills.list 未注册")
     error = assembly_error()
     if error:
@@ -125,7 +154,7 @@ def _probe_behavior() -> str:
     runtime = peek_runtime()
     if runtime is None:
         return "skills 服务已注册（运行时待 behavior 步骤装配）"
-    skills = len(call("skills.list") or [])
+    skills = len(bus_behavior_skills_list() or [])
     return f"运行时已装配：{runtime.tool_count()} 个工具 / {skills} 个技能"
 
 
@@ -160,7 +189,7 @@ def _probe_db(init_if_missing: bool) -> str:
     同时报可迁移性三缺口（D14）：二进制能否在本机运行、数据目录属主是否当前用户、
     端口是否被占——这些是"换机后起不来"的三个真实原因，必须在启动前说清楚。
     """
-    info: dict[str, Any] = call("store.db_status") or {}
+    info: dict[str, Any] = bus_store_db_status() or {}
     if not info:
         raise RuntimeError("store.db_status 未注册")
     if not info.get("runnable", True):
@@ -183,7 +212,7 @@ def _probe_db(init_if_missing: bool) -> str:
 def _start_db(autostart: bool, init_if_missing: bool) -> str:
     """启动动作：确保数据库可用（缺则自建）并应用迁移。"""
     info: dict[str, Any] = (
-        call("store.start", autostart=autostart, init_if_missing=init_if_missing) or {}
+        bus_store_start(autostart=autostart, init_if_missing=init_if_missing) or {}
     )
     if not info:
         raise RuntimeError("store.start 未注册")
@@ -204,14 +233,14 @@ def _start_db(autostart: bool, init_if_missing: bool) -> str:
 
 def _probe_embed() -> str:
     """探针：embedding 配置与预热状态（不触发加载）。"""
-    dimension = call("store.embed_dimension")
-    state: dict[str, Any] = call("store.embed_status") or {}
+    dimension = bus_store_embed_dimension()
+    state: dict[str, Any] = bus_store_embed_status() or {}
     return f"{dimension} 维；{state.get('detail', state.get('status', 'idle'))}"
 
 
 def _start_embed() -> str:
     """启动动作：后台预热 embedding（立即返回，不等加载完）。"""
-    state: dict[str, Any] = call("store.embed_preload") or {}
+    state: dict[str, Any] = bus_store_embed_preload() or {}
     if not state:
         raise RuntimeError("store.embed_preload 未注册")
     return f"{state.get('detail', '')}（后台预热，不阻塞启动）"
@@ -223,12 +252,12 @@ def _probe_knowledge() -> str:
     PG 未运行时不算失败——真实启动时 store.db 会先把它拉起来，故此处只报
     「待数据库启动后建表」，否则 dry-run 会误报一片红。
     """
-    info: dict[str, Any] = call("knowledge.status") or {}
+    info: dict[str, Any] = bus_knowledge_status() or {}
     if not info:
         raise RuntimeError("knowledge.status 未注册")
     if not info.get("enabled", True):
         return "已关闭（data/config/knowledge.toml: enabled=false）"
-    db: dict[str, Any] = call("store.db_status") or {}
+    db: dict[str, Any] = bus_store_db_status() or {}
     if not db.get("running"):
         return "待数据库启动后建表（PG 未运行）"
     if info.get("error"):
@@ -242,7 +271,7 @@ def _probe_memory() -> str:
     记忆库是「一个库一个 schema（full）/ 一个文件（lite）」，**首次启动不建任何库**；
     没有库是正常的 `uninitialized`，不是错误。
     """
-    info: dict[str, Any] = call("memory.status") or {}
+    info: dict[str, Any] = bus_memory_status() or {}
     if not info:
         raise RuntimeError("memory.status 未注册")
     if not info.get("enabled", True):
@@ -262,12 +291,12 @@ def _start_memory() -> str:
     只打开**已被角色绑定**的库，不遍历全部库、不做全量迁移——避免启动期长事务
     （MEMORY.md §10「迁移时机」）。
     """
-    return str(call("memory.start") or "")
+    return str(bus_memory_start() or "")
 
 
 def _start_knowledge() -> str:
     """启动动作：建表 / 建索引 / 统计（幂等）。"""
-    info: dict[str, Any] = call("knowledge.start") or {}
+    info: dict[str, Any] = bus_knowledge_start() or {}
     if not info:
         raise RuntimeError("knowledge.start 未注册")
     if not info.get("enabled", True):
@@ -277,7 +306,7 @@ def _start_knowledge() -> str:
 
 def _probe_mcp() -> str:
     """探针：mcp server 面状态（只读；连接已在 behavior 装配时发生）。"""
-    info: dict[str, Any] = call("mcp.status") or {}
+    info: dict[str, Any] = bus_behavior_mcp_status() or {}
     if not info:
         raise RuntimeError("mcp.status 未注册")
     servers: dict[str, Any] = info.get("servers") or {}
@@ -301,7 +330,7 @@ def _probe_inference() -> str:
 
     模块没装时 `call` 按三态降级返回 None（预期降级，不报错）。
     """
-    info: dict[str, Any] = call("inference.status") or {}
+    info: dict[str, Any] = bus_inference_status() or {}
     if not info:
         return "未装配（模块 inference 已关闭）"
     runtime = info.get("runtime") or {}
@@ -320,7 +349,7 @@ def _probe_inference() -> str:
 
 def _probe_webui() -> str:
     """探针：监听端口是否可用（被占用即抛错，交由档位处理）。"""
-    info: dict[str, Any] = call("webui.probe") or {}
+    info: dict[str, Any] = bus_webui_probe() or {}
     if not info:
         raise RuntimeError("webui.probe 未注册")
     if not info.get("available", False):
@@ -334,7 +363,7 @@ def _probe_webui() -> str:
 
 def _start_webui() -> str:
     """启动动作：拉起 WebUI（**阻塞**，直到 Ctrl-C）。"""
-    return str(call("webui.start") or "")
+    return str(bus_webui_start() or "")
 
 
 def _stop_webui() -> object:
@@ -357,7 +386,7 @@ def build_steps(config: ServeConfig) -> list[ServeStep]:
             lambda: _probe_db(config.init_db),
             level="required",
             start=lambda: _start_db(config.start_db, config.init_db),
-            stop=lambda: call("store.stop", only_self_started=True),
+            stop=lambda: bus_store_stop(only_self_started=True),
         ),
         ServeStep("store.embed", "store.embed", _probe_embed, start=embed_start),
         ServeStep(
@@ -402,7 +431,7 @@ __all__ = ["ServeStep", "build_steps"]
 
 def _probe_platforms() -> str:
     """探针：各账号连接状态（§4.4 六档状态机摘要；optional 步骤）。"""
-    accounts: list[dict[str, Any]] = call("platforms.status") or []
+    accounts: list[dict[str, Any]] = bus_platforms_status() or []
     if not accounts:
         return "无账号（data/config/platforms.toml 未配置 [[accounts]]）"
     connected = sum(1 for a in accounts if a.get("status") == "connected")
@@ -419,9 +448,9 @@ def _probe_platforms() -> str:
 
 def _start_platforms() -> None:
     """启动全部启用账号（manager 内账号级隔离；失败不阻塞）。"""
-    call("platforms.start")
+    bus_platforms_start()
 
 
 def _stop_platforms() -> None:
     """优雅停机（先停入站再 flush 出站；等待逻辑在 platforms.stop 内部）。"""
-    call("platforms.stop")
+    bus_platforms_stop()

@@ -31,6 +31,8 @@ from enum import StrEnum
 
 from loguru import logger
 
+from aris.core.bus.core.http import request as bus_core_http_request
+
 from ..registry import ToolRegistry
 from ..search import (
     RECENT_RESULTS,
@@ -97,9 +99,8 @@ def _do_web_open(result_id: int) -> str:
     if entry is None:
         raise RuntimeError(f"id {result_id} 不在最近的搜索结果里（需要先 web_search，且 id 有效）")
     url = entry["url"]
-    from aris.core import call
 
-    resp = call("http.request", "GET", url, timeout=search_config.webopen_timeout_seconds)
+    resp = bus_core_http_request("GET", url, timeout=search_config.webopen_timeout_seconds)
     if resp is None:
         raise RuntimeError("core 未注册 http.request 服务")
     if resp.status >= 400:

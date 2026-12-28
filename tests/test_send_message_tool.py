@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+from aris.core.bus.behavior.tools.platforms import ai_tools as bus_behavior_tools_platforms_ai_tools
 from aris.core.tools import ToolContext
 from aris.platforms.aliases import AliasBook
 from aris.platforms.tools import SendGate, build_tool_spec
@@ -77,10 +78,8 @@ def test_send_message_is_declared_to_behavior() -> None:
     from aris.serve import assemble
 
     assemble()
-    from aris.core import call, services
-
-    assert "platforms.ai_tools" in services(), "platforms 没有声明 ai_tools"
-    specs = call("platforms.ai_tools")
+    assert bus_behavior_tools_platforms_ai_tools.bound, "platforms 没有声明 ai_tools"
+    specs = bus_behavior_tools_platforms_ai_tools()
     assert specs, "platforms.ai_tools 返回空"
     assert [s.name for s in specs] == ["send_message"]
     assert specs[0].needs_context, "send_message 必须需要轮次上下文"

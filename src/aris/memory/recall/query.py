@@ -8,17 +8,17 @@ from __future__ import annotations
 
 from loguru import logger
 
+from aris.core.bus.store.embed import run as bus_store_embed_run
+
 
 def embed_query(text: str) -> list[float] | None:
     """把查询文本变成向量;空文本或任何失败都返回 None。"""
     if not text or not text.strip():
         return None
     try:
-        from ...core import call, has_service
-
-        if not has_service("store.embed"):
+        if not bus_store_embed_run.bound:
             return None
-        vectors = call("store.embed", [text]) or []
+        vectors = bus_store_embed_run([text]) or []
         if not vectors:
             return None
         return [float(value) for value in vectors[0]]

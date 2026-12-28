@@ -13,8 +13,8 @@ uv run ruff check .
 echo "==> ruff format --check"
 uv run ruff format --check .
 
-echo "==> mypy（core + store）"
-uv run mypy src/aris/core src/aris/store
+echo "==> mypy（全仓 src/aris）"
+uv run mypy src/aris
 
 echo "==> pytest"
 uv run pytest -q

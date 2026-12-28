@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import sys
 
-from aris.core.llm.config import LLMModel
+from aris.core.bus.core.llm import stream as bus_core_llm_stream
+from aris.core.bus.core.llm.providers import check as bus_core_llm_providers_check
+from aris.core.llm.config import LLMModel, LLMProvider, ProviderConfig
 from aris.i18n import t
 from aris.infra.settings import get_settings, has_secret
 
 
-def _provider_key_status(provider) -> str:
+def _provider_key_status(provider: LLMProvider) -> str:
     """提供方密钥状态文本：[就位] / [缺 key]。"""
     ref = f"[llm.{provider.id}] api_key"
     if has_secret("llm", provider.id, "api_key"):
@@ -78,12 +80,11 @@ def _cmd_llm_list(args: argparse.Namespace) -> int:
 
 def _cmd_llm_check(args: argparse.Namespace) -> int:
     """配置体检：重复 id / order 引用 / 缺 key / 默认模型，有问题非零退出。"""
-    from aris.core import call
     from aris.core.llm import manage as _manage  # noqa: F401 —— 触发 llm.providers.* 注册
     from aris.core.llm.config import ProviderConfigError
 
     try:
-        issues = call("llm.providers.check") or []
+        issues = bus_core_llm_providers_check() or []
     except ProviderConfigError as e:
         print(t("cli.llm.error.provider_missing", id=e))
         return 1
@@ -98,7 +99,6 @@ def _cmd_llm_check(args: argparse.Namespace) -> int:
 
 def _cmd_llm_test(args: argparse.Namespace) -> int:
     """手动验证 LLM 连接：流式对话一次，展示 fallback / 错误处理。"""
-    from aris.core import call
     from aris.core.llm import LLMEngine, load_providers, plain_chat
 
     settings = get_settings()
@@ -118,7 +118,7 @@ def _cmd_llm_test(args: argparse.Namespace) -> int:
         system=args.system,
     )
     print(t("cli.chat.prefix"), end="", flush=True)
-    for delta in call("llm.stream", request):
+    for delta in bus_core_llm_stream(request):
         print(delta, end="", flush=True)
     print()
     return 0
@@ -134,7 +134,7 @@ def _series_prefix(model_id: str) -> str:
     return model_id.split("-", 1)[0] if "-" in model_id else model_id
 
 
-def _pick_fetch_provider(providers, provider_id: str | None):
+def _pick_fetch_provider(providers: ProviderConfig, provider_id: str | None) -> LLMProvider | None:
     """选择 fetch 目标提供方：显式指定 / default_model 所在 / order 第一个。"""
     if provider_id:
         for p in providers.providers:
@@ -158,7 +158,7 @@ def _run_candidate_picker(title: str, candidates: list[LLMModel]) -> set[str] | 
     """
     from prompt_toolkit.application import Application
     from prompt_toolkit.formatted_text import HTML
-    from prompt_toolkit.key_binding import KeyBindings
+    from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
     from prompt_toolkit.layout.containers import HSplit, Window
     from prompt_toolkit.layout.controls import FormattedTextControl
     from prompt_toolkit.layout.layout import Layout
@@ -196,7 +196,7 @@ def _run_candidate_picker(title: str, candidates: list[LLMModel]) -> set[str] | 
         lines += ["", t("cli.picker.hint")]
         return "\n".join(lines)
 
-    text_control = FormattedTextControl(HTML)
+    text_control = FormattedTextControl(HTML(""))
 
     def set_content() -> None:
         text_control.text = build_text()
@@ -204,49 +204,49 @@ def _run_candidate_picker(title: str, candidates: list[LLMModel]) -> set[str] | 
     kb = KeyBindings()
 
     @kb.add("up", "k")
-    def _(event):
+    def _(event: KeyPressEvent) -> None:
         nonlocal row
         row = (row - 1) % len(pages[page])
         set_content()
 
     @kb.add("down", "j")
-    def _(event):
+    def _(event: KeyPressEvent) -> None:
         nonlocal row
         row = (row + 1) % len(pages[page])
         set_content()
 
     @kb.add(" ")
-    def _(event):
+    def _(event: KeyPressEvent) -> None:
         mid = pages[page][row].id
         selected.symmetric_difference_update({mid})
         set_content()
 
     @kb.add("p")
-    def _(event):
+    def _(event: KeyPressEvent) -> None:
         nonlocal page, row
         page = (page - 1) % len(pages)
         row = 0
         set_content()
 
     @kb.add("n")
-    def _(event):
+    def _(event: KeyPressEvent) -> None:
         nonlocal page, row
         page = (page + 1) % len(pages)
         row = 0
         set_content()
 
     @kb.add("enter")
-    def _(event):
+    def _(event: KeyPressEvent) -> None:
         nonlocal result
         result = selected
         event.app.exit()
 
     @kb.add("q", "c-q", "escape")
-    def _(event):
+    def _(event: KeyPressEvent) -> None:
         event.app.exit()
 
     set_content()
-    app = Application(
+    app: Application[None] = Application(
         layout=Layout(HSplit([Window(text_control)])),
         key_bindings=kb,
         full_screen=True,

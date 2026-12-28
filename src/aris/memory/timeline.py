@@ -22,7 +22,10 @@ from uuid import NAMESPACE_URL, uuid5
 
 from loguru import logger
 
-from ..core import call, has_service
+from aris.core.bus.chat.history import latest as bus_chat_history_latest
+from aris.core.bus.chat.history import read as bus_chat_history_read
+from aris.core.bus.store import connect as bus_store_connect
+
 from .backends.base import ConversationRow, MemoryBackend
 from .library.registry import library_id_for, open_library
 from .scope import commit_backend
@@ -101,14 +104,12 @@ def cluster_points(points: Sequence[datetime], *, max_gap: timedelta = MAX_GAP) 
 
 def _read_points(cid: str) -> list[tuple[datetime, str]]:
     """经 `chat.history.read` 分页取 (occurred_at, ref);只要信封,不取正文。"""
-    if not has_service("chat.history.read"):
+    if not bus_chat_history_read.bound:
         return []
     points: list[tuple[datetime, str]] = []
     cursor: tuple[datetime, str, int] | None = None
     while True:
-        page = (
-            call("chat.history.read", cid, include_content=False, after=cursor, limit=_PAGE) or {}
-        )
+        page = bus_chat_history_read(cid, include_content=False, after=cursor, limit=_PAGE) or {}
         for message in page.get("messages") or []:
             moment = message.get("occurred_at")
             if moment is not None and message.get("kind") in ("user", "assistant"):
@@ -119,9 +120,9 @@ def _read_points(cid: str) -> list[tuple[datetime, str]]:
 
 
 def _latest_ref(cid: str) -> str | None:
-    if not has_service("chat.history.latest"):
+    if not bus_chat_history_latest.bound:
         return None
-    return call("chat.history.latest", cid)
+    return bus_chat_history_latest(cid)
 
 
 def _conversation_id(cid: str, segment: Segment) -> str:
@@ -192,7 +193,7 @@ def conversations(cid: str) -> list[dict[str, Any]]:
     library_id = library_id_for(cid)
     if not library_id:
         return []
-    with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
+    with bus_store_connect() as conn, open_library(library_id, conn=conn) as backend:
         if backend is None:
             return []
         rows = ensure_fresh(backend, cid)
@@ -205,7 +206,7 @@ def recompute_service(cid: str) -> dict[str, Any]:
     library_id = library_id_for(cid)
     if not library_id:
         return {"segments": 0, "reason": "角色未绑定记忆库"}
-    with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
+    with bus_store_connect() as conn, open_library(library_id, conn=conn) as backend:
         if backend is None:
             return {"segments": 0, "reason": "记忆库不存在或未初始化"}
         count = recompute(backend, cid)

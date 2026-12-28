@@ -16,14 +16,26 @@ from __future__ import annotations
 
 import datetime
 import json
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import IO, TYPE_CHECKING, Any, cast
 
 from loguru import logger
 
-from ..core import call
 from ..infra import instance_lock, paths
 from .migrations import MESSAGES_TABLE, SESSIONS_TABLE
+
+if TYPE_CHECKING:
+    from psycopg import Connection
+
+    PgConnection = Connection[Any]
+from aris.core.bus.chat.history import latest as bus_chat_history_latest
+from aris.core.bus.chat.history import read as bus_chat_history_read
+from aris.core.bus.chat.history import recent as bus_chat_history_recent
+from aris.core.bus.chat.history import session as bus_chat_history_session
+from aris.core.bus.chat.sessions import list as bus_chat_sessions_list
+from aris.core.bus.store import connect as bus_store_connect
 
 JSONL_MAX_BYTES_DEFAULT = 33554432  # 32 MiB（chat.toml 可配，超出切 part）
 EVENT_TYPES = ("turn_start", "user", "tool_call", "tool_result", "assistant", "compact", "turn_end")
@@ -133,7 +145,7 @@ def append_events(
 # ---------- PG 双写（§4.27⑩：失败同事务重试一次，仍失败本轮作废） ----------
 
 
-def _write_pg_rows(record: TurnRecord, conn: object) -> None:
+def _write_pg_rows(record: TurnRecord, conn: PgConnection) -> None:
     """单事务：插 user / assistant 两行 + 更新会话行计数与 last_active。"""
     source = json.dumps({"platform": record.source_platform})
     conn.execute(
@@ -183,7 +195,7 @@ def _write_pg_rows(record: TurnRecord, conn: object) -> None:
     )
 
 
-def persist_turn(record: TurnRecord, conn: object) -> None:
+def persist_turn(record: TurnRecord, conn: PgConnection) -> None:
     """先 JSONL 后 PG；PG 同事务重试一次，仍失败抛 PersistError（本轮作废语义）。"""
     events: list[tuple[str, int, dict]] = [("turn_start", record.user_seq, {})]
     events.append(
@@ -242,7 +254,7 @@ class LoadedContext:
     next_seq: int = 1
 
 
-def load_context(conn: object, session_id: str) -> LoadedContext:
+def load_context(conn: PgConnection, session_id: str) -> LoadedContext:
     """组装内存上下文：最后一条 compact 行 + seq > covers_upto_seq 的消息（§4.4）。
 
     摘要行本身也返回(排在 rows 最前,kind=compact)——它就是「上次摘要」,
@@ -267,10 +279,12 @@ def load_context(conn: object, session_id: str) -> LoadedContext:
         ),
         (session_id, watermark, compact[0] if compact else None, compact[0] if compact else None),
     ).fetchall()
-    max_seq = conn.execute(
+    max_row = conn.execute(
         "SELECT COALESCE(MAX(seq), 0) FROM " + MESSAGES_TABLE + " WHERE session_id = %s",
         (session_id,),
-    ).fetchone()[0]
+    ).fetchone()
+    assert max_row is not None
+    max_seq = max_row[0]
     items = (
         [
             {
@@ -307,7 +321,7 @@ def load_context(conn: object, session_id: str) -> LoadedContext:
 
 
 def write_compact_row(
-    conn: object,
+    conn: PgConnection,
     *,
     cid: str,
     session_id: str,
@@ -397,7 +411,7 @@ def read_history(
             params.extend([moment, cursor_session, int(cursor_seq)])
         sql.append("ORDER BY occurred_at ASC, session_id ASC, seq ASC LIMIT %s")
         params.append(limit + 1)  # 多取一条，判断有没有下一页
-        with call("store.connect") as conn:
+        with bus_store_connect() as conn:
             rows = conn.execute(" ".join(sql), params).fetchall()
     else:
         rows = []
@@ -430,7 +444,7 @@ def latest_history_ref(cid: str) -> str | None:
 
     给大会话聚类的代际标记用：ref 没变就说明没有新消息，不必重算。
     """
-    with call("store.connect") as conn:
+    with bus_store_connect() as conn:
         row = conn.execute(
             "SELECT session_id::text, seq FROM " + MESSAGES_TABLE + " WHERE cid = %s"
             " AND kind IN ('user', 'assistant')"
@@ -459,7 +473,7 @@ def _tools_summary(raw: object) -> list[dict]:
     return out
 
 
-def _message_dict(row: object, *, include_tools: bool) -> dict:
+def _message_dict(row: tuple[Any, ...], *, include_tools: bool) -> dict:
     """消息行 → 页面字典（思考链 / 工具参数一律不出）。"""
     data = {
         "session_id": str(row[0]),
@@ -495,7 +509,7 @@ def list_sessions(cid: str, *, limit: int = SESSION_PAGE_DEFAULT, before: object
         params.append(before)
     sql.append("ORDER BY s.last_active DESC LIMIT %s")
     params.append(limit + 1)
-    with call("store.connect") as conn:
+    with bus_store_connect() as conn:
         rows = conn.execute(" ".join(sql), params).fetchall()
     has_more = len(rows) > limit
     rows = rows[:limit]
@@ -543,7 +557,7 @@ def session_messages(
         params.append(int(before_seq))
     sql.append("ORDER BY seq DESC LIMIT %s")
     params.append(limit + 1)
-    with call("store.connect") as conn:
+    with bus_store_connect() as conn:
         rows = conn.execute(" ".join(sql), params).fetchall()
     has_more = len(rows) > limit
     rows = rows[:limit]
@@ -583,7 +597,7 @@ def recent_messages(
         params.extend([before[0], before[1], int(before[2])])
     sql.append("ORDER BY occurred_at DESC, session_id DESC, seq DESC LIMIT %s")
     params.append(limit + 1)
-    with call("store.connect") as conn:
+    with bus_store_connect() as conn:
         rows = conn.execute(" ".join(sql), params).fetchall()
     has_more = len(rows) > limit
     rows = rows[:limit]
@@ -597,13 +611,12 @@ def recent_messages(
 
 def register() -> None:
     """注册 chat 的历史读服务（S10 T8b / T14 / T18；chat 在 `register()` 里 provide）。"""
-    from ..core import provide
 
-    provide("chat.history.read", read_history)
-    provide("chat.history.latest", latest_history_ref)
-    provide("chat.sessions.list", list_sessions)
-    provide("chat.history.session", session_messages)
-    provide("chat.history.recent", recent_messages)
+    bus_chat_history_read.bind(read_history)
+    bus_chat_history_latest.bind(latest_history_ref)
+    bus_chat_sessions_list.bind(list_sessions)
+    bus_chat_history_session.bind(session_messages)
+    bus_chat_history_recent.bind(recent_messages)
 
 
 # ---------- reindex 完整版（正向重放 + 反向补写 + 损坏检测） ----------
@@ -619,7 +632,7 @@ class ReindexResult:
     backfilled_events: int = 0
 
 
-def _iter_jsonl_lines(session_dir: Path):
+def _iter_jsonl_lines(session_dir: Path) -> Iterator[tuple[str, int, str]]:
     """按 part 顺序产出 (文件名, 行号, 行文本)；损坏检测交调用方。"""
     if not session_dir.is_dir():
         return
@@ -660,7 +673,7 @@ def _read_session_events(session_dir: Path, result: ReindexResult) -> tuple[dict
     return events, cid
 
 
-def _acquire_lock() -> object | None:
+def _acquire_lock() -> IO[str] | None:
     """拿 <data>/state/instance.lock 的排他 flock；被占即拒绝（应用在跑）。
 
     S8 起转调 infra.instance_lock（serve 与 reindex 共用同一把锁与规则）；
@@ -669,10 +682,13 @@ def _acquire_lock() -> object | None:
     fd = instance_lock.acquire()
     if fd is None:
         return None
-    return instance_lock.held_handle(fd)
+    handle = instance_lock.held_handle(fd)
+    if handle is None:
+        return None
+    return cast(IO[str], handle)
 
 
-def reindex_forward(conn: object, *, session_id: str | None = None) -> ReindexResult:
+def reindex_forward(conn: PgConnection, *, session_id: str | None = None) -> ReindexResult:
     """正向：JSONL → PG。按 (session_id, seq) 重建消息行；会话行缺失则以 closed 兜底。"""
     result = ReindexResult()
     lock = _acquire_lock()
@@ -733,7 +749,7 @@ def reindex_forward(conn: object, *, session_id: str | None = None) -> ReindexRe
         lock.close()
 
 
-def _session_cid(conn: object, session_dir: Path, event_cid: str) -> str:
+def _session_cid(conn: PgConnection, session_dir: Path, event_cid: str) -> str:
     """reindex 时的 cid 来源：会话行已有的沿用；否则取事件 envelope 里的 cid。"""
     row = conn.execute(
         "SELECT cid FROM " + SESSIONS_TABLE + " WHERE session_id = %s",
@@ -742,7 +758,7 @@ def _session_cid(conn: object, session_dir: Path, event_cid: str) -> str:
     return row[0] if row is not None else event_cid
 
 
-def reindex_reverse(conn: object, *, session_id: str) -> ReindexResult:
+def reindex_reverse(conn: PgConnection, *, session_id: str) -> ReindexResult:
     """反向：JSONL 落后于 PG 时，以 PG 为准把缺失消息补写回 JSONL（紧凑字段）。"""
     result = ReindexResult()
     lock = _acquire_lock()
@@ -808,7 +824,7 @@ def reindex_maintenance(session_id: str | None = None) -> str:
 
     from ..i18n import t
 
-    with call("store.connect") as conn:
+    with bus_store_connect() as conn:
         result = reindex_forward(conn, session_id=session_id)
         if session_id is None:
             known = conn.execute("SELECT session_id::text FROM " + SESSIONS_TABLE).fetchall()

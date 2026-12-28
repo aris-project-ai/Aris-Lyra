@@ -19,7 +19,9 @@ from datetime import UTC, datetime
 
 from loguru import logger
 
-from ...core import call, has_service
+from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
+from aris.core.bus.inference.embed import run as bus_inference_embed_run
+
 from ..backends.base import EntityRow, MemoryBackend
 from ..decay import DEFAULT_FLOOR_OFFSET, DEFAULT_SIMILARITY_THRESHOLD, relative_threshold
 
@@ -51,10 +53,10 @@ def _cosine(a: list[float], b: list[float]) -> float:
 
 def _similarity_floor() -> float:
     """当前 embedding 模型的相似度地板(拿不到就是 0,不猜)。"""
-    if not has_service("inference.embed.identity"):
+    if not bus_inference_embed_identity.bound:
         return 0.0
     try:
-        return float((call("inference.embed.identity") or {}).get("similarity_floor") or 0.0)
+        return float((bus_inference_embed_identity() or {}).get("similarity_floor") or 0.0)
     except Exception as exc:  # noqa: BLE001
         logger.debug(f"读取相似度地板失败:{exc}")
         return 0.0
@@ -62,10 +64,10 @@ def _similarity_floor() -> float:
 
 def _embed(texts: list[str]) -> list[list[float]] | None:
     """取向量;embedding 不可用时返回 None(走字符串路径)。"""
-    if not has_service("inference.embed"):
+    if not bus_inference_embed_run.bound:
         return None
     try:
-        return call("inference.embed", texts)
+        return bus_inference_embed_run(texts)
     except Exception as exc:  # noqa: BLE001
         logger.debug(f"embedding 不可用,消歧退回字符串路径:{exc}")
         return None

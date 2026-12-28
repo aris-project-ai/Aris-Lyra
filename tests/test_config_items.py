@@ -16,7 +16,7 @@ from typing import Annotated, Literal
 import pytest
 
 from aris import config_registry
-from aris.core import bus
+from aris.core.bus.core.config import items as bus_core_config_items
 from aris.infra import config_items as ci
 from aris.infra.config_items import Item, config_file, iter_items
 from aris.infra.paths import SEED_CONFIG_DIR
@@ -128,7 +128,7 @@ def test_load_all_survives_all_modules_disabled(monkeypatch: pytest.MonkeyPatch)
 
 def test_config_items_service_marks_module_state() -> None:
     config_registry.load_all()
-    items = bus.call("config.items")
+    items = bus_core_config_items()
     assert items
     for item in items:
         assert "module_enabled" in item

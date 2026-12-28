@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from loguru import logger
 
+from aris.core.bus.store import connect as bus_store_connect
+
 from .migrations import DEDUP_TABLE
 
 
@@ -17,12 +19,11 @@ def claim(account: str, event_id: str, chat_id: str) -> bool:
 
     DB 不可用时保守返回 True（宁可重复处理也不丢消息），只记 warning。
     """
-    from aris.core import call, has_service
 
-    if not has_service("store.connect"):
+    if not bus_store_connect.bound:
         return True
     try:
-        with call("store.connect") as conn:
+        with bus_store_connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     f"INSERT INTO {DEDUP_TABLE} (account, event_id, chat_id) "
@@ -39,11 +40,10 @@ def claim(account: str, event_id: str, chat_id: str) -> bool:
 
 def recent(account: str, limit: int = 100) -> list[dict]:
     """最近处理过的事件（诊断 / WebUI 用）。"""
-    from aris.core import call, has_service
 
-    if not has_service("store.connect"):
+    if not bus_store_connect.bound:
         return []
-    with call("store.connect") as conn, conn.cursor() as cur:
+    with bus_store_connect() as conn, conn.cursor() as cur:
         cur.execute(
             f"SELECT event_id, chat_id, received_at FROM {DEDUP_TABLE} "
             "WHERE account = %s ORDER BY received_at DESC LIMIT %s",

@@ -5,22 +5,25 @@ from __future__ import annotations
 from contextlib import contextmanager
 from types import SimpleNamespace
 
+from aris.memory.recall import query as query_mod
 from aris.memory.recall.query import embed_query
 
 
 def test_embed_query_returns_first_vector(monkeypatch) -> None:
-    monkeypatch.setattr("aris.core.has_service", lambda name: True)
-    monkeypatch.setattr("aris.core.call", lambda name, texts: [[0.1, 0.2]])
+    def fake_embed(texts):
+        return [[0.1, 0.2]]
+
+    fake_embed.bound = True
+    monkeypatch.setattr(query_mod, "bus_store_embed_run", fake_embed)
     assert embed_query("预算") == [0.1, 0.2]
 
 
 def test_embed_query_degrades_on_failure(monkeypatch) -> None:
-    monkeypatch.setattr("aris.core.has_service", lambda name: True)
-
-    def boom(name, texts):
+    def boom(texts):
         raise RuntimeError("模型不可用")
 
-    monkeypatch.setattr("aris.core.call", boom)
+    boom.bound = True
+    monkeypatch.setattr(query_mod, "bus_store_embed_run", boom)
     assert embed_query("预算") is None
 
 

@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from aris.core.bus.store import connect as bus_store_connect
+
 from .backends.base import MemoryBackend
 from .library.registry import library_id_for, open_library
 from .maintain.run import current
@@ -58,9 +60,8 @@ def memory_scope(context: Any = None) -> Iterator[MemoryScope]:
     if not library_id:
         yield MemoryScope(cid=cid, backend=None)
         return
-    from ..core import call
 
-    with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
+    with bus_store_connect() as conn, open_library(library_id, conn=conn) as backend:
         yield MemoryScope(cid=cid, backend=backend, conn=conn)
 
 
@@ -68,7 +69,9 @@ def commit_backend(backend: MemoryBackend | None, conn: Any = None) -> None:
     """提交写操作:lite 提交自己的连接,full 提交借来的 PG 连接。"""
     if backend is None:
         return
-    if backend.backend == "lite":
+    from .backends.lite import LiteBackend
+
+    if isinstance(backend, LiteBackend):
         backend._conn.commit()
     elif conn is not None:
         conn.commit()

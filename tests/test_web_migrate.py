@@ -19,8 +19,7 @@ import json
 import pytest
 
 from aris.behavior.tools import web_search
-from aris.core import bus
-from aris.core.bus import provide
+from aris.core.bus.core.http import request as bus_core_http_request
 from aris.core.http import HttpResponse
 
 _calls: list[dict] = []
@@ -81,13 +80,8 @@ def _fake_http(
 @pytest.fixture
 def fake_http():
     """临时替换 http.request 服务为 _fake_http，测试后恢复原服务。"""
-    original = bus._services.get("http.request")
-    provide("http.request", _fake_http)
-    yield
-    if original is not None:
-        bus._services["http.request"] = original
-    else:
-        bus._services.pop("http.request", None)
+    with bus_core_http_request.override(_fake_http):
+        yield
 
 
 @pytest.fixture

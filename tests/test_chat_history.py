@@ -20,6 +20,7 @@ from aris.chat.history import (
     reindex_forward,
     reindex_reverse,
 )
+from aris.core.bus.chat.history import read as bus_chat_history_read
 from aris.infra import paths
 from support.marks import requires_pg
 
@@ -273,11 +274,10 @@ def test_history_read_paginates_filters_and_hides_reasoning(monkeypatch) -> None
     try:
 
         @contextmanager
-        def fake_call(name, *args, **kwargs):
-            assert name == "store.connect"
+        def fake_connect():
             yield conn
 
-        monkeypatch.setattr(history, "call", fake_call)
+        monkeypatch.setattr(history, "bus_store_connect", fake_connect)
         sid_other = str(uuid.uuid4())
         for sid, who in ((sid_a, cid), (sid_b, cid), (sid_other, other_cid)):
             # 同一 cid 只能有一个 active（部分唯一索引），这里只是历史，统一 closed
@@ -375,6 +375,5 @@ def test_history_read_paginates_filters_and_hides_reasoning(monkeypatch) -> None
 
 def test_history_read_registered_on_bus() -> None:
     """chat 在 register() 里 provide chat.history.read（S6 §8.8 的欠账）。"""
-    from aris.core import has_service
 
-    assert has_service("chat.history.read")
+    assert bus_chat_history_read.bound

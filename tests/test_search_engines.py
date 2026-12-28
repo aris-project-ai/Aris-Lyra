@@ -164,23 +164,40 @@ def test_add_validates_payload(tmp_registry: Path) -> None:
 # ---------- 可用性与尝试循环 ----------
 
 
+class _FakeStatus:
+    """可控的 MCP status 契约替身（bound + 可调用）。"""
+
+    def __init__(self, *, bound: bool = True, result: dict | None = None) -> None:
+        self.bound = bound
+        self.result = result or {}
+
+    def __call__(self) -> dict:
+        return self.result
+
+
 def test_mcp_availability_reasons(monkeypatch) -> None:
     """MCP 不可用给出原因：模块没装 / 未配置 / 未连接。"""
     engine = registry.SearchEngine(id="exa", kind="mcp", server="exa", tool="t")
-    import aris.core as core
 
-    monkeypatch.setattr(core, "has_service", lambda name: False)
+    monkeypatch.setattr(registry, "bus_behavior_mcp_status", _FakeStatus(bound=False))
     assert registry.availability(engine).reason
 
-    monkeypatch.setattr(core, "has_service", lambda name: True)
-    monkeypatch.setattr(core, "call", lambda name: {"servers": {}})
+    monkeypatch.setattr(registry, "bus_behavior_mcp_status", _FakeStatus(result={"servers": {}}))
     assert registry.availability(engine).available is False
     assert registry.availability(engine).reason
 
-    monkeypatch.setattr(core, "call", lambda name: {"servers": {"exa": {"status": "未连接"}}})
+    monkeypatch.setattr(
+        registry,
+        "bus_behavior_mcp_status",
+        _FakeStatus(result={"servers": {"exa": {"status": "未连接"}}}),
+    )
     assert registry.availability(engine).available is False
 
-    monkeypatch.setattr(core, "call", lambda name: {"servers": {"exa": {"status": "已连接"}}})
+    monkeypatch.setattr(
+        registry,
+        "bus_behavior_mcp_status",
+        _FakeStatus(result={"servers": {"exa": {"status": "已连接"}}}),
+    )
     assert registry.availability(engine).available is True
 
 
@@ -277,13 +294,13 @@ def test_tavily_compatible_search_uses_engine_config(monkeypatch) -> None:
     monkeypatch.setattr("aris.behavior.search.engines.secret", lambda *parts: "secret")
     calls: list[dict] = []
 
-    def _fake_call(name, method, url, **kwargs):
+    def _fake_request(method, url, **kwargs):
         calls.append({"url": url, "kwargs": kwargs})
         return _Resp(
             json.dumps({"results": [{"title": "T", "url": "https://a", "content": "摘要"}]})
         )
 
-    monkeypatch.setattr("aris.behavior.search.engines.call", _fake_call)
+    monkeypatch.setattr("aris.behavior.search.engines.bus_core_http_request", _fake_request)
     results = tavily_compatible_search(engine, "q", count=3, timeout=5.0)
 
     assert calls[0]["url"] == "https://search.example/v1/search"
@@ -298,11 +315,11 @@ def test_tavily_compatible_keyless(monkeypatch) -> None:
     monkeypatch.setattr("aris.behavior.search.engines.secret", lambda *parts: None)
     captured: dict = {}
 
-    def _fake_call(name, method, url, **kwargs):
+    def _fake_request(method, url, **kwargs):
         captured.update(kwargs)
         return _Resp(json.dumps({"results": [{"title": "T", "url": "https://a"}]}))
 
-    monkeypatch.setattr("aris.behavior.search.engines.call", _fake_call)
+    monkeypatch.setattr("aris.behavior.search.engines.bus_core_http_request", _fake_request)
     tavily_compatible_search(engine, "q", count=1, timeout=5.0)
     assert captured["headers"]["X-Tavily-Access-Mode"] == "keyless"
 
@@ -311,7 +328,7 @@ def test_mcp_search_parses_markdown(monkeypatch) -> None:
     """mcp.call_tool 返回 markdown → 解析成 Result 列表（标题 / 链接 / 摘要）。"""
     engine = registry.SearchEngine(id="exa", kind="mcp", server="exa", tool="web_search_exa")
 
-    def _fake_call(name, server, tool, args):
+    def _fake_call_tool(server, tool, args):
         assert (server, tool) == ("exa", "web_search_exa")
         assert args["query"] == "量子计算"
         return (
@@ -319,7 +336,7 @@ def test_mcp_search_parses_markdown(monkeypatch) -> None:
             "2. [Next](https://exa.example/b) – 后续摘要"
         )
 
-    monkeypatch.setattr("aris.behavior.search.engines.call", _fake_call)
+    monkeypatch.setattr("aris.behavior.search.engines.bus_behavior_mcp_call_tool", _fake_call_tool)
     results = mcp_search(engine, "量子计算", count=2, timeout=1.0)
 
     assert [r.url for r in results] == ["https://exa.example/a", "https://exa.example/b"]
@@ -331,7 +348,7 @@ def test_mcp_search_without_links_degrades_to_one_result(monkeypatch) -> None:
     """回包没有链接（全文本）→ 整块当一条无 url 的 Result（web_open 点不了）。"""
     engine = registry.SearchEngine(id="exa", kind="mcp", server="exa", tool="t")
     monkeypatch.setattr(
-        "aris.behavior.search.engines.call",
+        "aris.behavior.search.engines.bus_behavior_mcp_call_tool",
         lambda *a, **k: "纯文本摘要：没有 markdown 链接结构的输出。",
     )
     results = mcp_search(engine, "q", count=1, timeout=1.0)

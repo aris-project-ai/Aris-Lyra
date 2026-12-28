@@ -11,16 +11,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..core import call, has_service
+from aris.core.bus.platforms import accounts as bus_platforms_accounts
 
 
 def accounts_for(cid: str) -> list[dict[str, Any]]:
     """该角色绑定的平台账号(现算;platforms 模块缺席时为空)。"""
-    if not has_service("platforms.accounts"):
+    if not bus_platforms_accounts.bound:
         return []
     return [
         dict(account)
-        for account in call("platforms.accounts") or []
+        for account in bus_platforms_accounts() or []
         if str(account.get("cid") or "") == cid
     ]
 

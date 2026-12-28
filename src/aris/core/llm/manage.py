@@ -12,7 +12,6 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
-from aris.core.bus import provide
 from aris.infra.settings import get_settings, has_secret
 
 from .config import LLMModel, LLMProvider, ProviderConfig, load_providers
@@ -177,12 +176,3 @@ def providers_check() -> list[tuple[str, str]]:
             ("warning", f"default_model {cfg.default_model} 不存在于任何提供方，将自动兜底")
         )
     return issues
-
-
-# ---- 总线服务注册 ----
-provide("llm.providers.load", providers_load)
-provide("llm.providers.add", provider_add)
-provide("llm.providers.delete", provider_delete)
-provide("llm.providers.model_add", model_add)
-provide("llm.providers.model_delete", model_delete)
-provide("llm.providers.check", providers_check)

@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import argparse
+from typing import TYPE_CHECKING
 
 from aris.i18n import t
 
+if TYPE_CHECKING:
+    from aris.store.pgenv import PgEnv
 
-def _db_env_summary(env) -> str:
+
+def _db_env_summary(env: PgEnv) -> str:
     """数据库环境一行摘要（来源 / 可执行 / 数据目录 / 端口 / 角色 / 库名）。"""
     bin_dir = str(env.bin_dir) if env.bin_dir else t("cli.db.bin_missing")
     return t(

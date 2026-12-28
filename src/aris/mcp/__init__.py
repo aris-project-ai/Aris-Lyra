@@ -26,7 +26,10 @@ from typing import Any
 
 from loguru import logger
 
-from ..core import provide
+from aris.core.bus.behavior.mcp import call_tool as bus_behavior_mcp_call_tool
+from aris.core.bus.behavior.mcp import status as bus_behavior_mcp_status
+from aris.core.bus.behavior.tools.mcp import ai_tools as bus_behavior_tools_mcp_ai_tools
+
 from ..infra.settings import get_settings
 from .conf import McpConfig, McpServerConfig, get_mcp_config
 from .runtime import McpRuntime, MCPToolError
@@ -67,9 +70,9 @@ def _status() -> dict[str, Any]:
 
 def register() -> None:
     """注册 mcp 的总线服务（由组装根按模块开关显式调用）。"""
-    provide("mcp.ai_tools", _tool_specs)
-    provide("mcp.call_tool", _call_tool)
-    provide("mcp.status", _status)
+    bus_behavior_tools_mcp_ai_tools.bind(_tool_specs)
+    bus_behavior_mcp_call_tool.bind(_call_tool)
+    bus_behavior_mcp_status.bind(_status)
 
 
 __all__ = [

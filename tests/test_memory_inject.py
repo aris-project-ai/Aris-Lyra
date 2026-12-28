@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from aris.core.bus.memory import inject_context as bus_memory_inject_context
 from aris.memory.backends.base import EntityRow, EntryRow, FactRow
 from aris.memory.backends.lite import LiteBackend
 from aris.memory.conf import MemoryConfig
@@ -306,7 +307,6 @@ def test_chat_system_prompt_contains_inject_hint(tmp_path) -> None:
 def test_chat_build_request_only_mutates_copy(tmp_path, monkeypatch) -> None:
     """注入只进请求副本：history 原文不变，副本末条 user 开头带标记块。"""
     from aris.chat.session import ChatSession
-    from aris.core import provide
 
     captured: dict[str, object] = {}
 
@@ -314,21 +314,21 @@ def test_chat_build_request_only_mutates_copy(tmp_path, monkeypatch) -> None:
         captured["cid"] = cid
         return "[记忆·关键]\n- [2026-12-09 12:00] 测试摘要"
 
-    provide("memory.inject_context", fake_inject)
-    session = ChatSession(
-        _stub_engine(),
-        model_id="m1",
-        cid=CID,
-        system_prompt="人设",
-        tools_enabled=False,
-        data_dir=tmp_path,
-    )
-    from aris.core.llm import Message, MessageRole
+    with bus_memory_inject_context.override(fake_inject):
+        session = ChatSession(
+            _stub_engine(),
+            model_id="m1",
+            cid=CID,
+            system_prompt="人设",
+            tools_enabled=False,
+            data_dir=tmp_path,
+        )
+        from aris.core.llm import Message, MessageRole
 
-    session.history.append(Message(role=MessageRole.USER, content="你好"))
-    session._history_stamps.append(NOW.replace(tzinfo=None))
-    before = list(session.history)
-    request = session._build_request()
+        session.history.append(Message(role=MessageRole.USER, content="你好"))
+        session._history_stamps.append(NOW.replace(tzinfo=None))
+        before = list(session.history)
+        request = session._build_request()
     assert captured["cid"] == CID
     assert session.history == before  # history 不变（DoD 第 4 条）
     last_user = [m for m in request if m.role == MessageRole.USER][-1]
@@ -351,13 +351,14 @@ def test_service_inject_resolves_cid_to_library(lite_db, monkeypatch) -> None:
         yield lite_db
 
     @contextmanager
-    def fake_call(name, *args, **kwargs):
-        assert name == "store.connect"
+    def fake_connect():
         yield object()
+
+    from aris.memory import service as service_mod
 
     monkeypatch.setattr("aris.memory.library.registry.library_id_for", lambda cid: "lib-1")
     monkeypatch.setattr("aris.memory.library.registry.open_library", fake_open)
-    monkeypatch.setattr("aris.core.call", fake_call)
+    monkeypatch.setattr(service_mod, "bus_store_connect", fake_connect)
 
     text = MemoryService().inject_context(CID)
     assert "绑定库里的关键条" in text

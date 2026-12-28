@@ -20,7 +20,11 @@ import pytest
 import aris.character  # noqa: F401  确保 character.* 服务已注册
 from aris.character import CharacterStore, carrier
 from aris.chat import ChatSession
-from aris.core import call
+from aris.core.bus.character import create as bus_character_create
+from aris.core.bus.character import delete as bus_character_delete
+from aris.core.bus.character import list as bus_character_list
+from aris.core.bus.character import restore as bus_character_restore
+from aris.core.bus.character import system_prompt as bus_character_system_prompt
 
 
 @pytest.fixture
@@ -110,34 +114,32 @@ def test_old_format_rejected(store: CharacterStore) -> None:
 def test_platform_ids_are_derived(store: CharacterStore, monkeypatch) -> None:
     """A 方案：账号只有一个 cid，角色侧不存镜像。"""
     from aris.character import bindings
+    from aris.core.bus.platforms import accounts as accounts_contract
 
-    monkeypatch.setattr(
-        bindings,
-        "call",
-        lambda name, *a, **k: [
+    with accounts_contract.override(
+        lambda: [
             {"id": "matrix-a", "cid": "aaa"},
             {"id": "matrix-b", "cid": "bbb"},
             {"id": "matrix-c", "cid": "aaa"},
-        ],
-    )
-    monkeypatch.setattr(bindings, "has_service", lambda name: True)
-    assert bindings.platform_ids_for("aaa") == ["matrix-a", "matrix-c"]
-    assert bindings.platform_ids_for("bbb") == ["matrix-b"]
+        ]
+    ):
+        assert bindings.platform_ids_for("aaa") == ["matrix-a", "matrix-c"]
+        assert bindings.platform_ids_for("bbb") == ["matrix-b"]
 
 
 def test_bus_services_and_required_cid(store: CharacterStore) -> None:
     with pytest.raises(TypeError):
-        call("character.system_prompt")  # cid 必填：不给就报错，不静默取默认
-    created = call("character.create", "Aris", "aaa", "人设正文")
+        bus_character_system_prompt()  # cid 必填：不给就报错，不静默取默认
+    created = bus_character_create("Aris", "aaa", "人设正文")
     assert created["cid"] == "aaa"
-    assert call("character.list")[0]["cid"] == "aaa"
-    assert call("character.system_prompt", "aaa") == "人设正文"
+    assert bus_character_list()[0]["cid"] == "aaa"
+    assert bus_character_system_prompt("aaa") == "人设正文"
     with pytest.raises(FileNotFoundError):
-        call("character.system_prompt", "nope")
-    deleted = call("character.delete", "aaa")
-    assert call("character.list") == []
-    call("character.restore", deleted["trash"])
-    assert call("character.list")[0]["cid"] == "aaa"
+        bus_character_system_prompt("nope")
+    deleted = bus_character_delete("aaa")
+    assert bus_character_list() == []
+    bus_character_restore(deleted["trash"])
+    assert bus_character_list()[0]["cid"] == "aaa"
 
 
 class _StubEngine:

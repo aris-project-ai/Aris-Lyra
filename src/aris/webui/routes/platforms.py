@@ -10,6 +10,8 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from loguru import logger
 
+from aris.core.bus.platforms import status as bus_platforms_status
+
 from ..templates import render
 
 router = APIRouter()
@@ -29,15 +31,12 @@ STATUS_STYLE: dict[str, tuple[str, str]] = {
 @router.get("/message-platforms", response_class=HTMLResponse)
 async def platforms_page(request: Request) -> HTMLResponse:
     """消息平台页：账号卡片网格（状态点 + 标签 + 开关）。"""
-    from ...core import has_service
 
     accounts: list[dict] = []
     error: str | None = None
-    if has_service("platforms.status"):
-        from ...core import call
-
+    if bus_platforms_status.bound:
         try:
-            accounts = call("platforms.status") or []
+            accounts = bus_platforms_status() or []
         except Exception as exc:  # noqa: BLE001 —— 页面不因状态查询失败而 500
             error = f"状态查询失败：{exc}"
     else:

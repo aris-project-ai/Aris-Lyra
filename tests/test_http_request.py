@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 
 from aris.behavior.registry import ToolRegistry
+from aris.core.bus.core.http import request as bus_core_http_request
 from support.mock_http import MockHTTP
 
 
@@ -103,14 +104,13 @@ def test_scheme_whitelist(http_server: MockHTTP, http_registry: ToolRegistry) ->
 
 def test_session(http_server: MockHTTP) -> None:
     url = f"{http_server.base_url}/cookie"
-    from aris.core import call
 
     # 无 session：每次新连接，cookie 不共享
-    r1 = call("http.request", "GET", url)
-    r2 = call("http.request", "GET", url)
+    r1 = bus_core_http_request("GET", url)
+    r2 = bus_core_http_request("GET", url)
     assert "sid=abc123" not in r1.text and "sid=abc123" not in r2.text
     # 命名会话：cookie 连续（第一次 Set-Cookie，第二次带回）
-    s1 = call("http.request", "GET", url, session="tsess")
-    s2 = call("http.request", "GET", url, session="tsess")
+    s1 = bus_core_http_request("GET", url, session="tsess")
+    s2 = bus_core_http_request("GET", url, session="tsess")
     assert "sid=abc123" in s2.text, repr(s2.text)
     assert "cookie=" in s1.text, repr(s1.text)

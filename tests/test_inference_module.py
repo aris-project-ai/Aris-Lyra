@@ -2,7 +2,7 @@
 
 守的是 AGENTS §6 的两条：
 
-- 模块关掉后 `aris services list` 里没有 `inference.` 前缀（服务注册收在 `register()`）；
+- 模块关掉后 `aris services list` 里没有已绑定的 `inference.` 契约（绑定收在 `register()`）；
 - `inference.status` 只读：不下载、不安装、不加载、不写盘。
 """
 
@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from aris.core import has_service, services
+from aris.core.bus import services
+from aris.core.bus.inference import status as bus_inference_status
 from aris.infra.modules import MODULES, ModulesConfig, resolve_modules
 
 
@@ -22,7 +23,6 @@ def test_module_registered_in_registry() -> None:
     spec = next((s for s in MODULES if s.name == "inference"), None)
     assert spec is not None, "inference 未登记到 infra/modules.py 的 MODULES"
     assert spec.import_path == "aris.inference"
-    assert spec.services == ("inference.",)
     assert spec.steps == ("inference",)
 
 
@@ -45,8 +45,8 @@ def test_register_provides_status() -> None:
 
     register()
     register()  # 重注册不应抛（same-target 幂等）
-    assert has_service("inference.status")
-    assert any(name.startswith("inference.") for name in services())
+    assert bus_inference_status.bound
+    assert any(info.path.startswith("inference.") and info.bound for info in services())
 
 
 def test_status_is_read_only_facts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

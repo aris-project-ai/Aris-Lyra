@@ -72,24 +72,22 @@ def test_default_batch_executor_passes_turn_and_trigger(monkeypatch) -> None:
 
 def test_ask_passes_tool_context_to_loop(monkeypatch) -> None:
     from aris.behavior.loop import LoopEvent, LoopEventType
+    from aris.behavior.runtime import get_runtime
     from aris.chat import session as chat_session
 
     captured: list[ToolContext] = []
 
-    real_call = chat_session.call
+    def fake_iter_events(messages, *, model_id, **kwargs):
+        captured.append(kwargs["tool_context"])
+        return iter(
+            [
+                LoopEvent(type=LoopEventType.DELTA, content="done"),
+                LoopEvent(type=LoopEventType.DONE, content="done"),
+            ]
+        )
 
-    def fake_call(name, *args, **kwargs):
-        if name == "loop.run":
-            captured.append(kwargs["tool_context"])
-            return iter(
-                [
-                    LoopEvent(type=LoopEventType.DELTA, content="done"),
-                    LoopEvent(type=LoopEventType.DONE, content="done"),
-                ]
-            )
-        return real_call(name, *args, **kwargs)
-
-    monkeypatch.setattr(chat_session, "call", fake_call)
+    runtime = get_runtime()
+    monkeypatch.setattr(runtime.loop, "iter_events", fake_iter_events)
     monkeypatch.setattr(chat_session.ChatSession, "_maybe_rotate_idle", lambda self: None)
     monkeypatch.setattr(chat_session.ChatSession, "_maybe_compact", lambda self: None)
     monkeypatch.setattr(chat_session.ChatSession, "_build_request", lambda self, text: [])

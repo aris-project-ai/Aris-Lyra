@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from aris.core.bus.system import restart as bus_system_restart
+
 
 @pytest.fixture()
 def client(monkeypatch: pytest.MonkeyPatch, tmp_path: object) -> TestClient:
@@ -71,6 +73,5 @@ def test_ui_prefs_persist(client: TestClient, tmp_path: object) -> None:
 
 def test_restart_service_registered(client: TestClient) -> None:
     """system.restart 服务已装配注册（webui 触发重启的前提）。"""
-    from aris.core import has_service
 
-    assert has_service("system.restart")
+    assert bus_system_restart.bound

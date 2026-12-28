@@ -32,7 +32,7 @@ def lite_library(tmp_path, monkeypatch):
 
 @pytest.fixture
 def fake_store(monkeypatch):
-    with memory_live.patch_store(monkeypatch):
+    with memory_live.patch_store():
         yield
 
 

@@ -68,11 +68,11 @@ def _cmd_services(args: argparse.Namespace) -> int:
     必须先 `assemble()`：多数服务由模块 import / 引擎构造时自注册，只 import
     `aris.core` 会看到一张残缺的表（实测 28 vs 装配后 57）。
     """
-    from aris.core import services
+    from aris.core.bus import services
     from aris.serve import assemble
 
     assemble()
-    names = sorted(services())
+    names = sorted(info.path for info in services() if info.bound)
     print(t("cli.services.summary", count=len(names)))
     for name in names:
         prefix = name.split(".", 1)[0]

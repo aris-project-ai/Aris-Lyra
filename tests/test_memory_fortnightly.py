@@ -64,11 +64,10 @@ def lite_library(tmp_path, monkeypatch):
 @pytest.fixture
 def fake_store(monkeypatch):
     @contextmanager
-    def _connect(name, *args, **kwargs):
-        assert name == "store.connect"
+    def _connect():
         yield None
 
-    monkeypatch.setattr("aris.memory.maintain.fortnightly.call", _connect)
+    monkeypatch.setattr("aris.memory.maintain.fortnightly.bus_store_connect", _connect)
 
 
 @pytest.fixture
@@ -80,6 +79,7 @@ def ready(lite_library, monkeypatch):
         "aris.memory.maintain.fortnightly._active_days", lambda cid, since, until: 14
     )
     monkeypatch.setattr("aris.memory.maintain.fortnightly._is_dense", lambda cid, now: False)
+    monkeypatch.setattr("aris.memory.maintain.fortnightly._journal_model", lambda cid: None)
 
 
 def _seed(backend: LiteBackend, kind: str, days_ago: int, content: str = "正文") -> str:
@@ -240,7 +240,7 @@ def test_on_turn_finished_swallows_errors(monkeypatch) -> None:
         "aris.memory.maintain.fortnightly.maybe_run",
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")),
     )
-    fortnightly.on_turn_finished({"cid": CID, "model_id": "m1"})  # 不抛
+    fortnightly.on_turn_finished(CID, "m1", "s1")  # 不抛
 
 
 def test_throttle_and_cooldown_are_per_cid() -> None:

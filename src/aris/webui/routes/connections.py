@@ -13,7 +13,11 @@ from urllib.parse import quote
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from aris.core import call, has_service
+from aris.core.bus.behavior.search.engines import add as bus_behavior_search_engines_add
+from aris.core.bus.behavior.search.engines import delete as bus_behavior_search_engines_delete
+from aris.core.bus.behavior.search.engines import list as bus_behavior_search_engines_list
+from aris.core.bus.behavior.search.engines import reorder as bus_behavior_search_engines_reorder
+from aris.core.bus.behavior.search.engines import toggle as bus_behavior_search_engines_toggle
 
 from ..templates import render
 
@@ -48,9 +52,9 @@ def _load_providers() -> tuple[list[dict[str, object]], str | None]:
 
 def _load_search_engines() -> tuple[list[dict], str | None]:
     """经总线取搜索注册表（behavior 未装配时给「模块未启用」提示）。"""
-    if not has_service("search.engines.list"):
+    if not bus_behavior_search_engines_list.bound:
         return [], "行为模块未启用，搜索注册表不可用"
-    rows = call("search.engines.list") or []
+    rows = bus_behavior_search_engines_list() or []
     return [row for row in rows if isinstance(row, dict)], None
 
 
@@ -98,19 +102,19 @@ async def connections_page(
 async def search_order_save(order: str = Form(...)) -> RedirectResponse:
     """保存 fallback 顺序（逗号分隔，必须覆盖全部引擎）。"""
     ids = [part.strip() for part in order.split(",") if part.strip()]
-    return _redirect(call("search.engines.reorder", ids))
+    return _redirect(bus_behavior_search_engines_reorder(ids))
 
 
 @router.post("/connections/search/toggle", response_model=None)
 async def search_engine_toggle(id: str = Form(...)) -> RedirectResponse:
     """启用 / 禁用一个引擎（Bing 也可禁用）。"""
-    return _redirect(call("search.engines.toggle", id))
+    return _redirect(bus_behavior_search_engines_toggle(id))
 
 
 @router.post("/connections/search/delete", response_model=None)
 async def search_engine_delete(id: str = Form(...)) -> RedirectResponse:
     """删除一个引擎（内置 Bing 不可删）。"""
-    return _redirect(call("search.engines.delete", id))
+    return _redirect(bus_behavior_search_engines_delete(id))
 
 
 @router.post("/connections/search/add", response_model=None)
@@ -129,4 +133,4 @@ async def search_engine_add(
         "server": server,
         "tool": tool,
     }
-    return _redirect(call("search.engines.add", payload))
+    return _redirect(bus_behavior_search_engines_add(payload))

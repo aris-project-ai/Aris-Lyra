@@ -12,6 +12,19 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from aris.core.bus.character import create as bus_character_create
+from aris.core.bus.character import delete as bus_character_delete
+from aris.core.bus.character import list as bus_character_list
+from aris.core.bus.character import model as bus_character_model
+from aris.core.bus.character import platform_ids as bus_character_platform_ids
+from aris.core.bus.character import purge as bus_character_purge
+from aris.core.bus.character import rename as bus_character_rename
+from aris.core.bus.character import restore as bus_character_restore
+from aris.core.bus.character import set_library as bus_character_set_library
+from aris.core.bus.character import set_model as bus_character_set_model
+from aris.core.bus.character import set_prompt as bus_character_set_prompt
+from aris.core.bus.character import system_prompt as bus_character_system_prompt
+from aris.core.bus.character import trash as bus_character_trash
 from aris.i18n import t
 
 
@@ -27,7 +40,6 @@ def _confirm(*, yes: bool) -> bool:
 
 def _cmd_character(args: argparse.Namespace) -> int:
     """角色命令域总入口。"""
-    from aris.core import call
     from aris.serve import assemble
 
     assemble()
@@ -43,8 +55,7 @@ def _cmd_character(args: argparse.Namespace) -> int:
             prompt = None
             if args.persona_file:
                 prompt = Path(args.persona_file).read_text("utf-8")
-            created = call(
-                "character.create",
+            created = bus_character_create(
                 name or None,
                 cid,
                 prompt,
@@ -54,7 +65,7 @@ def _cmd_character(args: argparse.Namespace) -> int:
             print(t("cli.character.created", cid=created["cid"], name=created["name"]))
             return 0
         if action == "list":
-            roles = call("character.list") or []
+            roles = bus_character_list() or []
             if not roles:
                 print(t("cli.character.empty"))
             for role in roles:
@@ -64,69 +75,69 @@ def _cmd_character(args: argparse.Namespace) -> int:
                 )
             return 0
         if action == "show":
-            roles = {role["cid"]: role for role in call("character.list") or []}
-            role = roles.get(args.cid)
-            if role is None:
+            roles_by_cid = {role["cid"]: role for role in bus_character_list() or []}
+            chosen = roles_by_cid.get(args.cid)
+            if chosen is None:
                 print(t("cli.memory.not_found"))
                 return 1
-            print(f"cid: {role['cid']}")
-            print(f"name: {role['name']}")
-            print(f"path: {role['path']}")
-            print(f"library: {role.get('library_id') or '-'}")
-            print(f"model: {role.get('model') or '-'}")
-            platforms = ", ".join(call("character.platform_ids", role["cid"]) or []) or "-"
+            print(f"cid: {chosen['cid']}")
+            print(f"name: {chosen['name']}")
+            print(f"path: {chosen['path']}")
+            print(f"library: {chosen.get('library_id') or '-'}")
+            print(f"model: {chosen.get('model') or '-'}")
+            platforms = ", ".join(bus_character_platform_ids(chosen["cid"]) or []) or "-"
             print(f"platforms: {platforms}")
-            prompt = call("character.system_prompt", role["cid"]) or ""
+            prompt = bus_character_system_prompt(chosen["cid"]) or ""
             print("prompt:")
             print(prompt or t("cli.character.prompt_empty"))
             return 0
         if action == "rename":
-            result = call("character.rename", args.cid, args.name)
+            result = bus_character_rename(args.cid, args.name)
             print(t("cli.character.created", cid=result["cid"], name=result["name"]))
             return 0
         if action == "set-prompt":
             text = Path(args.file).read_text("utf-8") if args.file else args.text
             if text is None:
                 text = input(t("cli.character.prompt_prompt"))
-            call("character.set_prompt", args.cid, text)
+            bus_character_set_prompt(args.cid, text)
             print(t("cli.memory.done", entry=args.cid))
             return 0
         if action == "model":
             if args.ref:
-                call("character.set_model", args.cid, args.ref)
+                bus_character_set_model(args.cid, args.ref)
                 print(t("cli.memory.done", entry=f"{args.cid} → {args.ref}"))
             else:
-                print(call("character.model", args.cid) or "-")
+                print(bus_character_model(args.cid) or "-")
             return 0
         if action == "library":
             if args.library_id:
-                call("character.set_library", args.cid, args.library_id)
+                bus_character_set_library(args.cid, args.library_id)
                 print(t("cli.memory.done", entry=f"{args.cid} → {args.library_id}"))
             else:
-                roles = {role["cid"]: role for role in call("character.list") or []}
-                print((roles.get(args.cid) or {}).get("library_id") or "-")
+                roles_by_cid = {role["cid"]: role for role in bus_character_list() or []}
+                print((roles_by_cid.get(args.cid) or {}).get("library_id") or "-")
             return 0
         if action == "delete":
-            roles = {role["cid"]: role for role in call("character.list") or []}
-            role = roles.get(args.cid)
-            if role is None:
+            roles_by_cid = {role["cid"]: role for role in bus_character_list() or []}
+            chosen = roles_by_cid.get(args.cid)
+            if chosen is None:
                 print(t("cli.memory.not_found"))
                 return 1
             if not _confirm(yes=args.yes):
                 return 1
-            print(call("character.delete", args.cid))
+            print(bus_character_delete(args.cid))
             return 0
         if action == "trash":
-            for item in call("character.trash") or []:
+            for item in bus_character_trash() or []:
                 print(f"{item['name']}  cid={item['cid']}")
             return 0
         if action == "restore":
-            print(call("character.restore", args.trash_name))
+            print(bus_character_restore(args.trash_name))
             return 0
         if action == "purge":
             if not _confirm(yes=args.yes):
                 return 1
-            print(call("character.purge", args.trash_name))
+            print(bus_character_purge(args.trash_name))
             return 0
     except Exception as exc:  # noqa: BLE001
         print(t("cli.memory.failed", error=f"{type(exc).__name__}: {exc}"))

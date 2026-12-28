@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -96,18 +97,30 @@ def env(tmp_path, monkeypatch):
 
 @pytest.fixture
 def fake_call(monkeypatch):
-    def _call(name, *args, **kwargs):
-        if name == "backup.snapshot":
-            return {"path": "/tmp/fake-backup.tar.zst"}
-        if name == "inference.embed.identity":
-            return {"provider": "local", "model": "m", "revision": "r", "similarity_floor": 0.0}
-        if name == "inference.embed.dimension":
-            return DIM
-        if name == "inference.embed":
-            return [[0.25] * DIM for _ in args[0]]
-        raise AssertionError(f"unexpected bus call: {name}")
+    def snapshot(lib, *, notes=""):
+        return {"path": "/tmp/fake-backup.tar.zst"}
 
-    monkeypatch.setattr(convert, "call", _call)
+    snapshot.bound = True
+
+    def identity():
+        return {"provider": "local", "model": "m", "revision": "r", "similarity_floor": 0.0}
+
+    identity.bound = True
+
+    def dimension():
+        return DIM
+
+    dimension.bound = True
+
+    def embed(texts):
+        return [[0.25] * DIM for _ in texts]
+
+    embed.bound = True
+
+    monkeypatch.setattr(convert, "bus_backup_snapshot", snapshot)
+    monkeypatch.setattr(convert, "bus_inference_embed_identity", identity)
+    monkeypatch.setattr(convert, "bus_inference_embed_dimension", dimension)
+    monkeypatch.setattr(convert, "bus_inference_embed_run", embed)
 
 
 def test_lite_to_full_and_back(env, fake_call) -> None:
@@ -148,6 +161,6 @@ def test_lite_to_full_and_back(env, fake_call) -> None:
 
 def test_convert_refuses_without_backup(env, monkeypatch) -> None:
     library_id, _path, _backend, conn = env
-    monkeypatch.setattr(convert, "has_service", lambda name: False)
+    monkeypatch.setattr(convert, "bus_backup_snapshot", SimpleNamespace(bound=False))
     with pytest.raises(convert.ConvertError, match="备份"):
         convert.convert_library(library_id, "memory", conn=conn)

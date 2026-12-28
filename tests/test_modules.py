@@ -165,9 +165,13 @@ def test_module_enabled_uses_dependency_cascade(tmp_path: Path, monkeypatch) -> 
 def test_disabled_module_steps_are_skipped_in_probe(monkeypatch) -> None:
     """serve 探针把关闭模块的步骤标 skipped（不装配、不退出）。"""
     from aris import serve as serve_module
+    from aris.infra import modules as modules_module
 
+    cfg = ModulesConfig(knowledge=False)
+    state = resolve_modules(cfg)
+    monkeypatch.setattr(serve_module, "load_modules", lambda path=None: cfg)
     monkeypatch.setattr(
-        serve_module, "load_modules", lambda path=None: ModulesConfig(knowledge=False)
+        modules_module, "module_enabled", lambda name: state.enabled.get(name, False)
     )
     outcomes = serve_module.probe_all()
     by_name = {outcome.step.name: outcome for outcome in outcomes}

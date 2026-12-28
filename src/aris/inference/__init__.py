@@ -19,33 +19,50 @@ from __future__ import annotations
 
 from typing import Any
 
+from aris.core.bus.inference import hardware as bus_inference_hardware
+from aris.core.bus.inference import scheduler as bus_inference_scheduler
+from aris.core.bus.inference import status as bus_inference_status
+from aris.core.bus.inference.embed import dimension as bus_inference_embed_dimension
+from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
+from aris.core.bus.inference.embed import preload as bus_inference_embed_preload
+from aris.core.bus.inference.embed import run as bus_inference_embed_run
+from aris.core.bus.inference.embed import status as bus_inference_embed_status
+from aris.core.bus.inference.model import load as bus_inference_model_load
+from aris.core.bus.inference.model import unload as bus_inference_model_unload
+from aris.core.bus.inference.models import add as bus_inference_models_add
+from aris.core.bus.inference.models import add_custom as bus_inference_models_add_custom
+from aris.core.bus.inference.models import recommended as bus_inference_models_recommended
+from aris.core.bus.inference.page import overview as bus_inference_page_overview
+from aris.core.bus.inference.runtime import install as bus_inference_runtime_install
+from aris.core.bus.inference.runtime import list as bus_inference_runtime_list
+from aris.core.bus.inference.runtime import remove as bus_inference_runtime_remove
+
 from .conf import InferenceConfig, get_inference_config
 
 # 本模块声明的总线服务：serve 的 services 步骤据此统一核验（AGENTS §6）
-REQUIRED_SERVICES: tuple[str, ...] = ()
+REQUIRED_SERVICES: tuple[object, ...] = ()
 
 
 def register() -> None:
     """注册 inference 的总线服务（由组装根按模块开关显式调用）。"""
-    from ..core import provide
 
-    provide("inference.status", _status)
-    provide("inference.hardware", _hardware)
-    provide("inference.runtime.list", _runtime_list)
-    provide("inference.runtime.install", _runtime_install)
-    provide("inference.runtime.remove", _runtime_remove)
-    provide("inference.embed", _embed)
-    provide("inference.embed.dimension", _embed_dimension)
-    provide("inference.embed_preload", _embed_preload)
-    provide("inference.embed_status", _embed_status)
-    provide("inference.embed.identity", _embed_identity)
-    provide("inference.models.recommended", _models_recommended)
-    provide("inference.models.add", _models_add)
-    provide("inference.model.load", _model_load)
-    provide("inference.model.unload", _model_unload)
-    provide("inference.scheduler", _scheduler_snapshot)
-    provide("inference.page.overview", _page_overview)
-    provide("inference.models.add_custom", _models_add_custom)
+    bus_inference_status.bind(_status)
+    bus_inference_hardware.bind(_hardware)
+    bus_inference_runtime_list.bind(_runtime_list)
+    bus_inference_runtime_install.bind(_runtime_install)
+    bus_inference_runtime_remove.bind(_runtime_remove)
+    bus_inference_embed_run.bind(_embed)
+    bus_inference_embed_dimension.bind(_embed_dimension)
+    bus_inference_embed_preload.bind(_embed_preload)
+    bus_inference_embed_status.bind(_embed_status)
+    bus_inference_embed_identity.bind(_embed_identity)
+    bus_inference_models_recommended.bind(_models_recommended)
+    bus_inference_models_add.bind(_models_add)
+    bus_inference_model_load.bind(_model_load)
+    bus_inference_model_unload.bind(_model_unload)
+    bus_inference_scheduler.bind(_scheduler_snapshot)
+    bus_inference_page_overview.bind(_page_overview)
+    bus_inference_models_add_custom.bind(_models_add_custom)
 
 
 def _status() -> dict[str, Any]:

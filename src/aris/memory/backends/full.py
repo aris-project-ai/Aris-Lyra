@@ -26,6 +26,8 @@ from typing import Any
 
 from psycopg.rows import dict_row
 
+from aris.core.bus.store.vector import search as bus_store_vector_search
+
 from .. import tokenize
 from .base import (
     ChunkRow,
@@ -593,7 +595,6 @@ class FullBackend(MemoryBackend):
         until: datetime | None = None,
     ) -> list[tuple[EntryRow, float]]:
         """事件向量近邻检索，返回 `(条目, 距离)` 升序（cosine 距离）。"""
-        from ...core import call
 
         where = "cid = %s AND deleted_at IS NULL AND embedding IS NOT NULL"
         params: list[Any] = [cid]
@@ -606,8 +607,7 @@ class FullBackend(MemoryBackend):
         if until is not None:
             where += " AND occurred_from < %s"
             params.append(until)
-        rows = call(
-            "store.vector.search",
+        rows = bus_store_vector_search(
             "memory_entries",
             vector,
             limit=limit,
@@ -698,7 +698,6 @@ class FullBackend(MemoryBackend):
         走 `store.vector.search`（通用 helper，不含业务语义），表名带 schema。
         时间按消息范围重叠过滤（块是一段对话，跨边界也算命中时段）。
         """
-        from ...core import call
 
         where = "cid = %s AND deleted_at IS NULL AND embedding IS NOT NULL"
         params: list[Any] = [cid]
@@ -708,8 +707,7 @@ class FullBackend(MemoryBackend):
         if until is not None:
             where += " AND message_from < %s"
             params.append(until)
-        rows = call(
-            "store.vector.search",
+        rows = bus_store_vector_search(
             "memory_chunks",
             vector,
             limit=limit,

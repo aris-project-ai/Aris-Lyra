@@ -120,10 +120,10 @@ select = ["E", "F", "W", "I", "UP", "B", "BLE", "SIM", "RUF", "C4", "PERF"]
 # 中文注释/文案里的全角标点会被 RUF001-003 判为「易混淆字符」，本项目不适用
 ignore = ["RUF001", "RUF002", "RUF003"]
 
-# mypy 渐进推进：先只查 core + store，稳定后再逐步扩大
+# mypy 全仓检查：S10.5 起范围扩到 src/aris（tests 不跑 mypy）
 [tool.mypy]
 python_version = "3.15"
-files = ["src/aris/core", "src/aris/store"]
+files = ["src/aris"]
 check_untyped_defs = true
 disallow_untyped_defs = true
 no_implicit_optional = true

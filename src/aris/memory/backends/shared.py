@@ -21,6 +21,13 @@ def _moment(value: Any) -> datetime | None:
     return from_iso(str(value))
 
 
+def _required_moment(value: Any) -> datetime:
+    """必填时间列 → datetime（列必填却为空时按数据损坏处理）。"""
+    moment = _moment(value)
+    assert moment is not None
+    return moment
+
+
 def _json(value: Any, default: Any = None) -> Any:
     """把库里取出的 JSON 值统一成 Python 对象（PG 给 dict，lite 给字符串）。"""
     if value is None:
@@ -42,7 +49,7 @@ def _embedding(value: Any) -> tuple[float, ...] | None:
     if value is None:
         return None
     try:
-        vals = tuple(float(v) for v in value)  # type: ignore[arg-type]
+        vals = tuple(float(v) for v in value)
     except TypeError, ValueError:
         return None
     return vals or None
@@ -69,7 +76,7 @@ def entry_from_row(row: dict[str, Any]) -> EntryRow:
         preset=str(row["preset"]),
         kind=str(row["kind"]),
         content=str(row["content"]),
-        occurred_from=_moment(row["occurred_from"]),
+        occurred_from=_required_moment(row["occurred_from"]),
         occurred_to=_moment(row.get("occurred_to")),
         occurred_from_tz=row.get("occurred_from_tz"),
         # lite 不存 `_off` 列：ISO8601 字符串自带偏移，从时间本身推导（不重复存一份真相）
@@ -121,7 +128,7 @@ def fact_from_row(row: dict[str, Any]) -> FactRow:
         confidence=float(row["confidence"]),
         source_kind=str(row["source_kind"]),
         weight=int(row["weight"]),
-        valid_from=_moment(row["valid_from"]),
+        valid_from=_required_moment(row["valid_from"]),
         object_entity_id=row.get("object_entity_id"),
         object_literal=row.get("object_literal"),
         evidence=row.get("evidence"),
@@ -142,7 +149,7 @@ def chunk_from_row(row: dict[str, Any]) -> ChunkRow:
         chunk_id=str(row["chunk_id"]),
         cid=str(row["cid"]),
         content=str(row["content"]),
-        message_from=_moment(row["message_from"]),
+        message_from=_required_moment(row["message_from"]),
         session_id=row.get("session_id"),
         source_ref=_json(row.get("source_ref"), {}),
         message_to=_moment(row.get("message_to")),
@@ -157,8 +164,8 @@ def conversation_from_row(row: dict[str, Any]) -> ConversationRow:
     return ConversationRow(
         conversation_id=str(row["conversation_id"]),
         cid=str(row["cid"]),
-        started_at=_moment(row["started_at"]),
-        ended_at=_moment(row["ended_at"]),
+        started_at=_required_moment(row["started_at"]),
+        ended_at=_required_moment(row["ended_at"]),
         message_count=int(row.get("message_count") or 0),
         computed_at=_moment(row.get("computed_at")),
         covers_upto_id=row.get("covers_upto_id"),

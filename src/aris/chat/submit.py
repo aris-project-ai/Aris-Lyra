@@ -10,22 +10,29 @@ S9 / S11 接线平台与 WebChat 后由 set_executors 注入真正投递。
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from loguru import logger
 
-from ..core import call, has_service, provide
+from aris.core.bus.behavior.loop import run as bus_behavior_loop_run
+from aris.core.bus.chat import control as bus_chat_control
+from aris.core.bus.chat import drain as bus_chat_drain
+from aris.core.bus.chat import submit as bus_chat_submit
+from aris.core.bus.store import ready as bus_store_ready
+
 from .conf import ChatConfig, get_chat_config
 from .queue import (
     CONTROL_ITEMS,
     ControlItem,
     InboundMessage,
+    MessageBatch,
     PipelineClosed,
     drain_all,
     get_pipeline,
     reset_registry,
 )
-from .session import active_session_id
+from .session import ChatSession, active_session_id
 
 
 @dataclass(frozen=True)
@@ -38,13 +45,13 @@ class SubmitResult:
 
 
 # 执行器注入点（S6 内置默认；S9 / S11 覆盖）
-_batch_executor: object = None
-_control_executor: object = None
+_batch_executor: Callable[[MessageBatch], None] | None = None
+_control_executor: Callable[[ControlItem], None] | None = None
 
 
 def set_executors(
-    batch_executor: object,
-    control_executor: object,
+    batch_executor: Callable[[MessageBatch], None],
+    control_executor: Callable[[ControlItem], None],
 ) -> None:
     """注入批次 / 控制项执行器（S9 / S11 接线；S6 用内置默认）。"""
     global _batch_executor, _control_executor
@@ -52,7 +59,7 @@ def set_executors(
     _control_executor = control_executor
 
 
-def _trigger_of(batch: object) -> dict | None:
+def _trigger_of(batch: MessageBatch) -> dict | None:
     """本轮触发来源快照：合批时取第一个 direct / mention 源，其次第一个平台消息。
 
     `send_message` 用它拿 `event_id`（quote）与 `alias`（省略 target 时回落本轮来源）。
@@ -73,7 +80,7 @@ def _trigger_of(batch: object) -> dict | None:
     }
 
 
-def _default_batch_executor(batch: object) -> None:
+def _default_batch_executor(batch: MessageBatch) -> None:
     """内置批次执行器：复用现有引擎跑一轮（S6 临时路径，S9 统一投递）。"""
 
     logger.info(
@@ -104,13 +111,11 @@ def _default_control_executor(item: ControlItem) -> None:
     )
 
 
-_sessions: dict[str, object] = {}
+_sessions: dict[str, ChatSession] = {}
 
 
-def _session_for(cid: str) -> object:
+def _session_for(cid: str) -> ChatSession:
     """懒建该 cid 的 ChatSession（内置执行器专用；S9 统一会话管理层）。"""
-    from .session import ChatSession
-
     session = _sessions.get(cid)
     if session is None:
         session = ChatSession(cid=cid)
@@ -123,9 +128,9 @@ def submit(inbound: InboundMessage, *, config: ChatConfig | None = None) -> Subm
     chat_config = config or get_chat_config()
     if not inbound.cid or not inbound.cid.strip():
         return SubmitResult(accepted=False, reason="unknown_cid")
-    if not has_service("loop.run"):
+    if not bus_behavior_loop_run.bound:
         return SubmitResult(accepted=False, reason="llm_unavailable")
-    if not has_service("store.ready") or not call("store.ready"):
+    if not bus_store_ready.bound or not bus_store_ready():
         return SubmitResult(accepted=False, reason="store_unavailable")
     if inbound.session_id is not None and inbound.session_id != active_session_id(inbound.cid):
         return SubmitResult(accepted=False, reason="session_stale")
@@ -187,9 +192,9 @@ def _reset_for_tests() -> None:
 
 def register() -> None:
     """注册 chat 的总线服务（serve.assemble 显式调用；chat 非可关模块）。"""
-    provide("chat.submit", submit)
-    provide("chat.control", submit_control)  # 平台层拦截 /# 命令后调用（S9 T5）
-    provide("chat.drain", drain_all)
+    bus_chat_submit.bind(submit)
+    bus_chat_control.bind(submit_control)  # 平台层拦截 /# 命令后调用（S9 T5）
+    bus_chat_drain.bind(drain_all)
 
 
 __all__ = ["SubmitResult", "drain_all", "register", "set_executors", "submit", "submit_control"]

@@ -18,8 +18,6 @@ import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .bus import provide
-
 if TYPE_CHECKING:
     import httpx
 
@@ -93,7 +91,3 @@ def request(
         content_type=resp.headers.get("content-type", ""),
         headers=dict(resp.headers),
     )
-
-
-# 注册为统一服务（core 包导入即生效）
-provide("http.request", request)

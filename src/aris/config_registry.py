@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from .core import provide
 from .infra.config_items import ConfigItem, config_file, iter_items
 
 
@@ -75,7 +74,5 @@ def config_items() -> list[dict[str, Any]]:
         items.append(data)
     return items
 
-
-provide("config.items", config_items)
 
 __all__ = ["config_items", "load_all"]

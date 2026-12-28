@@ -6,6 +6,8 @@ from contextlib import closing
 
 import pytest
 
+from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
+from aris.core.bus.memory.libraries import create as bus_memory_libraries_create
 from aris.infra import paths
 from aris.memory.library import create, discovery, layout
 from support.marks import requires_pg
@@ -32,10 +34,9 @@ def test_create_library_rejects_unknown_backend() -> None:
 @requires_pg
 def test_create_full_library_binds_embedding_identity() -> None:
     """full：建 schema、维度来自模型身份，失败不留脏 schema。"""
-    from aris.core import call
     from aris.store.db import connect
 
-    identity = call("inference.embed.identity")
+    identity = bus_inference_embed_identity()
     with closing(connect()) as conn:
         info = create.create_library("full 新库", "memory", conn=conn)
         library_id = info["library_id"]
@@ -54,6 +55,5 @@ def test_create_full_library_binds_embedding_identity() -> None:
 
 
 def test_create_service_registered() -> None:
-    from aris.core import has_service
 
-    assert has_service("memory.libraries.create")
+    assert bus_memory_libraries_create.bound

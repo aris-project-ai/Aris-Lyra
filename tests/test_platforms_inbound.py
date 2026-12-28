@@ -2,46 +2,42 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 
 import pytest
 
-import aris.core.bus as bus
+from aris.core.bus.chat import control as bus_chat_control
+from aris.core.bus.chat import submit as bus_chat_submit
 from aris.platforms.aliases import AliasBook
 from aris.platforms.contract import Inbound
 from aris.platforms.inbound import deliver
 
 
 class FakeBus:
-    """拦 chat.submit / chat.control；放行 has_service。"""
+    """拦 chat.submit / chat.control。"""
 
     def __init__(self) -> None:
         self.submitted: list = []
         self.controls: list = []
 
-    def call(self, name: str, *args, **kw):
-        if name == "chat.submit":
-            self.submitted.append(args[0])
-            return SimpleNamespace(accepted=True, reason="", batch_id="b1")
-        if name == "chat.control":
-            self.controls.append(args)
-            name_arg = args[1] if len(args) > 1 else ""  # self 占位：args=(cid, name, arg)
-            if name_arg not in ("new", "new-s", "model"):
-                # 对齐真实 chat.submit_control：未命中指令表 raise ValueError（= 剥前缀普通消息）
-                raise ValueError("非控制项命令：/#" + str(name_arg))
-            return SimpleNamespace(accepted=True)
-        return None
+    def submit(self, message):
+        self.submitted.append(message)
+        return SimpleNamespace(accepted=True, reason="", batch_id="b1")
 
-    def has_service(self, name: str) -> bool:
-        return name in ("chat.submit", "chat.control", "loop.run", "store.ready")
+    def control(self, cid: str, name: str, arg: str = ""):
+        self.controls.append((cid, name, arg))
+        if name not in ("new", "new-s", "model"):
+            # 对齐真实 chat.control：未命中指令表 raise ValueError（= 剥前缀普通消息）
+            raise ValueError("非控制项命令：/#" + str(name))
+        return SimpleNamespace(accepted=True)
 
 
 @pytest.fixture()
-def fake_bus(monkeypatch: pytest.MonkeyPatch) -> FakeBus:
+def fake_bus() -> Iterator[FakeBus]:
     fake = FakeBus()
-    monkeypatch.setattr(bus, "call", fake.call)
-    monkeypatch.setattr(bus, "has_service", fake.has_service)
-    return fake
+    with bus_chat_submit.override(fake.submit), bus_chat_control.override(fake.control):
+        yield fake
 
 
 def _acc(**kw):

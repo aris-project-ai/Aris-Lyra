@@ -64,16 +64,16 @@ def lite_library(tmp_path, monkeypatch) -> Iterator[tuple[str, Any]]:
 
 
 @contextmanager
-def patch_store(monkeypatch) -> Iterator[None]:
-    """lite 不需要 PG 连接：把 extract 的 store.connect 换成空上下文。"""
+def patch_store() -> Iterator[None]:
+    """lite 不需要 PG 连接：临时把 store.connect 契约换成空上下文。"""
+    from aris.core.bus.store import connect as bus_store_connect
 
     @contextmanager
-    def _connect(name, *args, **kwargs):
-        assert name == "store.connect"
+    def _connect():
         yield None
 
-    monkeypatch.setattr("aris.memory.maintain.extract.call", _connect)
-    yield
+    with bus_store_connect.override(_connect):
+        yield
 
 
 def segments(dialogue: list[dict[str, Any]], *, cid: str) -> list[dict[str, Any]]:

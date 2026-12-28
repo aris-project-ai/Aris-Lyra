@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from aris.core.bus.chat import control as bus_chat_control
+from aris.core.bus.chat import submit as bus_chat_submit
+
 from .aliases import AliasBook, whitelist_allows
 from .config import MatrixAccount, PlatformsConfig
 from .contract import Inbound as PlatformInbound
@@ -61,11 +64,9 @@ def deliver(
     is_cmd, cmd_name, cmd_arg = is_slash_command(inbound.text)
     text_for_model = inbound.text
     if is_cmd:
-        from ..core import bus
-
-        if bus.has_service("chat.control"):
+        if bus_chat_control.bound:
             try:
-                result = bus.call("chat.control", account.cid, cmd_name, cmd_arg)
+                result = bus_chat_control(account.cid, cmd_name, cmd_arg)
             except ValueError:
                 # chat.submit_control：未命中指令表的 /#XXX = 「指定对模型说话」——剥前缀按普通消息
                 text_for_model = inbound.text[2:].strip()
@@ -78,8 +79,6 @@ def deliver(
 
     # 4) chat.submit
     from aris.core.inbound import InboundMessage
-
-    from ..core import bus
 
     entry = book.resolve(_alias_of(book, inbound)) or book.resolve(inbound.chat.display_name)
     chat_label = entry.alias if entry else (inbound.chat.display_name or inbound.chat.chat_id)
@@ -97,7 +96,7 @@ def deliver(
         occurred_at=_to_local_naive(inbound.occurred_at),
         trigger=verdict.trigger,
     )
-    result = bus.call("chat.submit", message)
+    result = bus_chat_submit(message)
     accepted = bool(result and getattr(result, "accepted", False))
     return {
         "accepted": accepted,

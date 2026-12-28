@@ -14,7 +14,9 @@ from typing import Any
 
 from loguru import logger
 
-from ...core import call, has_service
+from aris.core.bus.chat.history import read as bus_chat_history_read
+from aris.core.bus.store import connect as bus_store_connect
+
 from ..conf import get_memory_config
 from ..decay import entry_w_eff
 from ..library.registry import library_id_for, open_library
@@ -36,14 +38,13 @@ def _truncate(text: str, limit: int) -> str:
 
 def _human_count_since(cid: str, since: datetime, until: datetime) -> int:
     """经 `chat.history.read` 数 [since, until) 内的真人消息。"""
-    if not has_service("chat.history.read"):
+    if not bus_chat_history_read.bound:
         return 0
     count = 0
     cursor: tuple[datetime, str, int] | None = None
     while True:
         page = (
-            call(
-                "chat.history.read",
+            bus_chat_history_read(
                 cid,
                 since=since,
                 until=until,
@@ -76,7 +77,7 @@ def fallback_context(cid: str, query: str) -> str:
     from .retrieve import retrieve
 
     try:
-        with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
+        with bus_store_connect() as conn, open_library(library_id, conn=conn) as backend:
             if backend is None:
                 return ""
             from .query import embed_query
@@ -129,7 +130,7 @@ def maybe_recall(cid: str) -> str | None:
     if not library_id:
         return None
     try:
-        with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
+        with bus_store_connect() as conn, open_library(library_id, conn=conn) as backend:
             if backend is None:
                 return None
             entries = backend.fetch_entries(

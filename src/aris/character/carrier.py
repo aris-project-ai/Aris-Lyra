@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import builtins
 import json
 import re
 import shutil
@@ -287,7 +288,7 @@ class CharacterStore:
         (self.root / actual).rename(target)
         return target
 
-    def trash(self) -> list[dict]:
+    def trash(self) -> builtins.list[dict]:
         """回收站列表(name / cid / 路径),按名字倒序。"""
         directory = self.root / TRASH_DIR
         if not directory.is_dir():

@@ -14,6 +14,10 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
+from aris.core.bus.memory.libraries import create as bus_memory_libraries_create
+from aris.core.bus.memory.libraries import list as bus_memory_libraries_list
+from aris.core.bus.memory.timeline import conversations as bus_memory_timeline_conversations
+from aris.core.bus.memory.timeline import recompute as bus_memory_timeline_recompute
 from aris.i18n import t
 
 
@@ -92,16 +96,16 @@ def _cmd_entries(args: argparse.Namespace) -> int:
                     f"{entry['content'][:80]}"
                 )
         elif action == "open":
-            entry = admin.get_entry(library, cid, args.entry_id)
-            if entry is None:
+            opened = admin.get_entry(library, cid, args.entry_id)
+            if opened is None:
                 print(t("cli.memory.not_found"))
                 return 1
             print(
-                f"{entry['entry_id']}  {entry['kind']}  preset={entry['preset']}  "
-                f"weight={entry['weight']}"
+                f"{opened['entry_id']}  {opened['kind']}  preset={opened['preset']}  "
+                f"weight={opened['weight']}"
             )
-            print(f"{entry['occurred_from'].isoformat()}  visibility={entry['visibility']}")
-            print(entry["content"])
+            print(f"{opened['occurred_from'].isoformat()}  visibility={opened['visibility']}")
+            print(opened["content"])
         else:
             for entry in admin.list_entries(
                 library,
@@ -269,11 +273,11 @@ def _cmd_notes(args: argparse.Namespace) -> int:
                 print(f"{note['note_id']}  {title}")
             return 0
         if action == "show":
-            note = admin.note_read(cid, args.note_id)
-            if note is None:
+            found = admin.note_read(cid, args.note_id)
+            if found is None:
                 print(t("cli.memory.not_found"))
                 return 1
-            print(note["content"])
+            print(found["content"])
             return 0
         if action == "edit":
             text = args.content
@@ -296,14 +300,13 @@ def _cmd_notes(args: argparse.Namespace) -> int:
 
 def _cmd_library(args: argparse.Namespace) -> int:
     """library create / list(库本身,不是库里的条目)。"""
-    from aris.core import call
 
     try:
         if args.library_command == "create":
-            info = call("memory.libraries.create", args.name, args.backend)
+            info = bus_memory_libraries_create(args.name, args.backend)
             print(f"{info['library_id']}  {info['backend']}  {info['name']}")
         else:
-            for item in call("memory.libraries") or []:
+            for item in bus_memory_libraries_list() or []:
                 head = f"{item['library_id']}  {item['backend']:5s}"
                 print(f"{head} {item['name']}  {item.get('embedding_model') or '-'}")
     except Exception as exc:  # noqa: BLE001
@@ -316,15 +319,14 @@ def _cmd_library(args: argparse.Namespace) -> int:
 
 
 def _cmd_timeline(args: argparse.Namespace) -> int:
-    from aris.core import call
 
     cid = _need_cid(args)
     if not cid:
         return 2
     if args.recompute:
-        print(call("memory.timeline.recompute", cid))
+        print(bus_memory_timeline_recompute(cid))
         return 0
-    for item in call("memory.timeline.conversations", cid) or []:
+    for item in bus_memory_timeline_conversations(cid) or []:
         print(
             f"{item['started_at']} ~ {item['ended_at']}  "
             f"messages={item['message_count']}  {item['conversation_id']}"
@@ -404,6 +406,9 @@ def _cmd_maintenance(args: argparse.Namespace) -> int:
                 print(f"{head} {item['size_bytes']:10d}  {item['path']}")
             return 0
         if action == "snapshot-restore":
+            if not library:
+                print(t("cli.memory.need_library"))
+                return 2
             print(t("cli.memory.convert_warning"))
             if not _confirm(yes=args.yes):
                 return 1

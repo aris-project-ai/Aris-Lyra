@@ -19,7 +19,10 @@ from typing import Any
 
 from loguru import logger
 
-from ...core import call
+from aris.core.bus.inference.embed import dimension as bus_inference_embed_dimension
+from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
+from aris.core.bus.inference.embed import run as bus_inference_embed_run
+
 from ..conf import get_memory_config
 from ..migrations import MigrationContext
 from . import upgrade
@@ -107,8 +110,8 @@ def rebuild_vectors(
     found = discover(lib, conn=conn)
     if found.backend != BACKEND_FULL or found.meta is None:
         raise RebuildError("只有 full 记忆库有向量,可以换 embedding;lite 不绑模型")
-    ident = identity or (call("inference.embed.identity") or {})
-    dim = int(dimension or call("inference.embed.dimension"))
+    ident = identity or (bus_inference_embed_identity() or {})
+    dim = int(dimension or bus_inference_embed_dimension())
     if dim <= 0:
         raise RebuildError("拿不到当前 embedding 维度")
     new_identity = (
@@ -208,7 +211,7 @@ def _reembed(conn: Any, schema: str, model_label: str, *, progress: Any = None) 
         for start in range(0, total, 16):
             batch = rows[start : start + 16]
             texts = [str(row[1] or "") for row in batch]
-            vectors = call("inference.embed", texts)
+            vectors = bus_inference_embed_run(texts)
             for index, (row, vector) in enumerate(zip(batch, vectors, strict=True)):
                 conn.execute(
                     f'UPDATE "{schema}"."{table}" SET embedding = %s::vector,'

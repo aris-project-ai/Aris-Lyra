@@ -14,6 +14,9 @@ import uuid
 from contextlib import contextmanager
 
 from aris.chat import history
+from aris.core.bus.chat.history import recent as bus_chat_history_recent
+from aris.core.bus.chat.history import session as bus_chat_history_session
+from aris.core.bus.chat.sessions import list as bus_chat_sessions_list
 from support.marks import requires_pg
 
 
@@ -30,11 +33,10 @@ def test_session_and_message_pages(monkeypatch) -> None:
     try:
 
         @contextmanager
-        def fake_call(name, *args, **kwargs):
-            assert name == "store.connect"
+        def fake_connect():
             yield conn
 
-        monkeypatch.setattr(history, "call", fake_call)
+        monkeypatch.setattr(history, "bus_store_connect", fake_connect)
         conn.execute(
             "INSERT INTO chat_sessions (session_id, cid, status, started_at, last_active)"
             " VALUES (%s::uuid, %s, 'closed', %s, %s)",
@@ -102,8 +104,7 @@ def test_session_and_message_pages(monkeypatch) -> None:
 
 
 def test_page_services_registered_on_bus() -> None:
-    from aris.core import has_service
 
-    assert has_service("chat.sessions.list")
-    assert has_service("chat.history.session")
-    assert has_service("chat.history.recent")
+    assert bus_chat_sessions_list.bound
+    assert bus_chat_history_session.bound
+    assert bus_chat_history_recent.bound

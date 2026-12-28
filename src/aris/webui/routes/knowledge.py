@@ -11,7 +11,12 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from loguru import logger
 
-from aris.core import call
+from aris.core.bus.knowledge import reindex as bus_knowledge_reindex
+from aris.core.bus.knowledge import remove as bus_knowledge_remove
+from aris.core.bus.knowledge import search as bus_knowledge_search
+from aris.core.bus.knowledge import sources as bus_knowledge_sources
+from aris.core.bus.knowledge import status as bus_knowledge_status
+from aris.core.bus.knowledge import upload as bus_knowledge_upload
 
 from .. import tasks
 from ..templates import render
@@ -24,7 +29,7 @@ UPLOAD_ACCEPT = ".md,.markdown,.txt,.html,.htm"
 def _safe_status() -> dict:
     """取知识库状态；数据库没起来时给出可读提示，而不是 500 或一串 psycopg 原文。"""
     try:
-        status = call("knowledge.status") or {}
+        status = bus_knowledge_status() or {}
     except Exception as exc:  # noqa: BLE001 —— 管理后台宽容降级
         logger.warning(f"知识库状态查询失败：{exc}")
         return {
@@ -69,7 +74,7 @@ def knowledge_page(request: Request, q: str = "", top_k: int = 0, job: str = "")
     sources: list[dict] = []
     if status.get("enabled") and not status.get("error"):
         try:
-            sources = call("knowledge.sources") or []
+            sources = bus_knowledge_sources() or []
         except Exception as exc:  # 数据库不可用：页面照常显示，只是列表为空  # noqa: BLE001
             logger.warning(f"知识库列表查询失败：{exc}")
             status["error"] = str(exc)
@@ -82,7 +87,7 @@ def knowledge_page(request: Request, q: str = "", top_k: int = 0, job: str = "")
     search_error = ""
     if q and status.get("enabled") and not status.get("error"):
         try:
-            payload = call("knowledge.search", q, limit=top_k or None)
+            payload = bus_knowledge_search(q, limit=top_k or None)
             results = payload.get("results", [])
         except Exception as exc:  # 检索失败只提示，不影响页面其余部分  # noqa: BLE001
             search_error = str(exc)
@@ -117,7 +122,7 @@ async def knowledge_upload(
     files: list[UploadFile] = File(default=[]),  # noqa: B008  # FastAPI 依赖注入
 ) -> RedirectResponse:
     """接收上传（异步读入内存）→ 登记任务 → 后台落盘并摄入。"""
-    status = call("knowledge.status") or {}
+    status = bus_knowledge_status() or {}
     if not status.get("enabled"):
         return RedirectResponse("/knowledge", status_code=303)
 
@@ -143,7 +148,7 @@ async def knowledge_upload(
     job = tasks.create("knowledge.upload", total=len(payload) + len(rejected))
     if rejected:
         job.items.extend(rejected)
-    background.add_task(tasks.run, job.id, lambda: call("knowledge.upload", payload))
+    background.add_task(tasks.run, job.id, lambda: bus_knowledge_upload(payload))
     return RedirectResponse(f"/knowledge?job={job.id}", status_code=303)
 
 
@@ -160,7 +165,7 @@ def knowledge_job(job_id: str) -> JSONResponse:
 def knowledge_remove(path: str = Form(...)) -> RedirectResponse:
     """移除一个文档及其块（软删）。"""
     try:
-        call("knowledge.remove", path)
+        bus_knowledge_remove(path)
     except Exception as exc:  # noqa: BLE001 —— 失败不炸页面，状态区会显示原因
         logger.warning(f"移除文档失败：{exc}")
     return RedirectResponse("/knowledge", status_code=303)
@@ -170,7 +175,7 @@ def knowledge_remove(path: str = Form(...)) -> RedirectResponse:
 def knowledge_reindex() -> RedirectResponse:
     """重建 HNSW 索引（幂等）。"""
     try:
-        call("knowledge.reindex")
+        bus_knowledge_reindex()
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"重建索引失败：{exc}")
     return RedirectResponse("/knowledge", status_code=303)

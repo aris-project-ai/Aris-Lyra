@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -131,12 +132,11 @@ def test_pid_is_our_worker_rejects_foreign_process() -> None:
 
 def test_store_embed_degrades_when_inference_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
     """inference 关闭时 `store.embed` 给可操作错误，不是 ServiceMissing。"""
-    import aris.core
+    import aris.store as store
     from aris.store import _embed
     from aris.store.embedding import EmbeddingError
 
-    # `store` 在函数内 `from ..core import has_service`，故补丁打在 core 包上
-    monkeypatch.setattr(aris.core, "has_service", lambda name: False)
+    monkeypatch.setattr(store, "bus_inference_embed_run", SimpleNamespace(bound=False))
     with pytest.raises(EmbeddingError) as excinfo:
         _embed(["hello"])
     assert "inference" in str(excinfo.value)

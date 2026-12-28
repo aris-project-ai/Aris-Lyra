@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from aris.core import bus
+from aris.core.bus.store import health as bus_store_health
+from aris.core.bus.store.embed import run as bus_store_embed_run
 from aris.store import EmbeddingError, PgSource, detect, get_provider
 
 
@@ -183,5 +184,5 @@ def test_store_services_registered():
     """store 模块 import 时自注册总线服务。"""
     import aris.store  # noqa: F401
 
-    assert bus.has_service("store.health")
-    assert bus.has_service("store.embed")
+    assert bus_store_health.bound
+    assert bus_store_embed_run.bound

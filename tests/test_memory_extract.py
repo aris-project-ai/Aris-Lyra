@@ -87,11 +87,10 @@ def fake_store(monkeypatch):
     """把 extract 的 store.connect 换成空上下文（lite 不需要 PG 连接）。"""
 
     @contextmanager
-    def _connect(name, *args, **kwargs):
-        assert name == "store.connect"
+    def _connect():
         yield None
 
-    monkeypatch.setattr("aris.memory.maintain.extract.call", _connect)
+    monkeypatch.setattr("aris.memory.maintain.extract.bus_store_connect", _connect)
 
 
 def _segments():

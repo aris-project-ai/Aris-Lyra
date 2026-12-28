@@ -230,11 +230,22 @@ def test_registry_same_cid_same_pipeline(clean_registry: None) -> None:
 # ---------- chat.submit 契约（依赖总线服务，用替身隔离） ----------
 
 
+class _FakeService:
+    """总线契约替身：带 .bound 且可调用。"""
+
+    def __init__(self, result: object = None, *, bound: bool = True) -> None:
+        self.bound = bound
+        self._result = result
+
+    def __call__(self, *args: object, **kwargs: object) -> object:
+        return self._result
+
+
 @pytest.fixture()
 def fake_bus(monkeypatch: pytest.MonkeyPatch) -> None:
-    """替身：store.ready=True、loop.run 存在；隔离真实总线状态。"""
-    monkeypatch.setattr(submit_mod, "has_service", lambda name: True)
-    monkeypatch.setattr(submit_mod, "call", lambda *a, **k: True)
+    """替身：store.ready=True、loop.run 已绑定；隔离真实总线状态。"""
+    monkeypatch.setattr(submit_mod, "bus_behavior_loop_run", _FakeService())
+    monkeypatch.setattr(submit_mod, "bus_store_ready", _FakeService(True))
     monkeypatch.setattr(submit_mod, "active_session_id", lambda cid: None)
 
 
@@ -248,7 +259,7 @@ def test_submit_rejects_llm_missing(
     clean_registry: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(submit_mod, "has_service", lambda name: name != "loop.run")
+    monkeypatch.setattr(submit_mod, "bus_behavior_loop_run", _FakeService(bound=False))
     result = submit_mod.submit(make_message())
     assert (result.accepted, result.reason) == (False, "llm_unavailable")
 
@@ -258,7 +269,7 @@ def test_submit_rejects_store_unavailable(
     clean_registry: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(submit_mod, "call", lambda *a, **k: False)  # store.ready → False
+    monkeypatch.setattr(submit_mod, "bus_store_ready", _FakeService(False))  # store.ready → False
     result = submit_mod.submit(make_message())
     assert (result.accepted, result.reason) == (False, "store_unavailable")
 

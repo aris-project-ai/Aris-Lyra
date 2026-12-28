@@ -24,7 +24,7 @@ from loguru import logger
 from .aliases import AliasBook, RuntimeChat, build_book, whitelist_allows
 from .config import MatrixAccount, PlatformsConfig, PlatformsConfigError, load_platforms
 from .contract import Inbound, Outbound
-from .registry import create_adapter
+from .registry import RuntimeAdapter, create_adapter
 from .state import account_dir, load_state, save_state
 from .tools import SendGate, build_tool_spec
 
@@ -69,7 +69,7 @@ class PlatformsManager:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._ready = threading.Event()
         self._start_guard = threading.Lock()
-        self._adapters: dict[str, Any] = {}
+        self._adapters: dict[str, RuntimeAdapter] = {}
         self._accounts: dict[str, MatrixAccount] = {}
         # 入站准入口（deliver）要用的配置与别名簿；start() 时重建
         self._config: PlatformsConfig | None = None

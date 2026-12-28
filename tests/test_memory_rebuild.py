@@ -94,26 +94,30 @@ def full_library():
         conn.close()
 
 
-def _fake_call(identity, dim):
-    def _call(name, *args, **kwargs):
-        if name == "inference.embed.identity":
-            return identity
-        if name == "inference.embed.dimension":
-            return dim
-        if name == "inference.embed":
-            return [[0.5] * dim for _ in args[0]]
-        raise AssertionError(f"unexpected {name}")
+def _patch_bus(monkeypatch, identity: dict, dim: int) -> None:
+    def fake_identity():
+        return identity
 
-    return _call
+    fake_identity.bound = True
+
+    def fake_dimension():
+        return dim
+
+    fake_dimension.bound = True
+
+    def fake_embed(texts):
+        return [[0.5] * dim for _ in texts]
+
+    fake_embed.bound = True
+
+    monkeypatch.setattr(rebuild, "bus_inference_embed_identity", fake_identity)
+    monkeypatch.setattr(rebuild, "bus_inference_embed_dimension", fake_dimension)
+    monkeypatch.setattr(rebuild, "bus_inference_embed_run", fake_embed)
 
 
 def test_rebuild_switches_dimension_and_keeps_data(full_library, monkeypatch) -> None:
     conn, library_id, schema = full_library
-    monkeypatch.setattr(
-        rebuild,
-        "call",
-        _fake_call({"provider": "local", "model": "other", "revision": "r2"}, 8),
-    )
+    _patch_bus(monkeypatch, {"provider": "local", "model": "other", "revision": "r2"}, 8)
     result = rebuild.rebuild_vectors(conn, library_id)
     assert result["changed"] is True
     assert result["dimension"] == 8
@@ -139,11 +143,7 @@ def test_rebuild_switches_dimension_and_keeps_data(full_library, monkeypatch) ->
 
 def test_rebuild_noop_when_identity_matches(full_library, monkeypatch) -> None:
     conn, library_id, _ = full_library
-    monkeypatch.setattr(
-        rebuild,
-        "call",
-        _fake_call({"provider": "local", "model": "granite", "revision": "r1"}, 384),
-    )
+    _patch_bus(monkeypatch, {"provider": "local", "model": "granite", "revision": "r1"}, 384)
     result = rebuild.rebuild_vectors(conn, library_id)
     assert result["changed"] is False
     assert rebuild.list_retired(conn, library_id) == []

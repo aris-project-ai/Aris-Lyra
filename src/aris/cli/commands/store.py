@@ -5,6 +5,9 @@ from __future__ import annotations
 import argparse
 import sys
 
+from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
+from aris.core.bus.store.embed import run as bus_store_embed_run
+from aris.core.bus.store.embed import status as bus_store_embed_status
 from aris.i18n import t
 
 # 自检用的编码文本：只是拿去算一条向量，不展示给用户，不走 t()
@@ -17,7 +20,6 @@ def _cmd_store(args: argparse.Namespace) -> int:
     向量一律经总线取（`store.embed` 门面 → `inference`）：S5b 起主进程不再自己
     加载模型，这里不 import 任何 provider 实现，免得跟着 provider 退役一起坏掉。
     """
-    from aris.core import call
     from aris.infra.modules import module_enabled
 
     if not module_enabled("store"):
@@ -28,8 +30,8 @@ def _cmd_store(args: argparse.Namespace) -> int:
         # identity / status 都不加载模型：没装模型、没起 worker 也能先报出
         # 「程序认为该用哪个模型、多少维」，再由自检说明能不能真算出向量。
         try:
-            identity = call("inference.embed.identity") or {}
-            state = call("store.embed_status") or {}
+            identity = bus_inference_embed_identity() or {}
+            state = bus_store_embed_status() or {}
         except RuntimeError as e:
             print(t("cli.web.error", error=e))
             return 1
@@ -54,7 +56,7 @@ def _cmd_store(args: argparse.Namespace) -> int:
             return 1
 
     try:
-        vectors = call("store.embed", texts)
+        vectors = bus_store_embed_run(texts)
     except RuntimeError as e:
         # store / inference 两边的 EmbeddingError 都继承 RuntimeError
         print(t("cli.web.error", error=e))

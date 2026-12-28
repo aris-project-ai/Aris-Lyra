@@ -26,7 +26,6 @@ def test_memory_module_spec_exists() -> None:
     spec = specs["memory"]
     assert spec.import_path == "aris.memory"
     assert "store" in spec.depends_on
-    assert "memory." in spec.services
     assert "memory" in spec.steps
 
 

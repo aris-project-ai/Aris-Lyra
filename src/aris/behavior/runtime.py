@@ -64,6 +64,26 @@ class BehaviorRuntime:
             self._warn_unknown_disabled()
         self.loop = AgentLoop(engine, registry=self.registry)
 
+    def bind_services(self) -> None:
+        """把本运行时的实例服务绑定到总线（仅在未绑定时绑定，重复调用幂等）。"""
+        from ..core.bus.behavior import skills as skills_contract
+        from ..core.bus.behavior import tools as tools_contract
+        from ..core.bus.behavior.loop import run as loop_run_contract
+        from ..core.bus.core import llm as llm_contract
+
+        if not llm_contract.stream.bound:
+            llm_contract.stream.bind(self.engine.stream)
+        if not llm_contract.deltas.bound:
+            llm_contract.deltas.bind(self.engine.stream_deltas)
+        if not tools_contract.execute.bound:
+            tools_contract.execute.bind(self.registry.execute)
+        if not tools_contract.sync_generation.bound:
+            tools_contract.sync_generation.bind(self.registry.sync_generation)
+        if not loop_run_contract.bound:
+            loop_run_contract.bind(self.loop.iter_events)
+        if self.skills is not None and not skills_contract.menu.bound:
+            skills_contract.menu.bind(self.skills.menu)
+
     def _warn_unknown_disabled(self) -> None:
         """tools.toml 里出现未注册的名字只记 warning（插件 / 模块可能暂时关闭）。"""
         known = set(self.registry.names())
@@ -136,6 +156,7 @@ def get_runtime(*, rebuild: bool = False) -> BehaviorRuntime:
             raise
         _assembly_error = None
         logger.debug(f"behavior 运行时已装配：{_runtime.tool_count()} 个工具")
+    _runtime.bind_services()
     return _runtime
 
 

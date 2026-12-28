@@ -13,11 +13,11 @@ from __future__ import annotations
 import dataclasses
 import types
 import typing
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, is_dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Annotated, Any, get_args, get_origin
+from typing import Annotated, Any, TypeVar, get_args, get_origin
 
 # 文件主名 → 分类 tab（顺序即展示顺序）；没登记的回落文件主名
 CATEGORY_MAP: dict[str, str] = {
@@ -166,13 +166,15 @@ class ConfigItem:
 # (配置类, 登记信息) 列表；按登记顺序出项
 _registry: list[tuple[type, ConfigFile]] = []
 
+_ConfigCls = TypeVar("_ConfigCls", bound=type[Any])
+
 
 def config_file(
     filename: str,
     *,
     scope: str = "profile",
     exclude: Iterable[str] = (),
-):
+) -> Callable[[_ConfigCls], _ConfigCls]:
     """登记「配置类 ↔ toml 文件」；类定义处装饰。
 
     `scope` 按文件定（profile = 随配置档，global = 全局）；`exclude` 排除
@@ -181,7 +183,7 @@ def config_file(
     if scope not in {"profile", "global"}:
         raise ValueError(f"未知 scope {scope!r}（只允许 profile / global）")
 
-    def decorator(cls: type) -> type:
+    def decorator(cls: _ConfigCls) -> _ConfigCls:
         _registry[:] = [entry for entry in _registry if entry[0] is not cls]
         _registry.append((cls, ConfigFile(filename=filename, scope=scope, exclude=tuple(exclude))))
         return cls
@@ -309,7 +311,7 @@ def _fields_of(cls: type) -> Iterator[_FieldInfo]:
     if not isinstance(model_fields, dict):
         raise TypeError(f"{cls!r} 既不是 dataclass 也不是 pydantic 模型")
     for name, info in model_fields.items():
-        yield _FieldInfo(name, info.annotation, _default_of(info))  # type: ignore[arg-type]
+        yield _FieldInfo(name, info.annotation, _default_of(info))
 
 
 def _type_hints(cls: type) -> dict[str, Any]:
@@ -333,7 +335,7 @@ def _default_of(field_info: Any) -> Any:
     if default is not dataclasses.MISSING:
         return default
     factory = getattr(field_info, "default_factory", None)
-    if factory is not None and factory is not dataclasses.MISSING:  # type: ignore[comparison-overlap]
+    if factory is not None and factory is not dataclasses.MISSING:
         try:
             return factory()
         except Exception:  # noqa: BLE001 —— 默认工厂失败不应该让元数据整体崩
@@ -369,7 +371,11 @@ def _items_of(
         annotation, item = _unwrap_annotated(field_info.type)
         item = item or Item()
         # 嵌套 dataclass：展开成子项，section 路径 = 父 section + 本字段名
-        if is_dataclass(annotation) and not isinstance(field_info.default, dict):
+        if (
+            isinstance(annotation, type)
+            and is_dataclass(annotation)
+            and not isinstance(field_info.default, dict)
+        ):
             child_section = f"{parent_section}.{name}" if parent_section else name
             yield from _items_of(
                 annotation,

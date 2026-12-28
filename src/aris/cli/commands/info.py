@@ -7,6 +7,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from typing import cast
 
 from aris import __version__
 from aris.i18n import t
@@ -68,8 +69,10 @@ def _cmd_components(args: argparse.Namespace) -> int:
         kind = item["kind"]
         if kind == "archive":
             print(t("cli.components.archive", id=item["id"], version=item["version"]))
-            for platform, url in item["urls"].items():
-                digest = item["sha256"].get(platform, t("cli.components.missing"))
+            urls = cast(dict[str, str], item["urls"])
+            digests = cast(dict[str, str], item["sha256"])
+            for platform, url in urls.items():
+                digest = digests.get(platform, t("cli.components.missing"))
                 mark = t("cli.components.platform_mark") if platform == current else ""
                 print(f"    {platform}{mark}")
                 print(t("cli.components.url", url=url))

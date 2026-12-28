@@ -21,7 +21,13 @@ from typing import Any
 
 from loguru import logger
 
-from ..core import call
+from aris.core.bus.backup import restore_snapshot as bus_backup_restore_snapshot
+from aris.core.bus.backup import snapshot as bus_backup_snapshot
+from aris.core.bus.backup import snapshots as bus_backup_snapshots
+from aris.core.bus.memory import library_location as bus_memory_library_location
+from aris.core.bus.memory.libraries import list as bus_memory_libraries_list
+from aris.core.bus.store import connect as bus_store_connect
+
 from .backends.base import EntityRow, FactRow, MemoryBackend
 from .decay import entry_w_eff
 from .library.registry import open_library
@@ -51,7 +57,7 @@ def _library(library_id: str) -> Iterator[tuple[MemoryBackend, Any]]:
             yield backend, None
         return
     with ExitStack() as stack:
-        conn = stack.enter_context(call("store.connect"))
+        conn = stack.enter_context(bus_store_connect())
         backend = stack.enter_context(open_library(library_id, conn=conn))
         if backend is None:
             raise LookupError(f"记忆库不存在或未初始化：{library_id}")
@@ -60,7 +66,9 @@ def _library(library_id: str) -> Iterator[tuple[MemoryBackend, Any]]:
 
 def _commit(backend: MemoryBackend, conn: Any) -> None:
     """写操作统一提交（lite 自持连接，full 用 store 的连接）。"""
-    if backend.backend == "lite":
+    from .backends.lite import LiteBackend
+
+    if isinstance(backend, LiteBackend):
         backend._conn.commit()
     else:
         conn.commit()
@@ -559,12 +567,12 @@ def migrate(library_id: str | None = None) -> list[dict[str, Any]]:
     libraries = (
         [library_id]
         if library_id
-        else [item["library_id"] for item in call("memory.libraries") or []]
+        else [item["library_id"] for item in bus_memory_libraries_list() or []]
     )
     out: list[dict[str, Any]] = []
     for lib in libraries:
         with ExitStack() as stack:
-            conn = stack.enter_context(call("store.connect"))
+            conn = stack.enter_context(bus_store_connect())
             backend = stack.enter_context(open_library(lib, conn=conn))
             if backend is None:
                 out.append({"library_id": lib, "applied": 0, "error": "库不存在或未初始化"})
@@ -574,12 +582,11 @@ def migrate(library_id: str | None = None) -> list[dict[str, Any]]:
                 applied = upgrade.run(backend._conn, ctx)
                 backend._conn.commit()
             else:
-                dim = int(
-                    conn.execute(
-                        f'SELECT embedding_dim FROM "{locate(lib).schema}".memory_library'
-                    ).fetchone()[0]
-                    or 0
-                )
+                dim_row = conn.execute(
+                    f'SELECT embedding_dim FROM "{locate(lib).schema}".memory_library'
+                ).fetchone()
+                assert dim_row is not None
+                dim = int(dim_row[0] or 0)
                 ctx = MigrationContext(
                     backend=BACKEND_FULL, embedding_dim=dim, schema=locate(lib).schema
                 )
@@ -593,7 +600,7 @@ def rebuild_vectors(library_id: str, progress: Any = None) -> dict[str, Any]:
     """换 embedding 影子重建（阻塞，需应用停写）。"""
     from .library.rebuild import rebuild_vectors as _rebuild
 
-    with call("store.connect") as conn:
+    with bus_store_connect() as conn:
         return _rebuild(conn, library_id, progress=progress)
 
 
@@ -601,28 +608,28 @@ def convert(library_id: str, to_backend: str) -> dict[str, Any]:
     """full ↔ lite 互转（阻塞式，先备份）。"""
     from .library.convert import convert_library
 
-    with call("store.connect") as conn:
+    with bus_store_connect() as conn:
         return convert_library(library_id, to_backend, conn=conn)
 
 
 def snapshot(library_id: str, notes: str = "") -> dict[str, Any]:
     """库级快照（部分备份）。"""
-    return call("backup.snapshot", library_id, notes=notes)
+    return bus_backup_snapshot(library_id, notes=notes)
 
 
 def snapshots(library_id: str | None = None) -> list[dict[str, Any]]:
-    return call("backup.snapshots", library_id) or []
+    return bus_backup_snapshots(library_id) or []
 
 
-def restore_snapshot(library_id: str, package: str) -> str:
-    return call("backup.restore_snapshot", library_id, package)
+def restore_snapshot(library_id: str, package: str) -> dict[str, Any]:
+    return bus_backup_restore_snapshot(library_id, package)
 
 
 def cleanup_retired(days: int | None = None) -> dict[str, Any]:
     """清理过期的旧向量库。"""
     from .library.rebuild import cleanup_retired as _cleanup
 
-    with call("store.connect") as conn:
+    with bus_store_connect() as conn:
         dropped = _cleanup(conn, retention_days=days)
     return {"dropped": dropped, "count": len(dropped)}
 
@@ -631,7 +638,7 @@ def retired(library_id: str | None = None) -> list[dict[str, Any]]:
     """列出保留的旧向量库。"""
     from .library.rebuild import list_retired as _list
 
-    with call("store.connect") as conn:
+    with bus_store_connect() as conn:
         return _list(conn, library_id)
 
 
@@ -644,10 +651,10 @@ def owner_label() -> str:
 
 def library_overview() -> list[dict[str, Any]]:
     """库列表 + 物理位置（WebUI More 页用；PG 不可用时只显示 lite）。"""
-    libraries = call("memory.libraries") or []
+    libraries = bus_memory_libraries_list() or []
     for item in libraries:
         try:
-            item.update(call("memory.library_location", item["library_id"]) or {})
+            item.update(bus_memory_library_location(item["library_id"]) or {})
         except Exception as exc:  # noqa: BLE001 —— 单个库定位失败不影响整页
             logger.debug(f"定位记忆库 {item.get('library_id')} 失败：{exc}")
     return libraries

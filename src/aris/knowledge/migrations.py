@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from aris.core.bus.inference.embed import dimension as bus_inference_embed_dimension
+
 from ..store.migrate import Migration, register
 
 DOCS_TABLE = "knowledge_docs"
@@ -29,14 +31,13 @@ def embedding_dimension() -> int:
     维度是模型属性，拿不到就报可操作错误，不设兜底默认值、不回落到已退役的
     `store.embedding.get_provider()`。
     """
-    from ..core import call, has_service
 
-    if not has_service("inference.embed.dimension"):
+    if not bus_inference_embed_dimension.bound:
         raise RuntimeError(
             "推理模块未装配或 embedding 未配置：请先运行 `aris serve` "
             "或 `aris inference models add` 安装模型"
         )
-    dimension = call("inference.embed.dimension")
+    dimension = bus_inference_embed_dimension()
     if not dimension:
         raise RuntimeError("拿不到 embedding 维度：请检查已安装的 embedding 模型")
     return int(dimension)

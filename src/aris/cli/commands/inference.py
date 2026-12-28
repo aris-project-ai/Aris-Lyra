@@ -3,8 +3,15 @@
 from __future__ import annotations
 
 import argparse
+from typing import Protocol
 
 from aris.i18n import t
+
+
+class _JsonModule(Protocol):
+    """CLI 只用到的 JSON 序列化接口。"""
+
+    def dumps(self, obj: object, *, ensure_ascii: bool = ..., indent: int | None = ...) -> str: ...
 
 
 def _cmd_inference(args: argparse.Namespace) -> int:
@@ -35,7 +42,7 @@ def _cmd_inference(args: argparse.Namespace) -> int:
     return 2
 
 
-def _inference_status(args: argparse.Namespace, *, json_module) -> int:
+def _inference_status(args: argparse.Namespace, *, json_module: _JsonModule) -> int:
     """`aris inference status`：模块事实（只读）。"""
     from aris.infra.modules import module_enabled
 
@@ -83,7 +90,7 @@ def _inference_status(args: argparse.Namespace, *, json_module) -> int:
     return 0
 
 
-def _inference_hardware(args: argparse.Namespace, *, json_module) -> int:
+def _inference_hardware(args: argparse.Namespace, *, json_module: _JsonModule) -> int:
     """`aris inference hardware`：GPU / 磁盘 / CPU 探测（只读，不落盘）。"""
     from aris.inference.service import hardware
 
@@ -162,7 +169,7 @@ def _inference_unload(args: argparse.Namespace) -> int:
     return 0
 
 
-def _inference_ps(args: argparse.Namespace, *, json_module) -> int:
+def _inference_ps(args: argparse.Namespace, *, json_module: _JsonModule) -> int:
     """`aris inference ps`：在内存的模型与预算。"""
     from aris.inference.service import scheduler_snapshot
 
@@ -191,7 +198,7 @@ def _inference_ps(args: argparse.Namespace, *, json_module) -> int:
     return 0
 
 
-def _inference_backends(args: argparse.Namespace, *, json_module) -> int:
+def _inference_backends(args: argparse.Namespace, *, json_module: _JsonModule) -> int:
     """`aris inference backends`：列出后端 × 变体与各自的包 / 设备要求。
 
     这是「我该装哪个变体」的唯一查询入口（CLI ≥ WebUI）：

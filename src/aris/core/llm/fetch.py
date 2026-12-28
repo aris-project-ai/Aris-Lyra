@@ -370,13 +370,4 @@ def missing_list() -> list[MissingEntry]:
     return load_missing()
 
 
-def _register_bus_services() -> None:
-    """注册 /models 同步相关总线服务（模块导入时调用）。"""
-    from aris.core.bus import provide
-
-    provide("llm.fetch.plan", fetch_plan)
-    provide("llm.fetch.apply", fetch_apply)
-    provide("llm.missing.list", missing_list)
-
-
-_register_bus_services()
+__all__ = ["fetch_apply", "fetch_plan", "missing_list"]

@@ -23,6 +23,9 @@ from typing import Any
 
 from loguru import logger
 
+from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
+from aris.core.bus.store.embed import run as bus_store_embed_run
+
 from .backends.base import ChunkRow, MemoryBackend
 from .conf import get_memory_config
 
@@ -107,16 +110,14 @@ def chunk_segments(cid: str, segments: Sequence[Any]) -> list[ChunkRow]:
 def _embed_chunks(chunks: list[ChunkRow]) -> list[ChunkRow]:
     """尽力给块补向量；模型不可用就保持无向量（关键词通路仍可用）。"""
     try:
-        from ..core import call, has_service
-
-        if not has_service("store.embed"):
+        if not bus_store_embed_run.bound:
             return chunks
-        vectors = call("store.embed", [chunk.content for chunk in chunks]) or []
+        vectors = bus_store_embed_run([chunk.content for chunk in chunks]) or []
         if len(vectors) != len(chunks):
             return chunks
         label = ""
-        if has_service("inference.embed.identity"):
-            identity = call("inference.embed.identity") or {}
+        if bus_inference_embed_identity.bound:
+            identity = bus_inference_embed_identity() or {}
             label = str(identity.get("model") or "")
         return [
             replace(chunk, embedding=tuple(float(v) for v in vector), embedding_model=label)

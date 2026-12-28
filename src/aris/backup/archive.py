@@ -244,6 +244,7 @@ def extract_archive(
         stderr=subprocess.PIPE,
     )
     assert comp_proc.stdin is not None and comp_proc.stdout is not None
+    comp_stdin = comp_proc.stdin
     tar_proc = subprocess.Popen(
         ["tar", "-xf", "-", "-C", str(staging)], stdin=subprocess.PIPE, stderr=subprocess.PIPE
     )
@@ -253,8 +254,8 @@ def extract_archive(
         def _feed() -> None:
             with archive.open("rb") as source:
                 while chunk := source.read(1 << 20):
-                    comp_proc.stdin.write(chunk)
-            comp_proc.stdin.close()
+                    comp_stdin.write(chunk)
+            comp_stdin.close()
 
         feeder = threading.Thread(target=_feed, name="backup-feed", daemon=True)
         feeder.start()

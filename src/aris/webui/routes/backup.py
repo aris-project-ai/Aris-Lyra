@@ -15,7 +15,12 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from loguru import logger
 
-from ...core import call
+from aris.core.bus.backup import create as bus_backup_create
+from aris.core.bus.backup import delete as bus_backup_delete
+from aris.core.bus.backup import dir as bus_backup_dir
+from aris.core.bus.backup import list as bus_backup_list
+from aris.core.bus.backup import restore as bus_backup_restore
+
 from ...core.bus import ServiceMissing
 from ..templates import render
 
@@ -26,8 +31,8 @@ router = APIRouter()
 async def backup_page(request: Request) -> HTMLResponse:
     """备份列表页（新建 / 恢复 / 下载 / 删除入口）。"""
     try:
-        items = call("backup.list") or []
-        directory = call("backup.dir") or ""
+        items = bus_backup_list() or []
+        directory = bus_backup_dir() or ""
     except ServiceMissing as exc:
         logger.warning(str(exc))
         items, directory = [], ""
@@ -48,20 +53,13 @@ def backup_create(
     notes: str = Form(""),
 ) -> RedirectResponse:
     """新建备份（`full` 勾选时包含可重建内容）。"""
-    from ...core import emit
 
     try:
-        # WebUI 在应用内：先发冻结事件让各模块 drain，再按需停库
-        emit("system.freeze", {"reason": "webui-backup"})
-        try:
-            call(
-                "backup.create",
-                full=bool(full),
-                notes=notes,
-                force=False,
-            )
-        finally:
-            emit("system.thaw", {"reason": "webui-backup"})
+        bus_backup_create(
+            full=bool(full),
+            notes=notes,
+            force=False,
+        )
     except Exception as exc:  # noqa: BLE001 —— 页面层给可读错误，不 500
         logger.error(f"WebUI 备份失败：{exc}")
     return RedirectResponse("/backup", status_code=303)
@@ -71,7 +69,7 @@ def backup_create(
 def backup_delete(path: str = Form(...)) -> RedirectResponse:
     """删除一个备份。"""
     try:
-        call("backup.delete", path)
+        bus_backup_delete(path)
     except Exception as exc:  # noqa: BLE001
         logger.error(f"删除备份失败：{exc}")
     return RedirectResponse("/backup", status_code=303)
@@ -95,7 +93,7 @@ def backup_restore(path: str = Form(...), confirm: str = Form("")) -> RedirectRe
     if confirm != "yes":
         return RedirectResponse("/backup", status_code=303)
     try:
-        call("backup.restore", path)
+        bus_backup_restore(path)
     except Exception as exc:  # noqa: BLE001
         logger.error(f"WebUI 恢复失败：{exc}")
     return RedirectResponse("/backup", status_code=303)

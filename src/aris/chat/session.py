@@ -18,12 +18,12 @@ import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
 from ..behavior import BehaviorRuntime, LoopEventType
 from ..behavior.runtime import get_runtime
-from ..core import call, emit, has_service
 from ..core.llm import LLMEngine, Message, MessageRole
 from ..core.llm.content import blocks_from_json
 from ..core.llm.errors import ContextOverflowError
@@ -57,6 +57,22 @@ from .history import (
 )
 from .migrations import SESSIONS_TABLE
 
+if TYPE_CHECKING:
+    from psycopg import Connection
+from aris.core.bus.character import error_text as bus_character_error_text
+from aris.core.bus.character import model as bus_character_model
+from aris.core.bus.character import resolve as bus_character_resolve
+from aris.core.bus.character import set_model as bus_character_set_model
+from aris.core.bus.character import system_prompt as bus_character_system_prompt
+from aris.core.bus.character import thinking as bus_character_thinking
+from aris.core.bus.memory import fallback_context as bus_memory_fallback_context
+from aris.core.bus.memory import identity_tips as bus_memory_identity_tips
+from aris.core.bus.memory import inject_context as bus_memory_inject_context
+from aris.core.bus.memory import library_for as bus_memory_library_for
+from aris.core.bus.memory import pending_recall as bus_memory_pending_recall
+from aris.core.bus.memory.maintain import extract as bus_memory_maintain_extract
+from aris.core.bus.store import connect as bus_store_connect
+
 # 兜底人设：仅当 character 模块未注册（服务缺失）时使用，正常路径不会走到
 _FALLBACK_SYSTEM_PROMPT = (
     "你是 Aris，一个基于大语言模型、类似 Neuro-sama 的赛博生命体，说话简洁自然。"
@@ -65,9 +81,9 @@ _FALLBACK_SYSTEM_PROMPT = (
 
 def _resolve_cid(cid: str | None) -> str | None:
     """选定角色 cid：显式给的优先，否则问 character 模块要默认角色（未注册则 None）。"""
-    if cid or not has_service("character.resolve"):
+    if cid or not bus_character_resolve.bound:
         return cid
-    return call("character.resolve")
+    return bus_character_resolve()
 
 
 def _default_system_prompt(cid: str | None) -> str:
@@ -75,10 +91,10 @@ def _default_system_prompt(cid: str | None) -> str:
 
     `character.system_prompt` 的 `cid` 必填（防静默串号），故先解析出 cid 再取。
     """
-    if not has_service("character.system_prompt"):
+    if not bus_character_system_prompt.bound:
         return _FALLBACK_SYSTEM_PROMPT
-    resolved = cid or call("character.resolve")
-    return call("character.system_prompt", resolved) or _FALLBACK_SYSTEM_PROMPT
+    resolved = cid or bus_character_resolve()
+    return bus_character_system_prompt(resolved) or _FALLBACK_SYSTEM_PROMPT
 
 
 _chat_config = get_chat_config()
@@ -97,7 +113,7 @@ class ActiveSession:
     last_active: datetime.datetime
 
 
-def _insert_active(conn: object, cid: str, *, source: str) -> ActiveSession:
+def _insert_active(conn: Connection[Any], cid: str, *, source: str) -> ActiveSession:
     """插入一行 active 会话（不提交；事务边界归调用方）。"""
     sources = json.dumps([{"platform": source}])
     row = conn.execute(
@@ -105,16 +121,18 @@ def _insert_active(conn: object, cid: str, *, source: str) -> ActiveSession:
         "RETURNING session_id::text, started_at, last_active",
         (cid, sources),
     ).fetchone()
-    return ActiveSession(
-        session_id=row[0], cid=cid, started_at=naive_local(row[1]), last_active=naive_local(row[2])
-    )
+    assert row is not None
+    started_at = naive_local(row[1])
+    last_active = naive_local(row[2])
+    assert started_at is not None and last_active is not None
+    return ActiveSession(session_id=row[0], cid=cid, started_at=started_at, last_active=last_active)
 
 
 def ensure_active_session(cid: str | None, *, source: str = "tui") -> ActiveSession | None:
     """取当前 active 会话；无则补建（首建 info；回档 / 损坏导致的缺失记 error）。"""
     if cid is None:
         return None
-    with call("store.connect") as conn:
+    with bus_store_connect() as conn:
         row = conn.execute(
             "SELECT session_id::text, started_at, last_active FROM "
             + SESSIONS_TABLE
@@ -122,11 +140,14 @@ def ensure_active_session(cid: str | None, *, source: str = "tui") -> ActiveSess
             (cid,),
         ).fetchone()
         if row is not None:
+            started_at = naive_local(row[1])
+            last_active = naive_local(row[2])
+            assert started_at is not None and last_active is not None
             return ActiveSession(
                 session_id=row[0],
                 cid=cid,
-                started_at=naive_local(row[1]),
-                last_active=naive_local(row[2]),
+                started_at=started_at,
+                last_active=last_active,
             )
         existed = conn.execute(
             "SELECT 1 FROM " + SESSIONS_TABLE + " WHERE cid = %s LIMIT 1", (cid,)
@@ -144,7 +165,7 @@ def rotate_session(cid: str | None, *, source: str = "tui") -> ActiveSession | N
     """轮换：一个事务内旧 active 置 closed + 插入新 active（空闲轮换与 /#new-s 共用）。"""
     if cid is None:
         return None
-    with call("store.connect") as conn, conn.transaction():
+    with bus_store_connect() as conn, conn.transaction():
         conn.execute(
             "UPDATE " + SESSIONS_TABLE + " SET status = 'closed', last_active = now()"
             " WHERE cid = %s AND status = 'active'",
@@ -155,10 +176,10 @@ def rotate_session(cid: str | None, *, source: str = "tui") -> ActiveSession | N
 
 def active_session_id(cid: str | None) -> str | None:
     """读当前 active 会话 id（session_stale 校验用）；PG 不可用返回 None。"""
-    if cid is None or not has_service("store.connect"):
+    if cid is None or not bus_store_connect.bound:
         return None
     try:
-        with call("store.connect") as conn:
+        with bus_store_connect() as conn:
             row = conn.execute(
                 "SELECT session_id::text FROM "
                 + SESSIONS_TABLE
@@ -338,7 +359,7 @@ class ChatSession:
         # 与 history 平行的时间戳（None = 无时间语义，如 system 行）；time_gap 判定用
         self._history_stamps: list[datetime.datetime | None] = [None]
         # 会话状态机（§4.4）：chat_sessions 行；store 不可用 → 内存模式（TUI 照常对话）
-        self._session_pg_ok = has_service("store.connect")
+        self._session_pg_ok = bus_store_connect.bound
         self._session: ActiveSession | None = None
         if self._session_pg_ok:
             try:
@@ -396,7 +417,7 @@ class ChatSession:
         """从 PG 组装内存上下文：最后一条 compact 行 + 其水位线之后的消息（§4.4 ①）。"""
         if self._session is None:
             return
-        with call("store.connect") as conn:
+        with bus_store_connect() as conn:
             loaded = load_context(conn, self._session.session_id)
         messages: list[Message] = [Message(role=MessageRole.SYSTEM, content=self._system_prompt)]
         stamps: list[datetime.datetime | None] = [None]
@@ -441,10 +462,10 @@ class ChatSession:
 
     def _role_model(self) -> str | None:
         """该角色绑定的模型（服务缺失 / 出错 = None，用全局默认）。"""
-        if self.cid is None or not has_service("character.model"):
+        if self.cid is None or not bus_character_model.bound:
             return None
         try:
-            return call("character.model", self.cid) or None
+            return bus_character_model(self.cid) or None
         except Exception as exc:  # noqa: BLE001
             logger.debug(f"角色模型读取失败（{self.cid}）：{exc}")
             return None
@@ -455,9 +476,9 @@ class ChatSession:
             # 模型是会话状态（不是 loop 的），改这里即可——ask() 每轮按调用传给 loop
             self.model_id = model_id
             self._degraded_model = None  # 手动切模型：退出降级模式
-            if self.cid and has_service("character.set_model"):
+            if self.cid and bus_character_set_model.bound:
                 try:
-                    call("character.set_model", self.cid, model_id)
+                    bus_character_set_model(self.cid, model_id)
                 except Exception as exc:  # noqa: BLE001 —— 持久化失败不影响本次切换
                     logger.warning(f"角色模型绑定写入失败（{self.cid}）：{exc}")
             return t("cli.chat.model_switched", model=model_id)
@@ -565,8 +586,7 @@ class ChatSession:
                 # 压缩行占了新 seq：本轮用户消息(尚未落库)重编号,保持插入顺序
                 user_seq = self._history_seqs[-1] or user_seq
             try:
-                for event in call(
-                    "loop.run",
+                for event in self.runtime.loop.iter_events(
                     self._build_request(text),
                     model_id=self.model_id,
                     tools_enabled=self.tools_enabled,
@@ -615,6 +635,7 @@ class ChatSession:
         self._next_seq += 1
         self._append_log(text, reply)
         if self._session_pg_ok and self._session is not None:
+            assert self.cid is not None
             record = TurnRecord(
                 cid=self.cid,
                 session_id=self._session.session_id,
@@ -627,7 +648,7 @@ class ChatSession:
                 reasoning_content=done_reasoning,
             )
             try:
-                with call("store.connect") as conn:
+                with bus_store_connect() as conn:
                     persist_turn(record, conn)
             except PersistError as exc:
                 # §4.27⑩：同事务重试一次仍失败 → 本轮作废（回撤内存）+ 系统提示
@@ -642,14 +663,9 @@ class ChatSession:
                 yield "\n[系统] 本轮未保存"
             else:
                 # 轮末维护窗口：回复已提交,两周记在这里判定(串行队列内同步)
-                emit(
-                    "chat.turn_finished",
-                    {
-                        "cid": self.cid,
-                        "model_id": self.model_id,
-                        "session_id": self._session.session_id,
-                    },
-                )
+                from ..core.bus.chat import turn_finished as turn_finished_contract
+
+                turn_finished_contract.emit(self.cid, self.model_id, self._session.session_id)
 
     # ------------------------------------------------------------------ compact
 
@@ -755,16 +771,19 @@ class ChatSession:
 
     def _extract_for_compact(self, split: SplitHistory) -> None:
         """① 事件抽取（记忆模块可用且角色绑了记忆库时）。失败 = 本轮失败（契约）。"""
-        if not has_service("memory.maintain.extract") or not has_service("memory.library_for"):
+        if not bus_memory_maintain_extract.bound or not bus_memory_library_for.bound:
             return
-        library_id = call("memory.library_for", self.cid) if self.cid else None
+        cid = self.cid
+        if cid is None:
+            return
+        library_id = bus_memory_library_for(cid)
         if not library_id:
             logger.debug("角色未绑定记忆库，跳过事件抽取（T16 前正常）")
             return
         session_id = self._session.session_id if self._session is not None else ""
         payload = [
             {
-                "role": msg.role.value,
+                "role": str(msg.role),
                 "content": msg.content or "",
                 "ref": f"{session_id}:{seq}" if seq else f"{session_id}:?#{index}",
                 "occurred_at": stamp.isoformat() if stamp else None,
@@ -780,7 +799,7 @@ class ChatSession:
             )
         ]
         try:
-            call("memory.maintain.extract", self.cid, library_id, payload, model_id=self.model_id)
+            bus_memory_maintain_extract(cid, library_id, payload, model_id=self.model_id)
         except Exception as exc:
             logger.error(f"事件抽取失败，本轮不压缩不回复：{exc}")
             raise CompactFailed(f"事件抽取失败：{exc}") from exc
@@ -788,14 +807,14 @@ class ChatSession:
     def _summarize(self, segment: list[Message], previous: str | None, target: int) -> str:
         """② 摘要调用：工具数组保持不变（空白名单），维护标记。"""
         request = summary_request(self._system_prompt, segment, previous_summary=previous)
+        assert request[-1].content is not None
         request[-1] = replace(
             request[-1],
             content=request[-1].content
             + f"\n\n目标长度：约 {target} tokens 以内，优先保留重要内容。",
         )
         text = ""
-        for event in call(
-            "loop.run",
+        for event in self.runtime.loop.iter_events(
             request,
             model_id=self.model_id,
             tools_enabled=True,
@@ -810,8 +829,9 @@ class ChatSession:
     def _persist_compact(self, summary: str, *, covers_upto_seq: int, seq: int) -> None:
         """③ 写会话历史的 compact 行（记忆库不再存总结：事件已覆盖记忆产物）。"""
         if self._session_pg_ok and self._session is not None:
+            assert self.cid is not None
             try:
-                with call("store.connect") as conn:
+                with bus_store_connect() as conn:
                     write_compact_row(
                         conn,
                         cid=self.cid,
@@ -822,11 +842,6 @@ class ChatSession:
                     )
             except Exception as exc:
                 raise CompactFailed(f"compact 行落库失败：{exc}") from exc
-        if has_service("memory.maintain.store_compact"):
-            try:
-                call("memory.maintain.store_compact", self.cid, summary)
-            except Exception as exc:  # noqa: BLE001 —— 记忆侧失败不影响会话
-                logger.warning(f"记忆侧 compact 落库失败（会话照常）：{exc}")
 
     def _append_log(self, user_text: str, reply: str) -> None:
         """把一轮问答按人类可读格式追加到当日对话日志。"""
@@ -842,10 +857,11 @@ class ChatSession:
         """
         if self.thinking is not None:
             return self.thinking
+        cid = self.cid
+        if cid is None:
+            return None
         try:
-            from ..core import call
-
-            role_level = call("character.thinking", self.cid)
+            role_level = bus_character_thinking(cid)
         except Exception as exc:  # noqa: BLE001 —— 角色级解析失败按不覆盖处理
             logger.debug(f"角色级思考档位解析失败（{self.cid}）：{exc}")
             return None
@@ -853,20 +869,21 @@ class ChatSession:
 
     def _resolve_error_text(self) -> str | None:
         """角色级报错文案（custom 态用）；None = 回落全局 settings.llm_error_text。"""
+        cid = self.cid
+        if cid is None:
+            return None
         try:
-            from ..core import call
-
-            return call("character.error_text", self.cid) or None
+            return bus_character_error_text(cid) or None
         except Exception as exc:  # noqa: BLE001 —— 取不到角色文案就回落全局
             logger.debug(f"角色级报错文案解析失败（{self.cid}）：{exc}")
             return None
 
     def _memory_inject_text(self, now: datetime.datetime) -> str:
         """取常驻四块注入文本（§6.1）；服务缺失/未绑定/失败一律空串，不阻断对话。"""
-        if self.cid is None or not has_service("memory.inject_context"):
+        if self.cid is None or not bus_memory_inject_context.bound:
             return ""
         try:
-            return call("memory.inject_context", self.cid, now=now) or ""
+            return bus_memory_inject_context(self.cid, now=now) or ""
         except Exception as exc:  # noqa: BLE001 —— 注入失败只降级，绝不阻断对话
             logger.warning(
                 f"记忆注入取数失败（cid={self.cid}），跳过本轮注入：{type(exc).__name__}: {exc}"
@@ -881,21 +898,21 @@ class ChatSession:
         if self.cid is None:
             return ""
         parts: list[str] = []
-        if has_service("memory.pending_recall"):
+        if bus_memory_pending_recall.bound:
             try:
-                recall = call("memory.pending_recall", self.cid) or ""
+                recall = bus_memory_pending_recall(self.cid) or ""
                 if recall:
                     parts.append(recall)
             except Exception as exc:  # noqa: BLE001
                 logger.debug(f"待注入回忆读取失败:{exc}")
-        if has_service("memory.identity_tips"):
+        if bus_memory_identity_tips.bound:
             try:
-                parts.extend(call("memory.identity_tips", self.cid) or [])
+                parts.extend(bus_memory_identity_tips(self.cid) or [])
             except Exception as exc:  # noqa: BLE001
                 logger.debug(f"昵称提示读取失败:{exc}")
-        if query and has_service("memory.fallback_context"):
+        if query and bus_memory_fallback_context.bound:
             try:
-                fallback = call("memory.fallback_context", self.cid, query) or ""
+                fallback = bus_memory_fallback_context(self.cid, query) or ""
                 if fallback:
                     parts.append(fallback)
             except Exception as exc:  # noqa: BLE001

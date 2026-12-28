@@ -17,7 +17,12 @@ from __future__ import annotations
 
 from loguru import logger
 
-from ..core import provide
+from aris.core.bus.behavior.tools.platforms import ai_tools as bus_behavior_tools_platforms_ai_tools
+from aris.core.bus.platforms import accounts as bus_platforms_accounts
+from aris.core.bus.platforms import send as bus_platforms_send
+from aris.core.bus.platforms import start as bus_platforms_start
+from aris.core.bus.platforms import status as bus_platforms_status
+from aris.core.bus.platforms import stop as bus_platforms_stop
 
 
 def _accounts() -> list[dict[str, object]]:
@@ -47,12 +52,12 @@ def register() -> None:
     register_migrations()  # 入站去重表（§4.4）
 
     manager = PlatformsManager()
-    provide("platforms.start", manager.start)
-    provide("platforms.stop", manager.stop)
-    provide("platforms.status", manager.status)
-    provide("platforms.send", manager.send)
-    provide("platforms.ai_tools", manager.tool_specs)
-    provide("platforms.accounts", _accounts)
+    bus_platforms_start.bind(manager.start)
+    bus_platforms_stop.bind(manager.stop)
+    bus_platforms_status.bind(manager.status)
+    bus_platforms_send.bind(manager.send)
+    bus_behavior_tools_platforms_ai_tools.bind(manager.tool_specs)
+    bus_platforms_accounts.bind(_accounts)
     logger.debug("模块已装配：platforms")
 
 

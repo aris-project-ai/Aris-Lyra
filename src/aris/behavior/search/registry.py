@@ -36,6 +36,12 @@ from pathlib import Path
 import tomli_w
 from loguru import logger
 
+from aris.core.bus.behavior.mcp import status as bus_behavior_mcp_status
+from aris.core.bus.behavior.search.engines import add as bus_behavior_search_engines_add
+from aris.core.bus.behavior.search.engines import delete as bus_behavior_search_engines_delete
+from aris.core.bus.behavior.search.engines import list as bus_behavior_search_engines_list
+from aris.core.bus.behavior.search.engines import reorder as bus_behavior_search_engines_reorder
+from aris.core.bus.behavior.search.engines import toggle as bus_behavior_search_engines_toggle
 from aris.i18n import t
 from aris.infra import paths
 from aris.infra.toml import config_path
@@ -248,16 +254,15 @@ def availability(engine: SearchEngine) -> Availability:
 
 def _mcp_availability(engine: SearchEngine) -> Availability:
     """MCP 引擎可用性：server 已配置且已连接（模块没装 = 不可用，不记失败）。"""
-    from aris.core import call, has_service
 
     if not engine.server:
         return Availability(False, t("search.status.missing_server"))
     if not engine.tool:
         return Availability(False, t("search.status.missing_tool"))
-    if not has_service("mcp.status"):
+    if not bus_behavior_mcp_status.bound:
         return Availability(False, t("search.status.mcp_off"))
     try:
-        info = call("mcp.status") or {}
+        info = bus_behavior_mcp_status() or {}
     except Exception as exc:  # noqa: BLE001 —— mcp 坏了只影响该引擎，不连坐搜索主链路
         return Availability(False, t("search.status.mcp_error", error=exc))
     servers = info.get("servers") if isinstance(info, dict) else None
@@ -383,13 +388,12 @@ def _error(message: str) -> dict[str, object]:
 
 def register_search_services() -> None:
     """注册搜索注册表的模块级总线服务（由 behavior.register() 调用）。"""
-    from aris.core import provide
 
-    provide("search.engines.list", list_view)
-    provide("search.engines.reorder", reorder)
-    provide("search.engines.toggle", toggle)
-    provide("search.engines.delete", delete)
-    provide("search.engines.add", add)
+    bus_behavior_search_engines_list.bind(list_view)
+    bus_behavior_search_engines_reorder.bind(reorder)
+    bus_behavior_search_engines_toggle.bind(toggle)
+    bus_behavior_search_engines_delete.bind(delete)
+    bus_behavior_search_engines_add.bind(add)
 
 
 __all__ = [

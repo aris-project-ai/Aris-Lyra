@@ -13,6 +13,16 @@ from __future__ import annotations
 
 from typing import Any
 
+from aris.core.bus.backup import create as bus_backup_create
+from aris.core.bus.backup import delete as bus_backup_delete
+from aris.core.bus.backup import dir as bus_backup_dir
+from aris.core.bus.backup import list as bus_backup_list
+from aris.core.bus.backup import restore as bus_backup_restore
+from aris.core.bus.backup import restore_snapshot as bus_backup_restore_snapshot
+from aris.core.bus.backup import snapshot as bus_backup_snapshot
+from aris.core.bus.backup import snapshots as bus_backup_snapshots
+from aris.core.bus.backup import verify as bus_backup_verify
+
 from .models import BackupError, BackupInfo, BackupResult, Manifest, RestoreResult
 from .service import (
     backups_dir,
@@ -132,17 +142,16 @@ def _restore_snapshot(library_id: str, package: str) -> dict[str, Any]:
 
 def register() -> None:
     """注册 backup 的总线服务（由组装根按模块开关显式调用）。"""
-    from ..core import provide
 
-    provide("backup.create", _create)
-    provide("backup.list", _list)
-    provide("backup.restore", _restore)
-    provide("backup.delete", _delete)
-    provide("backup.verify", _verify)
-    provide("backup.dir", _dir)
-    provide("backup.snapshot", _snapshot)
-    provide("backup.snapshots", _snapshots)
-    provide("backup.restore_snapshot", _restore_snapshot)
+    bus_backup_create.bind(_create)
+    bus_backup_list.bind(_list)
+    bus_backup_restore.bind(_restore)
+    bus_backup_delete.bind(_delete)
+    bus_backup_verify.bind(_verify)
+    bus_backup_dir.bind(_dir)
+    bus_backup_snapshot.bind(_snapshot)
+    bus_backup_snapshots.bind(_snapshots)
+    bus_backup_restore_snapshot.bind(_restore_snapshot)
 
 
 __all__ = [

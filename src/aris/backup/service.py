@@ -21,9 +21,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from loguru import logger
+
+from aris.core.bus.store import pool_close as bus_store_pool_close
+from aris.core.bus.system import freeze as bus_system_freeze
+from aris.core.bus.system import thaw as bus_system_thaw
 
 from .. import __version__
 from ..infra import paths
@@ -49,6 +53,13 @@ from .models import (
 )
 
 ProgressFn = Callable[[str, int, int], None]
+
+
+class _StartDbFn(Protocol):
+    """起库动作：恢复路径按需起回原本在跑的库（关键字参数保持调用语义）。"""
+
+    def __call__(self, *, restore: bool) -> None: ...
+
 
 # 备份 / 恢复各阶段超时（秒）；drain 与停库分别计时
 _DEFAULT_TIMEOUT = 60.0
@@ -225,7 +236,7 @@ def _database_running() -> bool:
         return False
 
 
-def _database_lifecycle() -> tuple[Callable[[], bool], Callable[[bool], None]]:
+def _database_lifecycle() -> tuple[Callable[[], bool], _StartDbFn]:
     """返回 (停库, 起库) 两个动作；停库前记录原本是否在跑，起库时按需恢复。"""
     from ..store.bootstrap import is_running, start, stop
     from ..store.pgenv import detect
@@ -239,9 +250,7 @@ def _database_lifecycle() -> tuple[Callable[[], bool], Callable[[bool], None]]:
         was_running["value"] = True
         # 先关连接池再停库：池里的连接会让 pg_ctl stop 等不到（§3.7 / §3.4）
         try:
-            from ..core import call
-
-            call("store.pool_close")
+            bus_store_pool_close()
         except Exception as exc:  # noqa: BLE001 —— 关池失败不阻断停库
             logger.warning(f"备份前关闭连接池失败：{exc}")
         stop(env)
@@ -397,16 +406,14 @@ def _split_archive_name(filename: str) -> tuple[str, str]:
 
 def _emit_freeze(*, reason: str) -> None:
     """发 `system.freeze`：各模块自行 drain（当前无订阅者，将来自动生效）。"""
-    from ..core import emit
 
-    emit("system.freeze", {"reason": reason})
+    bus_system_freeze.emit(reason)
 
 
 def _emit_thaw(*, reason: str) -> None:
     """发 `system.thaw`：各模块恢复接收新任务。"""
-    from ..core import emit
 
-    emit("system.thaw", {"reason": reason})
+    bus_system_thaw.emit(reason)
 
 
 def _pack(

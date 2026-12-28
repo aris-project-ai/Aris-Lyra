@@ -61,11 +61,10 @@ def wired(lite_library, monkeypatch):
     library_id, backend = lite_library
 
     @contextmanager
-    def _connect(name, *args, **kwargs):
-        assert name == "store.connect"
+    def _connect():
         yield None
 
-    monkeypatch.setattr(spontaneous, "call", _connect)
+    monkeypatch.setattr(spontaneous, "bus_store_connect", _connect)
     monkeypatch.setattr(spontaneous, "library_id_for", lambda cid: library_id)
     return library_id, backend
 
@@ -111,7 +110,7 @@ def test_fallback_respects_interval(monkeypatch, wired) -> None:
 
 
 def test_fallback_without_library_is_empty(monkeypatch) -> None:
-    monkeypatch.setattr(spontaneous, "call", lambda name, *a, **k: None)
+    monkeypatch.setattr(spontaneous, "library_id_for", lambda cid: None)
     assert spontaneous.fallback_context(CID, "问题") == ""
 
 

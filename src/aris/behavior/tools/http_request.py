@@ -27,7 +27,7 @@ import json
 import urllib.parse
 from enum import StrEnum
 
-from aris.core import call
+from aris.core.bus.core.http import request as bus_core_http_request
 from aris.core.tools import ToolContext
 from aris.infra.toml import load_config
 
@@ -100,8 +100,7 @@ def _do_request(
     full = _page_cache.get(key) if start_index > 0 else None
     status = 0
     if full is None:
-        resp = call(
-            "http.request",
+        resp = bus_core_http_request(
             method,
             url,
             headers=headers,
@@ -139,16 +138,35 @@ def _do_request(
     )
 
 
-def _do_http_request_result(**kwargs) -> str:
+def _do_http_request_result(
+    *,
+    url: str,
+    method: str,
+    headers: dict[str, str] | None,
+    body: str | None,
+    max_length: int,
+    start_index: int,
+    raw: bool,
+    context: str | None,
+) -> str:
     """执行一次 http_request，返回完整结果（外层 JSON）。失败宽容降级。"""
     try:
-        return _do_request(**kwargs)
+        return _do_request(
+            url=url,
+            method=method,
+            headers=headers,
+            body=body,
+            max_length=max_length,
+            start_index=start_index,
+            raw=raw,
+            context=context,
+        )
     except Exception as e:  # noqa: BLE001 —— 请求失败宽容降级为错误文本
         return json.dumps(
             {
                 "type": HttpRequestResultType.ERROR,
-                "url": kwargs.get("url", ""),
-                "method": (kwargs.get("method") or "GET").upper(),
+                "url": url,
+                "method": (method or "GET").upper(),
                 "error": str(e),
             },
             ensure_ascii=False,

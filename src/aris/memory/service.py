@@ -17,6 +17,10 @@ from typing import Any
 
 from loguru import logger
 
+from aris.core.bus.character import list as bus_character_list
+from aris.core.bus.store import connect as bus_store_connect
+from aris.core.bus.store import db_status as bus_store_db_status
+
 
 class MemoryService:
     """记忆模块的服务门面（进程级单例，由 `register()` 建并 provide）。"""
@@ -49,9 +53,7 @@ class MemoryService:
 
         conn = None
         try:
-            from ..core import call
-
-            with call("store.connect") as borrowed:
+            with bus_store_connect() as borrowed:
                 conn = borrowed
                 metas = discovery.list_all_libraries(conn=conn)
         except Exception as exc:  # noqa: BLE001 —— PG 不可用只影响 full 库可见性
@@ -92,13 +94,12 @@ class MemoryService:
             logger.debug(f"注入跳过：cid={cid} 未绑定记忆库")
             return ""
         try:
-            from ..core import call
             from .conf import get_memory_config
             from .library.registry import open_library
             from .recall.inject import build_inject_text
 
             cfg = get_memory_config()
-            with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
+            with bus_store_connect() as conn, open_library(library_id, conn=conn) as backend:
                 if backend is None:
                     logger.debug(f"注入跳过：记忆库 {library_id} 不存在或未初始化")
                     return ""
@@ -136,7 +137,6 @@ class MemoryService:
 
         绑定不到记忆库时返回空:没有身份数据就没有提示。
         """
-        from ..core import call
         from .facts.identities import identity_tips
         from .library.registry import open_library
 
@@ -144,7 +144,7 @@ class MemoryService:
         if not library_id:
             return []
         try:
-            with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
+            with bus_store_connect() as conn, open_library(library_id, conn=conn) as backend:
                 if backend is None:
                     return []
                 return identity_tips(backend, cid)
@@ -160,17 +160,16 @@ class MemoryService:
         先看 `store.db_status` 再决定要不要借连接：PG 没跑时直接去借会白等
         连接池超时（默认 5 秒），探针就不"便宜"了。
         """
-        from ..core import call, has_service
 
-        if not has_service("store.connect") or not has_service("store.db_status"):
+        if not bus_store_connect.bound or not bus_store_db_status.bound:
             return 0
         try:
-            db = call("store.db_status") or {}
+            db = bus_store_db_status() or {}
             if not db.get("running"):
                 return 0
             from .library import discovery
 
-            with call("store.connect") as conn:
+            with bus_store_connect() as conn:
                 return len(discovery.list_full_libraries(conn))
         except Exception as exc:  # noqa: BLE001 —— 探针不因 PG 不可用而失败
             logger.debug(f"统计 full 记忆库失败（PG 不可用？）：{exc}")
@@ -178,12 +177,11 @@ class MemoryService:
 
     def _bound_count(self) -> int:
         """有多少角色绑定了记忆库（读 `character.toml`，不查库）。"""
-        from ..core import call, has_service
 
-        if not has_service("character.list"):
+        if not bus_character_list.bound:
             return 0
         try:
-            roles = call("character.list") or []
+            roles = bus_character_list() or []
         except Exception as exc:  # noqa: BLE001 —— 角色模块缺失不该让记忆探针失败
             logger.debug(f"读取角色列表失败：{exc}")
             return 0

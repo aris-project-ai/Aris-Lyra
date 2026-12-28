@@ -25,7 +25,9 @@ from typing import Any
 
 from loguru import logger
 
-from ...core import call
+from aris.core.bus.behavior.loop import run as bus_behavior_loop_run
+from aris.core.bus.store import connect as bus_store_connect
+
 from ...core.llm.message import Message, MessageRole
 from ...core.tools import ToolContext
 from ..backends.base import EntityRow, EntryRow, MemoryBackend
@@ -519,7 +521,7 @@ def extract_events(
         "tool_context": ToolContext(cid=cid, allowed_tools=MAINTENANCE_TOOL_NAMES),
     }
 
-    with call("store.connect") as conn, open_library(library_id, conn=conn) as backend:
+    with bus_store_connect() as conn, open_library(library_id, conn=conn) as backend:
         if backend is None:
             raise MemoryUnavailable(f"记忆库 {library_id} 不存在或未初始化")
         run = MaintenanceRun(cid=cid, backend=backend, max_events=cap, session_id=session_id)
@@ -529,7 +531,9 @@ def extract_events(
             final = ""
             with activate(run):
                 stream = (
-                    runner(work, **call_kwargs) if runner else call("loop.run", work, **call_kwargs)
+                    runner(work, **call_kwargs)
+                    if runner
+                    else bus_behavior_loop_run(work, **call_kwargs)
                 )
                 for event in stream:
                     kind = str(getattr(event, "type", ""))

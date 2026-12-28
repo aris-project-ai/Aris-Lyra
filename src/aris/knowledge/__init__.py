@@ -19,7 +19,22 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..core import provide
+from aris.core.bus.behavior.tools.knowledge import ai_tools as bus_behavior_tools_knowledge_ai_tools
+from aris.core.bus.knowledge import ingest as bus_knowledge_ingest
+from aris.core.bus.knowledge import reindex as bus_knowledge_reindex
+from aris.core.bus.knowledge import remove as bus_knowledge_remove
+from aris.core.bus.knowledge import search as bus_knowledge_search
+from aris.core.bus.knowledge import sources as bus_knowledge_sources
+from aris.core.bus.knowledge import start as bus_knowledge_start
+from aris.core.bus.knowledge import status as bus_knowledge_status
+from aris.core.bus.knowledge import upload as bus_knowledge_upload
+
+from ..core.bus.store import connect as _store_connect_contract
+from ..core.bus.store import embed as _store_embed_contract
+from ..core.bus.store.embed import dimension as _store_embed_dimension_contract
+from ..core.bus.store.migrate import run as _store_migrate_run_contract
+from ..core.bus.store.vector import count as _vector_count_contract
+from ..core.bus.store.vector import dimension as _vector_dimension_contract
 from ..infra.modules import module_enabled
 from .conf import KnowledgeConfig, get_knowledge_config
 from .service import KnowledgeError, KnowledgeService, get_service
@@ -36,16 +51,16 @@ def register() -> None:
     """
     from . import migrations  # noqa: F401  —— 登记建表迁移
 
-    provide("knowledge.ingest", _service.ingest)
-    provide("knowledge.sources", _service.list_sources)
-    provide("knowledge.remove", _service.remove)
-    provide("knowledge.search", _service.search)
-    provide("knowledge.reindex", _service.ensure_index)
-    provide("knowledge.upload", _service.upload)
-    provide("knowledge.status", _service.status)
+    bus_knowledge_ingest.bind(_service.ingest)
+    bus_knowledge_sources.bind(_service.list_sources)
+    bus_knowledge_remove.bind(_service.remove)
+    bus_knowledge_search.bind(_service.search)
+    bus_knowledge_reindex.bind(_service.ensure_index)
+    bus_knowledge_upload.bind(_service.upload)
+    bus_knowledge_status.bind(_service.status)
     # agent 工具声明（.ai_tools 契约）：behavior 装配时探询收编，见 core/tools.py
-    provide("knowledge.ai_tools", tool_specs)
-    provide("knowledge.start", _start)
+    bus_behavior_tools_knowledge_ai_tools.bind(tool_specs)
+    bus_knowledge_start.bind(_start)
 
 
 _register_hook = register  # 供组装根显式调用（见 serve.assemble）
@@ -68,12 +83,12 @@ def _start() -> dict[str, Any]:
 
 # knowledge 依赖的总线服务（本模块声明；serve 的 `services` 步骤启动时统一核验）
 REQUIRED_SERVICES = (
-    "store.connect",
-    "store.embed",
-    "store.embed_dimension",
-    "store.migrate.run",
-    "store.vector.count",
-    "store.vector.dimension",
+    _store_connect_contract,
+    _store_embed_contract.run,
+    _store_embed_dimension_contract,
+    _store_migrate_run_contract,
+    _vector_count_contract,
+    _vector_dimension_contract,
 )
 
 __all__ = [

@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
@@ -14,6 +14,12 @@ from loguru import logger
 from aris.infra.settings import has_secret
 
 from ..templates import render
+
+if TYPE_CHECKING:
+    from aris.core.llm.config import LLMProvider
+from aris.core.bus.character import list as bus_character_list
+from aris.core.bus.core.llm.providers import load as bus_core_llm_providers_load
+from aris.core.bus.platforms import accounts as bus_platforms_accounts
 
 router = APIRouter()
 
@@ -56,7 +62,6 @@ def _gather_stats_impl() -> dict[str, Any]:
     import datetime
     import time
 
-    from aris.core import call
     from aris.infra.settings import get_settings
 
     settings = get_settings()
@@ -68,9 +73,8 @@ def _gather_stats_impl() -> dict[str, Any]:
 
     # 平台账号数：消息平台属 S9，未装配时服务不存在（三态会抛 ServiceMissing），
     # 这里用 has_service 先探一下，避免每次打开首页刷一条 warning。
-    from aris.core import has_service
 
-    platforms = len(call("platforms.list") or []) if has_service("platforms.list") else 0
+    platforms = len(bus_platforms_accounts() or []) if bus_platforms_accounts.bound else 0
 
     # CPU / 内存：psutil 不在依赖里，用 /proc 读（Linux 专用，失败给 "-"）
     cpu, memory = _read_load()
@@ -135,9 +139,8 @@ def _format_uptime(seconds: float) -> str:
 
 def _provider_status() -> str:
     """LLM 配置状态：有可用提供方且密钥齐全 = 正常。"""
-    from aris.core import call
 
-    cfg = call("llm.providers.load")
+    cfg = bus_core_llm_providers_load()
     if cfg is None:
         return "-"
     providers = cfg.ordered_providers()
@@ -145,7 +148,7 @@ def _provider_status() -> str:
         return "-"
     from urllib.parse import urlparse
 
-    def _needs_key(item) -> bool:
+    def _needs_key(item: LLMProvider) -> bool:
         host = (urlparse(item.base_url).hostname or "").lower()
         return host not in ("127.0.0.1", "localhost", "::1")
 
@@ -156,10 +159,9 @@ def _provider_status() -> str:
 
 def _character_rows() -> list[dict[str, str]]:
     """角色快捷行：默认模型 / 思考档位（S11 会换成真实会话状态）。"""
-    from aris.core import call
 
     default_model = ""
-    cfg = call("llm.providers.load")
+    cfg = bus_core_llm_providers_load()
     if cfg is not None:
         default_model = cfg.default_model or ""
     return [
@@ -168,5 +170,5 @@ def _character_rows() -> list[dict[str, str]]:
             "model": default_model,
             "thinking": "off",
         }
-        for role in call("character.list") or []
+        for role in bus_character_list() or []
     ]

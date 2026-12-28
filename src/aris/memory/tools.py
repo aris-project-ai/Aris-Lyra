@@ -16,7 +16,7 @@ from typing import Any
 
 from loguru import logger
 
-from ..core.tools import ToolSpec
+from ..core.tools import ToolContext, ToolSpec
 from .backends.base import EntityRow
 from .conf import get_memory_config
 from .decay import entry_w_eff, should_promote
@@ -91,7 +91,7 @@ def memory_search(
     limit: int = 5,
     time_from: str | None = None,
     time_to: str | None = None,
-    _context=None,
+    _context: ToolContext | None = None,
 ) -> dict[str, Any]:
     """查记忆:refined 查事件 / 两周记,raw 查原文块。"""
     from .recall.query import embed_query
@@ -101,6 +101,7 @@ def memory_search(
     with memory_scope(_context) as scoped:
         if not scoped.usable:
             return _unavailable()
+        assert scoped.backend is not None and scoped.cid is not None
         now = datetime.now(UTC)
         items = retrieve(
             scoped.backend,
@@ -130,11 +131,12 @@ def memory_search(
         }
 
 
-def memory_recall(limit: int = 2, _context=None) -> dict[str, Any]:
+def memory_recall(limit: int = 2, _context: ToolContext | None = None) -> dict[str, Any]:
     """加权随机想起 1~2 条事件(不计命中、不写库)。"""
     with memory_scope(_context) as scoped:
         if not scoped.usable:
             return _unavailable()
+        assert scoped.backend is not None and scoped.cid is not None
         now = datetime.now(UTC)
         entries = scoped.backend.fetch_entries(
             scoped.cid, kinds=("event",), visibility=("normal",), limit=_RECALL_POOL
@@ -172,12 +174,13 @@ def memory_browse(
     time_from: str | None = None,
     time_to: str | None = None,
     limit: int = 20,
-    _context=None,
+    _context: ToolContext | None = None,
 ) -> dict[str, Any]:
     """浏览记忆条目(时间倒序)。用 memory_open 看正文。"""
     with memory_scope(_context) as scoped:
         if not scoped.usable:
             return _unavailable()
+        assert scoped.backend is not None and scoped.cid is not None
         entries = scoped.backend.fetch_entries(
             scoped.cid,
             since=parse_iso(time_from) or scoped.window_from,
@@ -197,11 +200,12 @@ def memory_browse(
         }
 
 
-def memory_open(entry_id: str, _context=None) -> dict[str, Any]:
+def memory_open(entry_id: str, _context: ToolContext | None = None) -> dict[str, Any]:
     """打开一条记忆的完整正文与来源。"""
     with memory_scope(_context) as scoped:
         if not scoped.usable:
             return _unavailable()
+        assert scoped.backend is not None and scoped.cid is not None
         entry = scoped.backend.get_entry(scoped.cid, entry_id)
         if entry is None:
             return {"error": f"没有这条记忆：{entry_id}"}
@@ -222,12 +226,13 @@ def memory_chunks(
     time_from: str | None = None,
     time_to: str | None = None,
     limit: int = 20,
-    _context=None,
+    _context: ToolContext | None = None,
 ) -> dict[str, Any]:
     """列出一段时间内的原文块(raw 检索的载体;不写库)。"""
     with memory_scope(_context) as scoped:
         if not scoped.usable:
             return _unavailable()
+        assert scoped.backend is not None and scoped.cid is not None
         chunks = scoped.backend.fetch_chunks(
             scoped.cid,
             since=parse_iso(time_from) or scoped.window_from,
@@ -251,11 +256,12 @@ def memory_chunks(
 # ------------------------------------------------------------------ 写工具
 
 
-def memory_mark_important(entry_id: str, _context=None) -> dict[str, Any]:
+def memory_mark_important(entry_id: str, _context: ToolContext | None = None) -> dict[str, Any]:
     """标为重要:预设改「重要」、基准抬到 2048(`entry_id` 来自 memory_search)。"""
     with memory_scope(_context) as scoped:
         if not scoped.usable:
             return _unavailable()
+        assert scoped.backend is not None and scoped.cid is not None
         entry = scoped.backend.get_entry(scoped.cid, entry_id)
         if entry is None:
             return {"ok": False, "error": f"没有这条记忆:{entry_id}"}
@@ -311,11 +317,14 @@ def _find_person(backend: Any, cid: str, name: str, limit: int) -> dict[str, Any
     return {"people": cards}
 
 
-def memory_find_person(name: str, limit: int = 5, _context=None) -> dict[str, Any]:
+def memory_find_person(
+    name: str, limit: int = 5, _context: ToolContext | None = None
+) -> dict[str, Any]:
     """查人物卡:实体 + 重要度 + 槽位 + 印象 + 最近互动;重要角色加权。"""
     with memory_scope(_context) as scoped:
         if not scoped.usable:
             return _unavailable()
+        assert scoped.backend is not None and scoped.cid is not None
         return _find_person(scoped.backend, scoped.cid, name, limit)
 
 
@@ -376,33 +385,42 @@ def set_importance(backend: Any, cid: str, who: str, value: int) -> dict[str, An
     return {"ok": True, "entity_id": entity.entity_id, "importance": score}
 
 
-def memory_update_impression(who: str, text: str, _context=None) -> dict[str, Any]:
+def memory_update_impression(
+    who: str, text: str, _context: ToolContext | None = None
+) -> dict[str, Any]:
     """改自由段印象(工具入口)。"""
     with memory_scope(_context) as scoped:
         if not scoped.usable:
             return _unavailable()
+        assert scoped.backend is not None and scoped.cid is not None
         result = update_impression(scoped.backend, scoped.cid, who, text)
         if result.get("ok"):
             commit(scoped)
         return result
 
 
-def memory_set_importance(who: str, value: int, _context=None) -> dict[str, Any]:
+def memory_set_importance(
+    who: str, value: int, _context: ToolContext | None = None
+) -> dict[str, Any]:
     """改人物卡重要度(工具入口)。"""
     with memory_scope(_context) as scoped:
         if not scoped.usable:
             return _unavailable()
+        assert scoped.backend is not None and scoped.cid is not None
         result = set_importance(scoped.backend, scoped.cid, who, value)
         if result.get("ok"):
             commit(scoped)
         return result
 
 
-def memory_update_fact(fact_id: str, _context=None, **changes: Any) -> dict[str, Any]:
+def memory_update_fact(
+    fact_id: str, _context: ToolContext | None = None, **changes: Any
+) -> dict[str, Any]:
     """更正一条既有事实(新行 + 旧行 superseded);不确定就不要写。"""
     with memory_scope(_context) as scoped:
         if not scoped.usable:
             return _unavailable()
+        assert scoped.backend is not None and scoped.cid is not None
         try:
             new_id = update_fact(scoped.backend, scoped.cid, fact_id, updated_by="model", **changes)
         except ValueError as exc:
@@ -418,7 +436,9 @@ def _cid(context: Any) -> str | None:
     return getattr(context, "cid", None)
 
 
-def memory_note_write(content: str, note_id: str | None = None, _context=None) -> dict:
+def memory_note_write(
+    content: str, note_id: str | None = None, _context: ToolContext | None = None
+) -> dict[str, Any]:
     """新建 / 更新一条笔记(第一行即标题)。"""
     cid = _cid(_context)
     if not cid:
@@ -426,7 +446,9 @@ def memory_note_write(content: str, note_id: str | None = None, _context=None) -
     return note_write(cid, content, note_id)
 
 
-def memory_note_read(note_id: str, include_time: bool = False, _context=None) -> dict:
+def memory_note_read(
+    note_id: str, include_time: bool = False, _context: ToolContext | None = None
+) -> dict[str, Any]:
     """读一条笔记;默认不返回时间。"""
     cid = _cid(_context)
     if not cid:
@@ -435,8 +457,11 @@ def memory_note_read(note_id: str, include_time: bool = False, _context=None) ->
 
 
 def memory_note_search(
-    query: str | None = None, limit: int = 10, include_time: bool = False, _context=None
-) -> dict:
+    query: str | None = None,
+    limit: int = 10,
+    include_time: bool = False,
+    _context: ToolContext | None = None,
+) -> dict[str, Any]:
     """按子串搜笔记(空 query = 最近更新)。"""
     cid = _cid(_context)
     if not cid:
@@ -444,7 +469,7 @@ def memory_note_search(
     return note_search(cid, query, limit=limit, include_time=include_time)
 
 
-def memory_note_delete(note_id: str, _context=None) -> dict:
+def memory_note_delete(note_id: str, _context: ToolContext | None = None) -> dict[str, Any]:
     """删一条笔记。"""
     cid = _cid(_context)
     if not cid:

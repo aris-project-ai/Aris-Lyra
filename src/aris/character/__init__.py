@@ -17,7 +17,25 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..core import provide
+from aris.core.bus.character import create as bus_character_create
+from aris.core.bus.character import delete as bus_character_delete
+from aris.core.bus.character import error_text as bus_character_error_text
+from aris.core.bus.character import fortnightly_model as bus_character_fortnightly_model
+from aris.core.bus.character import list as bus_character_list
+from aris.core.bus.character import model as bus_character_model
+from aris.core.bus.character import platform_ids as bus_character_platform_ids
+from aris.core.bus.character import purge as bus_character_purge
+from aris.core.bus.character import rename as bus_character_rename
+from aris.core.bus.character import resolve as bus_character_resolve
+from aris.core.bus.character import restore as bus_character_restore
+from aris.core.bus.character import set_fortnightly_model as bus_character_set_fortnightly_model
+from aris.core.bus.character import set_library as bus_character_set_library
+from aris.core.bus.character import set_model as bus_character_set_model
+from aris.core.bus.character import set_prompt as bus_character_set_prompt
+from aris.core.bus.character import system_prompt as bus_character_system_prompt
+from aris.core.bus.character import thinking as bus_character_thinking
+from aris.core.bus.character import trash as bus_character_trash
+
 from .bindings import platform_ids_for
 from .carrier import (
     CHARACTER_FILE,
@@ -158,24 +176,24 @@ def _purge(trash_name: str) -> dict[str, Any]:
 
 def register() -> None:
     """注册 character 的总线服务（由组装根按模块开关显式调用）。"""
-    provide("character.system_prompt", _system_prompt)
-    provide("character.list", _list)
-    provide("character.resolve", _resolve)
-    provide("character.thinking", _thinking)
-    provide("character.error_text", _error_text)
-    provide("character.model", _model)
-    provide("character.fortnightly_model", _fortnightly_model)
-    provide("character.platform_ids", _platform_ids)
-    provide("character.create", _create)
-    provide("character.rename", _rename)
-    provide("character.set_prompt", _set_prompt)
-    provide("character.set_model", _set_model)
-    provide("character.set_fortnightly_model", _set_fortnightly_model)
-    provide("character.set_library", _set_library)
-    provide("character.delete", _delete)
-    provide("character.trash", _trash)
-    provide("character.restore", _restore)
-    provide("character.purge", _purge)
+    bus_character_system_prompt.bind(_system_prompt)
+    bus_character_list.bind(_list)
+    bus_character_resolve.bind(_resolve)
+    bus_character_thinking.bind(_thinking)
+    bus_character_error_text.bind(_error_text)
+    bus_character_model.bind(_model)
+    bus_character_fortnightly_model.bind(_fortnightly_model)
+    bus_character_platform_ids.bind(_platform_ids)
+    bus_character_create.bind(_create)
+    bus_character_rename.bind(_rename)
+    bus_character_set_prompt.bind(_set_prompt)
+    bus_character_set_model.bind(_set_model)
+    bus_character_set_fortnightly_model.bind(_set_fortnightly_model)
+    bus_character_set_library.bind(_set_library)
+    bus_character_delete.bind(_delete)
+    bus_character_trash.bind(_trash)
+    bus_character_restore.bind(_restore)
+    bus_character_purge.bind(_purge)
 
 
 __all__ = [

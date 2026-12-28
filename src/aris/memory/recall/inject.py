@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta, timezone
+from typing import Protocol
 from zoneinfo import ZoneInfo
 
 from loguru import logger
@@ -74,6 +75,19 @@ def _display_text(entry: EntryRow) -> str:
     return brief if brief else entry.content
 
 
+class _Pinnable(Protocol):
+    """带钉住时间的行（EntryRow / EntityRow 共用）。"""
+
+    @property
+    def pinned_at(self) -> datetime | None: ...
+
+
+def _pinned_at(entry: _Pinnable) -> datetime:
+    """钉住条目的钉住时间（调用方已筛掉 `pinned_at` 为空的条目）。"""
+    assert entry.pinned_at is not None
+    return entry.pinned_at
+
+
 def _time_prefix(entry: EntryRow) -> str:
     """绝对时间前缀 `[YYYY-MM-DD HH:MM]`（条目发生时刻的**墙上时间**）。
 
@@ -128,7 +142,7 @@ def _key_block(
     if cfg.key_max <= 0:
         return [], set()
     pinned = [e for e in entries if e.pinned_at is not None]
-    pinned.sort(key=lambda e: e.pinned_at, reverse=True)
+    pinned.sort(key=_pinned_at, reverse=True)
     scored: list[tuple[EntryRow, float]] = []
     for entry in entries:
         if entry.pinned_at is not None:
@@ -216,15 +230,15 @@ def _project_slots(
             if current is None or _fact_sort_key(fact) > _fact_sort_key(current):
                 picked[fact.predicate] = fact
     for predicate in _SINGLE_VALUE_PREDICATES:
-        fact = picked.get(predicate)
-        if fact is None:
+        picked_fact = picked.get(predicate)
+        if picked_fact is None:
             continue
         label = SLOT_LABELS.get(predicate)
         if predicate == "name":
             label = "称呼"
-        value = _slot_value(fact, by_id)
+        value = _slot_value(picked_fact, by_id)
         if label and value:
-            slots.append((label, value, fact.source_kind))
+            slots.append((label, value, picked_fact.source_kind))
     # 多值：仅槽位映射里有的（likes 不进槽位，维度外）
     multi = [
         f
@@ -310,7 +324,7 @@ def _people_block(
     _take(owner)
     pinned_cards = sorted(
         (e for e in entities if e.pinned_at is not None),
-        key=lambda e: e.pinned_at,  # type: ignore[arg-type]
+        key=_pinned_at,
         reverse=True,
     )
     for entity in pinned_cards[:3]:

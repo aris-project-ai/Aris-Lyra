@@ -16,7 +16,21 @@ from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from loguru import logger
 
-from ...core import call, has_service
+from aris.core.bus.character import create as bus_character_create
+from aris.core.bus.character import delete as bus_character_delete
+from aris.core.bus.character import list as bus_character_list
+from aris.core.bus.character import platform_ids as bus_character_platform_ids
+from aris.core.bus.character import purge as bus_character_purge
+from aris.core.bus.character import rename as bus_character_rename
+from aris.core.bus.character import restore as bus_character_restore
+from aris.core.bus.character import set_library as bus_character_set_library
+from aris.core.bus.character import set_model as bus_character_set_model
+from aris.core.bus.character import set_prompt as bus_character_set_prompt
+from aris.core.bus.character import system_prompt as bus_character_system_prompt
+from aris.core.bus.character import trash as bus_character_trash
+from aris.core.bus.memory.libraries import create as bus_memory_libraries_create
+from aris.core.bus.memory.libraries import list as bus_memory_libraries_list
+
 from ..templates import render
 
 router = APIRouter()
@@ -34,10 +48,10 @@ def _back(cid: str = "", *, notice: str = "", error: str = "") -> str:
 
 
 def _roles() -> list[dict]:
-    if not has_service("character.list"):
+    if not bus_character_list.bound:
         return []
     try:
-        return call("character.list") or []
+        return bus_character_list() or []
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"读取角色列表失败：{exc}")
         return []
@@ -55,7 +69,7 @@ def characters_page(
         "role": chosen,
         "notice": notice,
         "error": error,
-        "enabled": has_service("character.list"),
+        "enabled": bus_character_list.bound,
         "trash": [],
         "libraries": [],
         "platforms": [],
@@ -64,17 +78,17 @@ def characters_page(
     if chosen is not None:
         context.update(
             {
-                "platforms": call("character.platform_ids", chosen["cid"]) or [],
-                "prompt": call("character.system_prompt", chosen["cid"]) or "",
+                "platforms": bus_character_platform_ids(chosen["cid"]) or [],
+                "prompt": bus_character_system_prompt(chosen["cid"]) or "",
             }
         )
     try:
-        context["trash"] = call("character.trash") or []
+        context["trash"] = bus_character_trash() or []
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"读取角色回收站失败：{exc}")
-    if has_service("memory.libraries"):
+    if bus_memory_libraries_list.bound:
         try:
-            context["libraries"] = call("memory.libraries") or []
+            context["libraries"] = bus_memory_libraries_list() or []
         except Exception as exc:  # noqa: BLE001
             logger.warning(f"读取记忆库列表失败：{exc}")
     return render(request, "characters.html", context, active_page="characters")
@@ -98,10 +112,9 @@ async def characters_create(
         prompt = data.decode("utf-8", "replace").strip()
     try:
         if library_name.strip():
-            info = call("memory.libraries.create", library_name.strip(), library_backend)
+            info = bus_memory_libraries_create(library_name.strip(), library_backend)
             library_id = info["library_id"]
-        created = call(
-            "character.create",
+        created = bus_character_create(
             name or None,
             cid or None,
             prompt or None,
@@ -124,13 +137,13 @@ def characters_update(
     """改名 / 改人设 / 改模型 / 改记忆库。"""
     try:
         if action == "rename":
-            call("character.rename", cid, value)
+            bus_character_rename(cid, value)
         elif action == "prompt":
-            call("character.set_prompt", cid, value)
+            bus_character_set_prompt(cid, value)
         elif action == "model":
-            call("character.set_model", cid, value or None)
+            bus_character_set_model(cid, value or None)
         elif action == "library":
-            call("character.set_library", cid, value or None)
+            bus_character_set_library(cid, value or None)
         else:
             raise ValueError(f"未知操作：{action}")
         return RedirectResponse(_back(cid, notice="角色已更新"), status_code=303)
@@ -144,7 +157,7 @@ def characters_delete(cid: str = Form(...), confirm: str = Form("")) -> Redirect
     if confirm != "yes":
         return RedirectResponse(_back(cid, error="删除需要确认"), status_code=303)
     try:
-        result = call("character.delete", cid)
+        result = bus_character_delete(cid)
         return RedirectResponse(
             _back(notice=f"已移入回收站：{result.get('trash', cid)}"), status_code=303
         )
@@ -156,7 +169,7 @@ def characters_delete(cid: str = Form(...), confirm: str = Form("")) -> Redirect
 def characters_restore(trash_name: str = Form(...)) -> RedirectResponse:
     """从回收站恢复。"""
     try:
-        result = call("character.restore", trash_name)
+        result = bus_character_restore(trash_name)
         return RedirectResponse(_back(result.get("cid", ""), notice="角色已恢复"), status_code=303)
     except Exception as exc:  # noqa: BLE001
         return RedirectResponse(_back(error=f"{type(exc).__name__}: {exc}"), status_code=303)
@@ -168,7 +181,7 @@ def characters_purge(trash_name: str = Form(...), confirm: str = Form("")) -> Re
     if confirm != "yes":
         return RedirectResponse(_back(error="彻底删除需要确认"), status_code=303)
     try:
-        call("character.purge", trash_name)
+        bus_character_purge(trash_name)
         return RedirectResponse(_back(notice="已彻底删除角色目录"), status_code=303)
     except Exception as exc:  # noqa: BLE001
         return RedirectResponse(_back(error=f"{type(exc).__name__}: {exc}"), status_code=303)

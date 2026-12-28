@@ -11,7 +11,16 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from ..core import provide
+from aris.core.bus.webui import probe as bus_webui_probe
+from aris.core.bus.webui import start as bus_webui_start
+
+from ..core.bus import knowledge as _knowledge_contract
+from ..core.bus.behavior import skills as _skills_contract
+from ..core.bus.core import audit as _audit_contract
+from ..core.bus.core.llm import fetch as _llm_fetch_contract
+from ..core.bus.core.llm import missing as _llm_missing_contract
+from ..core.bus.core.llm import providers as _llm_providers_contract
+from ..core.bus.store import vector as _store_vector_contract
 from ..infra.branding import APP_NAME
 from .auth import AuthMiddleware
 
@@ -106,29 +115,29 @@ def create_app() -> FastAPI:
 
 # webui 依赖的总线服务清单（本模块声明；serve 的 `services` 步骤启动时校验）
 REQUIRED_SERVICES = (
-    "audit.recent",
-    "audit.summary",
-    "llm.providers.load",
-    "llm.providers.add",
-    "llm.providers.delete",
-    "llm.providers.model_add",
-    "llm.providers.model_delete",
-    "llm.fetch.plan",
-    "llm.fetch.apply",
-    "llm.missing.list",
-    "skills.list",
-    "skills.detail",
-    "skills.create",
-    "skills.save",
-    "skills.delete",
-    "knowledge.ingest",
-    "knowledge.sources",
-    "knowledge.remove",
-    "knowledge.search",
-    "knowledge.reindex",
-    "knowledge.upload",
-    "knowledge.status",
-    "store.vector.count",
+    _audit_contract.recent,
+    _audit_contract.summary,
+    _llm_providers_contract.load,
+    _llm_providers_contract.add,
+    _llm_providers_contract.delete,
+    _llm_providers_contract.model_add,
+    _llm_providers_contract.model_delete,
+    _llm_fetch_contract.plan,
+    _llm_fetch_contract.apply,
+    _llm_missing_contract.list,
+    _skills_contract.list,
+    _skills_contract.detail,
+    _skills_contract.create,
+    _skills_contract.save,
+    _skills_contract.delete,
+    _knowledge_contract.ingest,
+    _knowledge_contract.sources,
+    _knowledge_contract.remove,
+    _knowledge_contract.search,
+    _knowledge_contract.reindex,
+    _knowledge_contract.upload,
+    _knowledge_contract.status,
+    _store_vector_contract.count,
 )
 
 
@@ -184,7 +193,7 @@ def _free_port(host: str, start: int) -> int:
     raise RuntimeError(f"端口 {host}:{start}~{candidate - 1} 都被占用")
 
 
-def _state_path():
+def _state_path() -> Path:
     from ..infra import paths
 
     return paths.state_dir() / WEBUI_STATE_FILE
@@ -251,5 +260,5 @@ def start_server(host: str | None = None, port: int | None = None) -> str:
 
 def register() -> None:
     """注册 webui 的总线服务（由组装根按模块开关显式调用）。"""
-    provide("webui.probe", probe_server)
-    provide("webui.start", start_server)
+    bus_webui_probe.bind(probe_server)
+    bus_webui_start.bind(start_server)

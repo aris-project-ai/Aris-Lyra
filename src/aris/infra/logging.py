@@ -14,15 +14,20 @@
 运维日志一条不少。`aris logs export` 导出时默认剔除 `[chat]` 行，避免对话原样进 issue。
 """
 
+from __future__ import annotations
+
 import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
 from .toml import load_config
+
+if TYPE_CHECKING:
+    from loguru import Record
 
 _CONSOLE_FORMAT = (
     "<green>{time:HH:mm:ss}</green> | <level>{level: <8}</level> | "
@@ -87,7 +92,7 @@ def is_chat_line(line: str) -> bool:
     return CHAT_CHANNEL in line
 
 
-def _patcher(record: dict[str, Any]) -> None:
+def _patcher(record: Record) -> None:
     """loguru patcher：每条记录进 sink 之前过一遍脱敏 / 截断 / 频道开关。"""
     message = record["message"]
     if is_chat_line(message) and not _logging_config.log_chat_content:
@@ -97,7 +102,7 @@ def _patcher(record: dict[str, Any]) -> None:
     record["message"] = prepare(message)
 
 
-def _filter(record: dict[str, Any]) -> bool:
+def _filter(record: Record) -> bool:
     """sink 过滤器：patcher 标记跳过的记录不进 sink。"""
     return not record["extra"].get("_skip", False)
 

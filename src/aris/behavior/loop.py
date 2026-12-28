@@ -31,9 +31,8 @@ from enum import StrEnum
 
 from loguru import logger
 
-from aris.core.bus import provide
 from aris.core.llm.engine import LLMEngine
-from aris.core.llm.message import ChatRequest, FinishReason, Message, MessageRole
+from aris.core.llm.message import ChatRequest, FinishReason, Message, MessageRole, ToolCall
 from aris.core.tools import (
     ERROR_SIBLING_NOT_EXECUTED,
     ToolContext,
@@ -75,7 +74,7 @@ class LoopEvent:
     result: str = ""
     model_id: str = ""
     degraded: bool = False
-    reasoning_content: str = ""
+    reasoning_content: str | None = ""
     reasoning_blocks: dict | list | None = None
     # 本轮最后一次请求的 token 用量（提供方在流末尾给出；上下文大小第一手）
     usage: dict[str, int] | None = None
@@ -98,7 +97,6 @@ class AgentLoop:
         self.max_rounds = _loop_config.max_rounds if max_rounds is None else max_rounds
         self.temperature = temperature
         self.top_p = top_p
-        provide("loop.run", self.iter_events)
 
     def iter_events(
         self,
@@ -141,7 +139,7 @@ class AgentLoop:
             deltas = self.engine.stream_deltas(base_request, error_text=error_text)
             content = ""
             reasoning = ""
-            tool_calls: list = []
+            tool_calls: list[ToolCall] = []
             finish_reason: str | None = None
             used_model: str | None = None
             degraded = False
@@ -209,10 +207,10 @@ class AgentLoop:
 
     def _execute_tools(
         self,
-        tool_calls: list,
+        tool_calls: list[ToolCall],
         *,
         context: ToolContext,
-    ) -> list[tuple[object, ToolResult]]:
+    ) -> list[tuple[ToolCall, ToolResult]]:
         """执行一批工具调用，返回 [(tool_call, ToolResult)] 按发出顺序。
 
         串行（默认）直接逐条执行；
@@ -226,9 +224,9 @@ class AgentLoop:
 
     def _execute_one(
         self,
-        tc: object,
+        tc: ToolCall,
         context: ToolContext,
-    ) -> tuple[object, ToolResult]:
+    ) -> tuple[ToolCall, ToolResult]:
         """执行单个工具调用。"""
         result = self.registry.execute(
             tc.name,
@@ -241,11 +239,11 @@ class AgentLoop:
 
     def _execute_parallel(
         self,
-        tool_calls: list,
+        tool_calls: list[ToolCall],
         *,
         context: ToolContext,
         max_concurrent: int,
-    ) -> list[tuple[object, ToolResult]]:
+    ) -> list[tuple[ToolCall, ToolResult]]:
         """并行执行（实验性）：concurrency_safe 重叠，写关卡，结果按序回填。
 
         调度规则（§3.9）：
@@ -286,7 +284,7 @@ class AgentLoop:
                 f.result()
 
         # 回填（未执行的补 sibling_not_executed）
-        final: list[tuple[object, ToolResult]] = []
+        final: list[tuple[ToolCall, ToolResult]] = []
         for i, tc in enumerate(tool_calls):
             r = results[i]
             if r is None:

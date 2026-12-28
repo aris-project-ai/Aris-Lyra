@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import tomlkit
 from fastapi import APIRouter, Request
@@ -23,6 +23,9 @@ from ...infra import paths
 from ...infra import toml as cfgtoml
 from ..templates import render
 from ..theme import load_ui_preference
+
+if TYPE_CHECKING:
+    from ...infra.config_items import ConfigItem
 
 router = APIRouter()
 
@@ -265,8 +268,6 @@ async def config_save(request: Request) -> RedirectResponse:
     表单键形如 `cfg:<完整配置键>`（如 cfg:chat.temperature）；未登记键直接丢弃并记审计。
     任一保存项 `apply=restart` → 写待重启标记（T3 消费）。
     """
-    from ...core import emit
-
     settings = get_settings()
     items = {i.key: i for i in _load_all_items()}
     form = dict(await request.form())
@@ -281,10 +282,9 @@ async def config_save(request: Request) -> RedirectResponse:
         full_key = form_key.removeprefix("cfg:")
         item = items.get(full_key)
         if item is None:
-            emit(
-                "audit.event",
-                {"action": "config.save.rejected", "detail": f"未登记键 {full_key}"},
-            )
+            from ...core.audit import audit_event
+
+            audit_event("config.save.rejected", 0.0, detail=f"未登记键 {full_key}")
             logger.warning(f"设置页丢弃未登记键 {full_key}")
             continue
         value, err = _coerce_meta(item, str(raw))
@@ -314,8 +314,8 @@ async def config_save(request: Request) -> RedirectResponse:
 
     if need_restart:
         _mark_restart_pending(settings.data_dir)
-    target = "/config?saved=1" + ("&restart=1" if need_restart else "")
-    return RedirectResponse(target, status_code=303)
+    redirect_url = "/config?saved=1" + ("&restart=1" if need_restart else "")
+    return RedirectResponse(redirect_url, status_code=303)
 
 
 def _name_of(item: Any) -> str:
@@ -323,7 +323,7 @@ def _name_of(item: Any) -> str:
     return item.key.removeprefix(item.file.removesuffix(".toml") + ".")
 
 
-def _load_all_items():
+def _load_all_items() -> list[ConfigItem]:
     from ...config_registry import load_all
 
     return load_all()

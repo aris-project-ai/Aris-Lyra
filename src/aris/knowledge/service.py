@@ -17,7 +17,15 @@ from typing import Any
 
 from loguru import logger
 
-from ..core import call
+from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
+from aris.core.bus.store import connect as bus_store_connect
+from aris.core.bus.store import likely_running as bus_store_likely_running
+from aris.core.bus.store.embed import run as bus_store_embed_run
+from aris.core.bus.store.migrate import run as bus_store_migrate_run
+from aris.core.bus.store.vector import count as bus_store_vector_count
+from aris.core.bus.store.vector import ensure_index as bus_store_vector_ensure_index
+from aris.core.bus.store.vector import search as bus_store_vector_search
+
 from ..infra.modules import module_enabled
 from .chunking import chunk_document
 from .conf import KnowledgeConfig, get_knowledge_config
@@ -98,7 +106,7 @@ class KnowledgeService:
         首次使用时把当前模型写进绑定表（空库无副作用）；已绑定且不一致就**报错**，
         不静默混用——混用会让检索结果慢慢变差，而且没有任何报错。
         """
-        call("store.migrate.run")
+        bus_store_migrate_run()
         current = current_identity()
         bound = self._read_binding()
         if bound is None:
@@ -122,7 +130,7 @@ class KnowledgeService:
         from ..infra.embedding_identity import ModelIdentity
         from .migrations import IDENTITY_TABLE
 
-        with call("store.connect") as conn:
+        with bus_store_connect() as conn:
             row = conn.execute(
                 "SELECT embedding_provider, embedding_model, embedding_revision, "
                 f"embedding_dim FROM {IDENTITY_TABLE} WHERE id = 1"
@@ -137,7 +145,7 @@ class KnowledgeService:
         """写库绑定（幂等 upsert）。"""
         from .migrations import IDENTITY_TABLE
 
-        with call("store.connect") as conn:
+        with bus_store_connect() as conn:
             conn.execute(
                 f"INSERT INTO {IDENTITY_TABLE} "
                 "(id, embedding_provider, embedding_model, embedding_revision, embedding_dim) "
@@ -154,8 +162,7 @@ class KnowledgeService:
 
     def ensure_index(self) -> str:
         """建 HNSW 索引（幂等）。定案要求先导数据后建索引，故在摄入结束时调用。"""
-        return call(
-            "store.vector.ensure_index",
+        return bus_store_vector_ensure_index(
             CHUNKS_TABLE,
             "embedding",
             distance="cosine",
@@ -196,7 +203,7 @@ class KnowledgeService:
         doc = load_document(path)
         source_path = str(path.resolve())
 
-        with call("store.connect") as conn, conn.transaction():
+        with bus_store_connect() as conn, conn.transaction():
             existing = conn.execute(
                 f"SELECT doc_id, content_hash FROM {DOCS_TABLE} "
                 "WHERE source_path = %s AND deleted_at IS NULL",
@@ -215,7 +222,7 @@ class KnowledgeService:
             if not chunks:
                 raise LoadError(f"没有切出任何块：{path.name}（正文过短或全为空行）")
 
-            vectors = call("store.embed", [c.embed_text for c in chunks])
+            vectors = bus_store_embed_run([c.embed_text for c in chunks])
             if len(vectors) != len(chunks):
                 raise KnowledgeError(
                     f"embedding 返回 {len(vectors)} 条，与块数 {len(chunks)} 不一致"
@@ -244,6 +251,7 @@ class KnowledgeService:
                     len(chunks),
                 ),
             ).fetchone()
+            assert row is not None
             doc_id = row[0]
 
             for chunk, vector in zip(chunks, vectors, strict=True):
@@ -345,14 +353,12 @@ class KnowledgeService:
             # 只读统计：**不调 ensure_schema()**——建表 / 建索引归启动步骤（knowledge.start），
             # 每个页面请求都跑一遍会让知识库页卡好几秒（实测 3.8s）。
             # 库没在跑时先零成本预检，避免白等连接池的 5 秒超时（页面从 5s 降到毫秒级）。
-            if not call("store.likely_running"):
+            if not bus_store_likely_running():
                 info["error"] = "数据库未运行：在项目目录执行 `aris db start` 后刷新本页"
                 return info
-            info["docs"] = int(
-                call("store.vector.count", DOCS_TABLE, where="deleted_at IS NULL") or 0
-            )
+            info["docs"] = int(bus_store_vector_count(DOCS_TABLE, where="deleted_at IS NULL") or 0)
             info["chunks"] = int(
-                call("store.vector.count", CHUNKS_TABLE, where="deleted_at IS NULL") or 0
+                bus_store_vector_count(CHUNKS_TABLE, where="deleted_at IS NULL") or 0
             )
         except Exception as exc:  # 状态查询不该因数据库未就绪而让页面 500  # noqa: BLE001
             logger.warning(f"知识库状态查询失败：{exc}")
@@ -365,7 +371,7 @@ class KnowledgeService:
 
     def list_sources(self) -> list[dict[str, Any]]:
         """列出所有活跃文档（新→旧）。"""
-        with call("store.connect") as conn:
+        with bus_store_connect() as conn:
             rows = conn.execute(
                 f"SELECT source_path, title, chunk_count, byte_size, ingested_at "
                 f"FROM {DOCS_TABLE} WHERE deleted_at IS NULL ORDER BY ingested_at DESC"
@@ -384,7 +390,7 @@ class KnowledgeService:
     def remove(self, source_path: str) -> dict[str, Any]:
         """软删一个文档及其全部块（可重新摄入恢复）。"""
         key = str(Path(source_path).expanduser().resolve())
-        with call("store.connect") as conn, conn.transaction():
+        with bus_store_connect() as conn, conn.transaction():
             row = conn.execute(
                 f"SELECT doc_id, chunk_count FROM {DOCS_TABLE} "
                 "WHERE source_path = %s AND deleted_at IS NULL",
@@ -416,9 +422,8 @@ class KnowledgeService:
             raise KnowledgeError("检索词不能为空")
 
         self.ensure_schema()
-        vector = call("store.embed", [query])[0]
-        rows = call(
-            "store.vector.search",
+        vector = bus_store_embed_run([query])[0]
+        rows = bus_store_vector_search(
             CHUNKS_TABLE,
             vector,
             limit=int(limit or self._config.top_k),
@@ -453,7 +458,7 @@ def current_identity() -> Any:
     """
     from ..infra.embedding_identity import ModelIdentity
 
-    info = call("inference.embed.identity") or {}
+    info = bus_inference_embed_identity() or {}
     if not info:
         raise KnowledgeError(
             "拿不到 embedding 模型身份：inference 模块未启用或没有可用的 embedding 模型"

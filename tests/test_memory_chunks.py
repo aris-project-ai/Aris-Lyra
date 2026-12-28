@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 from datetime import UTC, datetime, timedelta
 
+from aris.memory import chunks as chunks_mod
 from aris.memory.backends.base import ChunkRow
 from aris.memory.backends.lite import LiteBackend
 from aris.memory.chunks import chunk_segments, estimate_tokens, write_chunks
@@ -86,15 +87,18 @@ def test_full_backend_embeds_chunks(monkeypatch) -> None:
             saved.extend(chunks)
             return [c.chunk_id for c in chunks]
 
-    def fake_call(name, *args, **kwargs):
-        if name == "store.embed":
-            return [[0.5, 0.5] for _ in args[0]]
-        if name == "inference.embed.identity":
-            return {"model": "demo-embed"}
-        raise AssertionError(name)
+    def fake_embed(texts):
+        return [[0.5, 0.5] for _ in texts]
 
-    monkeypatch.setattr("aris.core.has_service", lambda name: True)
-    monkeypatch.setattr("aris.core.call", fake_call)
+    fake_embed.bound = True
+
+    def fake_identity():
+        return {"model": "demo-embed"}
+
+    fake_identity.bound = True
+
+    monkeypatch.setattr(chunks_mod, "bus_store_embed_run", fake_embed)
+    monkeypatch.setattr(chunks_mod, "bus_inference_embed_identity", fake_identity)
     write_chunks(FakeBackend(), "c1", _segments(3))
     assert saved and saved[0].embedding == (0.5, 0.5)
     assert saved[0].embedding_model == "demo-embed"

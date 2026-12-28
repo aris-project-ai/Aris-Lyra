@@ -21,7 +21,8 @@ import urllib.parse
 from bs4 import BeautifulSoup
 from loguru import logger
 
-from aris.core import call
+from aris.core.bus.behavior.mcp import call_tool as bus_behavior_mcp_call_tool
+from aris.core.bus.core.http import request as bus_core_http_request
 from aris.infra.settings import secret
 
 from .base import EngineFailure, Result, search_config
@@ -114,16 +115,14 @@ def bing_search(query: str, *, count: int, timeout: float) -> list[Result]:
     }
     encoded = urllib.parse.quote(query)
     search_url = f"https://www.bing.com/search?q={encoded}&form=QBRE"
-    call(
-        "http.request",
+    bus_core_http_request(
         "GET",
         "https://www.bing.com/",
         headers=headers,
         timeout=timeout,
         session="bing",
     )
-    resp = call(
-        "http.request",
+    resp = bus_core_http_request(
         "GET",
         search_url,
         headers=headers,
@@ -142,8 +141,10 @@ def bing_search(query: str, *, count: int, timeout: float) -> list[Result]:
         if a is None:
             continue
         title = a.get_text(" ", strip=True)
-        href = a.get("href", "")
-        url = _decode_bing_redirect(href) or href
+        href_raw = a.get("href", "")
+        if not isinstance(href_raw, str):
+            continue
+        url = _decode_bing_redirect(href_raw) or href_raw
         p = li.select_one("p")
         snippet = _clean_snippet(p.get_text(" ", strip=True)) if p else ""
         results.append(Result(url=url, title=title, content=snippet))
@@ -174,8 +175,7 @@ def tavily_compatible_search(
         payload = {"query": query}
     payload["max_results"] = count
     payload["include_answer"] = False
-    resp = call(
-        "http.request",
+    resp = bus_core_http_request(
         "POST",
         url,
         headers=headers,
@@ -215,8 +215,7 @@ def mcp_search(engine: SearchEngine, query: str, *, count: int, timeout: float) 
     """
     provider = engine.id
     try:
-        text: object = call(
-            "mcp.call_tool",
+        text: object = bus_behavior_mcp_call_tool(
             engine.server,
             engine.tool,
             {"query": query, "numResults": count},

@@ -19,6 +19,9 @@ from typing import Any
 
 from loguru import logger
 
+from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
+from aris.core.bus.store import connect as bus_store_connect
+
 from ..migrations import MigrationContext
 from . import upgrade
 from .layout import schema_name, sqlite_path
@@ -43,11 +46,10 @@ def _normalize_backend(value: str) -> str:
 
 def _embedding_identity() -> dict[str, Any]:
     """当前 embedding 模型身份；没装配 inference 时明确报错（不猜维度）。"""
-    from ...core import call, has_service
 
-    if not has_service("inference.embed.identity"):
+    if not bus_inference_embed_identity.bound:
         raise RuntimeError("无法确定 embedding 模型身份：inference 模块未装配")
-    identity = call("inference.embed.identity") or {}
+    identity = bus_inference_embed_identity() or {}
     if int(identity.get("dimension") or 0) <= 0:
         raise RuntimeError("embedding 模型没有可用维度")
     return identity
@@ -130,9 +132,7 @@ def create_library(name: str, backend: str = "memory-lite", *, conn: Any = None)
 def create_library_service(name: str, backend: str = "memory-lite") -> dict[str, Any]:
     """总线服务 `memory.libraries.create`：full 时自己借连接，lite 不碰 PG。"""
     if _normalize_backend(backend) == BACKEND_FULL:
-        from ...core import call
-
-        with call("store.connect") as conn:
+        with bus_store_connect() as conn:
             return create_library(name, backend, conn=conn)
     return create_library(name, backend)
 

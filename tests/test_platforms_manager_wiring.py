@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import aris.core.bus as bus
+from aris.core.bus.chat import submit as bus_chat_submit
 from aris.platforms.aliases import AliasBook, RuntimeChat
 from aris.platforms.config import ChatOverride, MatrixAccount, PlatformsConfig
 from aris.platforms.manager import PlatformsManager
@@ -79,25 +79,21 @@ def test_deliver_exception_is_contained(monkeypatch: pytest.MonkeyPatch) -> None
     manager._on_inbound(_inbound())  # 不抛异常即为通过
 
 
-def test_inbound_reaches_chat_submit(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_inbound_reaches_chat_submit() -> None:
     """正常入站应真的走到 chat.submit（断言没有消息被吞）。"""
     submitted: list = []
 
-    def fake_call(name: str, *args, **kwargs):
-        if name == "chat.submit":
-            submitted.append(args[0])
-            return SimpleNamespace(accepted=True, reason="", batch_id="b1")
-        return None
+    def fake_submit(message):
+        submitted.append(message)
+        return SimpleNamespace(accepted=True, reason="", batch_id="b1")
 
-    monkeypatch.setattr(bus, "call", fake_call)
-    monkeypatch.setattr(bus, "has_service", lambda name: name in ("chat.submit", "chat.control"))
+    with bus_chat_submit.override(fake_submit):
+        manager = PlatformsManager()
+        manager._accounts["main"] = _account()
+        manager._config = PlatformsConfig(accounts=[], chats=[])
+        manager._book = AliasBook(platform_label="Matrix")
 
-    manager = PlatformsManager()
-    manager._accounts["main"] = _account()
-    manager._config = PlatformsConfig(accounts=[], chats=[])
-    manager._book = AliasBook(platform_label="Matrix")
-
-    manager._on_inbound(_inbound())
+        manager._on_inbound(_inbound())
     assert len(submitted) == 1, "入站没有被投递到 chat.submit"
     assert submitted[0].cid == "cid1"
 

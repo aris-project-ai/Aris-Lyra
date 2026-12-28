@@ -187,7 +187,7 @@ def test_probe_db_allows_auto_init(monkeypatch) -> None:
 
     monkeypatch.setattr(
         steps,
-        "call",
+        "bus_store_db_status",
         lambda *a, **k: {"installed": False, "running": False, "port": 55432},
     )
     assert "自动获取" in steps._probe_db(True)

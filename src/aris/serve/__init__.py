@@ -25,8 +25,8 @@ from loguru import logger
 
 from .. import __version__
 from ..behavior.runtime import get_runtime
-from ..core import provide, services
-from ..core.bus import call, set_assembled
+from ..core.bus import reset, services, set_assembled
+from ..core.registration import register_core_services
 from ..infra.modules import ModulesState, load_modules, resolve_modules
 from ..infra.settings import get_settings
 from .conf import ServeConfig, get_serve_config
@@ -68,6 +68,9 @@ def assemble() -> None:
 
     from ..infra import paths
 
+    # 一次完整装配：清空上一轮绑定、订阅与装配集合，避免重复装配累积
+    reset()
+
     # 首次运行播种 data/config/：必须早于各模块 import（模块级 load_config 在 import 时读配置）
     seeded = paths.seed_config()
     if seeded:
@@ -88,6 +91,8 @@ def assemble() -> None:
     from aris.core.llm import fetch as _fetch  # noqa: F401  —— llm.fetch.* / llm.missing.*
     from aris.core.llm import manage as _manage  # noqa: F401  —— llm.providers.*
 
+    register_core_services()
+
     for module_name, import_path in state.import_paths():
         module = importlib.import_module(import_path)
         # 可关模块的 provide() / 迁移登记收在模块级 register()（AGENTS §6）
@@ -99,9 +104,10 @@ def assemble() -> None:
     # 重启编排（S8 T3）：webui 经 call("system.restart") 触发，不 import serve。
     # 必须先于 behavior 运行时注册：下面装配失败会提前返回，而那种降级下 WebUI
     # 仍要能起来——重启入口不能跟着一起缺。
+    from ..core.bus.system import restart as system_restart_contract
     from .restart import request_restart
 
-    provide("system.restart", request_restart)
+    system_restart_contract.bind(request_restart)
 
     if state.enabled.get("behavior"):
         try:
@@ -199,12 +205,17 @@ def _teardown_steps(steps: list[ServeStep], config: ServeConfig) -> int:
             return 130
         except Exception as exc:  # noqa: BLE001 —— 单个 stop 失败不连坐
             logger.warning(f"收尾 {step.label} 失败：{exc}")
-    # chat.drain / platforms.stop 由对应模块提供，未装配时 call 返回 None（三态降级）
-    for service in ("platforms.stop", "chat.drain"):
+    # 未装配（模块关闭）时契约未绑定，跳过即可；已绑定则调用并记录失败
+    from ..core.bus.chat import drain as chat_drain_contract
+    from ..core.bus.platforms import stop as platforms_stop_contract
+
+    for contract in (platforms_stop_contract, chat_drain_contract):
+        if not contract.bound:
+            continue
         try:
-            call(service)
+            contract()
         except Exception as exc:  # noqa: BLE001
-            logger.warning(f"收尾 {service} 失败：{exc}")
+            logger.warning(f"收尾 {contract.path} 失败：{exc}")
     if not config.stop_db_on_exit:
         logger.info("按配置保留数据库运行（stop_db_on_exit = false）")
     return exit_code
@@ -302,7 +313,8 @@ def serve(
         logger.info(f"dry-run 结束：探针通过 {passed} 项、失败 {failed} 项；未启动任何东西")
         return 1 if (failed_fatal or failed_required) else 0
 
-    logger.info(f"总线服务已注册 {len(services())} 个 · Ctrl-C 停止")
+    bound = sum(1 for info in services() if info.bound)
+    logger.info(f"总线服务已绑定 {bound} 个 · Ctrl-C 停止")
     exit_code = 1 if (failed_fatal or failed_required) else 0
     if failed_fatal:
         # fatal 已经中止了后续步骤，不必再拉起常驻步骤

@@ -21,6 +21,8 @@ from typing import Any
 
 from loguru import logger
 
+from aris.core.bus.character import list as bus_character_list
+
 from ..migrations import MigrationContext
 from . import upgrade
 from .discovery import discover
@@ -35,11 +37,10 @@ def library_id_for(cid: str) -> str | None:
 
     没有绑定 = `uninitialized`（不是错误）。角色模块缺席时返回 None。
     """
-    from ...core import call, has_service
 
-    if not has_service("character.list"):
+    if not bus_character_list.bound:
         return None
-    for role in call("character.list") or []:
+    for role in bus_character_list() or []:
         role_cid = role.get("cid") if isinstance(role, dict) else getattr(role, "cid", None)
         if role_cid != cid:
             continue

@@ -87,6 +87,7 @@ def test_session_instances_are_per_cid(monkeypatch) -> None:
             self.cid = cid
 
     monkeypatch.setattr(session_mod, "ChatSession", FakeSession)
+    monkeypatch.setattr(submit_mod, "ChatSession", FakeSession)
     submit_mod._sessions.clear()
     try:
         first = submit_mod._session_for("c1")

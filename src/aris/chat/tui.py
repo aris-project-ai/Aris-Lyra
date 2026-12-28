@@ -136,7 +136,7 @@ class ChatTUI:
         self._tool_name = ""
         self._append_output(t("cli.chat.tui_start") + "\n")
 
-        self.app = Application(
+        self.app: Application[None] = Application(
             layout=Layout(HSplit([self.output_area, self.input_area])),
             key_bindings=merge_key_bindings([load_key_bindings(), self._build_key_bindings()]),
             full_screen=True,
@@ -202,13 +202,13 @@ class ChatTUI:
         kb = KeyBindings()
 
         @kb.add("c-c")
-        def _exit(_event) -> None:
+        def _exit(_event: KeyPressEvent) -> None:
             self.app.exit()
 
         # Enter 发送（默认多行模式下 Enter 是换行，需覆盖为发送）
         # ~in_paste_mode：粘贴多行文本时让默认绑定把换行当文本插入，不误发送
         @kb.add("enter", filter=~in_paste_mode)
-        def _send(_event) -> None:
+        def _send(_event: KeyPressEvent) -> None:
             _event.current_buffer.validate_and_handle()
 
         # Shift+Enter 换行：两种终端序列都绑定，互不冲突
@@ -217,16 +217,16 @@ class ChatTUI:
         # 不支持 CSI-u / SS3 的终端该键与 Enter 无法区分（Alt+Enter 兜底）
         @kb.add("escape", "[", "1", "3", ";", "2", "u")
         @kb.add("escape", "O", "M")
-        def _shift_enter(event) -> None:
+        def _shift_enter(event: KeyPressEvent) -> None:
             event.current_buffer.insert_text("\n")
 
         # Alt+Enter 换行：CSI-u 不支持时的兜底
         @kb.add("escape", "c-m")
-        def _alt_enter(event) -> None:
+        def _alt_enter(event: KeyPressEvent) -> None:
             event.current_buffer.insert_text("\n")
 
         @kb.add("escape")
-        def _esc(_event) -> None:
+        def _esc(_event: KeyPressEvent) -> None:
             if not self._generating:
                 return
             now = time.monotonic()
