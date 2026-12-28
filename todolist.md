@@ -6,8 +6,8 @@
 
 - [x] **开工前 1：重评 v1 施工顺序**——**现有 S1–S14 单向门优先顺序合理，不改**（主要目标防返工；其他优先级较低；`docs/process/v1.0.0-plan.md` §5 + §5.2.1 + §5.3 + `Sx` 出口已对）；
   **不新增批次、不另开第二遍**；**每批出口见 `docs/process/v1.0.0-plan.md` §5.1 + 对应 `Sx`**；**填缝 `§5.2`**；**`§5.3` 顺序禁令**；
-  **必做**=Sx 出口 + `check.sh` + `serve` 实跑 + `MEMORY`/`docs` 同步 + `CLI≥前端`；**可砍**=仅 `S12`/填缝可插空 + v1.x，**v1.0 必做不砍**；
-  **开工前 spike**=只 `S5 local decision 绑定` + `S10 local/memory binding` + `S13 MyGO API`（其余不加 spike）；
+  **必做**=Sx 出口 + `check.sh` + `serve` 实跑 + `MEMORY`/`docs` 同步 + `CLI≥前端`；**可砍**=仅填缝可插空 + v1.x，**v1.0 必做不砍**；
+  **开工前 spike**=只 `S5 local decision 绑定` + `S10 local/memory binding`（其余不加 spike）；
   **结果不改 §5 顺序，无需重写 `v1.0.0-plan.md` §5**。
 - [x] **开工前 2：文档当前切面化**——全仓现行文档只保留当前有效结论（现在是什么、决定了什么、还没定什么），删除被覆盖的旧结论、重复叙事与过期版本 / 日期 / 批次口径；历史过程进 `docs/archive/`，不留在现行文档。范围含 `AGENTS.md`、`docs/forAiDoc/`、`docs/process/`、`PROGRESS.md`、`todolist.md` 与人类文档；`README.md` / `Aris-Lyra.md` 改前单独确认；**`MEMORY.md` 当次已授权可改、功能不变（授权仅限这次切面化，平时改前仍需开发者批准）**；`docs/archive/`、`changelogs/` 与 `CHANGELOG.md` 历史段不动。验收：同一事实只剩一处、无互相矛盾的版本 / 批次 / 状态、链接与命令可用、每份文档头部状态与代码入口准确。**开发者口头解释的原因/取舍也必须当场写进对应文档，不只留在对话；`S14` `CONTRIBUTING/SECURITY` `S14` 原因、`SERVE` `S14`、menu、no-increment、`MEMORY allowed`、`API-CALL`、`S13 Python`、`raw` 等不能只解释不落地；再次出现同样歧义视为文档整顿未完成。**
 
@@ -20,10 +20,11 @@
 - [ ] WebUI 关于页（功能与彩蛋表已定，见 `docs/process/v1.0.0-plan.md` §4.23；布局等开发者画图）
 - [ ] 重做横幅图片（开发者本人制作，`assets/banner.png` 与 `src/aris/webui/static/banner.png` 同步替换）：当前图上仍是 `Aris Project`，需改为 `Aris Lyra`
 - [x] 宣布项目公开
-- [ ] 基于MyGO框架的GUI
-- [ ] 对于发行版进行软件包打包（GUI 之后；v1：进源只走 AUR 的 `aris-lyra`，deb 与 Gentoo ebuild 只挂 Release / 本地 overlay）
-- [ ] .desktop文件（同样在GUI之后）
-- [ ] Live2D 支持（v1 不做，GUI 之后）
+- [ ] 类型化总线迁移（MMCB；S10.5：服务契约化、事件、全仓 mypy、MCP 并入 behavior、`inference.chat` 补全；施工见 `docs/process/v1/S10.5-mmcb.md`）
+- [ ] 微信 ClawBot 消息平台（`weixin_clawbot`；S10.5：个人微信单聊、本人扫码绑定、核心文本链路；未完成项见 `docs/forAiDoc/WEIXIN-CLAWBOT.md` §6）
+  - **未完成（S10.5 不做）**：图片 / 视频 / 文件收发、语音文件 / 语音发送、引用回复、typing 指示、群聊、绑定他人 / 实名授权、富媒体消息、无 `context_token` 的主动推送等。
+- [ ] 对于发行版进行软件包打包（v1：进源只走 AUR 的 `aris-lyra`，deb 与 Gentoo ebuild 只挂 Release / 本地 overlay）
+- [ ] Live2D 支持（v1 不做，v1.x）
 - [x] 记忆系统和角色系统
 - [x] 迁移config至data
 - [x] 全新的备份系统
@@ -91,7 +92,7 @@
 - [ ] 从zip导入skills
 - [x] 切换项目许可证为AGPL
 - [x] 增加只在develop发布的alpha-渠道
-- [ ] 彩蛋（外链表形态已定，见 `docs/process/v1.0.0-plan.md` §4.23；S14）
+- [ ] 彩蛋（外链表形态已定，见 `docs/process/v1.0.0-plan.md` §4.23；S12）
 - [x] 模块开关&工具开关（模块开关随 v0.4.4 落地；工具开关 S1 T3，`tools.toml` 的 `[disabled].tools`）
 - [x] 取消models.dev获取元信息，直接从提供商获取（S7：`aris llm fetch` 只问提供商，`models.dev` 依赖已删）
 - [x] 将项目对外名定为 Aris Lyra（与 Project AIRI 作出区别），并将项目移入 Github 组织
@@ -106,7 +107,7 @@
 
 ### 两阶段
 - **阶段一 beta-v0.4.3 → 正式 v0.4.4（地基版）**：路径与配置收口、CLI 事实入口、模块开关、退休机制退役、工程小件。不承诺旧数据 / 旧配置兼容。
-- **阶段二 alpha-v0.4.6 → 正式 v1.0.0**：项目标准化、备份系统、WebUI 重整与设置页、统一连接路径、LLM 提供商重构、memory / 角色、打包与 GUI、公开。
+- **阶段二 alpha-v0.4.6 → 正式 v1.0.0**：项目标准化、备份系统、WebUI 重整与设置页、统一连接路径、LLM 提供商重构、memory / 角色、打包与分发、公开。
 
 > 阶段一（v0.4.4）已完成；阶段二进行中，施工入口见 `docs/process/v1.0.0-plan.md` 与 `docs/process/v1/`。
 
@@ -128,12 +129,12 @@
 - 图标、CI、项目标准化、彩蛋、备份、公开：v1.0 或之后。
 
 ### 仓库形态（2026-10-29 定）
-- **单仓多构建单元**：`src/aris/` 后端；`gui/` 桌面 / 前端（独立 `package.json` 与 lock）；`docs/` 文档站（VitePress，独立 lock）；`packaging/` 发行配方。GUI、文档站都不拆仓库。
-- **构建隔离**：普通 `uv sync` 不装 Node、不构建 GUI；仅发版时设 `ARIS_BUILD_GUI=1`，通过构建钩子把 `gui/dist` 打进发行物（参照 AstrBot 的 dashboard）。
-- **发行包**：包名 `aris-lyra`，两个命令 `arisl`（后端）/ `arisl-gui`（桌面壳，依赖后端）；
+- **单仓多构建单元**：`src/aris/` 后端；`webui/` 前端工具链（UnoCSS + Alpine.js，产物入库）；`docs/` 文档站（VitePress，独立 lock）；`packaging/` 发行配方。文档站不拆仓库；桌面 GUI 不在本仓（独立项目 / 外部客户端）。
+- **构建隔离**：普通 `uv sync` 不装 Node、不构建前端；WebUI 产物已随仓库提交（`scripts/build-web.sh` 可重建）。
+- **发行包**：包名 `aris-lyra`，单命令 `arisl`（启动器）；
   `arisl` 入口显式注入 `ARIS_DATA_DIR`。同仓、同 CI、共用 `__version__`。
   安装布局与首启流程见 `v1.0.0-plan.md` §4.15 与 `docs/process/v1/S13-packaging.md`。
-- **何时升级 workspace**：GUI 拆成多个 JS 包、或后端确需拆 `core` / `store` 时，改用 uv workspace / pnpm workspace，仍是单仓，不拆多仓。
+- **何时升级 workspace**：后端确需拆 `core` / `store` 等多包时，改用 uv workspace / pnpm workspace，仍是单仓，不拆多仓。
 - **仓库体积**：大资产（图标源文件、宣传视频、截图）走 release 附件，不进 git；`docs/archive` 按计划取消跟踪。
 
 ### 安装态数据目录（2026-11-06 定）
@@ -177,7 +178,7 @@
 ### D. CI/CD（v1 期间）
 - [x] CI：PR 与 develop / main 推送跑 ruff / mypy / pytest；发版 PR 加真库 + embedding；alpha tag 跑 smoke（v0.4.5）
 - [x] 0.4.5.1：修 `check` 的 PG 探针假失败；`integration` 用 `ARIS_PG_SOURCE=project` 强制便携 PG
-- [ ] 打包（wheel + 可选 GUI）后加构建 / release 产物步骤
+- [ ] 打包（后端 + WebUI）后加构建 / release 产物步骤
 - [ ] CD：tag 触发构建与发布（等发行包形态稳定）
 
 ### E. i18n（v1 期间）
@@ -221,7 +222,7 @@
    音频独立 TTS 队列 + 全局混音，**默认允许重叠、不 ducking**；角色间对话互相注入发言；
    每角色可绑自己的 LLM 提供商 / 模型。详见 `docs/process/v1.0.0-plan.md` §4.8。
    （会话 / 队列 / 记忆隔离已随 S10 落地；音频混音随 v1.x 语音批次）
-5. **Live2D**：远景，已有条目（v1 不做，GUI 之后）。
+5. **Live2D**：远景，已有条目（v1 不做，v1.x）。
 6. **[x] core 模块大优化（S7 已落地）**：范围：LLM 引擎拆分、工具循环可控性（可中断 / 统一超时 /
    错误归一）、工具循环并行调用；fallback 最终口径另记（第 15 条）。见 `v1.0.0-plan.md` §3.9。
 7. **[x] `cli.py` 拆分（2026-11-28 已定：独立顶层包 `aris/cli/`）**：**v1 做**，S1 后填缝（S7 填缝已落地）；**不放 `core/`、不做可开关 CMCB 模块**；
@@ -230,7 +231,7 @@
     分组按 `cli.py` 现有 1302 行 57 `_cmd_*`：info(含 version/doctor/services) / config / modules / serve / db / store /
     llm / chat / knowledge / character / memory / platforms / tools / inference / autorun / search / logs / components / status；
     **`--version` 从 `src/aris/__init__.py.__version__` 取（唯一源，不抄第二处）**，**`--help` / `-h` 走 argparse 原生**；
-    `aris = "aris.cli:main"` 不变；`arisl` / `arisl-gui` 双名不动；**纯搬运不改行为单独提交**；
+    `aris = "aris.cli:main"` 不变；`arisl` 命名不动；**纯搬运不改行为单独提交**；
     验收 = `bash scripts/check.sh` + `aris --help` 不变 + `aris services list` 不变；
     **WEBUI「不拆CLI→共享底层」与 prep CLI 拆分消歧**（§全面消除歧义）。
 8. **arisdk**：**v1.x**。思路参考 neuro-sdk：WebSocket + 类型化 action 协议（Context / Registered actions /
@@ -242,9 +243,9 @@
    不依赖决策模型开启。
 10. **日常 ftf 对话**：**v1.x**。参考 AstrBot 插件或 AIRI 的做法；与语音链路耦合。
 11. **游戏接入**：**v1.x 以后**。可参考 neuro-sdk 的类型化 action 协议。
-12. **知识库（S12）**：按库配置 v1 **不做**，全局一套（`meta` 空着）；上传任务保持内存态，
+12. **知识库（S11）**：按库配置 v1 **不做**，全局一套（`meta` 空着）；上传任务保持内存态，
     补 `content_hash` 全局去重（不同文件名同内容直接 skipped）。
-13. **skills 导入（S12）**：同名拒绝、要更新先删；体积上限做成 `skills.toml [import]` 配置项
+13. **skills 导入（S11）**：同名拒绝、要更新先删；体积上限做成 `skills.toml [import]` 配置项
     （默认 10 MB / 500 条 / 2 MB，按解压后算）；导入 / 删除后标 `prompt_dirty`、下一轮重建
     system prompt；**不做**技能级开关。
 14. **[x] 会话生命周期（S6 已落地）**：`/#new` = 上下文到阈值时的行为（事件总结 + compact 两次调用），
@@ -253,10 +254,10 @@
 15. **[x] fallback 最终口径**：**已定（2026-11-08），S7 已落地**——默认模型必配；出错先发 `llm_error_message`
     占位 → 同模型同提供方重试一次 → 全局一条 `fallback_models` 链逐个尝试 → 全失败 / 无链就停在
     占位等下一次请求；不粘滞、不竞速、已输出内容后不切换。删除「同模型换提供方」与每模型自带链。
-16. **mypy 范围**：v1 维持 `core` + `store`；扩不扩按长期收益评估，v1.x 再定。
+16. **mypy 范围**：v1 全仓 `src/aris`（S10.5 扩围，见 `docs/process/v1/S10.5-mmcb.md`）。
 17. **tests 分组**：按模块分 `tests/<module>/`，`tests/support/` 留共享 mock，跨模块用例放
     `tests/integration/`；S14 前完成。
-18. **GUI 深链**：v1 **不做**（`.desktop` 不注册 handler）；将来若做，scheme 用 `aris-lyra://`。
+18. **GUI**：已移出本体（独立项目 / 外部客户端），不在本仓 v1 范围。
     托盘 / 通知 / 自动更新 / 全局快捷键 v1.x。
 19. **`except Exception`**：继续用 ruff BLE001，降级日志固定带异常类型与上下文，不加自定义 lint。
 20. **CONTRIBUTING / SECURITY**：`S14`，见 `todolist.md` `#51`；**时机 `S14`，正文程度 `S14` 再定；现在不知道怎么写，S14 根据 v1 实际开发 + 其他项目写；不阻塞 `S1`**。
@@ -298,7 +299,7 @@
     方形应用图标与 favicon 需要另做紧凑标记（单字母 `A` / 红米分色方块，由开发者设计）。
     - 母版**暂时留在仓库根目录**，不改名、不挪位置；
     - **不做 README 头图**：头图要长方形、更简约，另做一张；
-    - **favicon + 应用图标集**（`icon-{16..512}.png` / `favicon.ico` / `.desktop` 的 `Icon=`）随 S13
+    - **favicon + WebUI 图标集**（`icon-{16..512}.png` / `favicon.ico`）随 S13
       品牌资源同批做；派生图平铺进 `src/aris/webui/static/`，避免改 `pyproject.toml` 的 package-data。
 30. **[v1.x 音频] 双工会话（2026-11-16 范围变更；2026-11-26 移出 v1.0）**：**双工会话形态进 v1.x**——
     输出流式期间新输入可立即进模型并影响本轮输出；与半双工并存，**共享内核、只换调度层**。
@@ -441,8 +442,7 @@
 ## 2026-11-17 新记：项目定义与待议
 
 48. **[x] 项目定义用词（2026-11-17 定）**：把「赛博生命体」中的「体」去掉，统一为「**赛博生命**」。
-    只改定义处（`AGENTS.md` §3、`docs/forAiDoc/Aris-Lyra.md`）；代码内 prompt / API 示例 /
-    `.desktop` 文案**保留旧词**，不改。
+    只改定义处（`AGENTS.md` §3、`docs/forAiDoc/Aris-Lyra.md`）；代码内 prompt / API 示例**保留旧词**，不改。
 49. **开发代号（已定，2026-11-17）**：v1 整个开发周期（v0.4.6 起、v2.0 之前）= **跨越（Cross）**；
     **v1.0.0 本身就叫「跨越」**，不另起中版本代号。中版本代号从 **v1.1** 起，**各自版本开发周期开始时再议**、
     不提前预留名单。改 `AGENTS.md` §9 与 `docs/process/v1.0.0-plan.md` 头部。
@@ -499,7 +499,7 @@
 56. **[x] import 检测扩大到整个项目（2026-11-28 已落地）**：新增 `tests/test_import_boundaries.py`（AST 扫绝对 + 相对 import），
     **禁止跨业务模块直接 import**；放行 `core` / `infra` / 组装根 `cli` / `serve` / **迁移登记**（`knowledge`/`memory`→`store`）
     / **运行时依赖注入**（`chat → behavior`）；**`serve` 只有 `cli` 入口与测试可 import**；
-    **不扩 mypy**；`scripts/check.sh` 的 `pytest` 已包含（376 passed）。
+    `scripts/check.sh` 的 `pytest` 已包含（376 passed）。
 57. **发版流程改革已定（2026-11-27）**，流程见 `docs/dev-flow.md` §6 与 `AGENTS.md` §8/§9：
     交付流程 = **提交版本发布 PR → 合并 → 提交 `main`→`develop` 合并回 PR → 合并 → 同步回 fork 仓库 → `git pull upstream`（或 `git pull`）→ push**；
     **人工润色 CHANGELOG** 固定一步；**不加** prepare workflow / release-gate / build-before-tag / dry-run workflow / nightly / 第三方 / 签名分离 / 双语 / 日历版本；

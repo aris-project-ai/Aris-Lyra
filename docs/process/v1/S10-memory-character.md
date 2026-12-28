@@ -20,7 +20,7 @@
 | 2 | 逐库迁移执行器 | **memory 自带**，不进全局 `store_schema_migrations`（见 §3） |
 | 3 | 旧 `character.toml` 迁移 | **不做**。v1.0.0 之前不保证可迁移性与兼容性 |
 | 4 | `<data>/memory/` 要不要进清单 | **不动清单**。备份是黑名单口径（排除可重建项），记忆天然在包内 |
-| 5 | §4.26 历史界面放哪批 | **S10 做**（不推 S11） |
+| 5 | §4.26 历史界面放哪批 | **S10 做**（不推后续批次） |
 | 6 | memory-lite 是否本批做 | **做**（与 full 同批，表结构一起定） |
 | 7 | 换 embedding 影子表重建（§12.1） | **做** |
 | 8 | 删 `behavior/skills/note/` | **删源码，不碰用户 `<data>/skills/`** |
@@ -74,7 +74,7 @@
 ### 4.2 本批不做
 
 - 头像（v1.x）、示例对话 few-shot（v1.x）、`aris memory` 的跨会话检索（v1.x）。
-- 决策模型门控、autorun、WebChat 渲染（S11）。
+- 决策模型门控、autorun（S11）、WebChat 渲染（S12）。
 - 语音 / 双工（v1.0 不做）。
 - 插件接口（v1.1）：插件不能读写记忆库。
 - 记忆强度预设（「轻 / 标准 / 深」）——**一律扁平键**，不造预设层。
@@ -246,7 +246,7 @@ mem_abc123.memory_entries -> VectorError          ❌
 - **lite 也要有图与事实层**：三张表都建都维护，只砍递归 CTE。
 - **不加锁**：每 cid 一条串行队列（多角色可并行，同一角色内严格串行）；两周记与随机回忆共用轮末窗口，两周记优先。
 - **降级必须记日志**：取数失败跳过注入继续聊，绝不阻断对话。
-- **不要提前做 S11**：决策门控、autorun、WebChat 渲染不在本批。
+- **不要提前做 S11 / S12**：决策门控、autorun（S11）、WebChat 渲染（S12）不在本批。
 - **SQLite 与 psycopg 的接口差异必须逐项处理，不能共用一套写法**（2026-12-08 踩过三次）：
   DDL 类型（SQLite 不认 `uuid` / `timestamptz` / `now()`，时间一律 ISO8601 TEXT 由应用层写）、
   游标（`with conn.cursor()` 在 sqlite3 上抛 `TypeError`）、事务（sqlite3 连接没有 `transaction()`）。

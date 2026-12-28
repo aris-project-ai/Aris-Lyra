@@ -9,14 +9,14 @@
 
 把旧 htmx + UnoCSS runtime 的后台换成 **Jinja SSR + UnoCSS + Alpine** 的同一外壳（样式层在 `S5.5` 一次性换成 UnoCSS，见 `S5.5-webui-unocss.md`）：
 Dashboard / WebChat 两个视图、三段式侧栏（全宽 / 图标轨 / 手机抽屉）、深浅色 + 强调色切换，
-**产物提交入库**，不装 Node 也能跑。这一批只做壳 + 管线 + 原语，不做设置页全量（S8）、不做消息渲染（S11）。
+**产物提交入库**，不装 Node 也能跑。这一批只做壳 + 管线 + 原语，不做设置页全量（S8）、不做消息渲染（S12）。
 
 ## 2. 已定决策（2026-11-30）
 
 | 决策 | 结论 |
 |---|---|
 | Alpine.js 何时引入 | **S2 就打包进产物**（vendored `static/alpine.js`），只用于导航折叠与抽屉 |
-| 旧页面处理 | **全部保留、路由不变**，只换外壳与样式（工具类映射到 CSS 变量 token）；内容重写在 S6–S11 |
+| 旧页面处理 | **全部保留、路由不变**，只换外壳与样式（工具类映射到 CSS 变量 token）；内容重写在 S6–S12 |
 | 深浅色 | **做切换入口**（跟随系统 / 浅色 / 深色），偏好存 `<data>/state/ui.json` |
 | CI 产物校验 | **S13 CD 时加**；S2 只提供 `scripts/build-web.sh`，此约定记在本文件防忘 |
 | 前端源码位置 | 仓库根 `webui/`（Node 工具链只在这里，Python 包与 wheel 不带） |
@@ -40,7 +40,7 @@ src/aris/webui/
 ├── templates/
 │   ├── base.html               # 三段式外壳 + Dashboard|Chat + 折叠/抽屉
 │   ├── login.html + login_base.html
-│   ├── chat.html              # WebChat 空壳（S11 填渲染）
+│   ├── chat.html              # WebChat 空壳（S12 填渲染）
 │   ├── about.html
 │   ├── _shell/_nav.html        # 侧栏（品牌 / 分段 / 导航 / 底部）
 │   ├── _shell/_chat_sidebar.html
@@ -87,7 +87,7 @@ scripts/build-web.sh            # pnpm install（必要时）+ unocss + vendor a
 ## 6. 后续（不在 S2）
 
 - S8：设置页全量（消费 `config.items`，分类 / section / 条件显隐 / 搜索 / 保存条）。
-- S11：WebChat 消息流、`Do something`、`QueueDock`、模型 / 思考浮层。
+- S12：WebChat 消息流、`Do something`、`QueueDock`、模型 / 思考浮层。
 - S13：CI 重跑构建校验产物一致。
 
 ## 契约正文·外壳与 Dashboard（自 `v1.0.0-plan.md` §4.1 搬入，一字未改）
@@ -97,8 +97,7 @@ scripts/build-web.sh            # pnpm install（必要时）+ unocss + vendor a
   **图里没画到的细节看已定契约；可以口述，不需要补图；不自行延伸；菜单结构见 `todolist` #11**。
 - 拆成 **Dashboard**（运维后台）与 **WebChat**（对话界面）两部分；TUI 仍只作开发调试。
 - **深浅色（2026-11-01 定）**：样式层必须同时具备浅色 / 深色两套 token，跟随系统
-  （`prefers-color-scheme`），并同步给原生窗口底色（避免启动白闪）；浏览器与桌面 GUI
-  （MyGO 的 system webview：WKWebView / WebView2 / WebKitGTK）共用同一套样式。
+  （`prefers-color-scheme`）。
   **界面上的深浅切换入口 v1 暂时不做**（先跟随系统），后续版本再补。
 - **"换肤式"整体风格主题 v1 不做**：所谓「主题切换」指整套外形风格切换（橘色主题、终端风主题那种），
   不是深浅色——深浅色保留，换肤以后再说。
@@ -123,9 +122,7 @@ scripts/build-web.sh            # pnpm install（必要时）+ unocss + vendor a
     运行时由 JS 添加的类必须进 safelist；CSS 不 minify、头部写构建来源与版本，便于 diff 审阅；
     `.gitattributes` 标记为 generated，避免污染语言统计；
   - 文档站以后同样用 pnpm，纳入同一个 workspace（`docs/`），别各建一套；
-  - GUI（MyGO webview）**复用同一套前端产物**，只做壳（标题栏、拖拽区、无地址栏假设），
-    这样 WebUI 与 GUI 一起开发，不再两套样式。
-- **CLI ≥ 前端（2026-11-01 定，含归属）**：**前端只有 WebUI / GUI / 未来手机端**；
+- **CLI ≥ 前端（2026-11-01 定，含归属）**：**本体内置前端只有 WebUI**（外部客户端不属本体）；
   **CLI 属于后端**（和 `serve` 同一侧，直接读 `<data>/`、直接调模块），所以"CLI 能力 ≥ 前端"是架构必然，
   不是口号。日常操作以前端为主，CLI 用于诊断、脚本化与救援。
 - **布局（2026-11-01 定，开发者草图）**：三段式响应式，不引入 SPA。

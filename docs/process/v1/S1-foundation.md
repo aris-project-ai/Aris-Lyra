@@ -174,7 +174,7 @@ class SearchConfig:
 > 随对应批次加入（落地即补进 `CONFIG_MODULES` 与本表），**不提前建空 config 类**。已提前定型、
 > 但要等后续批次落地的键：`providers.toml` 顶层 `default_model` / `fallback_models`（S7，结构化、
 > 不进通用设置页）、`memory.toml [retrieval]` 等数值键（S10，标 `advanced`，设置页开「高级记忆参数」
-> 才渲染）、`skills.toml [import]`（S12）、`tools.toml [disabled]`（S1 T3，结构化、不进通用设置页）。
+> 才渲染）、`skills.toml [import]`（S11）、`tools.toml [disabled]`（S1 T3，结构化、不进通用设置页）。
 > `webui.show_audit` 属 S1，见下文。
 
 **生效方式**：S1 没有任何模块提供 `reload()`，`apply` 一律 `restart`，不标 `hot`。
@@ -386,7 +386,7 @@ S1 不碰这块。
 
 - **独立顶层包 `src/aris/cli/`**，**不放 `src/aris/core/`**，**不做 `modules.toml` 可开关 CMCB 模块**。CLI 是**组装根 / 入口**，**不走总线**（`CLI 组装根` 不走 CMCB）。
 - `aris = "aris.cli:main"` **不变**（`cli/__init__.py` 导出 `main`）；`src/aris/cli.py`→`src/aris/cli/`。
-- **`arisl` / `arisl-gui` 双名不动**（`AGENTS` §8 + `S13`）；**`aris` 已被 GNU Aris 占用**；`arisl`=`aris`+`project`；**包安装 `arisl` + `arisl-gui`，源码 `aris`**；`arisl` 只是壳→uv→exec `aris`；不另起缩写。
+- **`arisl` 命名不动**（`AGENTS` §8 + `S13`）；**`aris` 已被 GNU Aris 占用**；`arisl`=`aris`+`project`；**包安装 `arisl`，源码 `aris`**；`arisl` 只是壳→uv→exec `aris`；不另起缩写。
 - **不改任何 `_cmd_*` 名 / 参数 / 输出 / 退出码**；`hooks` 不变；`arisl` 逻辑不变。
 
 ### 结构
@@ -508,8 +508,7 @@ src/aris/cli/
   （同 PID；`sys.executable -m aris <原参数>`；先停插件 / MCP / 调度器、释放 DB 连接池，
   PG 不停——启动是幂等的）。前端点「立即重启」后显示遮罩「正在重启…」并轮询健康接口，恢复后自动刷新；
   超时给「请手动重启」。
-  **GUI 不托管后端**：GUI 只是前端（webview 加载 WebUI），后端可独立运行；因此重启始终由后端
-  自己完成，不需要 desktop-managed 守卫。
+  后端可独立运行，重启始终由后端自己完成。
 - **原始键名与所在 toml 文件默认不显示**；由前端状态 `show_raw_keys`（`<data>/state/ui.json`，
   默认 `false`）控制，打开后在每条简述下面加一行 `chat.temperature · chat.toml`。
   它在设置页里就是一个**普通卡片**（「界面」分类），但**不是配置项**——不进 `config.items`、不随配置档、

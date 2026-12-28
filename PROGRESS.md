@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-**v1.0「跨越」施工中：S1–S10 已完成，S11 起未开工。** 施工顺序见 `docs/process/v1.0.0-plan.md` §5（已重评，顺序不变）。
+**v1.0「跨越」施工中：S1–S10 已完成；S10.5（MMCB 迁移 + 全仓 mypy + MCP 合并 + 微信 ClawBot）与 S11 起未开工。** 施工顺序见 `docs/process/v1.0.0-plan.md` §5。
 各批次的状态、发布与文档（文档都在 `docs/process/v1/`）：
 
 | 批次 | 落地内容 | 发布 | 文档 |
@@ -28,13 +28,15 @@
 | S8 | 设置页完整版：`config.items` 接入、界面内重启与重启编排、单实例锁 | `alpha-v0.6.3` | `S8-settings.md` |
 | S9 | 消息平台（Matrix）：`src/aris/platforms/`、入站去重 / 门控 / 段头、`send_message` 工具；**别名链路已补接线，待真机验收** | `alpha-v0.6.4` | `S9-message-platform.md` |
 | S10 | 记忆（AMS）与角色：full / lite 双后端、事件抽取、事实与人物卡、两周记、大会话时间轴、角色笔记、注入四块、CLI 与 WebUI 三页、多角色隔离 | `alpha-v0.8.0` | `S10-memory-character.md`；契约 `docs/forAiDoc/MEMORY.md` |
-| S11 | WebChat、决策模型门控、autorun | 未开工 | `S11-webchat-decision-autorun.md` |
-| S12 | 知识库二期（多库 / PDF / 混合检索）、skills zip 导入 | 未开工 | `S12-knowledge-v2-skills-zip.md` |
-| S13 | 打包与分发（Arch / deb / Gentoo、首启流程、外部组件分发） | 规划中，等 S10、S11 的后端契约稳定 | `S13-packaging.md` |
+| S10.5 | MMCB（类型化总线）迁移、全仓 mypy、MCP 并入 behavior、`inference.chat` 补全、微信 ClawBot（核心文本链路） | 未开工 | `S10.5-mmcb.md` |
+| S11 | 决策模型门控、autorun、知识库二期（多库 / PDF / 混合检索）、skills zip 导入（后端 / CLI） | 未开工 | `S11-decision-autorun-knowledge.md` |
+| S12 | WebUI 大修与收口（WebChat、htmx 试点、autorun 任务页、KB / skills 页面、关于页 / 版本检测 / 彩蛋） | 未开工 | `S12-webui.md` |
+| S13 | 打包与分发（后端 + WebUI；Arch / deb / Gentoo、首启流程、外部组件分发） | 规划中，等 S11 后端与 S12 WebUI 收口完成 | `S13-packaging.md` |
 | S14 | i18n 收口、公开与 `v1.0.0` 正式发布 | 未开工 | `S14-i18n-public.md` |
 
 ## 在手 / 待商议
 
+- S10.5 未开工（契约与施工文档已定，见 `docs/process/v1/S10.5-mmcb.md`）；GUI 已移出 Aris-Lyra 本体（独立项目 / 外部客户端），本仓不保留 GUI 计划。
 - 其余待办与待商议只记在 `todolist.md`，这里不复制。
 
 ## 质量基线
@@ -54,15 +56,15 @@
 - **时间感知**（§4.27）：`time_gap_minutes`(10,0关)；**`time_gap` 改 `[当前时间 … 周X]` 格式**；**`time_awareness_*`**（`enabled=false`,`refresh_minutes=30`,`show_timezone=false`；最近 X 分钟无时间信息 → 下一轮末条 user 最前 `[当前时间 … 周X(+tz)]`；三来源；不进历史；不做主动问候）；**记忆 `[YYYY-MM-DD HH:MM]` 过去时间**；`get_current_time` 返回并保留；S6。
 - **CLI 拆分**（S7 填缝，已落地）：**`aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块**；`parser`/`main`/`commands/*`；**`--version`(唯一源)+`--help`**；`aris.cli:main`。
 - **发版改革**（`docs/dev-flow.md` §6 + `AGENTS` §8/§9）：release.sh→人工润色 CHANGELOG→release PR→auto-merge→tag→main→develop PR→合并→同步回 fork；**人工润色固定一步**；`release-check`；**不加** prepare workflow/release-gate/build-before-tag/dry-run workflow/nightly/第三方/签名分离/双语/日历版本；**版本号**：纯数字 `X.Y.Z(.W)`+三渠道 tag+号码全线唯一+「跨越」+`bump-version.sh`+`__version__` 唯一源；**推送与发版默认由开发者执行**，v1.0.0 开发期间特批 AI 可做（`AGENTS` §8）；**迁移兼容性 v1.0.0 后**。
-- **WebChat**（§4.1，S11）：Jinja SSR 不改；**No sessions**（拟人+单一会话不回溯）；**非气泡自己右/Aris 左**；**`Do something` 工具组+错误红标题**；**`thinking.efforts` 角色级**；**输入区 `+`+输入框+`Model`+`context percentage`+Model 浮层**；**Send/Stop(优雅/强制)**；**QueueDock 待发条（不限/只自己/Delete+立即停止当前输出并发送，编辑 v1.x，不是 steer）**；**WebChat 不改其它设置**；**抄 DeepSeek Harness=只抄界面不抄架构**；**空态/错误态/加载/SSE 已收敛不等图**；**同一 `chat.submit`**；**开发者草图已给 + root 截图已移 `docs/process/assets/webui-2026-11-28/`**。
+- **WebChat**（§4.1，S12）：Jinja SSR 不改；**No sessions**（拟人+单一会话不回溯）；**非气泡自己右/Aris 左**；**`Do something` 工具组+错误红标题**；**`thinking.efforts` 角色级**；**输入区 `+`+输入框+`Model`+`context percentage`+Model 浮层**；**Send/Stop(优雅/强制)**；**QueueDock 待发条（不限/只自己/Delete+立即停止当前输出并发送，编辑 v1.x，不是 steer）**；**WebChat 不改其它设置**；**抄 DeepSeek Harness=只抄界面不抄架构**；**空态/错误态/加载/SSE 已收敛不等图**；**同一 `chat.submit`**；**开发者草图已给 + root 截图已移 `docs/process/assets/webui-2026-11-28/`**。
 - **记忆 / AMS**（`MEMORY.md`，**当前契约**）：**`Memorate`**；**不加锁 + 串行队列**；compact + 事件抽取 + **两周记（fortnightly journal）**；**`memory_write_events` 仅事件抽取**；**两周记只读 + `memory_write_fortnightly_journal`(只在该会话，必须调用，没调用提醒，读了但没写 vs 调用失败分开，**多次=完全覆盖**，不是事件/新事实，主进程一事务 `kind=fortnightly_journal`)**；**v1 不开放模型主动写事件/新事实**；**记忆写工具串行**；记忆键 `advanced`；**AI 改 `MEMORY.md` 需开发者批准**。
 - **全双工**：**v1.0 不做**；只留 `full_duplex` 能力名 + `FullDuplexAdapter` 文档；`openai_live` 加载器拒绝；§4.28 v1.x；**v1.0 不做 STT/TTS**（Edge TTS v1.x 语音批次；STT 待选型 v1.x）。
 - **本地模型体系 `inference`**（`S5-local-inference.md` + `S5b-inference.md` + §4.29）：**`inference` 不是只为 embedding**（chat + embedding + decision + worker + `inference.backends` + `inference.embed` + `<data>/models`/`<data>/runtime`）；向量与文本计算都在 worker，不进主进程；**开工前必读 `S5`**。
 - **决策模型不是 LLM**：单独 `decision provider`；`systemone/openai_decisions/local decision`；不是 `openai_chat`/`openai_responses`/`anthropic_messages`；不是 `default_model`/chat fallback/`llm_error`/`thinking`/`openai_live`；不调工具不流式不生成文本；no fallback to LLM；**§4.12 `S5` `S7` `S11`**；不以存在决策模型为前提。
 - **embedding**（§4.6/§4.29 + `EMBEDDING.md` + `S5b`）：**本地 `inference`，推荐 `granite-embedding-97m-multilingual-r2`（Granite R2，384，Apache-2.0）**；不锁死单一模型、不定死维度（维度来自模型元信息）；换 embedding 走影子表重建 + 原子切换；旧库不迁移（v1.0.0 前）。
-- **knowledge**（`KNOWLEDGE-BASE.md` + S12）：`memory→总线→store`；**不做独立 skill**（`knowledge_search` 普通工具）；**每文档一事务 + embedding 移出 + 文档级继续/环境级中止 + 不建状态列/不续传 + `ensure_index` 不连坐 + CLI `failed`→1 + Ctrl-C 130**；**store 池**（`pool_min=1/max=8/timeout=5`、`check_connection`、`StoreUnavailable`、`store.ready`）。
+- **knowledge**（`KNOWLEDGE-BASE.md` + S11）：`memory→总线→store`；**不做独立 skill**（`knowledge_search` 普通工具）；**每文档一事务 + embedding 移出 + 文档级继续/环境级中止 + 不建状态列/不续传 + `ensure_index` 不连坐 + CLI `failed`→1 + Ctrl-C 130**；**store 池**（`pool_min=1/max=8/timeout=5`、`check_connection`、`StoreUnavailable`、`store.ready`）。
 - **store**（§3.7 + S5a）：**总线化 `store.connect` 池化上下文**；**`StoreUnavailable`**；**`store.ready`**；**迁移 `register` + commit**；**PG 19 + pgvector 1.0.0 + micromamba 精确钉**（pgvector 走源码编译，版本钉变更后自动升级，见「阻塞」）；`store` 不认业务语义。
-- **import 边界守门**：`tests/test_import_boundaries.py`；**禁跨业务模块直接 import**；放行 `core`/`infra`/组装根 `cli`/`serve`/`config_registry`/迁移登记/运行时注入；`serve` 仅 `cli`/测试；相对导入逐条真实解析；**不扩 mypy**。
+- **import 边界守门**：`tests/test_import_boundaries.py`；**禁跨业务模块直接 import**；放行 `core`/`infra`/组装根 `cli`/`serve`/`config_registry`/迁移登记/运行时注入；`serve` 仅 `cli`/测试；相对导入逐条真实解析；**mypy 范围随 S10.5 扩到全仓 `src/aris`**。
 - **i18n / 文案**：`t()` `zh-CN` 兜底，CLI 中英双语；**用户可见文案不硬编码**；**对外文案 `branding.py`**；**文案不做人味**。
 - **配置**：`<data>/config/` + seed；**扁平键不做预设**；**CLI 只读，改配置不加写命令**；随档 / 全局分流（S4）。
 - **文档**：**`AGENTS > forAiDoc > PROGRESS/todolist`**；**`docs/forAiDoc` 只契约**；**状态→PROGRESS、待办→todolist、过程→archive**；**彻底抛弃增量式文档**；**`MEMORY.md` AI 改需批准**；**`README`/`Aris-Lyra.md` 要开发者同意**。

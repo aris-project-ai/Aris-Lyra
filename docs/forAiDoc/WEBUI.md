@@ -9,7 +9,7 @@
 ## 1. 定位与边界
 
 - **拆成 Dashboard（运维后台）+ WebChat（对话界面）一外壳**；TUI 仍只作开发调试；**最终对话界面不是 TUI**。
-- **前端只有 WebUI / GUI（MyGO webview）/ 未来手机端**；**前端不承载业务逻辑**；**所有路由 `core.call`**；**CLI 属后端，CLI 能力 ≥ 前端**。
+- **本体内置前端只有 WebUI**（桌面 / 手机客户端属于外部客户端，不属本体）；**前端不承载业务逻辑**；**所有路由 `core.call`**；**CLI 属后端，CLI 能力 ≥ 前端**。
 - **网页对话**：v1.0 做 WebChat；**群聊 v1.x**；**不做 SPA**；**`STT/TTS` / 全双工 v1.0 不做**。
 - **`/history`**：§4.26 **运维只读**，不是「多对话切换」；**No sessions**。
 
@@ -27,7 +27,7 @@
 - 三段式响应式；**不引入 SPA**；桌面/平板展开 + 折叠图标轨 + 手机覆盖抽屉；品牌 `Aris Lyra` + **`Dashboard | Chat`**；
   底部外链；`«`；状态持久化。
 - 切到 Chat：侧栏换**角色列表**（一行一角色；头像位 v1.x）；点角色切会话。
-- WebChat 与 Dashboard 同一外壳；顶部 **No sessions**；**先拆壳后长肉**；**S11 渲染**；先 P1–P4 + 外壳。
+- WebChat 与 Dashboard 同一外壳；顶部 **No sessions**；**先拆壳后长肉**；**S12 渲染**；先 P1–P4 + 外壳。
 - 效果图硬规则：先看 `docs/process/assets/webui-2026-11-01/` + `docs/process/assets/webui-2026-11-28/`；只定骨架不逐像素；
   **图里没画到的按已定契约不自行延伸**；**不需要再补图**；**不过度设计**。
 
@@ -40,7 +40,7 @@
 - **输入区**：`+` 传**图片/文件**（v1 只图片）；**大片空白 = 输入框**；`Model` + 小字 `context percentage`（**只展示**）；点 `Model` 浮层 `provider/model` + `Thinking`；**Send 图标 / Stop 圆心正方形；点一下优雅、点两下强制；已执行工具不回滚；不做 `/#stop`**。
 - **QueueDock**：流式期间、不限、只本人、Delete + 立即停止当前输出并发送、**不是 steer**、**编辑 v1.x**、不做大面板/排序/拖拽/批量；**`queue_max_messages=200`**；`chat.queue.status`。
 - **调试三开关**：思考链 / 工具调用 / 记忆命中；默认全关；存 `<data>/state/`；不进 `<data>/config/`。
-- **空态/错误态/加载/SSE 断线重连已最后收敛，不等图，不过度设计**（见下 §5；参考 DSH + AstrBot + 已给草图；`S11` 渲染）。
+- **空态/错误态/加载/SSE 断线重连已最后收敛，不等图，不过度设计**（见下 §5；参考 DSH + AstrBot + 已给草图；`S12` 渲染）。
 
 ## 5. 前端三态 + 报错文本（不要混）
 
@@ -48,7 +48,7 @@
 
 - **根据项目性质**：Aris 是**赛博生命 / 拟人**，**不是多会话 SPA/SaaS**；**WebChat No sessions + 单一当前会话 + 不回溯**；**并发输入串行 `chat.submit`**；
   **Matrix/TUI/WebChat 同队列**；**Jinja SSR + Alpine 不 SPA**；**`core.call`**；**CLI ≥ 前端**；**WebChat 不改全局设置**；**记忆独立 Dashboard**；
-  **v1 不 STT/TTS/全双工、只图片**；**诚实/透明 + `Do something` + 调试开关**；**`S9/S11` 落，不改代码**。
+  **v1 不 STT/TTS/全双工、只图片**；**诚实/透明 + `Do something` + 调试开关**；**`S9/S12` 落，不改代码**。
 - **空态**：**首屏无消息 `No sessions` + composer 保留 + 不假造历史 + 不假装有工具**；**不是错误、不发报错文案**；**`_state_empty` 数据区空另算**；
   **`Do something` 无工具不显示**；**QueueDock 无待发不显示**；**`/history`/memory `uninitialized`/`_state_empty` 分开**；**`session_stale` 重建不发报错文案**。
 - **加载**：**`_state_loading` 区域级、不遮整页、不重挂 composer、最小高、`aria-live`**；**不等于 `thinking`/`Do something`/streaming**；
@@ -104,5 +104,5 @@
 
 - **已实现**：Jinja SSR 外壳（三段式 / 折叠轨 / 手机抽屉）；`Dashboard | Chat` 分段；侧栏导航分组；主题与强调色（`ui.json`）；`_state_*.html` 三态；providers / skills / config / logs / audit / knowledge / history / memory / characters / backup / password / about 页面；SSE（日志、审计）；密码鉴权；`core.call` 全部走总线；**`S5.5` 已把样式层换成 UnoCSS**。
 - **骨架页（未接数据）**：`/local-models`（待接 `inference.page.overview`）、`/mcp`（待接 `mcp.tools` 总线服务）；只渲染空列表 + 空态，不编造假数据。
-- **待做**：WebChat 全部（S11）；角色侧栏数据（S11）。
+- **待做**：WebChat 全部（S12）；角色侧栏数据（S12）。
 - **不建 `/models` 页**：提供商页已含「允许模型列表 / 联网模型列表」，同一份事实不设两处；**`S5.5` 已删该死链**。

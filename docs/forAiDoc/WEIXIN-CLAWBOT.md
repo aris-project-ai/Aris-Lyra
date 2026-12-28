@@ -5,10 +5,10 @@
 > 事实查看：`aris services list`、`aris platforms status`
 
 微信 ClawBot 是 Aris 通过腾讯官方 `openclaw-weixin` / iLink 接口接入的个人微信通道。适配器归属 `platforms` 模块，
-账号类型为 `weixin_clawbot`；不复用 AstrBot 代码，不自带 Node.js / OpenClaw 运行时，直接用 Python HTTP 客户端实现协议。
+账号类型为 `weixin_clawbot`；协议客户端为项目内 Python 实现，不自带 Node.js / OpenClaw 运行时。
 
-官方协议以腾讯 `Tencent/openclaw-weixin` 的 `docs/protocol_zh_CN.md` 为准；该文档明确说明其描述的是客户端行为，
-不等于完整服务端契约。协议字段凡本契约未写明的，以官方文档和实测为准，不臆造字段、端点或参数。
+协议依据：腾讯 `Tencent/openclaw-weixin` 的 `docs/protocol_zh_CN.md`、`src/api/api.ts`、`src/api/types.ts`（2026-12 快照）。
+官方文档明确说明其描述的是客户端行为，不等于完整服务端契约。协议字段凡本契约未写明的，以官方文档和实测为准，不臆造字段、端点或参数。
 
 ## 1. 定位与接入边界
 
@@ -25,19 +25,32 @@
 ## 2. 官方接口约束
 
 - 默认 Bot API：`https://ilinkai.weixin.qq.com`；默认媒体 CDN：`https://novac2c.cdn.weixin.qq.com/c2c`。
-- **扫码登录**：`POST /ilink/bot/get_bot_qrcode?bot_type=3` 获取二维码（展示 `qrcode_img_content`），
-  用 `GET /ilink/bot/get_qrcode_status?qrcode=...` 长轮询状态，处理 `wait` / `scaned` / `confirmed` /
-  `expired` / `need_verifycode` / `scaned_but_redirect` / `binded_redirect` 等状态；
-  `confirmed` 后保存 `bot_token`、`ilink_bot_id`、`baseurl`、`ilink_user_id`。
+- **扫码登录（仅本人绑定）**：`POST /ilink/bot/get_bot_qrcode?bot_type=3`，请求体只有 `local_token_list`
+  （可选，最近最多 10 个 `bot_token`）；展示响应里的 `qrcode_img_content`，用响应里的 `qrcode` 调用
+  `GET /ilink/bot/get_qrcode_status?qrcode=...` 长轮询（单次约 35 秒，超时或网络错误按 `wait` 继续）。
+  处理 `wait` / `scaned` / `confirmed` / `expired` / `need_verifycode`（含 `confirmed_but_need_verifycode`）/
+  `verify_code_blocked` / `scaned_but_redirect` / `binded_redirect`：`confirmed` 后保存 `bot_token`、
+  `ilink_bot_id`、`baseurl`、`ilink_user_id`；`need_verifycode` 时读手机数字，下一次轮询带 `verify_code`，
+  `scaned` 表示数字被接受、之后不再带；`expired` / `verify_code_blocked` 清掉暂存数字并重新申请二维码
+  （过期 / 锁定计数超过 3 次即停止）；`scaned_but_redirect` 后续轮询改到 `https://<redirect_host>`
+  （只接受官方微信域）；`binded_redirect` 表示该 Bot 已绑定，不再签发新凭证。
 - **请求头与元数据**：按协议携带 `Authorization: Bearer <bot_token>`、`AuthorizationType: ilink_bot_token`、
-  `X-WECHAT-UIN`、`iLink-App-Id: bot`、`iLink-App-ClientVersion`；Bot POST 请求带 `base_info`
-  （`channel_version`、`bot_agent`）。版本字符串格式按官方规则，不伪造。
-- **收消息**：`POST /ilink/bot/getupdates` 长轮询，请求带上次返回的 `get_updates_buf` 游标；
-  响应包含消息列表与下一游标；任一错误字段为 `-14` 时暂停该账号会话约 1 小时，其余错误按退避重试。
+  `X-WECHAT-UIN`（随机 uint32 的十进制字符串再 base64）、`iLink-App-Id: bot`、`iLink-App-ClientVersion`
+  （版本按 `0x00MMNNPP` 编码）；二维码状态轮询只带应用头（`iLink-App-Id` / `iLink-App-ClientVersion`），
+  不带 `AuthorizationType` / `Authorization` / `X-WECHAT-UIN`；Bot POST 请求带 `base_info`
+  （`channel_version` 与 `iLink-App-ClientVersion` 同源；`bot_agent` 仅观测用）。版本必须按官方三段格式
+  上报、与当前官方插件版本族一致，禁止伪造或写死过时版本。
+- **收消息**：`POST /ilink/bot/getupdates` 长轮询，请求带上次返回的 `get_updates_buf` 游标
+  （仅在服务端返回非空 `get_updates_buf` 时更新）；响应包含消息列表与下一游标。
+  `ret` 或 `errcode` 任一为 `-14` 时暂停该账号会话约 1 小时（保留凭据，不立即要求重登）；
+  其他非零错误按退避重试；长轮询超时或网络错误按空结果继续轮询。
 - **发消息**：`POST /ilink/bot/sendmessage`，每次回复必须带该会话最近入站消息的 `context_token`；
   没有有效 token 时直接返回明确错误，不猜、不省略重试。出站消息带唯一 `client_id` 以支持幂等语义。
+  请求体为 `msg`（`to_user_id` / `client_id` / `message_type=2` / `message_state=2` / `context_token` /
+  `item_list`）与 `base_info`；成功判定按 `ret`：非零报错，缺省视为不触发错误。官方响应示例只有
+  `ret` 与 `errmsg`，**不要求返回 `message_id`**；消息标识可得则记入 `event_id`，不可得为空。
 - **辅助接口**：`getConfig` / `sendTyping`（输入状态）、`getUploadUrl`（媒体上传）、
-  `notifyStart` / `notifyStop` 等按官方协议实现；本批只使用实际交付能力所需的部分（见第 6 节）。
+  `notifyStart` / `notifyStop` 等以官方协议为准；本批只使用交付能力所需的部分，其余见第 6 节。
 - 上游协议变化只影响适配器目录 `adapters/weixin_clawbot/`；`platforms` 管理层、`chat` 与总线契约不得耦合协议类型。
 
 ## 3. 账号、凭据与状态
@@ -102,7 +115,8 @@
 
 - token 只存密钥文件，不写日志、不进错误回显、不进 WebUI 明文展示；状态文件只存游标与 `context_token`。
 - 仅本人绑定；不实现绕过官方限制、账号绑定限制或实名要求的能力。
-- 认证/登录类不可恢复错误 → `reauth_required`；`getUpdates` 返回 `-14` → 记录会话暂停并按时长延后重试；
+- 认证/登录类不可恢复错误 → `reauth_required`；`getUpdates` 的 `ret` / `errcode` 任一为 `-14` →
+  该账号会话暂停约 1 小时后再继续（保留凭据，不立即要求重登）；
   其余网络/服务端临时错误 → 指数退避；协议字段异常只影响单条消息，不让整条同步循环崩溃。
 - 官方协议文档是客户端行为说明，不等同服务端承诺；适配器必须为未知字段/新状态保留安全降级（记日志、占位、
   不越界），并在真实扫码登录 + 收发消息的冒烟测试中验证。若上游协议或微信版本不满足（手机微信版本 / ClawBot 插件），

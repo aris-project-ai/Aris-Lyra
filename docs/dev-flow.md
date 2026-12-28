@@ -191,7 +191,7 @@ git push origin release/vX.Y.Z
    git push origin develop
    ```
 8. 删除 release 分支（本地 `git branch -d`；远端 PR 页面 **Delete branch**）。
-9. **不创建 GitHub Release**（等 GUI 打包后补；发版产物与 `SHA256SUMS` 随打包 CI 生成）。
+9. **不创建 GitHub Release**（等打包 CI 到位后补；发版产物与 `SHA256SUMS` 随打包 CI 生成）。
 
 > 装了 `gh` 也可以用 `gh pr merge --auto --merge`；网页操作与它完全等价。
 > **不加**：prepare-release CI workflow、`release-gate` environment 批准、build-before-tag、dry-run workflow、

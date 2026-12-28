@@ -33,7 +33,7 @@
   `docs/process/v1.0.0-plan.md` → **对应 `docs/process/v1/Sx-<主题>.md`** → **对应 `docs/forAiDoc/<MODULE>.md`**；
   **`Sx` 已开写就必须读**，**`Sx` 没开写就看 §4 + §5 再说**。**不凭记忆 / 聊天记录判断**，**不确认不当成已定**，
   **找不到对应文档或有歧义就停下来问开发者**。
-- **重大功能开工前必须停下来告诉开发者，不是每个小改动都问**：不只是歧义；`WebUI`、`WebChat`、`memory`（AMS）、`character`、`GUI`（`S13`）、`S1-S14`、`Sx`、`S2/S8/S11`、`S10`、`decision`、`S5 inference`、`S9`、`S13`、`S14` 等**功能/模块/施工批次**实现前必须先读契约 + 说清计划 + **等开发者确认后再动手**；文档整顿不是开始功能实现；`Sx` 不代替拍板；**各批次的进度只记在 `PROGRESS.md`，本文件不记状态**。
+- **重大功能开工前必须停下来告诉开发者，不是每个小改动都问**：不只是歧义；`WebUI`、`WebChat`、`memory`（AMS）、`character`、`S1-S14`、`Sx`、`S2/S8/S11`、`S10`、`decision`、`S5 inference`、`S9`、`S13`、`S14` 等**功能/模块/施工批次**实现前必须先读契约 + 说清计划 + **等开发者确认后再动手**；文档整顿不是开始功能实现；`Sx` 不代替拍板；**各批次的进度只记在 `PROGRESS.md`，本文件不记状态**。
   **不需要为 trivial 停**：纯事实查找、无争议文档清理 / no-increment / `PROGRESS/todolist` 对齐、小修小补、本地可撤销、跑测试/`check.sh`、`MEMORY` 功能不变的授权修改、已定 `S1-S14 order`、已拍 `menu`、已收 `SERVE` 等不重复打断；但仍不擅删/不绕过保护项/不替开发者拍板。
 - **不擅自删不认识的改动**：看到不理解的代码、文档、未提交改动，先问，不要当垃圾清掉。
 - 对话中称「开发者」。
@@ -138,7 +138,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - **类型标注**尽量全，公开函数 / 类必须完整。
 - **行宽**：**代码**限 100 列；**文档不限宽**。
 - **格式与静态检查**：`ruff format` + `ruff check`（行宽 100，规则见 `pyproject.toml`）；
-  `mypy` 渐进推进，当前只查 `src/aris/core` 与 `src/aris/store`。
+  `mypy` 随 S10.5 扩到全仓 `src/aris`（见 `docs/process/v1/S10.5-mmcb.md`）。
 - **行尾 / 缩进**：由 `.editorconfig`、`.gitattributes` 统一（LF、UTF-8）。
 - **C 代码**：clang-format（仓库根 `.clang-format`，行宽 100）。命名：函数大驼峰（`ArisDemoAdd`）、
   变量小驼峰（`userCount`）、指针星号靠变量（`int *p`）、常量宏 UPPER_SNAKE_CASE。
@@ -195,8 +195,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - **serve 是启动器，不是库**：任何模块不得 import `serve`（`cli` 入口与测试除外）；运行期单例（engine / registry / runtime）归 `behavior/runtime.py`。
 - **import 边界有守门**：`tests/test_import_boundaries.py`（AST 扫绝对 + 相对 import）禁止**跨业务模块直接 import**，
   放行 `core` / `infra` / 组装根 `cli` / `serve` / `config_registry` / **迁移登记** / **运行时依赖注入**（`chat → behavior`）；
-  同一文件还把每条相对导入**真实解析**一遍（层级写错没有静态检查能拦，见 §11）。
-  `scripts/check.sh` 的 `pytest` 已包含。**不扩 mypy 范围**。
+  同一文件还把每条相对导入**真实解析**一遍（见 §11）。
+  `scripts/check.sh` 的 `pytest` 已包含。
 - **依赖声明与核验**：各模块声明自己的 `REQUIRED_SERVICES`，由 `serve` 的 `services` 步骤
   （required）统一核验；`serve.assemble()` 是**唯一**的 import 触发点，别在别处 import 所有者模块。
 - **改服务时**：新增 / 改名 / 删除要全仓搜索调用点；**清单以 `aris services list` 为准**，
@@ -216,10 +216,10 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 ### 前后端边界
 
-- **前端只有三类**：WebUI、GUI（MyGO 的 system webview，复用 WebUI 的前端产物）、未来手机端。
+- **本体内置前端只有 WebUI**；桌面 / 手机客户端属于外部客户端，不属本体，只通过后端公开地址接入。
 - **CLI 属于后端**：与 `serve` 同侧，直接读 `<data>/`、直接调模块。因此「CLI 能力 ≥ 前端」是架构上的
   必然，不是口号——前端是壳，任何前端能力都必须先在后端 / CLI 存在。
-- 日常操作以 WebUI / GUI 为主，CLI 用于诊断、脚本化与出问题时的救援；不要求普通用户会 CLI。
+- 日常操作以 WebUI 为主，CLI 用于诊断、脚本化与出问题时的救援；不要求普通用户会 CLI。
 - 前端不承载业务逻辑：路由只经 `core.call`；路径一律由 `infra/paths.py` 解析（有守卫测试兜底）。
 
 ### 依赖与错误处理
@@ -409,7 +409,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | 要做的事 | 先读 |
 |---|---|
 | LLM 接入 / `core` 模块 | `docs/process/v1/S7-llm-connection.md` + `docs/forAiDoc/LLM-PROVIDER-MGMT.md` + `docs/forAiDoc/CMCB.md` |
-| 跨模块通讯总线 CMCB | `docs/forAiDoc/CMCB.md` |
+| 跨模块通讯总线 | 当前实现见 `docs/forAiDoc/CMCB.md`；S10.5 迁移后的目标契约见 `docs/forAiDoc/MMCB.md` |
 | 配置体系 | `docs/forAiDoc/CONFIG.md` |
 | 启动编排 `serve/` | `docs/forAiDoc/SERVE.md` |
 | 记忆系统（AMS） | `docs/forAiDoc/MEMORY.md` + `docs/process/v1.0.0-plan.md` §4.7 + `docs/process/v1/S10-memory-character.md`；**AI 改 `MEMORY.md` 需开发者批准** |
@@ -421,7 +421,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | WebUI 管理后台 | `docs/forAiDoc/WEBUI.md` |
 | 可迁移性 / 单一会话 | `docs/forAiDoc/PORTABILITY-AND-SINGLE-SESSION.md` |
 | **v1.0 施工总纲与验收（施工入口，v1 construction master）** | `docs/process/v1.0.0-plan.md` |
-| **当前 `Sx` 施工文档（每批开工前必读）** | `docs/process/v1/Sx-<主题>.md`，S1–S14 均已开写，状态看各文档头部与 `PROGRESS.md`；**动模块前先读对应 `Sx`**。按主题找：基础 / S1，WebUI 外壳 / S2 + S5.5，备份 / S3，配置档 / S4，本地推理与连接池 / S5（S5a、S5b），会话与消息内容模型 / S6，LLM 连接 / S7，设置页 / S8，消息平台 / S9，记忆与角色 / S10，WebChat · 决策 · autorun / S11，知识库二期与 skills / S12，打包 / S13，i18n 与公开 / S14 |
+| **当前 `Sx` 施工文档（每批开工前必读）** | `docs/process/v1/Sx-<主题>.md`，S1–S14 均已开写，状态看各文档头部与 `PROGRESS.md`；**动模块前先读对应 `Sx`**。按主题找：基础 / S1，WebUI 外壳 / S2 + S5.5，备份 / S3，配置档 / S4，本地推理与连接池 / S5（S5a、S5b），会话与消息内容模型 / S6，LLM 连接 / S7，设置页 / S8，消息平台 / S9，记忆与角色 / S10，MMCB 迁移 + 全仓 mypy + 微信 ClawBot / S10.5，决策 · autorun + 知识库二期 + skills zip / S11，WebUI 大修 + WebChat 收口 / S12，打包 / S13，i18n 与公开 / S14 |
 | 当前状态与下一步 | `PROGRESS.md` |
 | 待办与阶段计划（唯一真相源） | `todolist.md` |
 | 当前阶段施工文档（过程性） | `docs/process/`（阶段结束后移入 `docs/archive/`） |
@@ -520,8 +520,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 - 函数与模块同名会被包重导出遮蔽（`bootstrap()` vs `bootstrap.py`）→ 函数改名 `bootstrap_env`。
 - 相对导入按**所在包**起算（N 个点 = 往上 N-1 层），不按模块全名猜：`aris/platforms/adapters/matrix/sync.py` 里
-  `from ...dedup` 指向 `aris.platforms.dedup`，多写一个点就成了不存在的 `aris.dedup`；ruff 不解析导入、
-  mypy 只查 `core` + `store`，要到运行才炸——靠 `tests/test_import_boundaries.py` 逐条真实解析来拦。
+  `from ...dedup` 指向 `aris.platforms.dedup`，多写一个点就成了不存在的 `aris.dedup`；ruff 不解析导入，
+  层级写错靠 `tests/test_import_boundaries.py` 逐条真实解析兜底。
 - 可关模块的 `__init__.py` 不 `provide()` / 不 import 迁移；注册收进 `register()`，否则
   `load_all()` 会把关闭模块的服务 / 迁移带进来。
 
@@ -578,6 +578,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - 插件系统（**v1.1**）：先做原生插件（能力对标 AstrBot），之后做 AstrBot 适配层；适配层原子化隔离。
   v1.0 不做、也不预留接口；草案在 `docs/process/v1.1-plugin-system.md`。
 - autorun 定时与主动任务：v1 内做，未开工。
+- 全仓 mypy：随 S10.5 扩到 `src/aris`（见 `docs/process/v1/S10.5-mmcb.md`）。
 
 **明确不做（短期）**：
 
@@ -586,4 +587,3 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 **待定（不要替开发者做决定）**：
 
 - STT 选型（候选：Groq Whisper / 通义听悟）——**v1.x 语音批次**再定，v1.0 不做 STT / TTS。
-- mypy 从 `core` + `store` 扩到其余模块：**v1.0 不扩**（2026-11-18 定），v1.1 再议。
