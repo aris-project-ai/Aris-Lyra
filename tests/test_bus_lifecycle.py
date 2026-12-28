@@ -95,3 +95,16 @@ def test_unresolvable_contract_still_raises_service_missing() -> None:
 
 def test_service_and_event_objects_are_exported() -> None:
     assert Service is not None and Event is not None
+
+
+def test_paths_derived_and_accessible_via_bus_package() -> None:
+    """服务 / 事件路径由声明模块 + 函数名自动派生，并可从 bus 包按路径访问。"""
+    from aris.core import bus
+    from aris.core.bus.chat import turn_finished
+    from aris.core.bus.memory.entries import search
+
+    assert store_connect.path == "store.connect"
+    assert search.path == "memory.entries.search"
+    assert turn_finished.path == "chat.turn_finished"
+    assert bus.store.connect is store_connect
+    assert bus.memory.entries.search is search

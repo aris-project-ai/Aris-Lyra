@@ -26,6 +26,7 @@ from loguru import logger
 from aris.core.bus.behavior.loop import run as bus_behavior_loop_run
 from aris.core.bus.character import fortnightly_model as bus_character_fortnightly_model
 from aris.core.bus.character import model as bus_character_model
+from aris.core.bus.chat.history import HistoryMessage
 from aris.core.bus.chat.history import read as bus_chat_history_read
 from aris.core.bus.store import connect as bus_store_connect
 
@@ -80,7 +81,7 @@ def _throttled(cid: str, now_mono: float) -> bool:
 # ------------------------------------------------------------------ 判定
 
 
-def _human_since(cid: str, since: datetime, until: datetime) -> list[dict[str, Any]]:
+def _human_since(cid: str, since: datetime, until: datetime) -> list[HistoryMessage]:
     """经 `chat.history.read` 取 [since, until) 内的消息(分页读完)。
 
     活跃天与密集判定都用它:真人消息由 `speaker` 决定,不看正文里的段头文字。
@@ -88,7 +89,7 @@ def _human_since(cid: str, since: datetime, until: datetime) -> list[dict[str, A
     if not bus_chat_history_read.bound:
         logger.debug("chat.history.read 不可用,两周记判定跳过")
         return []
-    messages: list[dict[str, Any]] = []
+    messages: list[HistoryMessage] = []
     cursor: tuple[datetime, str, int] | None = None
     while True:
         page = (

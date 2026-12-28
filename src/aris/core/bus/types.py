@@ -8,8 +8,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 # 动态 JSON：契约里统一用别名，不直接写裸 Any
-type JsonValue = Any
-type JsonObject = dict[str, Any]
+type JsonScalar = str | int | float | bool | None
+type JsonValue = JsonScalar | list["JsonValue"] | dict[str, "JsonValue"]
+type JsonObject = dict[str, JsonValue]
 
 if TYPE_CHECKING:
     from psycopg import Connection

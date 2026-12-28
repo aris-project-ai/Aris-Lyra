@@ -2,12 +2,23 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
+
+from aris.core.bus import service
 
 if TYPE_CHECKING:
     from aris.core.bus.types import JsonObject
 
-from aris.core.bus import service
+
+class EmbeddingIdentity(TypedDict):
+    """当前 embedding 模型身份（不加载模型即可得）。"""
+
+    provider: str
+    model: str
+    revision: str
+    dimension: int
+    loaded: bool
+    similarity_floor: float
 
 
 @service
@@ -17,7 +28,7 @@ def dimension() -> int:
 
 
 @service
-def identity() -> JsonObject:
+def identity() -> EmbeddingIdentity:
     """总线服务 `inference.embed.identity`：当前 embedding 模型身份（不加载模型）。"""
     raise NotImplementedError
 
@@ -41,6 +52,7 @@ def status() -> JsonObject:
 
 
 __all__ = [
+    "EmbeddingIdentity",
     "dimension",
     "identity",
     "preload",

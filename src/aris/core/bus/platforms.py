@@ -2,16 +2,26 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
+
+from aris.core.bus import service
 
 if TYPE_CHECKING:
     from aris.core.bus.types import JsonObject, JsonValue
 
-from aris.core.bus import service
+
+class PlatformAccountInfo(TypedDict):
+    """`platforms.accounts` 的账号只读视图。"""
+
+    id: str
+    cid: str
+    type: str
+    name: str
+    enabled: bool
 
 
 @service
-def accounts() -> list[JsonObject]:
+def accounts() -> list[PlatformAccountInfo]:
     """`platforms.accounts`:已配置账号的只读视图(id / cid / 类型 / 开关)。"""
     raise NotImplementedError
 
@@ -37,6 +47,7 @@ def stop() -> None:
 
 
 __all__ = [
+    "PlatformAccountInfo",
     "accounts",
     "send",
     "start",

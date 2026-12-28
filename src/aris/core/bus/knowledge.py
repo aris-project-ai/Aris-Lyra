@@ -2,12 +2,32 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
+
+from aris.core.bus import service
 
 if TYPE_CHECKING:
     from aris.core.bus.types import JsonObject
 
-from aris.core.bus import service
+
+class KnowledgeHit(TypedDict):
+    """知识库检索命中。"""
+
+    id: int
+    source_path: str
+    title: str
+    heading_path: str
+    chunk_index: int
+    content: str
+    distance: float
+
+
+class KnowledgeSearchResponse(TypedDict):
+    """`knowledge.search` 返回。"""
+
+    query: str
+    results: list[KnowledgeHit]
+    enabled: bool
 
 
 @service
@@ -26,7 +46,7 @@ def remove(source_path: str) -> JsonObject:
 
 
 @service
-def search(query: str, limit: int | None = None) -> JsonObject:
+def search(query: str, limit: int | None = None) -> KnowledgeSearchResponse:
     raise NotImplementedError
 
 
@@ -52,6 +72,8 @@ def upload(items: list[JsonObject]) -> list[JsonObject]:
 
 
 __all__ = [
+    "KnowledgeHit",
+    "KnowledgeSearchResponse",
     "ingest",
     "reindex",
     "remove",

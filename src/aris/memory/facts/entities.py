@@ -56,7 +56,7 @@ def _similarity_floor() -> float:
     if not bus_inference_embed_identity.bound:
         return 0.0
     try:
-        return float((bus_inference_embed_identity() or {}).get("similarity_floor") or 0.0)
+        return float(bus_inference_embed_identity().get("similarity_floor") or 0.0)
     except Exception as exc:  # noqa: BLE001
         logger.debug(f"读取相似度地板失败:{exc}")
         return 0.0

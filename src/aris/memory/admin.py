@@ -567,7 +567,7 @@ def migrate(library_id: str | None = None) -> list[dict[str, Any]]:
     libraries = (
         [library_id]
         if library_id
-        else [item["library_id"] for item in bus_memory_libraries_list() or []]
+        else [str(item["library_id"]) for item in bus_memory_libraries_list() or []]
     )
     out: list[dict[str, Any]] = []
     for lib in libraries:
@@ -654,7 +654,7 @@ def library_overview() -> list[dict[str, Any]]:
     libraries = bus_memory_libraries_list() or []
     for item in libraries:
         try:
-            item.update(bus_memory_library_location(item["library_id"]) or {})
+            item.update(bus_memory_library_location(str(item["library_id"])) or {})
         except Exception as exc:  # noqa: BLE001 —— 单个库定位失败不影响整页
             logger.debug(f"定位记忆库 {item.get('library_id')} 失败：{exc}")
     return libraries

@@ -18,6 +18,7 @@ from __future__ import annotations
 from loguru import logger
 
 from aris.core.bus.behavior.tools.platforms import ai_tools as bus_behavior_tools_platforms_ai_tools
+from aris.core.bus.platforms import PlatformAccountInfo
 from aris.core.bus.platforms import accounts as bus_platforms_accounts
 from aris.core.bus.platforms import send as bus_platforms_send
 from aris.core.bus.platforms import start as bus_platforms_start
@@ -25,7 +26,7 @@ from aris.core.bus.platforms import status as bus_platforms_status
 from aris.core.bus.platforms import stop as bus_platforms_stop
 
 
-def _accounts() -> list[dict[str, object]]:
+def _accounts() -> list[PlatformAccountInfo]:
     """`platforms.accounts`:已配置账号的只读视图(id / cid / 类型 / 开关)。
 
     角色侧用它现算平台绑定(`character.platform_ids`),不存镜像。
@@ -33,13 +34,13 @@ def _accounts() -> list[dict[str, object]]:
     from .config import load_platforms
 
     return [
-        {
-            "id": account.id,
-            "cid": account.cid,
-            "type": account.type,
-            "name": account.name,
-            "enabled": account.enabled,
-        }
+        PlatformAccountInfo(
+            id=account.id,
+            cid=account.cid,
+            type=account.type,
+            name=account.name,
+            enabled=account.enabled,
+        )
         for account in load_platforms().accounts
     ]
 

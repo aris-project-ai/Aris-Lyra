@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -81,7 +82,7 @@ def _count(conn: Any, schema: str, table: str) -> int:
     return int(row[0]) if row else 0
 
 
-def _model_label(identity: dict[str, Any]) -> str:
+def _model_label(identity: Mapping[str, object]) -> str:
     """行上的 embedding_model 标签:provider/model@revision。"""
     provider = identity.get("provider") or ""
     model = identity.get("model") or ""
@@ -110,7 +111,7 @@ def rebuild_vectors(
     found = discover(lib, conn=conn)
     if found.backend != BACKEND_FULL or found.meta is None:
         raise RebuildError("只有 full 记忆库有向量,可以换 embedding;lite 不绑模型")
-    ident = identity or (bus_inference_embed_identity() or {})
+    ident = identity or bus_inference_embed_identity()
     dim = int(dimension or bus_inference_embed_dimension())
     if dim <= 0:
         raise RebuildError("拿不到当前 embedding 维度")

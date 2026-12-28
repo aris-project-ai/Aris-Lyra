@@ -26,6 +26,7 @@ from typing import Any
 
 from loguru import logger
 
+from aris.core.bus.behavior.mcp import McpStatus
 from aris.core.bus.behavior.mcp import call_tool as bus_behavior_mcp_call_tool
 from aris.core.bus.behavior.mcp import status as bus_behavior_mcp_status
 from aris.core.bus.behavior.tools.mcp import ai_tools as bus_behavior_tools_mcp_ai_tools
@@ -63,7 +64,7 @@ def _call_tool(server: str, tool: str, arguments: dict) -> str:
     return get_runtime().call_tool_sync(server, tool, arguments)
 
 
-def _status() -> dict[str, Any]:
+def _status() -> McpStatus:
     """总线服务：状态快照（不触发连接）。"""
     return get_runtime().status_snapshot()
 

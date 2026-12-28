@@ -615,7 +615,7 @@ class FullBackend(MemoryBackend):
             where=where,
             params=tuple(params),
         )
-        return [(entry_from_row(dict(row)), float(row["distance"])) for row in rows or []]
+        return [(entry_from_row(dict(row)), float(str(row["distance"]))) for row in rows or []]
 
     def search_entries_by_keyword(
         self,
@@ -715,7 +715,7 @@ class FullBackend(MemoryBackend):
             where=where,
             params=tuple(params),
         )
-        return [(chunk_from_row(dict(row)), float(row["distance"])) for row in rows or []]
+        return [(chunk_from_row(dict(row)), float(str(row["distance"]))) for row in rows or []]
 
     def search_chunks_by_keyword(
         self,

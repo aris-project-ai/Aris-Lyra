@@ -42,6 +42,7 @@ from aris.core.bus.behavior.search.engines import delete as bus_behavior_search_
 from aris.core.bus.behavior.search.engines import list as bus_behavior_search_engines_list
 from aris.core.bus.behavior.search.engines import reorder as bus_behavior_search_engines_reorder
 from aris.core.bus.behavior.search.engines import toggle as bus_behavior_search_engines_toggle
+from aris.core.bus.types import JsonObject
 from aris.i18n import t
 from aris.infra import paths
 from aris.infra.toml import config_path
@@ -262,7 +263,7 @@ def _mcp_availability(engine: SearchEngine) -> Availability:
     if not bus_behavior_mcp_status.bound:
         return Availability(False, t("search.status.mcp_off"))
     try:
-        info = bus_behavior_mcp_status() or {}
+        info = bus_behavior_mcp_status()
     except Exception as exc:  # noqa: BLE001 —— mcp 坏了只影响该引擎，不连坐搜索主链路
         return Availability(False, t("search.status.mcp_error", error=exc))
     servers = info.get("servers") if isinstance(info, dict) else None
@@ -287,9 +288,9 @@ def removable(engine: SearchEngine) -> bool:
 # ---------- 总线服务（WebUI 搜索顺序页读写） ----------
 
 
-def list_view() -> list[dict[str, object]]:
+def list_view() -> list[JsonObject]:
     """列出注册表条目 + 可用性（供搜索顺序页渲染）。"""
-    view: list[dict[str, object]] = []
+    view: list[JsonObject] = []
     for engine in load_engines():
         state = availability(engine)
         view.append(
@@ -308,7 +309,7 @@ def list_view() -> list[dict[str, object]]:
     return view
 
 
-def reorder(order: list[str]) -> dict[str, object]:
+def reorder(order: list[str]) -> JsonObject:
     """按给定 id 顺序重写注册表（必须覆盖全部条目，不允许未知项）。"""
     engines = load_engines()
     known = [engine.id for engine in engines]
@@ -319,7 +320,7 @@ def reorder(order: list[str]) -> dict[str, object]:
     return _ok()
 
 
-def toggle(engine_id: str) -> dict[str, object]:
+def toggle(engine_id: str) -> JsonObject:
     """切换一个引擎的启用态（Bing 也允许禁用；auto 不落盘不在此列）。"""
     engines = load_engines()
     for engine in engines:
@@ -330,7 +331,7 @@ def toggle(engine_id: str) -> dict[str, object]:
     return _error(t("search.err.unknown_engine", id=engine_id))
 
 
-def delete(engine_id: str) -> dict[str, object]:
+def delete(engine_id: str) -> JsonObject:
     """删除一个引擎（内置 Bing 不可删）。"""
     engines = load_engines()
     target = next((engine for engine in engines if engine.id == engine_id), None)
@@ -342,7 +343,7 @@ def delete(engine_id: str) -> dict[str, object]:
     return _ok()
 
 
-def add(payload: dict[str, object]) -> dict[str, object]:
+def add(payload: JsonObject) -> JsonObject:
     """新建用户引擎（只支持 Tavily 兼容 api / mcp）。"""
     engine_id = str(payload.get("id", "")).strip()
     kind = str(payload.get("kind", "")).strip()
@@ -375,12 +376,12 @@ def add(payload: dict[str, object]) -> dict[str, object]:
     return _ok()
 
 
-def _ok() -> dict[str, object]:
+def _ok() -> JsonObject:
     """总线服务统一返回：成功。"""
     return {"ok": True, "message": ""}
 
 
-def _error(message: str) -> dict[str, object]:
+def _error(message: str) -> JsonObject:
     """总线服务统一返回：失败（message 已是用户可见文案）。"""
     logger.warning(f"搜索引擎注册表操作失败：{message}")
     return {"ok": False, "message": message}

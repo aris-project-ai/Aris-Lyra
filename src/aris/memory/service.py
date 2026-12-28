@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from loguru import logger
@@ -81,7 +82,7 @@ class MemoryService:
         *,
         library_id: str | None = None,
         speaker_entity_id: str | None = None,
-        now: Any = None,
+        now: datetime | None = None,
     ) -> str:
         """`memory.inject_context`：常驻四块注入文本；任何失败 → 空串 + warning。
 

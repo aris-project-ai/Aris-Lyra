@@ -36,6 +36,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
+from aris.core.bus.behavior.mcp import McpServerState, McpStatus
 from aris.core.bus.behavior.tools import sync_generation as bus_behavior_tools_sync_generation
 
 from .conf import McpConfig, McpServerConfig
@@ -389,9 +390,9 @@ class McpRuntime:
 
         return self._submit(_run(), timeout=self._config.execution_timeout + 15)
 
-    def status_snapshot(self) -> dict[str, Any]:
+    def status_snapshot(self) -> McpStatus:
         """同步状态快照（只读：已配置 server 数 + 各 server 状态面）。"""
-        servers = {
+        servers: dict[str, McpServerState] = {
             name: {
                 "status": st.status,
                 "detail": st.detail,

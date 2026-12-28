@@ -30,6 +30,14 @@ if TYPE_CHECKING:
     from psycopg import Connection
 
     PgConnection = Connection[Any]
+from aris.core.bus.chat.history import (
+    ChatSessionSummary,
+    HistoryMessage,
+    HistoryReadPage,
+    RecentMessagesPage,
+    SessionListPage,
+    SessionMessagesPage,
+)
 from aris.core.bus.chat.history import latest as bus_chat_history_latest
 from aris.core.bus.chat.history import read as bus_chat_history_read
 from aris.core.bus.chat.history import recent as bus_chat_history_recent
@@ -367,7 +375,7 @@ def read_history(
     after: HistoryCursor | None = None,
     limit: int = HISTORY_READ_DEFAULT_LIMIT,
     include_content: bool = True,
-) -> dict:
+) -> HistoryReadPage:
     """`chat.history.read`：分页读某个角色的历史原文（只读，无副作用）。
 
     给记忆侧做存量回填用（`MEMORY.md` §9.1 / §10）：记忆库不存逐条原文，
@@ -417,7 +425,7 @@ def read_history(
         rows = []
     has_more = len(rows) > limit
     rows = rows[:limit]
-    messages = [
+    messages: list[HistoryMessage] = [
         {
             "session_id": str(row[0]),
             "seq": int(row[1]),
@@ -473,9 +481,9 @@ def _tools_summary(raw: object) -> list[dict]:
     return out
 
 
-def _message_dict(row: tuple[Any, ...], *, include_tools: bool) -> dict:
+def _message_dict(row: tuple[Any, ...], *, include_tools: bool) -> HistoryMessage:
     """消息行 → 页面字典（思考链 / 工具参数一律不出）。"""
-    data = {
+    data: HistoryMessage = {
         "session_id": str(row[0]),
         "seq": int(row[1]),
         "kind": str(row[2]),
@@ -490,7 +498,9 @@ def _message_dict(row: tuple[Any, ...], *, include_tools: bool) -> dict:
     return data
 
 
-def list_sessions(cid: str, *, limit: int = SESSION_PAGE_DEFAULT, before: object = None) -> dict:
+def list_sessions(
+    cid: str, *, limit: int = SESSION_PAGE_DEFAULT, before: datetime.datetime | None = None
+) -> SessionListPage:
     """`chat.sessions.list`：某角色的会话列表（最后活跃倒序，keyset 分页）。
 
     一行给页面要的字段：起止时间、消息数、涉及来源、状态（active 即「当前」）。
@@ -513,7 +523,7 @@ def list_sessions(cid: str, *, limit: int = SESSION_PAGE_DEFAULT, before: object
         rows = conn.execute(" ".join(sql), params).fetchall()
     has_more = len(rows) > limit
     rows = rows[:limit]
-    sessions = [
+    sessions: list[ChatSessionSummary] = [
         {
             "session_id": str(row[0]),
             "sources": list(row[1] or []),
@@ -539,7 +549,7 @@ def session_messages(
     limit: int = MESSAGE_PAGE_DEFAULT,
     include_tools: bool = True,
     kinds: tuple[str, ...] = ("user", "assistant", "compact"),
-) -> dict:
+) -> SessionMessagesPage:
     """`chat.history.session`：小会话消息（按 seq 倒序取一页，返回时正序）。
 
     `next` 是最早一条的 seq，页面向上滚动时原样传回 `before_seq`。
@@ -568,13 +578,13 @@ def session_messages(
 def recent_messages(
     cid: str,
     *,
-    since: object = None,
-    until: object = None,
-    before: tuple | None = None,
+    since: datetime.datetime | None = None,
+    until: datetime.datetime | None = None,
+    before: HistoryCursor | None = None,
     limit: int = MESSAGE_PAGE_DEFAULT,
     include_tools: bool = False,
     kinds: tuple[str, ...] = ("user", "assistant", "compact"),
-) -> dict:
+) -> RecentMessagesPage:
     """`chat.history.recent`：大会话视图的跨会话消息（时间正序返回，默认停在段尾）。
 
     `next` 是最早一条的排序键 `(occurred_at, session_id, seq)`，向上滚动时原样传回。

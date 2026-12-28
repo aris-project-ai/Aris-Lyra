@@ -297,7 +297,7 @@ def _import_jsonl(
     conn: Any, lib: str, to_backend: str, target_lite: Any, path: Path
 ) -> dict[str, int]:
     """把 JSONL 写进目标;库元信息按目标后端改写。"""
-    identity = bus_inference_embed_identity() or {}
+    identity = bus_inference_embed_identity()
     dim = int(bus_inference_embed_dimension()) if to_backend == BACKEND_FULL else None
     target_conn = target_lite._conn if target_lite is not None else conn
     schema = locate(lib).schema if to_backend == BACKEND_FULL else None
@@ -345,7 +345,7 @@ def _embed_imported(conn: Any, lib: str) -> None:
     from .. import tokenize
     from .rebuild import _model_label, _vector_literal
 
-    identity = bus_inference_embed_identity() or {}
+    identity = bus_inference_embed_identity()
     label = _model_label(identity)
     schema = locate(lib).schema
     for table, id_column in (("memory_entries", "entry_id"), ("memory_chunks", "chunk_id")):

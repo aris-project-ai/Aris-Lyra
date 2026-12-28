@@ -19,6 +19,7 @@ from typing import Any
 
 from loguru import logger
 
+from aris.core.bus.inference.embed import EmbeddingIdentity
 from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
 from aris.core.bus.store import connect as bus_store_connect
 
@@ -44,7 +45,7 @@ def _normalize_backend(value: str) -> str:
     return backend
 
 
-def _embedding_identity() -> dict[str, Any]:
+def _embedding_identity() -> EmbeddingIdentity:
     """当前 embedding 模型身份；没装配 inference 时明确报错（不猜维度）。"""
 
     if not bus_inference_embed_identity.bound:

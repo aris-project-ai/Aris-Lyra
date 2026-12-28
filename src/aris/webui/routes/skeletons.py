@@ -42,7 +42,7 @@ def mcp(request: Request) -> HTMLResponse:
     error: str | None = None
     if bus_behavior_mcp_status.bound:
         try:
-            info = bus_behavior_mcp_status() or {}
+            info = bus_behavior_mcp_status()
             for name, st in (info.get("servers") or {}).items():
                 servers.append(
                     {

@@ -17,6 +17,8 @@ from typing import Any
 
 from loguru import logger
 
+from aris.core.bus.inference.embed import EmbeddingIdentity
+
 from .conf import get_inference_config
 
 # **不设维度回退值**（2026-12-08 明确）：embedding 维度是**模型身份的一部分**，
@@ -288,7 +290,7 @@ def dimension() -> int:
     return service().dimension
 
 
-def identity() -> dict[str, Any]:
+def identity() -> EmbeddingIdentity:
     """总线服务 `inference.embed.identity`：当前模型身份（**不加载模型**）。
 
     优先级：已加载的 worker 报的模型 → `default_embedding_model` → 已下载的第一个

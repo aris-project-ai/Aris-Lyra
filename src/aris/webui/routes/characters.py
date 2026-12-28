@@ -113,7 +113,7 @@ async def characters_create(
     try:
         if library_name.strip():
             info = bus_memory_libraries_create(library_name.strip(), library_backend)
-            library_id = info["library_id"]
+            library_id = str(info["library_id"])
         created = bus_character_create(
             name or None,
             cid or None,
@@ -122,7 +122,7 @@ async def characters_create(
             model or None,
         )
         return RedirectResponse(
-            _back(created["cid"], notice=f"已创建角色 {created['cid']}"), status_code=303
+            _back(str(created["cid"]), notice=f"已创建角色 {created['cid']}"), status_code=303
         )
     except Exception as exc:  # noqa: BLE001
         return RedirectResponse(_back(error=f"{type(exc).__name__}: {exc}"), status_code=303)
@@ -170,7 +170,9 @@ def characters_restore(trash_name: str = Form(...)) -> RedirectResponse:
     """从回收站恢复。"""
     try:
         result = bus_character_restore(trash_name)
-        return RedirectResponse(_back(result.get("cid", ""), notice="角色已恢复"), status_code=303)
+        return RedirectResponse(
+            _back(str(result.get("cid", "")), notice="角色已恢复"), status_code=303
+        )
     except Exception as exc:  # noqa: BLE001
         return RedirectResponse(_back(error=f"{type(exc).__name__}: {exc}"), status_code=303)
 

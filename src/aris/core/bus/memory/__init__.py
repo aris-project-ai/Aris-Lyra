@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from aris.core.bus.types import JsonObject, JsonValue
+    from datetime import datetime
+
+    from aris.core.bus.types import JsonObject
 
 from aris.core.bus import service
 
@@ -27,7 +29,7 @@ def inject_context(
     *,
     library_id: str | None = None,
     speaker_entity_id: str | None = None,
-    now: JsonValue = None,
+    now: datetime | None = None,
 ) -> str:
     raise NotImplementedError
 

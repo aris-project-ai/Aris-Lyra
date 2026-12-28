@@ -327,7 +327,7 @@ def memory_batch(
             bus_memory_entries_patch(
                 library,
                 character,
-                row["entry_id"],
+                str(row["entry_id"]),
                 action,
                 weight=int(weight) if weight else None,
                 visibility=visibility or None,

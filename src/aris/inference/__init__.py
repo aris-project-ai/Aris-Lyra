@@ -22,6 +22,7 @@ from typing import Any
 from aris.core.bus.inference import hardware as bus_inference_hardware
 from aris.core.bus.inference import scheduler as bus_inference_scheduler
 from aris.core.bus.inference import status as bus_inference_status
+from aris.core.bus.inference.embed import EmbeddingIdentity
 from aris.core.bus.inference.embed import dimension as bus_inference_embed_dimension
 from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
 from aris.core.bus.inference.embed import preload as bus_inference_embed_preload
@@ -206,7 +207,7 @@ def _page_overview() -> dict[str, Any]:
     return overview()
 
 
-def _embed_identity() -> dict[str, Any]:
+def _embed_identity() -> EmbeddingIdentity:
     """总线服务 `inference.embed.identity`：当前 embedding 模型身份（不加载模型）。
 
     给知识库 / 记忆做「库绑定 vs 当前模型」校验用；`model` 是 artifact id，

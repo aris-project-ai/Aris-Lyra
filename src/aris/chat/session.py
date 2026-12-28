@@ -24,6 +24,7 @@ from loguru import logger
 
 from ..behavior import BehaviorRuntime, LoopEventType
 from ..behavior.runtime import get_runtime
+from ..core.bus.types import JsonObject
 from ..core.llm import LLMEngine, Message, MessageRole
 from ..core.llm.content import blocks_from_json
 from ..core.llm.errors import ContextOverflowError
@@ -781,7 +782,7 @@ class ChatSession:
             logger.debug("角色未绑定记忆库，跳过事件抽取（T16 前正常）")
             return
         session_id = self._session.session_id if self._session is not None else ""
-        payload = [
+        payload: list[JsonObject] = [
             {
                 "role": str(msg.role),
                 "content": msg.content or "",

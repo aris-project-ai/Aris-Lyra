@@ -24,6 +24,7 @@ from loguru import logger
 
 from aris.core.bus.chat.history import latest as bus_chat_history_latest
 from aris.core.bus.chat.history import read as bus_chat_history_read
+from aris.core.bus.memory.timeline import TimelineConversation
 from aris.core.bus.store import connect as bus_store_connect
 
 from .backends.base import ConversationRow, MemoryBackend
@@ -178,7 +179,7 @@ def ensure_fresh(backend: MemoryBackend, cid: str) -> list[ConversationRow]:
 # ------------------------------------------------------------------ 总线服务
 
 
-def _as_dict(row: ConversationRow) -> dict[str, Any]:
+def _as_dict(row: ConversationRow) -> TimelineConversation:
     return {
         "conversation_id": row.conversation_id,
         "started_at": row.started_at.isoformat(),
@@ -188,7 +189,7 @@ def _as_dict(row: ConversationRow) -> dict[str, Any]:
     }
 
 
-def conversations(cid: str) -> list[dict[str, Any]]:
+def conversations(cid: str) -> list[TimelineConversation]:
     """`memory.timeline.conversations`:确保最新后返回该角色的大会话段。"""
     library_id = library_id_for(cid)
     if not library_id:

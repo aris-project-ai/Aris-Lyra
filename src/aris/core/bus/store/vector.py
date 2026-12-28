@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from aris.core.bus.types import JsonObject, JsonValue
-
 from aris.core.bus import service
+
+if TYPE_CHECKING:
+    from aris.core.bus.types import JsonObject
 
 
 @service
-def count(table: str, **options: JsonValue) -> int:
+def count(table: str, **options: object) -> int:
     """总线服务：统计行数（options 见 store.vector.count，如 where/params）。"""
     raise NotImplementedError
 
@@ -23,19 +23,19 @@ def dimension(table: str, column: str = "embedding") -> int | None:
 
 
 @service
-def ensure_index(table: str, column: str = "embedding", **options: JsonValue) -> str:
+def ensure_index(table: str, column: str = "embedding", **options: object) -> str:
     """总线服务：建 HNSW 索引（幂等），返回索引名。"""
     raise NotImplementedError
 
 
 @service
-def search(table: str, query: list[float], **options: JsonValue) -> list[JsonObject]:
+def search(table: str, query: list[float], **options: object) -> list[JsonObject]:
     """总线服务：向量近邻检索（参数见 store.vector.search）。"""
     raise NotImplementedError
 
 
 @service
-def upsert(table: str, rows: list[JsonObject], **options: JsonValue) -> int:
+def upsert(table: str, rows: list[JsonObject], **options: object) -> int:
     """总线服务：按主键 upsert（序列字段按 vector 处理），返回影响行数。"""
     raise NotImplementedError
 

@@ -11,6 +11,7 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from loguru import logger
 
+from aris.core.bus.knowledge import KnowledgeHit
 from aris.core.bus.knowledge import reindex as bus_knowledge_reindex
 from aris.core.bus.knowledge import remove as bus_knowledge_remove
 from aris.core.bus.knowledge import search as bus_knowledge_search
@@ -83,7 +84,7 @@ def knowledge_page(request: Request, q: str = "", top_k: int = 0, job: str = "")
     if status.get("error"):
         status["error"] = _friendly_db_error(str(status["error"]))
 
-    results: list[dict] = []
+    results: list[KnowledgeHit] = []
     search_error = ""
     if q and status.get("enabled") and not status.get("error"):
         try:
@@ -126,7 +127,7 @@ async def knowledge_upload(
     if not status.get("enabled"):
         return RedirectResponse("/knowledge", status_code=303)
 
-    limit = int(status.get("max_file_bytes") or 0)
+    limit = int(str(status.get("max_file_bytes") or 0))
     payload: list[dict] = []
     rejected: list[dict] = []
     for upload in files:

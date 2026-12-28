@@ -45,7 +45,8 @@ def library_id_for(cid: str) -> str | None:
         if role_cid != cid:
             continue
         if isinstance(role, dict):
-            return role.get("library_id")
+            value = role.get("library_id")
+            return value if isinstance(value, str) else None
         return getattr(role, "library_id", None)
     return None
 

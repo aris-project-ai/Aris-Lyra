@@ -13,11 +13,12 @@ import hashlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from loguru import logger
 
 from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
+from aris.core.bus.knowledge import KnowledgeHit, KnowledgeSearchResponse
 from aris.core.bus.store import connect as bus_store_connect
 from aris.core.bus.store import likely_running as bus_store_likely_running
 from aris.core.bus.store.embed import run as bus_store_embed_run
@@ -413,7 +414,7 @@ class KnowledgeService:
     # 检索
     # ------------------------------------------------------------------
 
-    def search(self, query: str, limit: int | None = None) -> dict[str, Any]:
+    def search(self, query: str, limit: int | None = None) -> KnowledgeSearchResponse:
         """纯向量近邻检索（D2 第一阶段），返回带来源标识的结果。"""
         if not module_enabled("knowledge"):
             logger.warning("知识库已关闭（data/config/modules.toml），检索返回空结果")
@@ -431,15 +432,15 @@ class KnowledgeService:
             where="deleted_at IS NULL",
             ef_search=self._config.ef_search,
         )
-        results = [
+        results: list[KnowledgeHit] = [
             {
                 "id": index + 1,
-                "source_path": row["source_path"],
-                "title": row["title"],
-                "heading_path": row["heading_path"],
-                "chunk_index": row["chunk_index"],
-                "content": row["content"],
-                "distance": float(row["distance"]),
+                "source_path": cast(str, row["source_path"]),
+                "title": cast(str, row["title"]),
+                "heading_path": cast(str, row["heading_path"]),
+                "chunk_index": cast(int, row["chunk_index"]),
+                "content": cast(str, row["content"]),
+                "distance": float(str(row["distance"])),
             }
             for index, row in enumerate(rows)
         ]

@@ -306,10 +306,10 @@ def _start_knowledge() -> str:
 
 def _probe_mcp() -> str:
     """探针：mcp server 面状态（只读；连接已在 behavior 装配时发生）。"""
-    info: dict[str, Any] = bus_behavior_mcp_status() or {}
+    info = bus_behavior_mcp_status()
     if not info:
         raise RuntimeError("mcp.status 未注册")
-    servers: dict[str, Any] = info.get("servers") or {}
+    servers = info.get("servers") or {}
     if not servers:
         return "未配置 server（data/config/mcp.toml 无 [servers.*]）"
     connected = sum(1 for s in servers.values() if s.get("status") == "已连接")

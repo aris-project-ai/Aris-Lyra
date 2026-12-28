@@ -18,6 +18,7 @@ from aris.core.bus.behavior.search.engines import delete as bus_behavior_search_
 from aris.core.bus.behavior.search.engines import list as bus_behavior_search_engines_list
 from aris.core.bus.behavior.search.engines import reorder as bus_behavior_search_engines_reorder
 from aris.core.bus.behavior.search.engines import toggle as bus_behavior_search_engines_toggle
+from aris.core.bus.types import JsonObject
 
 from ..templates import render
 
@@ -126,7 +127,7 @@ async def search_engine_add(
     tool: str = Form(""),
 ) -> RedirectResponse:
     """新建用户引擎（Tavily 兼容 api / mcp）。"""
-    payload = {
+    payload: JsonObject = {
         "id": id,
         "kind": kind,
         "base_url": base_url,

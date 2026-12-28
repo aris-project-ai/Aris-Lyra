@@ -85,9 +85,9 @@ def _cmd_character(args: argparse.Namespace) -> int:
             print(f"path: {chosen['path']}")
             print(f"library: {chosen.get('library_id') or '-'}")
             print(f"model: {chosen.get('model') or '-'}")
-            platforms = ", ".join(bus_character_platform_ids(chosen["cid"]) or []) or "-"
+            platforms = ", ".join(bus_character_platform_ids(str(chosen["cid"])) or []) or "-"
             print(f"platforms: {platforms}")
-            prompt = bus_character_system_prompt(chosen["cid"]) or ""
+            prompt = bus_character_system_prompt(str(chosen["cid"])) or ""
             print("prompt:")
             print(prompt or t("cli.character.prompt_empty"))
             return 0
