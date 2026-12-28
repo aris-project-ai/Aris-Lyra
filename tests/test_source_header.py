@@ -19,7 +19,6 @@ from aris.chat.session import format_source_header
         # 前端：不写说话者（座前可能是普通用户）
         ("TUI", "", "frontend", "", "[TUI] "),
         ("WebUI", "", "frontend", "", "[WebUI] "),
-        ("GUI", "", "frontend", "", "[GUI] "),
     ],
 )
 def test_header_shapes(

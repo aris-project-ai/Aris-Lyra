@@ -270,7 +270,7 @@ def create_backup(
     if running and not force:
         raise BackupError(
             "数据库正在运行，直接打包可能得到不一致的数据。"
-            "请用应用内备份（WebUI / GUI），或先停应用；确知风险时可加 --force"
+            "请用应用内备份（WebUI），或先停应用；确知风险时可加 --force"
         )
 
     excluded = () if full else REBUILDABLE_PATHS

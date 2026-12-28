@@ -211,7 +211,7 @@ if [ "$fail" -eq 0 ]; then
         echo "  6. alpha 不单独开 PR、不进 main；tag 触发 smoke 档 CI"
         ;;
     esac
-    echo "  最后：不创建 GitHub Release（等 GUI 打包后补）"
+    echo "  最后：不创建 GitHub Release（等打包 CI 到位后补）"
     exit 0
 fi
 

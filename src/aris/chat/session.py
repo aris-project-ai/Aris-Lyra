@@ -217,10 +217,10 @@ def format_source_header(
     """段头（§4.4 2026-11-13 定）：群 `[Matrix 群 | 小明]`、私 `[Matrix 小明]`、前端 `[TUI]`。
 
     - 群聊用 `|` 分隔（有 `|` = 群里谁在说）；私聊不带 `|`；
-    - 前端来源（TUI / WebUI / GUI）不写说话者（座前可能是普通用户）；
+    - 前端来源（TUI / WebUI）不写说话者（座前可能是普通用户）；
     - 不写内部 id（随机串破坏提示稳定性、吃不到 KV cache）。
     """
-    frontend = {"tui", "webui", "gui"}
+    frontend = {"tui", "webui"}
     if platform.lower() in frontend:
         return f"[{platform}] "
     if chat_type == "private" or not chat_label:
