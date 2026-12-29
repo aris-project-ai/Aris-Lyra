@@ -9,11 +9,22 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass, field
+from typing import Any
 
 from aris.infra.toml import config_path
 
 # 门控档位（§4.4 门控段；decision_batch 判定 S11 接线，本批降级 probability）
 GATES = ("always", "only_trigger", "direct", "mention", "slash", "probability", "decision_batch")
+
+# 支持的平台类型与别名短名（新增平台只改这两处 + registry 工厂）
+PLATFORM_TYPES = ("matrix", "weixin_clawbot")
+PLATFORM_LABELS = {"matrix": "Matrix", "weixin_clawbot": "微信"}
+
+
+def platform_label(account_or_type: Any) -> str:
+    """按账号（或类型字符串）取别名/入站平台短名。"""
+    acc_type = getattr(account_or_type, "type", account_or_type)
+    return PLATFORM_LABELS.get(str(acc_type), str(acc_type))
 
 
 @dataclass(frozen=True)
@@ -47,8 +58,8 @@ class Whitelist:
 
 
 @dataclass(frozen=True)
-class MatrixAccount:
-    """一个 Matrix 客户端账号。"""
+class PlatformAccount:
+    """一个消息平台账号（按 type 分支，Matrix 字段非必填）。"""
 
     id: str
     type: str = "matrix"
@@ -71,7 +82,7 @@ class MatrixAccount:
 class PlatformsConfig:
     """platforms.toml 全量。"""
 
-    accounts: list[MatrixAccount] = field(default_factory=list)
+    accounts: list[PlatformAccount] = field(default_factory=list)
     chats: list[ChatOverride] = field(default_factory=list)
     allow_mention: bool = True
     allow_quote: bool = True
@@ -95,10 +106,10 @@ def load_platforms() -> PlatformsConfig:
 
 def parse_platforms(data: dict) -> PlatformsConfig:
     """从字典解析并校验（测uale试可直接喂字典）。"""
-    accounts: list[MatrixAccount] = []
-    by_id: dict[str, MatrixAccount] = {}
+    accounts: list[PlatformAccount] = []
+    by_id: dict[str, PlatformAccount] = {}
     for raw in data.get("accounts", []):
-        acc = MatrixAccount(
+        acc = PlatformAccount(
             id=str(raw.get("id", "")),
             type=str(raw.get("type", "matrix")),
             name=str(raw.get("name", "")),
@@ -127,10 +138,15 @@ def parse_platforms(data: dict) -> PlatformsConfig:
             raise PlatformsConfigError("[[accounts]] 缺少 id")
         if acc.id in by_id:
             raise PlatformsConfigError(f"账号 id 重复：{acc.id}")
-        if not acc.homeserver:
-            raise PlatformsConfigError(f"账号 {acc.id} 缺少 homeserver")
-        if not acc.user_id:
-            raise PlatformsConfigError(f"账号 {acc.id} 缺少 user_id")
+        if acc.type not in PLATFORM_TYPES:
+            raise PlatformsConfigError(
+                f"账号 {acc.id} 平台类型未知：{acc.type}（可选 {'/'.join(PLATFORM_TYPES)}）"
+            )
+        if acc.type == "matrix":
+            if not acc.homeserver:
+                raise PlatformsConfigError(f"账号 {acc.id} 缺少 homeserver")
+            if not acc.user_id:
+                raise PlatformsConfigError(f"账号 {acc.id} 缺少 user_id")
         for gate in (acc.gate_defaults.private, acc.gate_defaults.group):
             if gate not in GATES:
                 raise PlatformsConfigError(
@@ -167,12 +183,20 @@ def parse_platforms(data: dict) -> PlatformsConfig:
 
 __all__ = [
     "GATES",
+    "PLATFORM_LABELS",
+    "PLATFORM_TYPES",
     "ChatOverride",
     "GateConfig",
     "MatrixAccount",
+    "PlatformAccount",
     "PlatformsConfig",
     "PlatformsConfigError",
     "Whitelist",
     "load_platforms",
     "parse_platforms",
+    "platform_label",
 ]
+
+
+# 兼容旧导入名（Matrix 是首个平台，内部统一用 PlatformAccount）
+MatrixAccount = PlatformAccount

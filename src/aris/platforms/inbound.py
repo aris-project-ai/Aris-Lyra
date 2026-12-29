@@ -12,7 +12,7 @@ from aris.service.chat import control as bus_chat_control
 from aris.service.chat import submit as bus_chat_submit
 
 from .aliases import AliasBook, whitelist_allows
-from .config import MatrixAccount, PlatformsConfig
+from .config import PlatformAccount, PlatformsConfig, platform_label
 from .contract import Inbound as PlatformInbound
 from .gating import classify, evaluate, is_slash_command, resolve_gate
 
@@ -20,7 +20,7 @@ from .gating import classify, evaluate, is_slash_command, resolve_gate
 def deliver(
     *,
     inbound: PlatformInbound,
-    account: MatrixAccount,
+    account: PlatformAccount,
     config: PlatformsConfig,
     book: AliasBook,
 ) -> dict:
@@ -84,7 +84,7 @@ def deliver(
     chat_label = entry.alias if entry else (inbound.chat.display_name or inbound.chat.chat_id)
     message = InboundMessage(
         cid=account.cid,
-        platform="matrix",
+        platform=platform_label(account),
         account_id=inbound.account,
         chat_id=inbound.chat.chat_id,
         chat_type=chat_type,

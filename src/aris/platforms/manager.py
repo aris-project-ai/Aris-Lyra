@@ -22,7 +22,13 @@ from typing import Any
 from loguru import logger
 
 from .aliases import AliasBook, RuntimeChat, build_book, whitelist_allows
-from .config import MatrixAccount, PlatformsConfig, PlatformsConfigError, load_platforms
+from .config import (
+    PlatformAccount,
+    PlatformsConfig,
+    PlatformsConfigError,
+    load_platforms,
+    platform_label,
+)
 from .contract import Inbound, Outbound
 from .registry import RuntimeAdapter, create_adapter
 from .state import account_dir, load_state, save_state
@@ -70,7 +76,7 @@ class PlatformsManager:
         self._ready = threading.Event()
         self._start_guard = threading.Lock()
         self._adapters: dict[str, RuntimeAdapter] = {}
-        self._accounts: dict[str, MatrixAccount] = {}
+        self._accounts: dict[str, PlatformAccount] = {}
         # 入站准入口（deliver）要用的配置与别名簿；start() 时重建
         self._config: PlatformsConfig | None = None
         self._book: AliasBook | None = None
@@ -135,16 +141,16 @@ class PlatformsManager:
         self._cid = next((a.cid for a in config.accounts if a.cid), "")
         # 复用 tool_specs() 在装配期抓住的 AliasBook；换新对象会让 send_message 永远拿着空簿
         if self._book is None:
-            self._book = AliasBook(platform_label="Matrix")
+            self._book = AliasBook(platform_labels=self._platform_labels(config))
         for account in config.accounts:
             if only is not None and account.id not in only:
                 continue
             if not account.enabled:
-                save_state(account.id, {"status": "disabled"})
+                save_state(account.id, {"status": "disabled"}, platform_type=account.type)
                 continue
             self._start_one(account)
 
-    def _start_one(self, account: MatrixAccount) -> None:
+    def _start_one(self, account: PlatformAccount) -> None:
         """单账号启动（失败只记 error，不阻塞后续——部分启动）。"""
         try:
             adapter = create_adapter(account)
@@ -158,7 +164,11 @@ class PlatformsManager:
             logger.info(f"[{account.id}] 已启动")
         except Exception as exc:  # noqa: BLE001 —— 部分启动：失败不阻塞
             logger.error(f"[{account.id}] 启动失败（其余账号照常）：{exc}")
-            save_state(account.id, {"status": "failed", "last_error": str(exc)})
+            save_state(
+                account.id,
+                {"status": "failed", "last_error": str(exc)},
+                platform_type=account.type,
+            )
 
     def stop(self) -> None:
         """优雅停机：先停入站（stop_sync_forever 等 10s）再 flush 出站队列。"""
@@ -178,12 +188,14 @@ class PlatformsManager:
         except PlatformsConfigError:
             return out
         for account in config.accounts:
-            state = load_state(account.id)
+            state = load_state(account.id, platform_type=account.type)
             default_status = "disabled" if not account.enabled else "connecting"
             out.append(
                 {
                     "id": account.id,
                     "name": account.name or account.id,
+                    "type": account.type,
+                    "platform": platform_label(account),
                     "enabled": account.enabled,
                     "status": state.get("status", default_status),
                     "last_sync_at": state.get("last_sync_at"),
@@ -202,9 +214,7 @@ class PlatformsManager:
         """
 
         if self._book is None:
-            from .aliases import AliasBook
-
-            self._book = AliasBook(platform_label="Matrix")
+            self._book = AliasBook()
         return [
             build_tool_spec(
                 manager=self,
@@ -242,6 +252,11 @@ class PlatformsManager:
             return self._books[cid]
         return self._book
 
+    @staticmethod
+    def _platform_labels(config: PlatformsConfig) -> dict[str, str]:
+        """账号 id → 平台短名（Matrix / 微信 / …）。"""
+        return {acc.id: platform_label(acc) for acc in config.accounts}
+
     def _rebuild_book(self) -> None:
         """按角色（cid）重建别名簿，并只登记白名单内的房间。
 
@@ -251,6 +266,7 @@ class PlatformsManager:
         """
         if self._config is None or self._book is None:
             return
+        self._book.platform_labels = self._platform_labels(self._config)
         accounts = {acc.id: acc for acc in self._config.accounts}
         cids = sorted({acc.cid for acc in self._config.accounts if acc.cid}) or [""]
         merged: dict[str, object] = {}
@@ -269,6 +285,7 @@ class PlatformsManager:
                 platform_label=self._book.platform_label,
                 config=self._config,
                 runtime_chats=chats,
+                platform_labels=self._platform_labels(self._config),
             )
             self._books[cid] = fresh
             for alias, entry in fresh.entries.items():

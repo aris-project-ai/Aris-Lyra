@@ -42,8 +42,13 @@ class RuntimeChat:
 class AliasBook:
     """一个角色（cid）的别名簿：注册（sync 后重建）→ 解析（send_message 用）。"""
 
-    platform_label: str = "Matrix"  # 平台短名
+    platform_label: str = "Matrix"  # 默认平台短名（单平台兼容）
+    platform_labels: dict[str, str] = field(default_factory=dict)  # 账号 → 平台短名
     entries: dict[str, AliasEntry] = field(default_factory=dict)  # 清洗别名 → entry
+
+    def label_for(self, account: str) -> str:
+        """按账号取平台短名（未知账号退回默认）。"""
+        return self.platform_labels.get(account, self.platform_label)
 
     def register(
         self,
@@ -66,7 +71,7 @@ class AliasBook:
             display = next((c for c in (auto_candidates or []) if c.strip()), "")
         if not display:
             return None  # 无任何候选：不注册（模型侧看不到该聊天）
-        base = f"{self.platform_label}·{display}"
+        base = f"{self.label_for(account)}·{display}"
         alias = base
         if alias in self.entries:
             alias = f"{base}（{account_display or account}）"  # 撞车 → 补账号显示名
@@ -112,13 +117,15 @@ def build_book(
     platform_label: str,
     config: Any,  # PlatformsConfig：手填名 / 类型覆盖在 [[chats]]，账号显示名在 [[accounts]]
     runtime_chats: Any,  # Iterable[RuntimeChat]：各账号同步到的房间
+    platform_labels: dict[str, str] | None = None,  # 账号 → 平台短名
 ) -> AliasBook:
     """从配置 + 同步到的房间清单重建别名簿（每次房间快照更新后调用）。
 
     手填名（`[[chats]].name`）优先于运行时自动名；`[[chats]].type` 覆盖同步判出的聊天类型。
     一个房间只注册一次：先到的账号拿到别名，其余账号再进同一房间沿用。
     """
-    book = AliasBook(platform_label=platform_label)
+    labels = dict(platform_labels or {})
+    book = AliasBook(platform_label=platform_label, platform_labels=labels)
     manual = {(chat.account, chat.id): chat for chat in getattr(config, "chats", None) or []}
     account_names = {
         acc.id: (acc.name or acc.id) for acc in getattr(config, "accounts", None) or []

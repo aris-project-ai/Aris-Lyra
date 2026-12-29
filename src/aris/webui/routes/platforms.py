@@ -110,15 +110,19 @@ async def platforms_save(
 
     target = tomlkit.table() if existing is None else existing
     target["id"] = pid
-    target["type"] = str(form.get("type", "matrix"))
+    acc_type = str(form.get("type", "matrix"))
+    if acc_type not in ("matrix", "weixin_clawbot"):
+        return RedirectResponse("/message-platforms?error=type", status_code=303)
+    target["type"] = acc_type
     target["name"] = str(form.get("name", "")).strip() or pid
     target["enabled"] = str(form.get("enabled", "")) == "true"
-    target["homeserver"] = str(form.get("homeserver", "")).strip()
-    target["user_id"] = str(form.get("user_id", "")).strip()
     target["cid"] = str(form.get("cid", "")).strip()
-    target["e2ee"] = str(form.get("e2ee", "")) == "true"
-    target["offline_replay_minutes"] = int(str(form.get("offline_replay_minutes", "60")))
-    target["max_media_bytes"] = int(str(form.get("max_media_bytes", "20971520")))
+    if acc_type == "matrix":
+        target["homeserver"] = str(form.get("homeserver", "")).strip()
+        target["user_id"] = str(form.get("user_id", "")).strip()
+        target["e2ee"] = str(form.get("e2ee", "")) == "true"
+        target["offline_replay_minutes"] = int(str(form.get("offline_replay_minutes", "60")))
+        target["max_media_bytes"] = int(str(form.get("max_media_bytes", "20971520")))
     if existing is None:
         accounts.append(target)
     path.parent.mkdir(parents=True, exist_ok=True)

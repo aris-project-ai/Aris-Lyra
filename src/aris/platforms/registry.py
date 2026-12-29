@@ -11,7 +11,7 @@ from collections.abc import Callable
 from typing import Protocol
 
 from .aliases import RuntimeChat
-from .config import MatrixAccount
+from .config import PlatformAccount
 from .contract import Inbound, Outbound, SendResult
 
 
@@ -35,7 +35,7 @@ class RuntimeAdapter(Protocol):
     ) -> SendResult: ...
 
 
-def create_adapter(account: MatrixAccount) -> RuntimeAdapter:
+def create_adapter(account: PlatformAccount) -> RuntimeAdapter:
     """按账号 type 创建适配器实例（未知 type = 配置错误）。"""
     acc_type = getattr(account, "type", "")
     if acc_type == "matrix":

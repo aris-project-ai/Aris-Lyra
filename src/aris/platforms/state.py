@@ -20,9 +20,14 @@ def account_dir(account: str) -> Path:
     return paths.state_dir() / "platforms" / account
 
 
-def load_state(account: str) -> dict:
+def state_path(account: str, *, platform_type: str = "matrix") -> Path:
+    """账号状态文件路径：按平台类型分文件（如 matrix.json / weixin_clawbot.json）。"""
+    return account_dir(account) / f"{platform_type}.json"
+
+
+def load_state(account: str, *, platform_type: str = "matrix") -> dict:
     """读账号状态文件（缺失 / 损坏 = 空字典，可重建层不致命）。"""
-    path = account_dir(account) / "matrix.json"
+    path = state_path(account, platform_type=platform_type)
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -32,10 +37,10 @@ def load_state(account: str) -> dict:
         return {}
 
 
-def save_state(account: str, patch: dict) -> None:
+def save_state(account: str, patch: dict, *, platform_type: str = "matrix") -> None:
     """合并写账号状态（原子写；失败只 warning 不阻断）。"""
-    data = load_state(account) | patch
-    path = account_dir(account) / "matrix.json"
+    data = load_state(account, platform_type=platform_type) | patch
+    path = state_path(account, platform_type=platform_type)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".json.tmp")
@@ -45,4 +50,4 @@ def save_state(account: str, patch: dict) -> None:
         logger.warning(f"账号 {account} 状态写入失败（不阻断）：{e}")
 
 
-__all__ = ["account_dir", "load_state", "save_state"]
+__all__ = ["account_dir", "load_state", "save_state", "state_path"]
