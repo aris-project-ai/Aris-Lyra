@@ -11,17 +11,17 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from aris.core.bus.webui import probe as bus_webui_probe
-from aris.core.bus.webui import start as bus_webui_start
+from aris.service.webui import probe as bus_webui_probe
+from aris.service.webui import start as bus_webui_start
 
-from ..core.bus import knowledge as _knowledge_contract
-from ..core.bus.behavior import skills as _skills_contract
-from ..core.bus.core import audit as _audit_contract
-from ..core.bus.core.llm import fetch as _llm_fetch_contract
-from ..core.bus.core.llm import missing as _llm_missing_contract
-from ..core.bus.core.llm import providers as _llm_providers_contract
-from ..core.bus.store import vector as _store_vector_contract
 from ..infra.branding import APP_NAME
+from ..service import knowledge as _knowledge_contract
+from ..service.behavior import skills as _skills_contract
+from ..service.core import audit as _audit_contract
+from ..service.core.llm import fetch as _llm_fetch_contract
+from ..service.core.llm import missing as _llm_missing_contract
+from ..service.core.llm import providers as _llm_providers_contract
+from ..service.store import vector as _store_vector_contract
 from .auth import AuthMiddleware
 
 

@@ -20,11 +20,11 @@ import pytest
 import aris.character  # noqa: F401  确保 character.* 服务已注册
 from aris.character import CharacterStore, carrier
 from aris.chat import ChatSession
-from aris.core.bus.character import create as bus_character_create
-from aris.core.bus.character import delete as bus_character_delete
-from aris.core.bus.character import list as bus_character_list
-from aris.core.bus.character import restore as bus_character_restore
-from aris.core.bus.character import system_prompt as bus_character_system_prompt
+from aris.service.character import create as bus_character_create
+from aris.service.character import delete as bus_character_delete
+from aris.service.character import list as bus_character_list
+from aris.service.character import restore as bus_character_restore
+from aris.service.character import system_prompt as bus_character_system_prompt
 
 
 @pytest.fixture
@@ -114,7 +114,7 @@ def test_old_format_rejected(store: CharacterStore) -> None:
 def test_platform_ids_are_derived(store: CharacterStore, monkeypatch) -> None:
     """A 方案：账号只有一个 cid，角色侧不存镜像。"""
     from aris.character import bindings
-    from aris.core.bus.platforms import accounts as accounts_contract
+    from aris.service.platforms import accounts as accounts_contract
 
     with accounts_contract.override(
         lambda: [

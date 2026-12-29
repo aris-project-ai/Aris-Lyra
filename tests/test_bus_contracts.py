@@ -9,7 +9,7 @@ import sys
 from aris.core.bus import services
 
 ROOT = pathlib.Path(__file__).resolve().parents[1] / "src" / "aris"
-BUS = ROOT / "core" / "bus"
+BUS = ROOT / "service"
 OLD_API = {"call", "provide", "has_service", "emit", "subscribe"}
 FORBIDDEN_ANNOTATIONS = {"Any", "list", "dict"}
 EXEMPT = {"_kernel.py", "types.py"}
@@ -83,7 +83,9 @@ def test_contract_modules_do_not_import_business_modules_at_runtime() -> None:
                 continue
             for mod in mods:
                 top = mod.split(".")[0]
-                if mod == "aris.core.bus" or mod.startswith("aris.core.bus.") or mod == "aris.core":
+                if mod == "aris.core" or mod.startswith("aris.core."):
+                    continue
+                if mod == "aris.service" or mod.startswith("aris.service."):
                     continue
                 if top in sys.stdlib_module_names:
                     continue

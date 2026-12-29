@@ -19,28 +19,28 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from aris.core.bus.behavior.mcp import status as bus_behavior_mcp_status
-from aris.core.bus.behavior.skills import list as bus_behavior_skills_list
-from aris.core.bus.character import list as bus_character_list
-from aris.core.bus.character import resolve as bus_character_resolve
-from aris.core.bus.character import system_prompt as bus_character_system_prompt
-from aris.core.bus.core.llm.providers import check as bus_core_llm_providers_check
-from aris.core.bus.inference import status as bus_inference_status
-from aris.core.bus.knowledge import start as bus_knowledge_start
-from aris.core.bus.knowledge import status as bus_knowledge_status
-from aris.core.bus.memory import start as bus_memory_start
-from aris.core.bus.memory import status as bus_memory_status
-from aris.core.bus.platforms import start as bus_platforms_start
-from aris.core.bus.platforms import status as bus_platforms_status
-from aris.core.bus.platforms import stop as bus_platforms_stop
-from aris.core.bus.store import db_status as bus_store_db_status
-from aris.core.bus.store import start as bus_store_start
-from aris.core.bus.store import stop as bus_store_stop
-from aris.core.bus.store.embed import dimension as bus_store_embed_dimension
-from aris.core.bus.store.embed import preload as bus_store_embed_preload
-from aris.core.bus.store.embed import status as bus_store_embed_status
-from aris.core.bus.webui import probe as bus_webui_probe
-from aris.core.bus.webui import start as bus_webui_start
+from aris.service.behavior.mcp import status as bus_behavior_mcp_status
+from aris.service.behavior.skills import list as bus_behavior_skills_list
+from aris.service.character import list as bus_character_list
+from aris.service.character import resolve as bus_character_resolve
+from aris.service.character import system_prompt as bus_character_system_prompt
+from aris.service.core.llm.providers import check as bus_core_llm_providers_check
+from aris.service.inference import status as bus_inference_status
+from aris.service.knowledge import start as bus_knowledge_start
+from aris.service.knowledge import status as bus_knowledge_status
+from aris.service.memory import start as bus_memory_start
+from aris.service.memory import status as bus_memory_status
+from aris.service.platforms import start as bus_platforms_start
+from aris.service.platforms import status as bus_platforms_status
+from aris.service.platforms import stop as bus_platforms_stop
+from aris.service.store import db_status as bus_store_db_status
+from aris.service.store import start as bus_store_start
+from aris.service.store import stop as bus_store_stop
+from aris.service.store.embed import dimension as bus_store_embed_dimension
+from aris.service.store.embed import preload as bus_store_embed_preload
+from aris.service.store.embed import status as bus_store_embed_status
+from aris.service.webui import probe as bus_webui_probe
+from aris.service.webui import start as bus_webui_start
 
 from ..behavior.runtime import assembly_error, get_runtime, peek_runtime
 from ..infra.settings import get_settings
@@ -102,8 +102,8 @@ def _probe_llm() -> str:
         raise RuntimeError("providers.toml 里没有可用提供方，请检查 data/config/providers.toml")
     models = sum(len(p.models) for p in config.providers)
     default = config.default_model or "未设"
-    from ..core.bus.core import audit as audit_contract
-    from ..core.bus.core import http as http_contract
+    from ..service.core import audit as audit_contract
+    from ..service.core import http as http_contract
 
     missing = [
         contract.path

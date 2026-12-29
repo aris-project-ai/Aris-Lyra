@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from aris.core.bus.inference.embed import dimension as bus_inference_embed_dimension
+from aris.service.inference.embed import dimension as bus_inference_embed_dimension
 
 from ..store.migrate import Migration, register
 

@@ -15,11 +15,11 @@ from dataclasses import dataclass
 
 from loguru import logger
 
-from aris.core.bus.behavior.loop import run as bus_behavior_loop_run
-from aris.core.bus.chat import control as bus_chat_control
-from aris.core.bus.chat import drain as bus_chat_drain
-from aris.core.bus.chat import submit as bus_chat_submit
-from aris.core.bus.store import ready as bus_store_ready
+from aris.service.behavior.loop import run as bus_behavior_loop_run
+from aris.service.chat import control as bus_chat_control
+from aris.service.chat import drain as bus_chat_drain
+from aris.service.chat import submit as bus_chat_submit
+from aris.service.store import ready as bus_store_ready
 
 from .conf import ChatConfig, get_chat_config
 from .queue import (

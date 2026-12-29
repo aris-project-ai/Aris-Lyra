@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from psycopg import Connection
 
     PgConnection = Connection[Any]
-from aris.core.bus.chat.history import (
+from aris.service.chat.history import (
     ChatSessionSummary,
     HistoryMessage,
     HistoryReadPage,
@@ -38,12 +38,12 @@ from aris.core.bus.chat.history import (
     SessionListPage,
     SessionMessagesPage,
 )
-from aris.core.bus.chat.history import latest as bus_chat_history_latest
-from aris.core.bus.chat.history import read as bus_chat_history_read
-from aris.core.bus.chat.history import recent as bus_chat_history_recent
-from aris.core.bus.chat.history import session as bus_chat_history_session
-from aris.core.bus.chat.sessions import list as bus_chat_sessions_list
-from aris.core.bus.store import connect as bus_store_connect
+from aris.service.chat.history import latest as bus_chat_history_latest
+from aris.service.chat.history import read as bus_chat_history_read
+from aris.service.chat.history import recent as bus_chat_history_recent
+from aris.service.chat.history import session as bus_chat_history_session
+from aris.service.chat.sessions import list as bus_chat_sessions_list
+from aris.service.store import connect as bus_store_connect
 
 JSONL_MAX_BYTES_DEFAULT = 33554432  # 32 MiB（chat.toml 可配，超出切 part）
 EVENT_TYPES = ("turn_start", "user", "tool_call", "tool_result", "assistant", "compact", "turn_end")

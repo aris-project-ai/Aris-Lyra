@@ -31,7 +31,7 @@ from enum import StrEnum
 
 from loguru import logger
 
-from aris.core.bus.core.http import request as bus_core_http_request
+from aris.service.core.http import request as bus_core_http_request
 
 from ..registry import ToolRegistry
 from ..search import (

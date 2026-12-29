@@ -11,11 +11,11 @@ from urllib.parse import quote
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from aris.core.bus.behavior.skills import create as bus_behavior_skills_create
-from aris.core.bus.behavior.skills import delete as bus_behavior_skills_delete
-from aris.core.bus.behavior.skills import detail as bus_behavior_skills_detail
-from aris.core.bus.behavior.skills import list as bus_behavior_skills_list
-from aris.core.bus.behavior.skills import save as bus_behavior_skills_save
+from aris.service.behavior.skills import create as bus_behavior_skills_create
+from aris.service.behavior.skills import delete as bus_behavior_skills_delete
+from aris.service.behavior.skills import detail as bus_behavior_skills_detail
+from aris.service.behavior.skills import list as bus_behavior_skills_list
+from aris.service.behavior.skills import save as bus_behavior_skills_save
 
 from ..templates import render
 

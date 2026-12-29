@@ -18,9 +18,9 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.bus.character import list as bus_character_list
-from aris.core.bus.store import connect as bus_store_connect
-from aris.core.bus.store import db_status as bus_store_db_status
+from aris.service.character import list as bus_character_list
+from aris.service.store import connect as bus_store_connect
+from aris.service.store import db_status as bus_store_db_status
 
 
 class MemoryService:

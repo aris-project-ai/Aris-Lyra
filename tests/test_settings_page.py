@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from aris.core.bus.system import restart as bus_system_restart
+from aris.service.system import restart as bus_system_restart
 
 
 @pytest.fixture()

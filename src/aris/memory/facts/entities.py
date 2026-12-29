@@ -19,8 +19,8 @@ from datetime import UTC, datetime
 
 from loguru import logger
 
-from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
-from aris.core.bus.inference.embed import run as bus_inference_embed_run
+from aris.service.inference.embed import identity as bus_inference_embed_identity
+from aris.service.inference.embed import run as bus_inference_embed_run
 
 from ..backends.base import EntityRow, MemoryBackend
 from ..decay import DEFAULT_FLOOR_OFFSET, DEFAULT_SIMILARITY_THRESHOLD, relative_threshold

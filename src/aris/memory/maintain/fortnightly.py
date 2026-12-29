@@ -23,12 +23,12 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.bus.behavior.loop import run as bus_behavior_loop_run
-from aris.core.bus.character import fortnightly_model as bus_character_fortnightly_model
-from aris.core.bus.character import model as bus_character_model
-from aris.core.bus.chat.history import HistoryMessage
-from aris.core.bus.chat.history import read as bus_chat_history_read
-from aris.core.bus.store import connect as bus_store_connect
+from aris.service.behavior.loop import run as bus_behavior_loop_run
+from aris.service.character import fortnightly_model as bus_character_fortnightly_model
+from aris.service.character import model as bus_character_model
+from aris.service.chat.history import HistoryMessage
+from aris.service.chat.history import read as bus_chat_history_read
+from aris.service.store import connect as bus_store_connect
 
 from ...core.llm.message import Message, MessageRole
 from ...core.tools import ToolContext

@@ -21,12 +21,12 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.bus.backup import restore_snapshot as bus_backup_restore_snapshot
-from aris.core.bus.backup import snapshot as bus_backup_snapshot
-from aris.core.bus.backup import snapshots as bus_backup_snapshots
-from aris.core.bus.memory import library_location as bus_memory_library_location
-from aris.core.bus.memory.libraries import list as bus_memory_libraries_list
-from aris.core.bus.store import connect as bus_store_connect
+from aris.service.backup import restore_snapshot as bus_backup_restore_snapshot
+from aris.service.backup import snapshot as bus_backup_snapshot
+from aris.service.backup import snapshots as bus_backup_snapshots
+from aris.service.memory import library_location as bus_memory_library_location
+from aris.service.memory.libraries import list as bus_memory_libraries_list
+from aris.service.store import connect as bus_store_connect
 
 from .backends.base import EntityRow, FactRow, MemoryBackend
 from .decay import entry_w_eff

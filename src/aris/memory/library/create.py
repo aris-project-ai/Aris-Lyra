@@ -19,9 +19,9 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.bus.inference.embed import EmbeddingIdentity
-from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
-from aris.core.bus.store import connect as bus_store_connect
+from aris.service.inference.embed import EmbeddingIdentity
+from aris.service.inference.embed import identity as bus_inference_embed_identity
+from aris.service.store import connect as bus_store_connect
 
 from ..migrations import MigrationContext
 from . import upgrade

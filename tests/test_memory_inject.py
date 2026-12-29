@@ -13,13 +13,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from aris.core.bus.memory import inject_context as bus_memory_inject_context
 from aris.memory.backends.base import EntityRow, EntryRow, FactRow
 from aris.memory.backends.lite import LiteBackend
 from aris.memory.conf import MemoryConfig
 from aris.memory.library import layout, registry, upgrade
 from aris.memory.migrations import MigrationContext
 from aris.memory.recall.inject import build_inject_text
+from aris.service.memory import inject_context as bus_memory_inject_context
 
 NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
 CID = "c1"

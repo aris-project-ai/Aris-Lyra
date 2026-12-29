@@ -349,10 +349,10 @@ def register_declared_tools(registry: ToolRegistry) -> None:
     失败宽容降级：单提供方失败不连坐不炸启动，逐条记 warning 并写入
     `registry.declaration_failures`（供 WebUI / CLI 展示）。
     """
-    from aris.core.bus.behavior.tools import knowledge as knowledge_contract
-    from aris.core.bus.behavior.tools import mcp as mcp_contract
-    from aris.core.bus.behavior.tools import memory as memory_contract
-    from aris.core.bus.behavior.tools import platforms as platforms_contract
+    from aris.service.behavior.tools import knowledge as knowledge_contract
+    from aris.service.behavior.tools import mcp as mcp_contract
+    from aris.service.behavior.tools import memory as memory_contract
+    from aris.service.behavior.tools import platforms as platforms_contract
 
     declarations = (
         ("behavior.tools.knowledge.ai_tools", knowledge_contract.ai_tools),

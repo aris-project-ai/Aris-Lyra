@@ -26,10 +26,10 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.bus.behavior.mcp import McpStatus
-from aris.core.bus.behavior.mcp import call_tool as bus_behavior_mcp_call_tool
-from aris.core.bus.behavior.mcp import status as bus_behavior_mcp_status
-from aris.core.bus.behavior.tools.mcp import ai_tools as bus_behavior_tools_mcp_ai_tools
+from aris.service.behavior.mcp import McpStatus
+from aris.service.behavior.mcp import call_tool as bus_behavior_mcp_call_tool
+from aris.service.behavior.mcp import status as bus_behavior_mcp_status
+from aris.service.behavior.tools.mcp import ai_tools as bus_behavior_tools_mcp_ai_tools
 
 from ..infra.settings import get_settings
 from .conf import McpConfig, McpServerConfig, get_mcp_config

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from loguru import logger
 
-from aris.core.bus.store.embed import run as bus_store_embed_run
+from aris.service.store.embed import run as bus_store_embed_run
 
 
 def embed_query(text: str) -> list[float] | None:

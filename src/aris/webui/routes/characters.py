@@ -16,20 +16,20 @@ from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from loguru import logger
 
-from aris.core.bus.character import create as bus_character_create
-from aris.core.bus.character import delete as bus_character_delete
-from aris.core.bus.character import list as bus_character_list
-from aris.core.bus.character import platform_ids as bus_character_platform_ids
-from aris.core.bus.character import purge as bus_character_purge
-from aris.core.bus.character import rename as bus_character_rename
-from aris.core.bus.character import restore as bus_character_restore
-from aris.core.bus.character import set_library as bus_character_set_library
-from aris.core.bus.character import set_model as bus_character_set_model
-from aris.core.bus.character import set_prompt as bus_character_set_prompt
-from aris.core.bus.character import system_prompt as bus_character_system_prompt
-from aris.core.bus.character import trash as bus_character_trash
-from aris.core.bus.memory.libraries import create as bus_memory_libraries_create
-from aris.core.bus.memory.libraries import list as bus_memory_libraries_list
+from aris.service.character import create as bus_character_create
+from aris.service.character import delete as bus_character_delete
+from aris.service.character import list as bus_character_list
+from aris.service.character import platform_ids as bus_character_platform_ids
+from aris.service.character import purge as bus_character_purge
+from aris.service.character import rename as bus_character_rename
+from aris.service.character import restore as bus_character_restore
+from aris.service.character import set_library as bus_character_set_library
+from aris.service.character import set_model as bus_character_set_model
+from aris.service.character import set_prompt as bus_character_set_prompt
+from aris.service.character import system_prompt as bus_character_system_prompt
+from aris.service.character import trash as bus_character_trash
+from aris.service.memory.libraries import create as bus_memory_libraries_create
+from aris.service.memory.libraries import list as bus_memory_libraries_list
 
 from ..templates import render
 

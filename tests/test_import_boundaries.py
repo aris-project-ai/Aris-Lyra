@@ -46,7 +46,7 @@ BUSINESS_MODULES = {
 }
 
 # 允许的目标顶层包
-ALLOWED_TARGETS = {"core", "infra", "csrc"}
+ALLOWED_TARGETS = {"core", "infra", "csrc", "service"}
 
 # 允许的跨模块迁移登记：(src_module, target_module, target_module_path)
 MIGRATION_ALLOWLIST = {

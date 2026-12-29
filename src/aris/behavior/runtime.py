@@ -66,10 +66,10 @@ class BehaviorRuntime:
 
     def bind_services(self) -> None:
         """把本运行时的实例服务绑定到总线（仅在未绑定时绑定，重复调用幂等）。"""
-        from ..core.bus.behavior import skills as skills_contract
-        from ..core.bus.behavior import tools as tools_contract
-        from ..core.bus.behavior.loop import run as loop_run_contract
-        from ..core.bus.core import llm as llm_contract
+        from ..service.behavior import skills as skills_contract
+        from ..service.behavior import tools as tools_contract
+        from ..service.behavior.loop import run as loop_run_contract
+        from ..service.core import llm as llm_contract
 
         if not llm_contract.stream.bound:
             llm_contract.stream.bind(self.engine.stream)

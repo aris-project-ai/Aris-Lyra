@@ -22,10 +22,10 @@ from uuid import NAMESPACE_URL, uuid5
 
 from loguru import logger
 
-from aris.core.bus.chat.history import latest as bus_chat_history_latest
-from aris.core.bus.chat.history import read as bus_chat_history_read
-from aris.core.bus.memory.timeline import TimelineConversation
-from aris.core.bus.store import connect as bus_store_connect
+from aris.service.chat.history import latest as bus_chat_history_latest
+from aris.service.chat.history import read as bus_chat_history_read
+from aris.service.memory.timeline import TimelineConversation
+from aris.service.store import connect as bus_store_connect
 
 from .backends.base import ConversationRow, MemoryBackend
 from .library.registry import library_id_for, open_library

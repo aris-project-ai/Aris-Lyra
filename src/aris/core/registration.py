@@ -11,13 +11,13 @@ from __future__ import annotations
 def register_core_services() -> None:
     """绑定 core 基础设施的契约服务。"""
     from .. import config_registry
+    from ..service.core import audit as audit_contract
+    from ..service.core import config as config_contract
+    from ..service.core import http as http_contract
+    from ..service.core.llm import fetch as fetch_contract
+    from ..service.core.llm import missing as missing_contract
+    from ..service.core.llm import providers as providers_contract
     from . import audit, http
-    from .bus.core import audit as audit_contract
-    from .bus.core import config as config_contract
-    from .bus.core import http as http_contract
-    from .bus.core.llm import fetch as fetch_contract
-    from .bus.core.llm import missing as missing_contract
-    from .bus.core.llm import providers as providers_contract
     from .llm import fetch, manage
 
     audit_contract.recent.bind(audit.query_recent)

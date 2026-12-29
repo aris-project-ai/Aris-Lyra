@@ -66,7 +66,7 @@ def lite_library(tmp_path, monkeypatch) -> Iterator[tuple[str, Any]]:
 @contextmanager
 def patch_store() -> Iterator[None]:
     """lite 不需要 PG 连接：临时把 store.connect 契约换成空上下文。"""
-    from aris.core.bus.store import connect as bus_store_connect
+    from aris.service.store import connect as bus_store_connect
 
     @contextmanager
     def _connect():

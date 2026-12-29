@@ -14,8 +14,8 @@ from pathlib import Path
 import pytest
 
 from aris.core.bus import services
-from aris.core.bus.inference import status as bus_inference_status
 from aris.infra.modules import MODULES, ModulesConfig, resolve_modules
+from aris.service.inference import status as bus_inference_status
 
 
 def test_module_registered_in_registry() -> None:

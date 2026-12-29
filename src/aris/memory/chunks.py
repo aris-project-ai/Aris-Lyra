@@ -23,8 +23,8 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
-from aris.core.bus.store.embed import run as bus_store_embed_run
+from aris.service.inference.embed import identity as bus_inference_embed_identity
+from aris.service.store.embed import run as bus_store_embed_run
 
 from .backends.base import ChunkRow, MemoryBackend
 from .conf import get_memory_config

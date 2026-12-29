@@ -25,8 +25,8 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.bus.behavior.loop import run as bus_behavior_loop_run
-from aris.core.bus.store import connect as bus_store_connect
+from aris.service.behavior.loop import run as bus_behavior_loop_run
+from aris.service.store import connect as bus_store_connect
 
 from ...core.llm.message import Message, MessageRole
 from ...core.tools import ToolContext

@@ -14,11 +14,11 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from aris.core.bus.memory.libraries import create as bus_memory_libraries_create
-from aris.core.bus.memory.libraries import list as bus_memory_libraries_list
-from aris.core.bus.memory.timeline import conversations as bus_memory_timeline_conversations
-from aris.core.bus.memory.timeline import recompute as bus_memory_timeline_recompute
 from aris.i18n import t
+from aris.service.memory.libraries import create as bus_memory_libraries_create
+from aris.service.memory.libraries import list as bus_memory_libraries_list
+from aris.service.memory.timeline import conversations as bus_memory_timeline_conversations
+from aris.service.memory.timeline import recompute as bus_memory_timeline_recompute
 
 
 def _confirm(*, yes: bool, times: int = 2) -> bool:

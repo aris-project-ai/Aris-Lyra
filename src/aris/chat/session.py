@@ -24,12 +24,12 @@ from loguru import logger
 
 from ..behavior import BehaviorRuntime, LoopEventType
 from ..behavior.runtime import get_runtime
-from ..core.bus.types import JsonObject
 from ..core.llm import LLMEngine, Message, MessageRole
 from ..core.llm.content import blocks_from_json
 from ..core.llm.errors import ContextOverflowError
 from ..core.tools import ToolContext
 from ..i18n import t
+from ..service.types import JsonObject
 from .commands import (
     PROMPT_ARIS,
     PROMPT_USER,
@@ -60,19 +60,19 @@ from .migrations import SESSIONS_TABLE
 
 if TYPE_CHECKING:
     from psycopg import Connection
-from aris.core.bus.character import error_text as bus_character_error_text
-from aris.core.bus.character import model as bus_character_model
-from aris.core.bus.character import resolve as bus_character_resolve
-from aris.core.bus.character import set_model as bus_character_set_model
-from aris.core.bus.character import system_prompt as bus_character_system_prompt
-from aris.core.bus.character import thinking as bus_character_thinking
-from aris.core.bus.memory import fallback_context as bus_memory_fallback_context
-from aris.core.bus.memory import identity_tips as bus_memory_identity_tips
-from aris.core.bus.memory import inject_context as bus_memory_inject_context
-from aris.core.bus.memory import library_for as bus_memory_library_for
-from aris.core.bus.memory import pending_recall as bus_memory_pending_recall
-from aris.core.bus.memory.maintain import extract as bus_memory_maintain_extract
-from aris.core.bus.store import connect as bus_store_connect
+from aris.service.character import error_text as bus_character_error_text
+from aris.service.character import model as bus_character_model
+from aris.service.character import resolve as bus_character_resolve
+from aris.service.character import set_model as bus_character_set_model
+from aris.service.character import system_prompt as bus_character_system_prompt
+from aris.service.character import thinking as bus_character_thinking
+from aris.service.memory import fallback_context as bus_memory_fallback_context
+from aris.service.memory import identity_tips as bus_memory_identity_tips
+from aris.service.memory import inject_context as bus_memory_inject_context
+from aris.service.memory import library_for as bus_memory_library_for
+from aris.service.memory import pending_recall as bus_memory_pending_recall
+from aris.service.memory.maintain import extract as bus_memory_maintain_extract
+from aris.service.store import connect as bus_store_connect
 
 # 兜底人设：仅当 character 模块未注册（服务缺失）时使用，正常路径不会走到
 _FALLBACK_SYSTEM_PROMPT = (
@@ -664,7 +664,7 @@ class ChatSession:
                 yield "\n[系统] 本轮未保存"
             else:
                 # 轮末维护窗口：回复已提交,两周记在这里判定(串行队列内同步)
-                from ..core.bus.chat import turn_finished as turn_finished_contract
+                from ..service.chat import turn_finished as turn_finished_contract
 
                 turn_finished_contract.emit(self.cid, self.model_id, self._session.session_id)
 

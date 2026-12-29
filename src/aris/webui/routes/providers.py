@@ -12,15 +12,15 @@ from urllib.parse import quote
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from aris.core.bus.core.llm.fetch import apply as bus_core_llm_fetch_apply
-from aris.core.bus.core.llm.fetch import plan as bus_core_llm_fetch_plan
-from aris.core.bus.core.llm.missing import list as bus_core_llm_missing_list
-from aris.core.bus.core.llm.providers import add as bus_core_llm_providers_add
-from aris.core.bus.core.llm.providers import delete as bus_core_llm_providers_delete
-from aris.core.bus.core.llm.providers import load as bus_core_llm_providers_load
-from aris.core.bus.core.llm.providers import model_add as bus_core_llm_providers_model_add
-from aris.core.bus.core.llm.providers import model_delete as bus_core_llm_providers_model_delete
 from aris.infra.settings import has_secret
+from aris.service.core.llm.fetch import apply as bus_core_llm_fetch_apply
+from aris.service.core.llm.fetch import plan as bus_core_llm_fetch_plan
+from aris.service.core.llm.missing import list as bus_core_llm_missing_list
+from aris.service.core.llm.providers import add as bus_core_llm_providers_add
+from aris.service.core.llm.providers import delete as bus_core_llm_providers_delete
+from aris.service.core.llm.providers import load as bus_core_llm_providers_load
+from aris.service.core.llm.providers import model_add as bus_core_llm_providers_model_add
+from aris.service.core.llm.providers import model_delete as bus_core_llm_providers_model_delete
 
 from ..templates import render
 

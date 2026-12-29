@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from aris.core.bus import ServiceMissing, assembled, reset, set_assembled
-from aris.core.bus.store import connect as store_connect
+from aris.service.store import connect as store_connect
 
 
 @pytest.fixture(autouse=True)

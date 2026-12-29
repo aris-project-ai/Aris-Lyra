@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from aris.core.bus.platforms import accounts as bus_platforms_accounts
+from aris.service.platforms import accounts as bus_platforms_accounts
 
 
 def accounts_for(cid: str) -> list[dict[str, Any]]:

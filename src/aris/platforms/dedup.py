@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from loguru import logger
 
-from aris.core.bus.store import connect as bus_store_connect
+from aris.service.store import connect as bus_store_connect
 
 from .migrations import DEDUP_TABLE
 

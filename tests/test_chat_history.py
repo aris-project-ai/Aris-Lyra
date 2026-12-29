@@ -20,8 +20,8 @@ from aris.chat.history import (
     reindex_forward,
     reindex_reverse,
 )
-from aris.core.bus.chat.history import read as bus_chat_history_read
 from aris.infra import paths
+from aris.service.chat.history import read as bus_chat_history_read
 from support.marks import requires_pg
 
 

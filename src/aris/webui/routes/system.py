@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from aris.core.bus.system import restart as bus_system_restart
+from aris.service.system import restart as bus_system_restart
 
 from ..templates import render
 

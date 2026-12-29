@@ -24,9 +24,9 @@ from aris.behavior.runtime import (
     reset_runtime,
 )
 from aris.chat import ChatSession
-from aris.core.bus.system import restart as bus_system_restart
 from aris.core.llm.message import Message, MessageRole
 from aris.serve import assemble
+from aris.service.system import restart as bus_system_restart
 
 
 class _StubEngine:

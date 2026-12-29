@@ -21,9 +21,9 @@ import urllib.parse
 from bs4 import BeautifulSoup
 from loguru import logger
 
-from aris.core.bus.behavior.mcp import call_tool as bus_behavior_mcp_call_tool
-from aris.core.bus.core.http import request as bus_core_http_request
 from aris.infra.settings import secret
+from aris.service.behavior.mcp import call_tool as bus_behavior_mcp_call_tool
+from aris.service.core.http import request as bus_core_http_request
 
 from .base import EngineFailure, Result, search_config
 from .registry import SearchEngine

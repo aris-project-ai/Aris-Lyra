@@ -21,7 +21,7 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.bus.character import list as bus_character_list
+from aris.service.character import list as bus_character_list
 
 from ..migrations import MigrationContext
 from . import upgrade

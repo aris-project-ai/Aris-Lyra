@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 
 from aris.behavior.registry import ToolRegistry
-from aris.core.bus.core.http import request as bus_core_http_request
+from aris.service.core.http import request as bus_core_http_request
 from support.mock_http import MockHTTP
 
 

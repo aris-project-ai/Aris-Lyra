@@ -34,10 +34,10 @@ from .meta import BACKEND_FULL, BACKEND_LITE
 
 if TYPE_CHECKING:
     from ..backends.lite import LiteBackend
-from aris.core.bus.backup import snapshot as bus_backup_snapshot
-from aris.core.bus.inference.embed import dimension as bus_inference_embed_dimension
-from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
-from aris.core.bus.inference.embed import run as bus_inference_embed_run
+from aris.service.backup import snapshot as bus_backup_snapshot
+from aris.service.inference.embed import dimension as bus_inference_embed_dimension
+from aris.service.inference.embed import identity as bus_inference_embed_identity
+from aris.service.inference.embed import run as bus_inference_embed_run
 
 # 搬家的表(顺序 = 依赖:库元信息 → 条目 / 实体 → 关联 → 索引)
 _TABLES = (

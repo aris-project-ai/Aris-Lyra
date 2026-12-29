@@ -17,9 +17,9 @@ import json
 
 from loguru import logger
 
-from ..core.bus.knowledge import KnowledgeHit
 from ..core.tools import ToolSpec
 from ..infra.modules import module_enabled
+from ..service.knowledge import KnowledgeHit
 from .service import get_service
 
 # 单块内容截断上限：与分块上限（data/config/knowledge.toml: max_chars）同量级，

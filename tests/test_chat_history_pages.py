@@ -14,9 +14,9 @@ import uuid
 from contextlib import contextmanager
 
 from aris.chat import history
-from aris.core.bus.chat.history import recent as bus_chat_history_recent
-from aris.core.bus.chat.history import session as bus_chat_history_session
-from aris.core.bus.chat.sessions import list as bus_chat_sessions_list
+from aris.service.chat.history import recent as bus_chat_history_recent
+from aris.service.chat.history import session as bus_chat_history_session
+from aris.service.chat.sessions import list as bus_chat_sessions_list
 from support.marks import requires_pg
 
 

@@ -19,8 +19,8 @@ import json
 import pytest
 
 from aris.behavior.tools import web_search
-from aris.core.bus.core.http import request as bus_core_http_request
 from aris.core.http import HttpResponse
+from aris.service.core.http import request as bus_core_http_request
 
 _calls: list[dict] = []
 

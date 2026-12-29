@@ -36,8 +36,8 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
-from aris.core.bus.behavior.mcp import McpServerState, McpStatus
-from aris.core.bus.behavior.tools import sync_generation as bus_behavior_tools_sync_generation
+from aris.service.behavior.mcp import McpServerState, McpStatus
+from aris.service.behavior.tools import sync_generation as bus_behavior_tools_sync_generation
 
 from .conf import McpConfig, McpServerConfig
 

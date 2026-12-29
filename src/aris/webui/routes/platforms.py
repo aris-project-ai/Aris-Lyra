@@ -10,7 +10,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from loguru import logger
 
-from aris.core.bus.platforms import status as bus_platforms_status
+from aris.service.platforms import status as bus_platforms_status
 
 from ..templates import render
 

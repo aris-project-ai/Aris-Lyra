@@ -11,13 +11,13 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from loguru import logger
 
-from aris.core.bus.knowledge import KnowledgeHit
-from aris.core.bus.knowledge import reindex as bus_knowledge_reindex
-from aris.core.bus.knowledge import remove as bus_knowledge_remove
-from aris.core.bus.knowledge import search as bus_knowledge_search
-from aris.core.bus.knowledge import sources as bus_knowledge_sources
-from aris.core.bus.knowledge import status as bus_knowledge_status
-from aris.core.bus.knowledge import upload as bus_knowledge_upload
+from aris.service.knowledge import KnowledgeHit
+from aris.service.knowledge import reindex as bus_knowledge_reindex
+from aris.service.knowledge import remove as bus_knowledge_remove
+from aris.service.knowledge import search as bus_knowledge_search
+from aris.service.knowledge import sources as bus_knowledge_sources
+from aris.service.knowledge import status as bus_knowledge_status
+from aris.service.knowledge import upload as bus_knowledge_upload
 
 from .. import tasks
 from ..templates import render

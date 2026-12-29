@@ -6,7 +6,7 @@ import pytest
 
 from aris.core import audit
 from aris.core.bus import reset
-from aris.core.bus.chat import turn_finished
+from aris.service.chat import turn_finished
 
 
 @pytest.fixture(autouse=True)

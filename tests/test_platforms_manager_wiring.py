@@ -12,10 +12,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from aris.core.bus.chat import submit as bus_chat_submit
 from aris.platforms.aliases import AliasBook, RuntimeChat
 from aris.platforms.config import ChatOverride, MatrixAccount, PlatformsConfig
 from aris.platforms.manager import PlatformsManager
+from aris.service.chat import submit as bus_chat_submit
 
 
 def _account() -> MatrixAccount:

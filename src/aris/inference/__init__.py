@@ -19,24 +19,24 @@ from __future__ import annotations
 
 from typing import Any
 
-from aris.core.bus.inference import hardware as bus_inference_hardware
-from aris.core.bus.inference import scheduler as bus_inference_scheduler
-from aris.core.bus.inference import status as bus_inference_status
-from aris.core.bus.inference.embed import EmbeddingIdentity
-from aris.core.bus.inference.embed import dimension as bus_inference_embed_dimension
-from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
-from aris.core.bus.inference.embed import preload as bus_inference_embed_preload
-from aris.core.bus.inference.embed import run as bus_inference_embed_run
-from aris.core.bus.inference.embed import status as bus_inference_embed_status
-from aris.core.bus.inference.model import load as bus_inference_model_load
-from aris.core.bus.inference.model import unload as bus_inference_model_unload
-from aris.core.bus.inference.models import add as bus_inference_models_add
-from aris.core.bus.inference.models import add_custom as bus_inference_models_add_custom
-from aris.core.bus.inference.models import recommended as bus_inference_models_recommended
-from aris.core.bus.inference.page import overview as bus_inference_page_overview
-from aris.core.bus.inference.runtime import install as bus_inference_runtime_install
-from aris.core.bus.inference.runtime import list as bus_inference_runtime_list
-from aris.core.bus.inference.runtime import remove as bus_inference_runtime_remove
+from aris.service.inference import hardware as bus_inference_hardware
+from aris.service.inference import scheduler as bus_inference_scheduler
+from aris.service.inference import status as bus_inference_status
+from aris.service.inference.embed import EmbeddingIdentity
+from aris.service.inference.embed import dimension as bus_inference_embed_dimension
+from aris.service.inference.embed import identity as bus_inference_embed_identity
+from aris.service.inference.embed import preload as bus_inference_embed_preload
+from aris.service.inference.embed import run as bus_inference_embed_run
+from aris.service.inference.embed import status as bus_inference_embed_status
+from aris.service.inference.model import load as bus_inference_model_load
+from aris.service.inference.model import unload as bus_inference_model_unload
+from aris.service.inference.models import add as bus_inference_models_add
+from aris.service.inference.models import add_custom as bus_inference_models_add_custom
+from aris.service.inference.models import recommended as bus_inference_models_recommended
+from aris.service.inference.page import overview as bus_inference_page_overview
+from aris.service.inference.runtime import install as bus_inference_runtime_install
+from aris.service.inference.runtime import list as bus_inference_runtime_list
+from aris.service.inference.runtime import remove as bus_inference_runtime_remove
 
 from .conf import InferenceConfig, get_inference_config
 

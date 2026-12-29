@@ -14,8 +14,8 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.bus.chat.history import read as bus_chat_history_read
-from aris.core.bus.store import connect as bus_store_connect
+from aris.service.chat.history import read as bus_chat_history_read
+from aris.service.store import connect as bus_store_connect
 
 from ..conf import get_memory_config
 from ..decay import entry_w_eff

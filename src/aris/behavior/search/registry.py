@@ -36,16 +36,16 @@ from pathlib import Path
 import tomli_w
 from loguru import logger
 
-from aris.core.bus.behavior.mcp import status as bus_behavior_mcp_status
-from aris.core.bus.behavior.search.engines import add as bus_behavior_search_engines_add
-from aris.core.bus.behavior.search.engines import delete as bus_behavior_search_engines_delete
-from aris.core.bus.behavior.search.engines import list as bus_behavior_search_engines_list
-from aris.core.bus.behavior.search.engines import reorder as bus_behavior_search_engines_reorder
-from aris.core.bus.behavior.search.engines import toggle as bus_behavior_search_engines_toggle
-from aris.core.bus.types import JsonObject
 from aris.i18n import t
 from aris.infra import paths
 from aris.infra.toml import config_path
+from aris.service.behavior.mcp import status as bus_behavior_mcp_status
+from aris.service.behavior.search.engines import add as bus_behavior_search_engines_add
+from aris.service.behavior.search.engines import delete as bus_behavior_search_engines_delete
+from aris.service.behavior.search.engines import list as bus_behavior_search_engines_list
+from aris.service.behavior.search.engines import reorder as bus_behavior_search_engines_reorder
+from aris.service.behavior.search.engines import toggle as bus_behavior_search_engines_toggle
+from aris.service.types import JsonObject
 
 # 注册表文件名（全局文件；种子模板随包）
 CONFIG_NAME = "search_engines.toml"

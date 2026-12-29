@@ -26,7 +26,7 @@ from typing import Any
 
 from psycopg.rows import dict_row
 
-from aris.core.bus.store.vector import search as bus_store_vector_search
+from aris.service.store.vector import search as bus_store_vector_search
 
 from .. import tokenize
 from .base import (

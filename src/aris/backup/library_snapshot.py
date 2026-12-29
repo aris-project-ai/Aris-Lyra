@@ -22,8 +22,8 @@ from typing import IO, Any, cast
 
 from loguru import logger
 
-from aris.core.bus.memory import library_location as bus_memory_library_location
-from aris.core.bus.store import connect as bus_store_connect
+from aris.service.memory import library_location as bus_memory_library_location
+from aris.service.store import connect as bus_store_connect
 
 from ..infra import instance_lock, paths
 from ..store import external

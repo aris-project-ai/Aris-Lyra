@@ -24,28 +24,28 @@ from __future__ import annotations
 
 from loguru import logger
 
-from aris.core.bus.behavior.tools.memory import ai_tools as bus_behavior_tools_memory_ai_tools
-from aris.core.bus.chat import turn_finished as bus_chat_turn_finished
-from aris.core.bus.memory import fallback_context as bus_memory_fallback_context
-from aris.core.bus.memory import identity_tips as bus_memory_identity_tips
-from aris.core.bus.memory import inject_context as bus_memory_inject_context
-from aris.core.bus.memory import library_for as bus_memory_library_for
-from aris.core.bus.memory import library_location as bus_memory_library_location
-from aris.core.bus.memory import pending_recall as bus_memory_pending_recall
-from aris.core.bus.memory import start as bus_memory_start
-from aris.core.bus.memory import status as bus_memory_status
-from aris.core.bus.memory.libraries import create as bus_memory_libraries_create
-from aris.core.bus.memory.libraries import list as bus_memory_libraries_list
-from aris.core.bus.memory.maintain import extract as bus_memory_maintain_extract
-from aris.core.bus.memory.timeline import conversations as bus_memory_timeline_conversations
-from aris.core.bus.memory.timeline import recompute as bus_memory_timeline_recompute
+from aris.service.behavior.tools.memory import ai_tools as bus_behavior_tools_memory_ai_tools
+from aris.service.chat import turn_finished as bus_chat_turn_finished
+from aris.service.memory import fallback_context as bus_memory_fallback_context
+from aris.service.memory import identity_tips as bus_memory_identity_tips
+from aris.service.memory import inject_context as bus_memory_inject_context
+from aris.service.memory import library_for as bus_memory_library_for
+from aris.service.memory import library_location as bus_memory_library_location
+from aris.service.memory import pending_recall as bus_memory_pending_recall
+from aris.service.memory import start as bus_memory_start
+from aris.service.memory import status as bus_memory_status
+from aris.service.memory.libraries import create as bus_memory_libraries_create
+from aris.service.memory.libraries import list as bus_memory_libraries_list
+from aris.service.memory.maintain import extract as bus_memory_maintain_extract
+from aris.service.memory.timeline import conversations as bus_memory_timeline_conversations
+from aris.service.memory.timeline import recompute as bus_memory_timeline_recompute
 
-from ..core.bus.character import list as _character_list_contract
-from ..core.bus.store import connect as _store_connect_contract
-from ..core.bus.store import ready as _store_ready_contract
-from ..core.bus.store.vector import ensure_index as _vector_ensure_index_contract
-from ..core.bus.store.vector import search as _vector_search_contract
-from ..core.bus.store.vector import upsert as _vector_upsert_contract
+from ..service.character import list as _character_list_contract
+from ..service.store import connect as _store_connect_contract
+from ..service.store import ready as _store_ready_contract
+from ..service.store.vector import ensure_index as _vector_ensure_index_contract
+from ..service.store.vector import search as _vector_search_contract
+from ..service.store.vector import upsert as _vector_upsert_contract
 
 # memory 依赖的总线服务（本模块声明；serve 的 `services` 步骤启动时统一核验）
 REQUIRED_SERVICES: tuple[object, ...] = (
@@ -72,9 +72,9 @@ def memory_tools() -> list:
 
 def _register_admin() -> None:
     """管理面服务：WebUI（以及后续 CLI）经总线读写记忆库，不直接 import 内部实现。"""
-    from ..core.bus.memory import admin as admin_contract
-    from ..core.bus.memory import entries, facts, notes, people
-    from ..core.bus.memory import owner_label as owner_label_contract
+    from ..service.memory import admin as admin_contract
+    from ..service.memory import entries, facts, notes, people
+    from ..service.memory import owner_label as owner_label_contract
     from . import admin
 
     entries.list.bind(admin.list_entries)

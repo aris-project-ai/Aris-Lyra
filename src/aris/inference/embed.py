@@ -17,7 +17,7 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.bus.inference.embed import EmbeddingIdentity
+from aris.service.inference.embed import EmbeddingIdentity
 
 from .conf import get_inference_config
 

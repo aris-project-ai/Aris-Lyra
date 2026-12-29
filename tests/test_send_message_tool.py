@@ -11,10 +11,10 @@
 
 from __future__ import annotations
 
-from aris.core.bus.behavior.tools.platforms import ai_tools as bus_behavior_tools_platforms_ai_tools
 from aris.core.tools import ToolContext
 from aris.platforms.aliases import AliasBook
 from aris.platforms.tools import SendGate, build_tool_spec
+from aris.service.behavior.tools.platforms import ai_tools as bus_behavior_tools_platforms_ai_tools
 
 
 class FakeManager:

@@ -9,10 +9,10 @@ import sys
 import pytest
 
 from aris.cli.commands.store import _cmd_store
-from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
-from aris.core.bus.store.embed import run as bus_store_embed_run
-from aris.core.bus.store.embed import status as bus_store_embed_status
 from aris.infra.modules import module_enabled
+from aris.service.inference.embed import identity as bus_inference_embed_identity
+from aris.service.store.embed import run as bus_store_embed_run
+from aris.service.store.embed import status as bus_store_embed_status
 
 
 def _ns(**kwargs) -> argparse.Namespace:

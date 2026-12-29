@@ -66,6 +66,8 @@ def assemble() -> None:
     """
     import importlib
 
+    import aris.service
+
     from ..infra import paths
 
     # 一次完整装配：清空上一轮绑定、订阅与装配集合，避免重复装配累积
@@ -104,7 +106,7 @@ def assemble() -> None:
     # 重启编排（S8 T3）：webui 经 call("system.restart") 触发，不 import serve。
     # 必须先于 behavior 运行时注册：下面装配失败会提前返回，而那种降级下 WebUI
     # 仍要能起来——重启入口不能跟着一起缺。
-    from ..core.bus.system import restart as system_restart_contract
+    from ..service.system import restart as system_restart_contract
     from .restart import request_restart
 
     system_restart_contract.bind(request_restart)
@@ -206,8 +208,8 @@ def _teardown_steps(steps: list[ServeStep], config: ServeConfig) -> int:
         except Exception as exc:  # noqa: BLE001 —— 单个 stop 失败不连坐
             logger.warning(f"收尾 {step.label} 失败：{exc}")
     # 未装配（模块关闭）时契约未绑定，跳过即可；已绑定则调用并记录失败
-    from ..core.bus.chat import drain as chat_drain_contract
-    from ..core.bus.platforms import stop as platforms_stop_contract
+    from ..service.chat import drain as chat_drain_contract
+    from ..service.platforms import stop as platforms_stop_contract
 
     for contract in (platforms_stop_contract, chat_drain_contract):
         if not contract.bound:

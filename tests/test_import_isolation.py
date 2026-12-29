@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from aris.core.bus.character import resolve as bus_character_resolve
+from aris.service.character import resolve as bus_character_resolve
 
 SERVICES = {
     "store": ("store.health", "store.connect", "store.embed.run"),
@@ -47,8 +47,8 @@ def test_import_has_no_side_effects(module: str, service_names: tuple[str, ...])
 
 def test_knowledge_register_registers_services() -> None:
     """显式 register() 后契约绑定就位（与 import 副作用分开）。"""
-    from aris.core.bus.behavior.tools.knowledge import ai_tools as knowledge_ai_tools
-    from aris.core.bus.knowledge import ingest, search
+    from aris.service.behavior.tools.knowledge import ai_tools as knowledge_ai_tools
+    from aris.service.knowledge import ingest, search
 
     module = importlib.import_module("aris.knowledge")
     module.register()

@@ -19,30 +19,30 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from loguru import logger
 
-from aris.core.bus.character import list as bus_character_list
-from aris.core.bus.memory import owner_label as bus_memory_owner_label
-from aris.core.bus.memory.admin import cleanup as bus_memory_admin_cleanup
-from aris.core.bus.memory.admin import convert as bus_memory_admin_convert
-from aris.core.bus.memory.admin import migrate as bus_memory_admin_migrate
-from aris.core.bus.memory.admin import overview as bus_memory_admin_overview
-from aris.core.bus.memory.admin import rebuild as bus_memory_admin_rebuild
-from aris.core.bus.memory.admin import restore as bus_memory_admin_restore
-from aris.core.bus.memory.admin import retired as bus_memory_admin_retired
-from aris.core.bus.memory.admin import snapshot as bus_memory_admin_snapshot
-from aris.core.bus.memory.admin import snapshots as bus_memory_admin_snapshots
-from aris.core.bus.memory.entries import get as bus_memory_entries_get
-from aris.core.bus.memory.entries import list as bus_memory_entries_list
-from aris.core.bus.memory.entries import patch as bus_memory_entries_patch
-from aris.core.bus.memory.entries import search as bus_memory_entries_search
-from aris.core.bus.memory.entries import stats as bus_memory_entries_stats
-from aris.core.bus.memory.facts import remove as bus_memory_facts_remove
-from aris.core.bus.memory.facts import update as bus_memory_facts_update
-from aris.core.bus.memory.libraries import create as bus_memory_libraries_create
-from aris.core.bus.memory.notes import delete as bus_memory_notes_delete
-from aris.core.bus.memory.notes import list as bus_memory_notes_list
-from aris.core.bus.memory.notes import read as bus_memory_notes_read
-from aris.core.bus.memory.notes import write as bus_memory_notes_write
-from aris.core.bus.memory.people import list as bus_memory_people_list
+from aris.service.character import list as bus_character_list
+from aris.service.memory import owner_label as bus_memory_owner_label
+from aris.service.memory.admin import cleanup as bus_memory_admin_cleanup
+from aris.service.memory.admin import convert as bus_memory_admin_convert
+from aris.service.memory.admin import migrate as bus_memory_admin_migrate
+from aris.service.memory.admin import overview as bus_memory_admin_overview
+from aris.service.memory.admin import rebuild as bus_memory_admin_rebuild
+from aris.service.memory.admin import restore as bus_memory_admin_restore
+from aris.service.memory.admin import retired as bus_memory_admin_retired
+from aris.service.memory.admin import snapshot as bus_memory_admin_snapshot
+from aris.service.memory.admin import snapshots as bus_memory_admin_snapshots
+from aris.service.memory.entries import get as bus_memory_entries_get
+from aris.service.memory.entries import list as bus_memory_entries_list
+from aris.service.memory.entries import patch as bus_memory_entries_patch
+from aris.service.memory.entries import search as bus_memory_entries_search
+from aris.service.memory.entries import stats as bus_memory_entries_stats
+from aris.service.memory.facts import remove as bus_memory_facts_remove
+from aris.service.memory.facts import update as bus_memory_facts_update
+from aris.service.memory.libraries import create as bus_memory_libraries_create
+from aris.service.memory.notes import delete as bus_memory_notes_delete
+from aris.service.memory.notes import list as bus_memory_notes_list
+from aris.service.memory.notes import read as bus_memory_notes_read
+from aris.service.memory.notes import write as bus_memory_notes_write
+from aris.service.memory.people import list as bus_memory_people_list
 
 from ..templates import render
 
@@ -352,7 +352,7 @@ def memory_person(
     other: str = Form(""),
 ) -> RedirectResponse:
     """人物卡操作：印象 / 重要度 / 归属 / 固定 / 改名 / 合并。"""
-    from ...core.bus.memory import people as people_contract
+    from ...service.memory import people as people_contract
 
     try:
         library = _library_of(character)

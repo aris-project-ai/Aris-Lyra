@@ -7,11 +7,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from aris.core.bus.chat import control as bus_chat_control
-from aris.core.bus.chat import submit as bus_chat_submit
 from aris.platforms.aliases import AliasBook
 from aris.platforms.contract import Inbound
 from aris.platforms.inbound import deliver
+from aris.service.chat import control as bus_chat_control
+from aris.service.chat import submit as bus_chat_submit
 
 
 class FakeBus:

@@ -6,7 +6,7 @@ import pytest
 
 from aris.core import audit
 from aris.core.bus import ServiceMissing, reset
-from aris.core.bus.store import ready as store_ready
+from aris.service.store import ready as store_ready
 
 
 @pytest.fixture(autouse=True)

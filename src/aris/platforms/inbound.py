@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from aris.core.bus.chat import control as bus_chat_control
-from aris.core.bus.chat import submit as bus_chat_submit
+from aris.service.chat import control as bus_chat_control
+from aris.service.chat import submit as bus_chat_submit
 
 from .aliases import AliasBook, whitelist_allows
 from .config import MatrixAccount, PlatformsConfig

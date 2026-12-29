@@ -13,12 +13,12 @@ from urllib.parse import quote
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from aris.core.bus.behavior.search.engines import add as bus_behavior_search_engines_add
-from aris.core.bus.behavior.search.engines import delete as bus_behavior_search_engines_delete
-from aris.core.bus.behavior.search.engines import list as bus_behavior_search_engines_list
-from aris.core.bus.behavior.search.engines import reorder as bus_behavior_search_engines_reorder
-from aris.core.bus.behavior.search.engines import toggle as bus_behavior_search_engines_toggle
-from aris.core.bus.types import JsonObject
+from aris.service.behavior.search.engines import add as bus_behavior_search_engines_add
+from aris.service.behavior.search.engines import delete as bus_behavior_search_engines_delete
+from aris.service.behavior.search.engines import list as bus_behavior_search_engines_list
+from aris.service.behavior.search.engines import reorder as bus_behavior_search_engines_reorder
+from aris.service.behavior.search.engines import toggle as bus_behavior_search_engines_toggle
+from aris.service.types import JsonObject
 
 from ..templates import render
 

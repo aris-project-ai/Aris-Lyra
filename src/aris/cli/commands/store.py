@@ -5,10 +5,10 @@ from __future__ import annotations
 import argparse
 import sys
 
-from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
-from aris.core.bus.store.embed import run as bus_store_embed_run
-from aris.core.bus.store.embed import status as bus_store_embed_status
 from aris.i18n import t
+from aris.service.inference.embed import identity as bus_inference_embed_identity
+from aris.service.store.embed import run as bus_store_embed_run
+from aris.service.store.embed import status as bus_store_embed_status
 
 # 自检用的编码文本：只是拿去算一条向量，不展示给用户，不走 t()
 _PROBE_TEXT = "维度探针"

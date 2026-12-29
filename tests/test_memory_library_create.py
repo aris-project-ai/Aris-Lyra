@@ -6,10 +6,10 @@ from contextlib import closing
 
 import pytest
 
-from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
-from aris.core.bus.memory.libraries import create as bus_memory_libraries_create
 from aris.infra import paths
 from aris.memory.library import create, discovery, layout
+from aris.service.inference.embed import identity as bus_inference_embed_identity
+from aris.service.memory.libraries import create as bus_memory_libraries_create
 from support.marks import requires_pg
 
 

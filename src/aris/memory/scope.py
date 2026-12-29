@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from aris.core.bus.store import connect as bus_store_connect
+from aris.service.store import connect as bus_store_connect
 
 from .backends.base import MemoryBackend
 from .library.registry import library_id_for, open_library

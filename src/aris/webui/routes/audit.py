@@ -8,7 +8,7 @@ from collections.abc import AsyncGenerator
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 
-from aris.core.bus.core.audit import recent as bus_core_audit_recent
+from aris.service.core.audit import recent as bus_core_audit_recent
 
 from ..templates import render
 

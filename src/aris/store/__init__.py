@@ -25,29 +25,29 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.bus.inference.embed import dimension as bus_inference_embed_dimension
-from aris.core.bus.inference.embed import preload as bus_inference_embed_preload
-from aris.core.bus.inference.embed import run as bus_inference_embed_run
-from aris.core.bus.inference.embed import status as bus_inference_embed_status
-from aris.core.bus.store import connect as bus_store_connect
-from aris.core.bus.store import db_status as bus_store_db_status
-from aris.core.bus.store import health as bus_store_health
-from aris.core.bus.store import likely_running as bus_store_likely_running
-from aris.core.bus.store import pool_close as bus_store_pool_close
-from aris.core.bus.store import ready as bus_store_ready
-from aris.core.bus.store import start as bus_store_start
-from aris.core.bus.store import stop as bus_store_stop
-from aris.core.bus.store.embed import dimension as bus_store_embed_dimension
-from aris.core.bus.store.embed import preload as bus_store_embed_preload
-from aris.core.bus.store.embed import run as bus_store_embed_run
-from aris.core.bus.store.embed import status as bus_store_embed_status
-from aris.core.bus.store.migrate import pending as bus_store_migrate_pending
-from aris.core.bus.store.migrate import run as bus_store_migrate_run
-from aris.core.bus.store.vector import count as bus_store_vector_count
-from aris.core.bus.store.vector import dimension as bus_store_vector_dimension
-from aris.core.bus.store.vector import ensure_index as bus_store_vector_ensure_index
-from aris.core.bus.store.vector import search as bus_store_vector_search
-from aris.core.bus.store.vector import upsert as bus_store_vector_upsert
+from aris.service.inference.embed import dimension as bus_inference_embed_dimension
+from aris.service.inference.embed import preload as bus_inference_embed_preload
+from aris.service.inference.embed import run as bus_inference_embed_run
+from aris.service.inference.embed import status as bus_inference_embed_status
+from aris.service.store import connect as bus_store_connect
+from aris.service.store import db_status as bus_store_db_status
+from aris.service.store import health as bus_store_health
+from aris.service.store import likely_running as bus_store_likely_running
+from aris.service.store import pool_close as bus_store_pool_close
+from aris.service.store import ready as bus_store_ready
+from aris.service.store import start as bus_store_start
+from aris.service.store import stop as bus_store_stop
+from aris.service.store.embed import dimension as bus_store_embed_dimension
+from aris.service.store.embed import preload as bus_store_embed_preload
+from aris.service.store.embed import run as bus_store_embed_run
+from aris.service.store.embed import status as bus_store_embed_status
+from aris.service.store.migrate import pending as bus_store_migrate_pending
+from aris.service.store.migrate import run as bus_store_migrate_run
+from aris.service.store.vector import count as bus_store_vector_count
+from aris.service.store.vector import dimension as bus_store_vector_dimension
+from aris.service.store.vector import ensure_index as bus_store_vector_ensure_index
+from aris.service.store.vector import search as bus_store_vector_search
+from aris.service.store.vector import upsert as bus_store_vector_upsert
 
 from ..infra.components import PGVECTOR
 from .bootstrap import (

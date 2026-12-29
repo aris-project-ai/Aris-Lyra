@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from aris.core.bus.store import health as bus_store_health
-from aris.core.bus.store.embed import run as bus_store_embed_run
+from aris.service.store import health as bus_store_health
+from aris.service.store.embed import run as bus_store_embed_run
 from aris.store import EmbeddingError, PgSource, detect, get_provider
 
 

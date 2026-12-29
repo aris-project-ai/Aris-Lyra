@@ -25,9 +25,9 @@ from typing import Any, Protocol
 
 from loguru import logger
 
-from aris.core.bus.store import pool_close as bus_store_pool_close
-from aris.core.bus.system import freeze as bus_system_freeze
-from aris.core.bus.system import thaw as bus_system_thaw
+from aris.service.store import pool_close as bus_store_pool_close
+from aris.service.system import freeze as bus_system_freeze
+from aris.service.system import thaw as bus_system_thaw
 
 from .. import __version__
 from ..infra import paths

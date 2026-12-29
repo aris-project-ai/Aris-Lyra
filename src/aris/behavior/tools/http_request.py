@@ -27,9 +27,9 @@ import json
 import urllib.parse
 from enum import StrEnum
 
-from aris.core.bus.core.http import request as bus_core_http_request
 from aris.core.tools import ToolContext
 from aris.infra.toml import load_config
+from aris.service.core.http import request as bus_core_http_request
 
 from ..conf import HttpRequestConfig
 from ..registry import ToolRegistry

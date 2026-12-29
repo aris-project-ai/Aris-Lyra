@@ -18,7 +18,7 @@ from loguru import logger
 
 from .. import audit
 
-_PACKAGE_PREFIX = "aris.core.bus"
+_PACKAGE_PREFIX = "aris.service"
 _SENTINEL = object()
 
 _lock = threading.RLock()

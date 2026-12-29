@@ -15,8 +15,8 @@ from aris.core.bus import (
     services,
     set_assembled,
 )
-from aris.core.bus.store import connect as store_connect
-from aris.core.bus.store import ready as store_ready
+from aris.service.store import connect as store_connect
+from aris.service.store import ready as store_ready
 
 
 @pytest.fixture(autouse=True)
@@ -61,7 +61,7 @@ def test_duplicate_declaration_raises() -> None:
         raise NotImplementedError
 
     connect.__name__ = "connect"
-    connect.__module__ = "aris.core.bus.store"
+    connect.__module__ = "aris.service.store"
     with pytest.raises(RuntimeError, match="重复声明"):
         service(connect)
 
@@ -71,7 +71,7 @@ def test_duplicate_event_declaration_raises() -> None:
         raise NotImplementedError
 
     turn_finished.__name__ = "turn_finished"
-    turn_finished.__module__ = "aris.core.bus.chat"
+    turn_finished.__module__ = "aris.service.chat"
     with pytest.raises(RuntimeError, match="重复声明"):
         event(turn_finished)
 
@@ -97,14 +97,14 @@ def test_service_and_event_objects_are_exported() -> None:
     assert Service is not None and Event is not None
 
 
-def test_paths_derived_and_accessible_via_bus_package() -> None:
-    """服务 / 事件路径由声明模块 + 函数名自动派生，并可从 bus 包按路径访问。"""
-    from aris.core import bus
-    from aris.core.bus.chat import turn_finished
-    from aris.core.bus.memory.entries import search
+def test_paths_derived_and_accessible_via_service_package() -> None:
+    """服务 / 事件路径由声明模块 + 函数名自动派生，并可从 service 包按路径访问。"""
+    from aris import service
+    from aris.service.chat import turn_finished
+    from aris.service.memory.entries import search
 
     assert store_connect.path == "store.connect"
     assert search.path == "memory.entries.search"
     assert turn_finished.path == "chat.turn_finished"
-    assert bus.store.connect is store_connect
-    assert bus.memory.entries.search is search
+    assert service.store.connect is store_connect
+    assert service.memory.entries.search is search

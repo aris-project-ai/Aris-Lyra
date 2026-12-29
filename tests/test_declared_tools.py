@@ -6,11 +6,11 @@ from contextlib import ExitStack
 from typing import Any
 
 from aris.behavior.registry import ToolRegistry, register_declared_tools
-from aris.core.bus.behavior.tools import knowledge as knowledge_contract
-from aris.core.bus.behavior.tools import mcp as mcp_contract
-from aris.core.bus.behavior.tools import memory as memory_contract
-from aris.core.bus.behavior.tools import platforms as platforms_contract
 from aris.core.tools import ToolSpec
+from aris.service.behavior.tools import knowledge as knowledge_contract
+from aris.service.behavior.tools import mcp as mcp_contract
+from aris.service.behavior.tools import memory as memory_contract
+from aris.service.behavior.tools import platforms as platforms_contract
 
 CONTRACTS = {
     "knowledge": knowledge_contract.ai_tools,

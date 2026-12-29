@@ -10,7 +10,7 @@
 - register_declared_tools：探询收编各模块经 `<模块名>.ai_tools` 声明的工具
 """
 
-from ..core.bus.core.http import request as http_request_contract
+from ..service.core.http import request as http_request_contract
 from .loop import AgentLoop, LoopEvent, LoopEventType
 from .registry import (
     RegisteredTool,

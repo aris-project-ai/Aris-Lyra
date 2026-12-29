@@ -16,10 +16,10 @@ from typing import Annotated, Literal
 import pytest
 
 from aris import config_registry
-from aris.core.bus.core.config import items as bus_core_config_items
 from aris.infra import config_items as ci
 from aris.infra.config_items import Item, config_file, iter_items
 from aris.infra.paths import SEED_CONFIG_DIR
+from aris.service.core.config import items as bus_core_config_items
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "aris"
 

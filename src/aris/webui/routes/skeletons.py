@@ -16,7 +16,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from aris.core.bus.behavior.mcp import status as bus_behavior_mcp_status
+from aris.service.behavior.mcp import status as bus_behavior_mcp_status
 
 from ..templates import render
 

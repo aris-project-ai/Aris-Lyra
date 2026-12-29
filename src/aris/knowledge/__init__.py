@@ -19,23 +19,23 @@ from __future__ import annotations
 
 from typing import Any
 
-from aris.core.bus.behavior.tools.knowledge import ai_tools as bus_behavior_tools_knowledge_ai_tools
-from aris.core.bus.knowledge import ingest as bus_knowledge_ingest
-from aris.core.bus.knowledge import reindex as bus_knowledge_reindex
-from aris.core.bus.knowledge import remove as bus_knowledge_remove
-from aris.core.bus.knowledge import search as bus_knowledge_search
-from aris.core.bus.knowledge import sources as bus_knowledge_sources
-from aris.core.bus.knowledge import start as bus_knowledge_start
-from aris.core.bus.knowledge import status as bus_knowledge_status
-from aris.core.bus.knowledge import upload as bus_knowledge_upload
+from aris.service.behavior.tools.knowledge import ai_tools as bus_behavior_tools_knowledge_ai_tools
+from aris.service.knowledge import ingest as bus_knowledge_ingest
+from aris.service.knowledge import reindex as bus_knowledge_reindex
+from aris.service.knowledge import remove as bus_knowledge_remove
+from aris.service.knowledge import search as bus_knowledge_search
+from aris.service.knowledge import sources as bus_knowledge_sources
+from aris.service.knowledge import start as bus_knowledge_start
+from aris.service.knowledge import status as bus_knowledge_status
+from aris.service.knowledge import upload as bus_knowledge_upload
 
-from ..core.bus.store import connect as _store_connect_contract
-from ..core.bus.store import embed as _store_embed_contract
-from ..core.bus.store.embed import dimension as _store_embed_dimension_contract
-from ..core.bus.store.migrate import run as _store_migrate_run_contract
-from ..core.bus.store.vector import count as _vector_count_contract
-from ..core.bus.store.vector import dimension as _vector_dimension_contract
 from ..infra.modules import module_enabled
+from ..service.store import connect as _store_connect_contract
+from ..service.store import embed as _store_embed_contract
+from ..service.store.embed import dimension as _store_embed_dimension_contract
+from ..service.store.migrate import run as _store_migrate_run_contract
+from ..service.store.vector import count as _vector_count_contract
+from ..service.store.vector import dimension as _vector_dimension_contract
 from .conf import KnowledgeConfig, get_knowledge_config
 from .service import KnowledgeError, KnowledgeService, get_service
 from .tools import tool_specs

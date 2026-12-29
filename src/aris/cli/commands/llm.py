@@ -5,11 +5,11 @@ from __future__ import annotations
 import argparse
 import sys
 
-from aris.core.bus.core.llm import stream as bus_core_llm_stream
-from aris.core.bus.core.llm.providers import check as bus_core_llm_providers_check
 from aris.core.llm.config import LLMModel, LLMProvider, ProviderConfig
 from aris.i18n import t
 from aris.infra.settings import get_settings, has_secret
+from aris.service.core.llm import stream as bus_core_llm_stream
+from aris.service.core.llm.providers import check as bus_core_llm_providers_check
 
 
 def _provider_key_status(provider: LLMProvider) -> str:

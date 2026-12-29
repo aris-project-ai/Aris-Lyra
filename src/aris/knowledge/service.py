@@ -17,15 +17,15 @@ from typing import Any, cast
 
 from loguru import logger
 
-from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
-from aris.core.bus.knowledge import KnowledgeHit, KnowledgeSearchResponse
-from aris.core.bus.store import connect as bus_store_connect
-from aris.core.bus.store import likely_running as bus_store_likely_running
-from aris.core.bus.store.embed import run as bus_store_embed_run
-from aris.core.bus.store.migrate import run as bus_store_migrate_run
-from aris.core.bus.store.vector import count as bus_store_vector_count
-from aris.core.bus.store.vector import ensure_index as bus_store_vector_ensure_index
-from aris.core.bus.store.vector import search as bus_store_vector_search
+from aris.service.inference.embed import identity as bus_inference_embed_identity
+from aris.service.knowledge import KnowledgeHit, KnowledgeSearchResponse
+from aris.service.store import connect as bus_store_connect
+from aris.service.store import likely_running as bus_store_likely_running
+from aris.service.store.embed import run as bus_store_embed_run
+from aris.service.store.migrate import run as bus_store_migrate_run
+from aris.service.store.vector import count as bus_store_vector_count
+from aris.service.store.vector import ensure_index as bus_store_vector_ensure_index
+from aris.service.store.vector import search as bus_store_vector_search
 
 from ..infra.modules import module_enabled
 from .chunking import chunk_document

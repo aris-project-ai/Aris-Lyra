@@ -17,13 +17,13 @@ from __future__ import annotations
 
 from loguru import logger
 
-from aris.core.bus.behavior.tools.platforms import ai_tools as bus_behavior_tools_platforms_ai_tools
-from aris.core.bus.platforms import PlatformAccountInfo
-from aris.core.bus.platforms import accounts as bus_platforms_accounts
-from aris.core.bus.platforms import send as bus_platforms_send
-from aris.core.bus.platforms import start as bus_platforms_start
-from aris.core.bus.platforms import status as bus_platforms_status
-from aris.core.bus.platforms import stop as bus_platforms_stop
+from aris.service.behavior.tools.platforms import ai_tools as bus_behavior_tools_platforms_ai_tools
+from aris.service.platforms import PlatformAccountInfo
+from aris.service.platforms import accounts as bus_platforms_accounts
+from aris.service.platforms import send as bus_platforms_send
+from aris.service.platforms import start as bus_platforms_start
+from aris.service.platforms import status as bus_platforms_status
+from aris.service.platforms import stop as bus_platforms_stop
 
 
 def _accounts() -> list[PlatformAccountInfo]:

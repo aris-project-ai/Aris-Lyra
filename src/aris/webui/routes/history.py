@@ -19,13 +19,13 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from loguru import logger
 
-from aris.core.bus.character import list as bus_character_list
-from aris.core.bus.chat.history import recent as bus_chat_history_recent
-from aris.core.bus.chat.history import session as bus_chat_history_session
-from aris.core.bus.chat.sessions import list as bus_chat_sessions_list
-from aris.core.bus.memory.entries import list as bus_memory_entries_list
-from aris.core.bus.memory.notes import list as bus_memory_notes_list
-from aris.core.bus.memory.timeline import conversations as bus_memory_timeline_conversations
+from aris.service.character import list as bus_character_list
+from aris.service.chat.history import recent as bus_chat_history_recent
+from aris.service.chat.history import session as bus_chat_history_session
+from aris.service.chat.sessions import list as bus_chat_sessions_list
+from aris.service.memory.entries import list as bus_memory_entries_list
+from aris.service.memory.notes import list as bus_memory_notes_list
+from aris.service.memory.timeline import conversations as bus_memory_timeline_conversations
 
 from ..templates import render
 

@@ -20,9 +20,9 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.bus.inference.embed import dimension as bus_inference_embed_dimension
-from aris.core.bus.inference.embed import identity as bus_inference_embed_identity
-from aris.core.bus.inference.embed import run as bus_inference_embed_run
+from aris.service.inference.embed import dimension as bus_inference_embed_dimension
+from aris.service.inference.embed import identity as bus_inference_embed_identity
+from aris.service.inference.embed import run as bus_inference_embed_run
 
 from ..conf import get_memory_config
 from ..migrations import MigrationContext

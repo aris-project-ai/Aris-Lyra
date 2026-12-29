@@ -17,9 +17,9 @@ from ..templates import render
 
 if TYPE_CHECKING:
     from aris.core.llm.config import LLMProvider
-from aris.core.bus.character import list as bus_character_list
-from aris.core.bus.core.llm.providers import load as bus_core_llm_providers_load
-from aris.core.bus.platforms import accounts as bus_platforms_accounts
+from aris.service.character import list as bus_character_list
+from aris.service.core.llm.providers import load as bus_core_llm_providers_load
+from aris.service.platforms import accounts as bus_platforms_accounts
 
 router = APIRouter()
 
