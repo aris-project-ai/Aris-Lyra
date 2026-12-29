@@ -125,10 +125,18 @@ _assembly_error: str | None = None
 def build_engine() -> LLMEngine:
     """按 data/config（settings.toml / providers.toml）建 LLM engine。"""
     from ..core.llm import load_providers
+    from ..core.llm.config import make_local_provider
     from ..infra.settings import get_settings
+    from ..service.inference.models import local_chat_models
 
     settings = get_settings()
     providers = load_providers(settings.llm_providers_file)
+    # 本地 chat 模型投影为 id=local 的 provider（origin=local，不写进 providers.toml）；
+    # inference 关闭时契约未绑定，跳过即可。
+    if local_chat_models.bound:
+        local = local_chat_models()
+        if local:
+            providers.providers.append(make_local_provider(local))
     return LLMEngine(
         providers,
         timeout=settings.llm_fallback_timeout,

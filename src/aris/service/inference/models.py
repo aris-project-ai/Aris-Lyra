@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from aris.core.llm.config import LLMModel
     from aris.service.types import JsonObject, JsonValue
 
 from aris.core.bus import service
@@ -23,6 +24,12 @@ def add_custom(model_id: str, **options: JsonValue) -> JsonObject:
 
 
 @service
+def local_chat_models() -> list[LLMModel]:
+    """总线服务 `inference.models.local_chat_models`：本地已登记的 chat 模型投影。"""
+    raise NotImplementedError
+
+
+@service
 def recommended() -> list[JsonObject]:
     """总线服务 `inference.models.recommended`：推荐清单（含元信息）。"""
     raise NotImplementedError
@@ -31,5 +38,6 @@ def recommended() -> list[JsonObject]:
 __all__ = [
     "add",
     "add_custom",
+    "local_chat_models",
     "recommended",
 ]

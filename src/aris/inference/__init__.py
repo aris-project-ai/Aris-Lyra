@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from aris.service.inference import chat as bus_inference_chat
 from aris.service.inference import hardware as bus_inference_hardware
 from aris.service.inference import scheduler as bus_inference_scheduler
 from aris.service.inference import status as bus_inference_status
@@ -32,6 +33,9 @@ from aris.service.inference.model import load as bus_inference_model_load
 from aris.service.inference.model import unload as bus_inference_model_unload
 from aris.service.inference.models import add as bus_inference_models_add
 from aris.service.inference.models import add_custom as bus_inference_models_add_custom
+from aris.service.inference.models import (
+    local_chat_models as bus_inference_models_local_chat_models,
+)
 from aris.service.inference.models import recommended as bus_inference_models_recommended
 from aris.service.inference.page import overview as bus_inference_page_overview
 from aris.service.inference.runtime import install as bus_inference_runtime_install
@@ -47,6 +51,7 @@ REQUIRED_SERVICES: tuple[object, ...] = ()
 def register() -> None:
     """注册 inference 的总线服务（由组装根按模块开关显式调用）。"""
 
+    bus_inference_chat.bind(_chat)
     bus_inference_status.bind(_status)
     bus_inference_hardware.bind(_hardware)
     bus_inference_runtime_list.bind(_runtime_list)
@@ -64,6 +69,38 @@ def register() -> None:
     bus_inference_scheduler.bind(_scheduler_snapshot)
     bus_inference_page_overview.bind(_page_overview)
     bus_inference_models_add_custom.bind(_models_add_custom)
+    bus_inference_models_local_chat_models.bind(_local_chat_models)
+
+
+def _chat(
+    model_id: str,
+    messages: list[dict[str, Any]],
+    *,
+    thinking: str | None = None,
+    budget_s: float | None = None,
+) -> Any:
+    """总线服务 inference.chat：本地 chat 流式推理（加载 + 推理计入调度预算）。"""
+    from .chat import chat_stream
+
+    return chat_stream(model_id, messages, thinking=thinking, budget_s=budget_s)
+
+
+def _local_chat_models() -> Any:
+    """总线服务 inference.models.local_chat_models：投影本地 chat 模型给 LLM provider。"""
+    from aris.core.llm.config import LLMModel
+
+    from .catalog import models as catalog
+
+    return [
+        LLMModel(
+            id=entry.id,
+            name=entry.display_name or entry.id,
+            request_name=entry.id,
+            model_kind="chat",
+        )
+        for entry in catalog.list_entries()
+        if entry.kind == "chat"
+    ]
 
 
 def _status() -> dict[str, Any]:
