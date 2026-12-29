@@ -155,7 +155,14 @@ def _probe_behavior() -> str:
     if runtime is None:
         return "skills 服务已注册（运行时待 behavior 步骤装配）"
     skills = len(bus_behavior_skills_list() or [])
-    return f"运行时已装配：{runtime.tool_count()} 个工具 / {skills} 个技能"
+    line = f"运行时已装配：{runtime.tool_count()} 个工具 / {skills} 个技能"
+    if bus_behavior_mcp_status.bound:
+        info = bus_behavior_mcp_status()
+        servers = info.get("servers") or {}
+        if servers:
+            tool_sum = sum(s.get("tools") or 0 for s in servers.values())
+            line += f"；MCP {len(servers)} 个 server / {tool_sum} 个工具"
+    return line
 
 
 def _start_behavior() -> str:
@@ -304,27 +311,6 @@ def _start_knowledge() -> str:
     return f"{info.get('docs', 0)} 文档 / {info.get('chunks', 0)} 块，索引已就绪"
 
 
-def _probe_mcp() -> str:
-    """探针：mcp server 面状态（只读；连接已在 behavior 装配时发生）。"""
-    info = bus_behavior_mcp_status()
-    if not info:
-        raise RuntimeError("mcp.status 未注册")
-    servers = info.get("servers") or {}
-    if not servers:
-        return "未配置 server（data/config/mcp.toml 无 [servers.*]）"
-    connected = sum(1 for s in servers.values() if s.get("status") == "已连接")
-    tools = sum(s.get("tools") or 0 for s in servers.values())
-    bad = [
-        f"{name}({s.get('status')}" + (f"：{s.get('detail')}" if s.get("detail") else "") + ")"
-        for name, s in servers.items()
-        if s.get("status") == "已失败"
-    ]
-    line = f"{len(servers)} 个 server，{connected} 已连接 / {tools} 个工具"
-    if bad:
-        line += f"；失败 {len(bad)} 个（{'、'.join(bad)}）"
-    return line
-
-
 def _probe_inference() -> str:
     """探针：本地推理模块的目录与运行时状态（只读，不下载、不安装、不加载）。
 
@@ -403,7 +389,6 @@ def build_steps(config: ServeConfig) -> list[ServeStep]:
             start=_start_memory,
             needs=("store.db",),
         ),
-        ServeStep("mcp", "mcp", _probe_mcp),
         ServeStep("inference", "inference", _probe_inference),
         ServeStep(
             "platforms",

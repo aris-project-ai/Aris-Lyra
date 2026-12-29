@@ -19,6 +19,7 @@ from .infra.config_items import ConfigItem, config_file, iter_items
 def load_all() -> list[ConfigItem]:
     """登记并返回全部配置项（不看模块开关；只 import 配置模块，不连库）。"""
     from .behavior.conf import HttpRequestConfig, LoopConfig, SearchConfig
+    from .behavior.mcp.conf import McpConfig
     from .chat.compact_conf import CompactConfig
     from .chat.conf import ChatConfig
     from .core.conf import AuditConfig, NotifyConfig
@@ -27,7 +28,6 @@ def load_all() -> list[ConfigItem]:
     from .infra.logging import LoggingConfig
     from .infra.mirrors import _NetworkFile
     from .knowledge.conf import KnowledgeConfig
-    from .mcp.conf import McpConfig
     from .memory.conf import MemoryConfig
     from .serve.conf import ServeConfig
     from .store.conf import StoreConfig

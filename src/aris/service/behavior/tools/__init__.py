@@ -5,11 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from aris.core.tools import ToolContext, ToolResult, ToolSpec
-
-if TYPE_CHECKING:
+    from aris.core.tools import ToolContext, ToolResult
     from aris.service.types import JsonObject
 
 from aris.core.bus import service
@@ -27,12 +23,6 @@ def execute(
     raise NotImplementedError
 
 
-@service
-def sync_generation(specs: Sequence[ToolSpec], *, owner: str) -> dict[str, int]:
-    raise NotImplementedError
-
-
 __all__ = [
     "execute",
-    "sync_generation",
 ]

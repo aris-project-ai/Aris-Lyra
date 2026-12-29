@@ -53,6 +53,10 @@ class BehaviorRuntime:
         from .conf import load_tools_config
 
         self.registry = ToolRegistry(disabled=set(load_tools_config().disabled))
+        # MCP runtime 的世代同步经注入回调走本运行时注册表（ToolRegistry 先建，MCP 后建）
+        from .mcp import set_sync_generation
+
+        set_sync_generation(self.registry.sync_generation)
         self.skills: SkillManager | None = None
         if with_tools:
             register_builtin_tools(self.registry)
@@ -77,8 +81,6 @@ class BehaviorRuntime:
             llm_contract.deltas.bind(self.engine.stream_deltas)
         if not tools_contract.execute.bound:
             tools_contract.execute.bind(self.registry.execute)
-        if not tools_contract.sync_generation.bound:
-            tools_contract.sync_generation.bind(self.registry.sync_generation)
         if not loop_run_contract.bound:
             loop_run_contract.bind(self.loop.iter_events)
         if self.skills is not None and not skills_contract.menu.bound:

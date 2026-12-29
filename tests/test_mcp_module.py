@@ -13,10 +13,10 @@ from typing import Any
 
 import pytest
 
+from aris.behavior.mcp.conf import McpConfig, McpServerConfig
+from aris.behavior.mcp.runtime import McpRuntime, MCPToolError, _humanize
 from aris.behavior.registry import ToolRegistry
 from aris.core.tools import ToolSpec
-from aris.mcp.conf import McpConfig, McpServerConfig
-from aris.mcp.runtime import McpRuntime, MCPToolError, _humanize
 
 SUPPORT = Path(__file__).parent / "support"
 

@@ -159,7 +159,6 @@ def test_builtin_steps_shape() -> None:
         "store.embed",
         "knowledge",
         "memory",
-        "mcp",
         "inference",
         "platforms",
         "webui",

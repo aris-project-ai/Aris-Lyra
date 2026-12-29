@@ -141,7 +141,7 @@ def _cmd_config(args: argparse.Namespace) -> int:
     if command == "validate":
         import tomllib
 
-        from aris.infra.modules import MODULES, load_modules, resolve_modules
+        from aris.infra.modules import load_modules, resolve_modules
 
         errors: list[str] = []
         checked = 0
@@ -162,16 +162,12 @@ def _cmd_config(args: argparse.Namespace) -> int:
             except (tomllib.TOMLDecodeError, OSError) as exc:
                 errors.append(f"{module_file}: {exc}")
                 table = None
-            known = {spec.name for spec in MODULES}
             if table is None:
                 errors.append(t("cli.config.validate.no_table", file=module_file))
             elif not isinstance(table, dict):
                 errors.append(t("cli.config.validate.not_table", file=module_file))
             else:
-                errors.extend(
-                    t("cli.config.validate.unknown_module", file=module_file, name=name)
-                    for name in sorted(set(table) - known)
-                )
+                # 未知模块开关按告警忽略（与 load_modules 一致；旧 mcp 开关不阻断校验）
                 errors.extend(
                     t("cli.config.validate.not_bool", file=module_file, name=name)
                     for name, value in table.items()

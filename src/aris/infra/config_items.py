@@ -60,7 +60,7 @@ _MODULE_OF_FILE: dict[str, str] = {
     "store": "store",
     "knowledge": "knowledge",
     "inference": "inference",
-    "mcp": "mcp",
+    "mcp": "behavior",
     "webui": "webui",
 }
 

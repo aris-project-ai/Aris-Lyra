@@ -7,7 +7,7 @@
 注册表条目（`registry.SearchEngine`）决定用哪个实现：
 - `builtin` → 仅 Bing 直连；
 - `api` → Tavily 兼容协议（`base_url` 拼 `/search`，key 只读环境变量）；
-- `mcp` → `mcp.call_tool`（server / tool 来自 `mcp.toml` 与注册表）。
+- `mcp` → behavior.mcp 内部调用（server / tool 来自 `mcp.toml` 与注册表）。
 """
 
 from __future__ import annotations
@@ -22,9 +22,9 @@ from bs4 import BeautifulSoup
 from loguru import logger
 
 from aris.infra.settings import secret
-from aris.service.behavior.mcp import call_tool as bus_behavior_mcp_call_tool
 from aris.service.core.http import request as bus_core_http_request
 
+from ..mcp import call_tool as mcp_call_tool
 from .base import EngineFailure, Result, search_config
 from .registry import SearchEngine
 
@@ -208,14 +208,14 @@ _MCP_ENTRY_RE = re.compile(r"\[([^\[\]]+?)\]\((https?://[^\s)]+)\)")
 
 
 def mcp_search(engine: SearchEngine, query: str, *, count: int, timeout: float) -> list[Result]:
-    """经 `mcp.call_tool` 执行搜索（可用性已由 registry.availability 门控）。
+    """经 behavior.mcp 内部调用执行搜索（可用性已由 registry.availability 门控）。
 
     MCP 搜索端点通常回 markdown 文本（`[标题](url)` 形式）；逐条正则解析，
     提不出链接就整条降级为纯文本 Result（不能 web_open 点开但内容仍在）。
     """
     provider = engine.id
     try:
-        text: object = bus_behavior_mcp_call_tool(
+        text: object = mcp_call_tool(
             engine.server,
             engine.tool,
             {"query": query, "numResults": count},

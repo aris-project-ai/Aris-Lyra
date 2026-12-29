@@ -34,11 +34,13 @@ def register() -> None:
     工具执行 / agent loop / skills.menu 由进程级运行时持有，随 `BehaviorRuntime`
     构造注册；这里补「不依赖运行时」的技能 CRUD 与搜索注册表服务。
     """
+    from .mcp import register as register_mcp
     from .search.registry import register_search_services
     from .skills.manager import register_skills_services
 
     register_skills_services()
     register_search_services()
+    register_mcp()
 
 
 # behavior 依赖的外部总线服务（本模块声明；serve 的 `services` 步骤启动时统一核验）。

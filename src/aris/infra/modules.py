@@ -65,12 +65,6 @@ MODULES: tuple[ModuleSpec, ...] = (
         steps=("memory",),
     ),
     ModuleSpec(
-        "mcp",
-        "通用 MCP 客户端",
-        "aris.mcp",
-        steps=("mcp",),
-    ),
-    ModuleSpec(
         "behavior",
         "行为（工具 / 技能 / agent loop）",
         "aris.behavior",
@@ -120,7 +114,6 @@ class ModulesConfig:
     backup: bool = True
     knowledge: bool = True
     memory: bool = True
-    mcp: bool = True
     behavior: bool = True
     platforms: bool = True
     webui: bool = True

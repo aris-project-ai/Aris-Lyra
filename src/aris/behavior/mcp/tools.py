@@ -15,7 +15,7 @@ import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from ..core.tools import ToolSpec
+from ...core.tools import ToolSpec
 
 if TYPE_CHECKING:
     import mcp.types as mcp_types

@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypedDict
+from typing import TypedDict
 
 from aris.core.bus import service
-
-if TYPE_CHECKING:
-    from aris.service.types import JsonObject
 
 
 class McpServerState(TypedDict, total=False):
@@ -28,12 +25,6 @@ class McpStatus(TypedDict):
 
 
 @service
-def call_tool(server: str, tool: str, arguments: JsonObject) -> str:
-    """总线服务：执行一次 MCP 工具调用（文本归一化，失败抛 MCPToolError）。"""
-    raise NotImplementedError
-
-
-@service
 def status() -> McpStatus:
     """总线服务：状态快照（不触发连接）。"""
     raise NotImplementedError
@@ -42,6 +33,5 @@ def status() -> McpStatus:
 __all__ = [
     "McpServerState",
     "McpStatus",
-    "call_tool",
     "status",
 ]

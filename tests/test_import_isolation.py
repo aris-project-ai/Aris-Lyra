@@ -13,14 +13,14 @@ from aris.service.character import resolve as bus_character_resolve
 SERVICES = {
     "store": ("store.health", "store.connect", "store.embed.run"),
     "knowledge": ("knowledge.ingest", "knowledge.search", "behavior.tools.knowledge.ai_tools"),
-    "mcp": (
-        "behavior.tools.mcp.ai_tools",
-        "behavior.mcp.call_tool",
-        "behavior.mcp.status",
-    ),
     "webui": ("webui.probe", "webui.start"),
     "character": ("character.system_prompt", "character.resolve"),
-    "behavior": ("behavior.skills.list", "behavior.skills.detail"),
+    "behavior": (
+        "behavior.skills.list",
+        "behavior.skills.detail",
+        "behavior.tools.mcp.ai_tools",
+        "behavior.mcp.status",
+    ),
 }
 
 

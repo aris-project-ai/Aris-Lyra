@@ -325,7 +325,7 @@ def test_tavily_compatible_keyless(monkeypatch) -> None:
 
 
 def test_mcp_search_parses_markdown(monkeypatch) -> None:
-    """mcp.call_tool 返回 markdown → 解析成 Result 列表（标题 / 链接 / 摘要）。"""
+    """behavior.mcp 返回 markdown → 解析成 Result 列表（标题 / 链接 / 摘要）。"""
     engine = registry.SearchEngine(id="exa", kind="mcp", server="exa", tool="web_search_exa")
 
     def _fake_call_tool(server, tool, args):
@@ -336,7 +336,7 @@ def test_mcp_search_parses_markdown(monkeypatch) -> None:
             "2. [Next](https://exa.example/b) – 后续摘要"
         )
 
-    monkeypatch.setattr("aris.behavior.search.engines.bus_behavior_mcp_call_tool", _fake_call_tool)
+    monkeypatch.setattr("aris.behavior.search.engines.mcp_call_tool", _fake_call_tool)
     results = mcp_search(engine, "量子计算", count=2, timeout=1.0)
 
     assert [r.url for r in results] == ["https://exa.example/a", "https://exa.example/b"]
@@ -348,7 +348,7 @@ def test_mcp_search_without_links_degrades_to_one_result(monkeypatch) -> None:
     """回包没有链接（全文本）→ 整块当一条无 url 的 Result（web_open 点不了）。"""
     engine = registry.SearchEngine(id="exa", kind="mcp", server="exa", tool="t")
     monkeypatch.setattr(
-        "aris.behavior.search.engines.bus_behavior_mcp_call_tool",
+        "aris.behavior.search.engines.mcp_call_tool",
         lambda *a, **k: "纯文本摘要：没有 markdown 链接结构的输出。",
     )
     results = mcp_search(engine, "q", count=1, timeout=1.0)

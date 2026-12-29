@@ -46,6 +46,14 @@ def test_seed_modules_toml_lists_every_switch() -> None:
     assert missing == set(), f"种子模板漏了这些开关：{sorted(missing)}"
 
 
+def test_legacy_mcp_switch_is_warned_and_ignored(tmp_path: Path) -> None:
+    """MCP 并入 behavior 后，旧模块的 mcp 开关按未知键告警忽略，不阻断启动。"""
+    path = _write_modules(tmp_path / "modules.toml", "[modules]\nmcp = false\n")
+    cfg = load_modules(path)
+    assert cfg.behavior is True
+    assert not hasattr(cfg, "mcp")
+
+
 def test_defaults_are_all_enabled() -> None:
     state = resolve_modules(ModulesConfig())
     # 模块数随批次增加（S3 加了 backup）；这里只要求「默认全部启用」且数目一致
@@ -72,8 +80,8 @@ def test_disable_store_cascades_to_dependents() -> None:
     assert state.enabled["knowledge"] is False
     assert state.enabled["webui"] is False
     assert {"store.db", "store.embed"} <= set(state.enabled_steps())
-    # behavior / mcp / character 不依赖 store，仍可用
-    assert state.enabled["behavior"] and state.enabled["mcp"] and state.enabled["character"]
+    # behavior / character 不依赖 store，仍可用
+    assert state.enabled["behavior"] and state.enabled["character"]
 
 
 def test_disable_behavior_only_affects_itself() -> None:

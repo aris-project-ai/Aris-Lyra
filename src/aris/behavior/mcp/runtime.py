@@ -8,7 +8,7 @@
 - 一个客户端接所有 server：transport 由 `<data>/config/mcp.toml` 驱动（stdio / http），
   不为单个 MCP 端点写适配；
 - 工具列表动态：`tools/list_changed` → 防抖 → 重拉目录 → 经总线服务
-  ``tools.sync_generation`` 做「旧代↔新代」两相式换装 → ``emit("mcp.tools_changed")``；
+  注入的 ``sync_generation`` 回调做「旧代↔新代」两相式换装（behavior 内部调用）；
 - 断线：指数退避（backoff_base → backoff_max），连接保持满稳定期重置预算；
   连续失败超过预算状态 进「已失败」但仍会重试——一次网络抖动不把 server 钉死。
 
@@ -25,6 +25,7 @@ import json
 import os
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import Future
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -37,7 +38,6 @@ from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
 from aris.service.behavior.mcp import McpServerState, McpStatus
-from aris.service.behavior.tools import sync_generation as bus_behavior_tools_sync_generation
 
 from .conf import McpConfig, McpServerConfig
 
@@ -76,7 +76,14 @@ class _ServerState:
 class McpRuntime:
     """通用 MCP 客户端运行时：一个 owner 线程 + 配置驱动的全部 server。"""
 
-    def __init__(self, config: McpConfig, data_dir: Path) -> None:
+    def __init__(
+        self,
+        config: McpConfig,
+        data_dir: Path,
+        *,
+        sync_generation: Callable[..., dict[str, int]] | None = None,
+    ) -> None:
+        self._sync_generation = sync_generation
         self._config = config
         self._data_dir = data_dir
         self._media_dir = data_dir / "mcp" / "media"
@@ -207,7 +214,7 @@ class McpRuntime:
         if cfg.transport == "stdio":
             # 子进程继承当前环境；env_names 声明的凭据从 secrets.toml 取，
             # 不经过 Aris 进程的环境变量
-            from ..infra.settings import secret
+            from ...infra.settings import secret
 
             env = dict(os.environ)
             for key in cfg.env_names:
@@ -217,7 +224,7 @@ class McpRuntime:
             params = StdioServerParameters(command=cfg.command, args=list(cfg.args), env=env)
             read, write = await stack.enter_async_context(stdio_client(params))
         else:
-            from ..infra.settings import secret
+            from ...infra.settings import secret
 
             headers = None
             token = secret("mcp", name, "bearer_token")
@@ -302,14 +309,16 @@ class McpRuntime:
                 st.tool_count = len(st.tools)
                 st.catalog_stale = False
             specs.extend(self._specs_of(name, st))
+        if self._sync_generation is None:
+            return
         if not specs and not any(st.status == "已连接" for st in self._states.values()):
             try:
-                bus_behavior_tools_sync_generation(specs=[], owner="mcp")
+                self._sync_generation(specs=[], owner="mcp")
             except Exception as exc:  # noqa: BLE001 —— 服务没起/没变化都只是状态问题
                 logger.debug(f"mcp: 世代同步跳过（{exc}）")
             return
         try:
-            outcome = bus_behavior_tools_sync_generation(specs=specs, owner="mcp")
+            outcome = self._sync_generation(specs=specs, owner="mcp")
         except Exception as exc:  # noqa: BLE001 —— behavior 未装配时保旧代
             logger.warning(f"mcp: 世代同步失败，注册表保持旧代：{_humanize(exc)}")
             return

@@ -7,7 +7,7 @@
   `ToolSpec` 清单，`register_declared_tools` 在装配时探询收编——工具的 fn
   本身不上总线，总线只传声明（契约见 `core/tools.py`）；
 - **动态工具**（如 mcp 模块供的远端 MCP 工具，列表会变）：经总线服务
-  `tools.sync_generation` 做**世代同步**——旧代（同 owner）全量卸下 ↔ 新代
+  `sync_generation` 做**世代同步**——旧代（同 owner）全量卸下 ↔ 新代
   全量登记，新代校验失败保旧代（dsh 验证过的两相式，避免工具面空窗）。
 
 执行失败宽容降级：返回错误文本给模型消化，不抛到 UI（设计哲学第 3 条）。
@@ -187,7 +187,7 @@ class ToolRegistry:
 
         两相式纪律：**先整体校验新代**，任何一条非法就整代拒绝、旧代原样保留
         （工具面不空窗）；都合法才卸旧装新。返回 `{"registered": n,
-        "unregistered": m}`。供动态工具提供方（mcp）经 `tools.sync_generation`
+        "unregistered": m}`。供动态工具提供方（mcp）经注入回调调用
         总线服务调用——server 断线把它的工具撤下，`tools/list_changed` 换新目录。
         """
         with self._lock:
