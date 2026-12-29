@@ -103,7 +103,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | 路径 | 职责 |
 |---|---|
 | `src/aris/infra/` | 项目基础设施：`paths` 数据目录 / `settings` 启动配置 / `toml` 模块配置 / `profile` 配置档 / `config_items` 配置项元数据 / `modules` 模块开关 / `logging` / `branding`；不 import 业务模块 |
-| `src/aris/core/` | CMCB 总线（服务注册 + 事件 + 审计）、LLM 提供方抽象（fallback / 流式 / 工具调用） |
+| `src/aris/core/` | 总线内核（`core/bus/`：服务原语 + 事件 + 审计）、LLM 提供方抽象（fallback / 流式 / 工具调用） |
+| `src/aris/service/` | 服务与事件契约声明树（`@service`/`@event` + 类型），路径由模块路径 + 函数名自动派生；新增服务只动这里与归属模块 `register()` |
 | `src/aris/store/` | 存储基础设施：便携 PG + pgvector、连接池、迁移机制、向量检索 helper、embedding 门面（转调 `inference`，本模块不算向量）；不认识业务语义 |
 | `src/aris/inference/` | 本地模型推理（不只为 embedding）：模型目录与下载、后端 / 运行时安装（独立 worker 环境）、加载调度；向量与文本计算都在这里，不进主进程 |
 | `src/aris/knowledge/` | 知识库：外部资料的 RAG（摄入 / 分块 / 检索）；向量经总线取自 `inference`（维度随模型，不定死）；不做 skill，只经总线暴露；摄入走 CLI，agent 只给检索工具 |
@@ -194,7 +195,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - **不走总线的边界**：对象构造 / 依赖注入、同模块内部调用、纯类型引用（如 `Message`）、CLI 组装根。
 - **serve 是启动器，不是库**：任何模块不得 import `serve`（`cli` 入口与测试除外）；运行期单例（engine / registry / runtime）归 `behavior/runtime.py`。
 - **import 边界有守门**：`tests/test_import_boundaries.py`（AST 扫绝对 + 相对 import）禁止**跨业务模块直接 import**，
-  放行 `core` / `infra` / 组装根 `cli` / `serve` / `config_registry` / **迁移登记** / **运行时依赖注入**（`chat → behavior`）；
+  放行 `core` / `infra` / `service` / 组装根 `cli` / `serve` / `config_registry` / **迁移登记** / **运行时依赖注入**（`chat → behavior`）；
   同一文件还把每条相对导入**真实解析**一遍（见 §11）。
   `scripts/check.sh` 的 `pytest` 已包含。
 - **依赖声明与核验**：各模块声明自己的 `REQUIRED_SERVICES`，由 `serve` 的 `services` 步骤

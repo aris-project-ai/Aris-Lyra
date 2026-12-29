@@ -1,7 +1,7 @@
 # 跨模块通讯总线（MMCB）
 
 > 状态：契约
-> 代码入口：`src/aris/core/bus/`
+> 代码入口：`src/aris/core/bus/`（内核）、`src/aris/service/`（契约声明）
 > 事实查看：`aris services list`
 
 MMCB 是 **Multi-Module Communication Bus** 的文档与讨论用名（`M²CB` 只作展示别名）；
@@ -18,7 +18,8 @@ MMCB 是 **Multi-Module Communication Bus** 的文档与讨论用名（`M²CB` �
 
 ## 2. 服务命名与契约命名空间
 
-- 契约声明放在 `src/aris/core/bus/` 下的模块树中；**模块路径 + 函数名自动等于服务路径**，不手写服务名字符串。
+- 契约声明放在 `src/aris/service/` 下的模块树中；**相对该包的模块路径 + 函数名自动等于服务路径**，不手写服务名字符串。
+  新增服务只需在 `src/aris/service/` 增加声明并在归属模块 `register()` 绑定，不改动 `core`。
 - 路径全部小写、点分、模块优先：第一段是归属模块或基础域，例如
   `memory.entries.search`、`store.connect`、`behavior.loop.run`、`core.llm.deltas`、
   `core.http.request`、`core.config.items`。
@@ -35,10 +36,10 @@ MMCB 是 **Multi-Module Communication Bus** 的文档与讨论用名（`M²CB` �
 
 - 一个服务是一段被 `@service` 装饰的类型化函数声明，签名即契约；声明成为 `Service[**P, R]` 对象：
 
-  - `bus.<路径>(...)`：直接调用已绑定实现；参数、关键字、返回值类型由声明推导；
-  - `bus.<路径>.bind(impl)`：绑定实现；`impl` 必须与声明签名一致（由静态类型检查保证）；
-  - `bus.<路径>.bound`：该服务当前是否已绑定，用于显式可选能力判断；
-  - `bus.<路径>.override(impl)`：仅测试使用的上下文管理器，临时替换实现并在退出时恢复。
+  - `service.<路径>(...)`：直接调用已绑定实现；参数、关键字、返回值类型由声明推导；
+  - `service.<路径>.bind(impl)`：绑定实现；`impl` 必须与声明签名一致（由静态类型检查保证）；
+  - `service.<路径>.bound`：该服务当前是否已绑定，用于显式可选能力判断；
+  - `service.<路径>.override(impl)`：仅测试使用的上下文管理器，临时替换实现并在退出时恢复。
 
 - 幂等与冲突：
   - 同一实现对象重复 `bind` 视为幂等；
@@ -69,7 +70,7 @@ MMCB 是 **Multi-Module Communication Bus** 的文档与讨论用名（`M²CB` �
 
 - 对未绑定契约的直接调用一律抛 `ServiceMissing`，不返回 `None`、不回退到宽松模式。
 - `ServiceMissing` 必须说明：服务路径、提供模块、当前状态（尚未装配 / 模块已关闭 / 模块已装配但契约未绑定）与修复提示。
-- 取消旧的三态缺失推断与 `has_service` 预探测；可选能力在调用点显式写 `if bus.<路径>.bound:`，
+- 取消旧的三态缺失推断与 `has_service` 预探测；可选能力在调用点显式写 `if service.<路径>.bound:`，
   必需依赖直接调用，让装配缺陷在原地显式失败。
 - 绑定实现内部抛出的异常原样透传；调用审计记为失败，不吞异常、不改变业务异常类型。
 - 契约名字拼错由路径 / 类型检查发现，不在运行期靠模糊匹配兜底；`ServiceMissing` 不再承担拼写纠错职责。
@@ -77,7 +78,7 @@ MMCB 是 **Multi-Module Communication Bus** 的文档与讨论用名（`M²CB` �
 ## 6. 事件
 
 - 事件也是类型化契约：以 `@event` 声明函数签名，成为 `Event[**P]` 对象；声明路径同样由模块路径 + 函数名自动生成。
-- 发布：`bus.<路径>.emit(...)`，参数与事件声明一致；订阅：`bus.<路径>.subscribe(handler)`，handler 签名同样受类型检查。
+- 发布：`service.<路径>.emit(...)`，参数与事件声明一致；订阅：`service.<路径>.subscribe(handler)`，handler 签名同样受类型检查。
 - 事件在发布方线程**同步**分发；订阅者异常逐个隔离并记录 warning，不影响其他订阅者与发布方。
   慢任务由订阅者自行移出热路径，总线不提供异步队列 / 重试 / 死信。
 - 同一个 handler 对同一事件只订阅一次；`reset()` 清空全部订阅。无订阅者的事件是合法的空操作，但审计仍记录发布。
