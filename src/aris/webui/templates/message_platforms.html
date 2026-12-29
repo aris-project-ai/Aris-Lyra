@@ -49,6 +49,9 @@
             <span class="switch-track"></span><span class="switch-thumb"></span>
           </label>
         </form>
+        {% if a.type == 'weixin_clawbot' %}
+        <button type="button" class="btn btn-sm btn-ghost" onclick="showWxLogin('{{ a.id }}')">扫码登录</button>
+        {% endif %}
         <form method="post" action="/message-platforms/delete" onsubmit="return confirm('{{ t("message_platforms.confirm_delete") }}')">
           <input type="hidden" name="account_id" value="{{ a.id }}">
           <button class="btn btn-sm btn-ghost" title="{{ t('message_platforms.delete') }}">✕</button>
@@ -67,10 +70,95 @@
   {% endif %}
 </div>
 
+<div id="wx-login-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-[rgba(6,10,16,0.52)] backdrop-blur-sm">
+  <div class="card w-full max-w-md p-6">
+    <h2 class="text-lg font-medium">微信 ClawBot 扫码登录</h2>
+    <p class="field-desc mt-2" id="wx-login-status">点击「获取二维码」开始</p>
+    <div class="flex justify-center">
+      <img id="wx-qr" alt="微信登录二维码" class="hidden" style="width: 12rem;">
+    </div>
+    <div class="flex flex-col gap-2">
+      <label class="field-desc">手机显示的验证码（仅 need_verifycode 时需要）
+        <input class="input mt-1" type="text" id="wx-pin" inputmode="numeric" placeholder="数字验证码">
+      </label>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" class="btn btn-sm btn-ghost" onclick="hideWxLogin()">关闭</button>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="startWxLogin()">获取二维码</button>
+        <button type="button" class="btn btn-sm btn-primary" onclick="submitWxPin()">提交验证码</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 {% include "_modals/_platform_add.html" %}
 
 <script>
+let wxAccountId = '';
+let wxPollTimer = null;
+function showWxLogin(accountId) {
+    wxAccountId = accountId;
+    document.getElementById('wx-login-modal').classList.remove('hidden');
+    document.getElementById('wx-login-modal').classList.add('flex');
+    startWxLogin();
+}
+function hideWxLogin() {
+    if (wxPollTimer) clearInterval(wxPollTimer);
+    wxPollTimer = null;
+    document.getElementById('wx-login-modal').classList.add('hidden');
+    document.getElementById('wx-login-modal').classList.remove('flex');
+}
+async function startWxLogin() {
+    const r = await fetch('/message-platforms/login/start?account=' + encodeURIComponent(wxAccountId));
+    const data = await r.json();
+    applyWxLogin(data);
+    if (data.status === 'pending' || data.status === 'verification_required' || data.status === 'verifying') {
+        if (wxPollTimer) clearInterval(wxPollTimer);
+        wxPollTimer = setInterval(pollWxLogin, 2000);
+    }
+}
+async function pollWxLogin() {
+    const r = await fetch('/message-platforms/login/poll?account=' + encodeURIComponent(wxAccountId));
+    const data = await r.json();
+    applyWxLogin(data);
+    if (!['pending', 'verification_required', 'verifying', 'retry', 'expired', 'verify_code_blocked'].includes(data.status)) {
+        if (wxPollTimer) clearInterval(wxPollTimer);
+        wxPollTimer = null;
+        if (data.status === 'created') location.reload();
+    }
+}
+async function submitWxPin() {
+    const code = document.getElementById('wx-pin').value.trim();
+    if (!code) return;
+    const body = new FormData();
+    body.append('account', wxAccountId);
+    body.append('code', code);
+    const r = await fetch('/message-platforms/login/verify', { method: 'POST', body });
+    applyWxLogin(await r.json());
+}
+function applyWxLogin(data) {
+    document.getElementById('wx-login-status').textContent = data.message || data.status || '';
+    const img = document.getElementById('wx-qr');
+    if (data.qrcode_img_content) {
+        img.src = data.qrcode_img_content;
+        img.classList.remove('hidden');
+    }
+}
+function syncPlatformFields() {
+    const type = document.getElementById('pf-type') && document.getElementById('pf-type').value;
+    const isMatrix = type !== 'weixin_clawbot';
+    ['pf-homeserver', 'pf-user', 'pf-replay', 'pf-media', 'pf-e2ee'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.disabled = !isMatrix;
+    });
+    const hs = document.getElementById('pf-homeserver');
+    const user = document.getElementById('pf-user');
+    if (hs) hs.required = isMatrix;
+    if (user) user.required = isMatrix;
+}
+document.addEventListener('DOMContentLoaded', syncPlatformFields);
+document.getElementById('pf-type').addEventListener('change', syncPlatformFields);
 function showPlatformModal() {
+    syncPlatformFields();
     const m = document.getElementById('platform-modal');
     document.getElementById('platform-modal-title').textContent = '{{ t("message_platforms.new") }}';
     document.getElementById('pf-is-new').value = '1';
@@ -99,6 +187,8 @@ function editPlatform(a) {
     showPlatformModal();
     document.getElementById('pf-id').value = a.id;
     document.getElementById('pf-id').disabled = true;
+    document.getElementById('pf-type').value = a.type || 'matrix';
+    syncPlatformFields();
 }
 </script>
 {% endblock %}

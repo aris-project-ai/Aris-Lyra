@@ -42,6 +42,10 @@ def create_adapter(account: PlatformAccount) -> RuntimeAdapter:
         from .adapters.matrix import ADAPTER
 
         return ADAPTER(account)
+    if acc_type == "weixin_clawbot":
+        from .adapters.weixin_clawbot.adapter import WeixinClawbotAdapter
+
+        return WeixinClawbotAdapter(account)
     raise ValueError(f"未知平台类型：{acc_type}")
 
 

@@ -24,6 +24,7 @@ from .commands.llm import (
     _cmd_llm_test,
 )
 from .commands.memory import _cmd_memory
+from .commands.platforms import _cmd_platforms
 from .commands.serve import _cmd_serve
 from .commands.store import _cmd_store
 from .commands.tools import _cmd_services, _cmd_tools
@@ -653,6 +654,15 @@ def build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argument
     p_inference_models.set_defaults(func=_cmd_inference, models_command="list")
     p_inference.set_defaults(func=_cmd_inference, inference_command="status")
 
+    p_platforms = sub.add_parser("platforms", help=t("cli.help.platforms"))
+    p_platforms_sub = p_platforms.add_subparsers(dest="platforms_command")
+    p_platforms_status = p_platforms_sub.add_parser("status", help=t("cli.help.platforms.status"))
+    p_platforms_status.set_defaults(func=_cmd_platforms)
+    p_platforms_login = p_platforms_sub.add_parser("login", help=t("cli.help.platforms.login"))
+    p_platforms_login.add_argument("account_id", help=t("cli.help.platforms.account_id"))
+    p_platforms_login.set_defaults(func=_cmd_platforms)
+    p_platforms.set_defaults(func=_cmd_platforms, platforms_command="status")
+
     p_services = sub.add_parser("services", help=t("cli.help.services"))
     p_services_sub = p_services.add_subparsers(dest="services_command")
     p_services_list = p_services_sub.add_parser("list", help=t("cli.help.services.list"))
@@ -667,5 +677,6 @@ def build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argument
         "services": p_services,
         "backup": p_backup,
         "inference": p_inference,
+        "platforms": p_platforms,
     }
     return parser, parsers

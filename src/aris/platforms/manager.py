@@ -196,6 +196,7 @@ class PlatformsManager:
                     "name": account.name or account.id,
                     "type": account.type,
                     "platform": platform_label(account),
+                    "cid": account.cid,
                     "enabled": account.enabled,
                     "status": state.get("status", default_status),
                     "last_sync_at": state.get("last_sync_at"),
@@ -357,6 +358,7 @@ class PlatformsManager:
             {
                 "txn_id": uuid.uuid4().hex,
                 "room_id": chat_id,
+                "text": text,
                 "content": {"msgtype": "m.text", "body": text},
                 "reply_to": reply_to,
                 "enqueued_at": int(time.time()),
@@ -380,7 +382,7 @@ class PlatformsManager:
                 outbound = Outbound(
                     account=account_id,
                     chat_id=row["room_id"],
-                    text=row["content"].get("body", ""),
+                    text=str(row.get("text") or row["content"].get("body", "")),
                     reply_to_event_id=row.get("reply_to"),
                     txn_id=row["txn_id"],
                 )

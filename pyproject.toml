@@ -39,6 +39,7 @@ dependencies = [
     "pillow>=13.0.0",
     "matrix-nio",
     "jieba",
+    "qrcode>=8.0",
 ]
 
 [project.scripts]

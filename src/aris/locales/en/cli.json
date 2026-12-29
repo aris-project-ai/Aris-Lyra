@@ -586,5 +586,19 @@
   "inference.err.worker.error": "Worker internal error",
   "inference.err.worker.launch_failed": "Worker failed to start",
   "inference.err.worker.not_ready": "Worker is not ready",
-  "inference.err.worker.timeout": "Worker did not respond"
+  "inference.err.worker.timeout": "Worker did not respond",
+  "cli.help.platforms": "Messaging platform accounts (status / QR login)",
+  "cli.help.platforms.status": "List status of configured platform accounts",
+  "cli.help.platforms.login": "WeChat ClawBot QR login (QR / PIN / persist credentials)",
+  "cli.help.platforms.account_id": "Account id in platforms.toml",
+  "cli.platforms.empty": "No messaging platform accounts",
+  "cli.platforms.not_assembled": "platforms module not assembled",
+  "cli.platforms.unknown_command": "Unknown command: {command}",
+  "cli.platforms.login_failed": "Login failed: {error}",
+  "cli.platforms.login_ok": "Login succeeded: {account}",
+  "cli.platforms.login_qr": "Scan this QR code with WeChat (or open): {url}",
+  "cli.platforms.login_pin": "Enter the numeric verification code shown on your phone: ",
+  "cli.platforms.login_retry": "QR code expired, requesting a new one ({count}/3)",
+  "cli.platforms.login_stopped": "Too many QR retries, please start over",
+  "cli.platforms.login_already_bound": "This WeChat account is already bound; no new credentials issued"
 }

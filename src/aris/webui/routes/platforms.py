@@ -7,9 +7,12 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from loguru import logger
 
+from aris.service.platforms import login_poll as bus_platforms_login_poll
+from aris.service.platforms import login_start as bus_platforms_login_start
+from aris.service.platforms import login_verify as bus_platforms_login_verify
 from aris.service.platforms import status as bus_platforms_status
 
 from ..templates import render
@@ -25,6 +28,8 @@ STATUS_STYLE: dict[str, tuple[str, str]] = {
     "reauth_required": ("var(--warning, #f59e0b)", "需重登"),
     "failed": ("var(--danger, #dc2626)", "已断开"),
     "disabled": ("var(--faint, #9ca3af)", "已停用"),
+    "paused": ("var(--warning, #d97706)", "已暂停（凭据保留）"),
+    "stopped": ("var(--faint, #9ca3af)", "已停止"),
 }
 
 
@@ -55,6 +60,30 @@ async def platforms_page(request: Request) -> HTMLResponse:
         {"accounts": accounts, "error": error},
         active_page="message-platforms",
     )
+
+
+@router.get("/message-platforms/login/start")
+async def platforms_login_start(account: str = "") -> JSONResponse:
+    """发起微信 ClawBot 扫码登录，返回二维码内容与安全状态视图。"""
+    try:
+        return JSONResponse(bus_platforms_login_start(account))
+    except Exception as exc:  # noqa: BLE001 —— 页面不因登录失败而 500
+        return JSONResponse({"account_id": account, "status": "error", "message": str(exc)})
+
+
+@router.get("/message-platforms/login/poll")
+async def platforms_login_poll(account: str = "") -> JSONResponse:
+    """轮询一次扫码状态。"""
+    return JSONResponse(bus_platforms_login_poll(account))
+
+
+@router.post("/message-platforms/login/verify")
+async def platforms_login_verify(account: str = Form(...), code: str = Form(...)) -> JSONResponse:
+    """提交手机数字验证码（下一次轮询携带）。"""
+    try:
+        return JSONResponse(bus_platforms_login_verify(account, code))
+    except ValueError as exc:
+        return JSONResponse({"account_id": account, "status": "error", "message": str(exc)})
 
 
 @router.post("/message-platforms/toggle", response_model=None)

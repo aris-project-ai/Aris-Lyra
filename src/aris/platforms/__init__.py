@@ -15,15 +15,41 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from loguru import logger
 
 from aris.service.behavior.tools.platforms import ai_tools as bus_behavior_tools_platforms_ai_tools
 from aris.service.platforms import PlatformAccountInfo
 from aris.service.platforms import accounts as bus_platforms_accounts
+from aris.service.platforms import login_poll as bus_platforms_login_poll
+from aris.service.platforms import login_start as bus_platforms_login_start
+from aris.service.platforms import login_verify as bus_platforms_login_verify
 from aris.service.platforms import send as bus_platforms_send
 from aris.service.platforms import start as bus_platforms_start
 from aris.service.platforms import status as bus_platforms_status
 from aris.service.platforms import stop as bus_platforms_stop
+
+
+def _login_start(account: str) -> dict:
+    """发起微信扫码登录（异步协议客户端经 asyncio.run 驱动）。"""
+    from .login_service import start_login
+
+    return asyncio.run(start_login(account))
+
+
+def _login_poll(account: str) -> dict:
+    """轮询一次扫码状态。"""
+    from .login_service import poll_login
+
+    return asyncio.run(poll_login(account))
+
+
+def _login_verify(account: str, code: str) -> dict:
+    """提交数字验证码。"""
+    from .login_service import submit_code
+
+    return submit_code(account, code)
 
 
 def _accounts() -> list[PlatformAccountInfo]:
@@ -59,6 +85,9 @@ def register() -> None:
     bus_platforms_send.bind(manager.send)
     bus_behavior_tools_platforms_ai_tools.bind(manager.tool_specs)
     bus_platforms_accounts.bind(_accounts)
+    bus_platforms_login_start.bind(_login_start)
+    bus_platforms_login_poll.bind(_login_poll)
+    bus_platforms_login_verify.bind(_login_verify)
     logger.debug("模块已装配：platforms")
 
 

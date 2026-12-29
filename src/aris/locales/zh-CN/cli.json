@@ -586,5 +586,19 @@
   "inference.err.worker.error": "worker 内部错误",
   "inference.err.worker.launch_failed": "worker 起不来",
   "inference.err.worker.not_ready": "worker 还没就绪",
-  "inference.err.worker.timeout": "worker 没有响应"
+  "inference.err.worker.timeout": "worker 没有响应",
+  "cli.help.platforms": "消息平台账号（状态 / 扫码登录）",
+  "cli.help.platforms.status": "列出各平台账号状态",
+  "cli.help.platforms.login": "微信 ClawBot 扫码登录（二维码 / 验证码 / 持久化凭据）",
+  "cli.help.platforms.account_id": "platforms.toml 中的账号 id",
+  "cli.platforms.empty": "暂无消息平台账号",
+  "cli.platforms.not_assembled": "platforms 模块未装配",
+  "cli.platforms.unknown_command": "未知命令：{command}",
+  "cli.platforms.login_failed": "登录失败：{error}",
+  "cli.platforms.login_ok": "登录成功：{account}",
+  "cli.platforms.login_qr": "请用微信扫描以下二维码（或打开链接）：{url}",
+  "cli.platforms.login_pin": "请输入手机微信显示的 6 位数字验证码：",
+  "cli.platforms.login_retry": "二维码已失效，重新获取（{count}/3）",
+  "cli.platforms.login_stopped": "二维码重试次数超限，请重新开始登录",
+  "cli.platforms.login_already_bound": "该微信号已绑定，未签发新凭证"
 }

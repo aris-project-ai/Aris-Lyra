@@ -42,6 +42,24 @@ def status() -> list[JsonObject]:
 
 
 @service
+def login_start(account: str) -> JsonObject:
+    """发起微信 ClawBot 扫码登录（二维码与安全状态视图）。"""
+    raise NotImplementedError
+
+
+@service
+def login_poll(account: str) -> JsonObject:
+    """轮询一次扫码登录状态；confirmed 时持久化凭据。"""
+    raise NotImplementedError
+
+
+@service
+def login_verify(account: str, code: str) -> JsonObject:
+    """提交手机数字验证码（下一次轮询携带）。"""
+    raise NotImplementedError
+
+
+@service
 def stop() -> None:
     raise NotImplementedError
 
@@ -49,6 +67,9 @@ def stop() -> None:
 __all__ = [
     "PlatformAccountInfo",
     "accounts",
+    "login_poll",
+    "login_start",
+    "login_verify",
     "send",
     "start",
     "status",
