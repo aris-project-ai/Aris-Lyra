@@ -67,6 +67,11 @@ def test_version_constants() -> None:
     assert base_info() == {"channel_version": "3.1.0", "bot_agent": "Aris"}
 
 
+def test_empty_base_url_falls_back_to_default() -> None:
+    """首次登录状态里没有 baseurl，客户端须回落到官方默认地址。"""
+    assert WeixinClawbotClient(base_url="").base_url == DEFAULT_BASE_URL
+
+
 def test_x_wechat_uin_base64(monkeypatch: pytest.MonkeyPatch) -> None:
     """X-WECHAT-UIN 为随机 uint32 十进制串的 base64。"""
     requests: list[httpx.Request] = []

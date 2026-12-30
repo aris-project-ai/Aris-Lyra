@@ -90,7 +90,7 @@ class WeixinClawbotClient:
         transport: httpx.AsyncBaseTransport | None = None,
         get_updates_buf: str = "",
     ) -> None:
-        self.base_url = base_url.rstrip("/")
+        self.base_url = (base_url or DEFAULT_BASE_URL).rstrip("/")
         self.bot_token = bot_token
         self.api_timeout_ms = api_timeout_ms
         self.longpolling_timeout_ms = longpolling_timeout_ms
