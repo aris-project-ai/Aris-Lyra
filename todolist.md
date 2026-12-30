@@ -73,7 +73,7 @@
 - [ ] 双工协议适配层（**v1.x**；v1.0 不做全双工，只保留 `full_duplex` 能力名 + `FullDuplexAdapter` 接口文档，`openai_live` 加载器拒绝；v1.x 只做 **`openai_live`** 协议族 / GPT-Live，模型由用户维护、代码不硬编码版本，mock / 契约测试；OpenAI Realtime / 本地 vLLM-Omni / Gemini Live 留更后；契约见 `docs/process/v1.0.0-plan.md` §4.28）
 - [ ] 决策模型支持（自主回复 / 自主操作门控；远端 + **Aris 托管本地决策模型**，标准 `/v1/systemone`；不做主模型兜底，密集消息攒批；**暂不推荐具体模型（未实测）**；契约见 `docs/process/v1.0.0-plan.md` §4.12，本地落点见 `docs/process/v1/S5-local-inference.md` T10）
 - [ ] v1.x：借鉴 SurfCore（Mieksido/surfcore，v1.0 之后到 v2 之前，不进 v1.0 核心决策）
-- [ ] v1.x：主管理员账户（人格化管理员提示注入）
+- [ ] v1.x：主管理员账户（人格化管理员提示注入）——**落地时补平台 `/#model` 的管理员权限门**（T10.5 先不设权限门；见 S7 §手动切换）
 - [ ] v1.x 评估：生活化主动联系（状态/日程/关系 → 行为候选；v1.0 的主动联系只走 autorun + 决策模型）
 - [ ] v1.x：群聊全量历史持久化 + 工具查询
 - [ ] v1.x 参考：重看「我会永远陪着你」插件（v7.1.3，已 clone 到 `tmp/plugin-private-companion`）——上轮只取了 6 条，记忆侧不采纳；消息投递 / autorun / 提醒还没细看
