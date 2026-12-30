@@ -7,10 +7,11 @@
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.15%2B-blue" alt="Python"></a>
 </p>
 
-> ## 当前 `0.8.0`（`alpha-v0.8.0`；上一个正式版 `0.4.5.1`；`v1.0.0` 「跨越」施工）
+> ## 跨越版本 Alpha Lyra v0.8.0.1 发布
 >
 > uv sync && uv run aris serve : 一键启动</br>
-> 本版完成记忆系统（AMS）与角色系统；第三方许可清单见 `NOTICE`</br>
+> 接入了微信 ClawBot , 本版本是首个可在消息平台对话的版本</br>
+> 底层大换血，切换至类似于宏内核的 MMCB(多模块通讯总线)，重构了/# 逻辑</br>
 > v1.0 前接口与数据格式可能变动，介意的话先别接自己的数据。</br>
 
 ## 简介
