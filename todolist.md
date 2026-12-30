@@ -28,6 +28,7 @@
     - **计划内过渡态（T7/T8 后自然消失，记此提醒）**：`behavior.mcp.call_tool`、`behavior.tools.sync_generation` 待 T7 内部化删除；`inference.chat` 待 T8 绑定；MCP 独立模块 / 开关 / serve 步骤待 T7 移除。
     - **文档滞后（T11）**：`AGENTS.md` / `MMCB.md` / `MCP.md` / `SERVE.md` / `WEBUI.md` 等尚未与代码同步。
 - [ ] 微信 ClawBot 消息平台（`weixin_clawbot`；S10.5：个人微信单聊、本人扫码绑定、核心文本链路；未完成项见 `docs/forAiDoc/WEIXIN-CLAWBOT.md` §6）
+- [ ] **重资源三档启动策略**（批次归属待定：S10.6 或 S11）：`always` / `on_demand` / `lazy`，**默认 `on_demand`**；作用对象 = 便携 PG + 本地模型运行时 + 记忆；模块级布尔开关仍表示「启用与否」。**按需判据**：启用且有实际消费者（如启用记忆且有角色绑定记忆库）；知识库作为**条件消费者**（有文档才需要 PG / embedding），不单独纳管；**WebUI 不算 PG 消费者**（离了 PG 可降级运行）。`lazy` = 首次真正调用时才拉起（需单飞锁与阻塞处理）。
   - **未完成（S10.5 不做）**：图片 / 视频 / 文件收发、语音文件 / 语音发送、引用回复、typing 指示、群聊、绑定他人 / 实名授权、富媒体消息、无 `context_token` 的主动推送等。
 - [ ] 对于发行版进行软件包打包（v1：进源只走 AUR 的 `aris-lyra`，deb 与 Gentoo ebuild 只挂 Release / 本地 overlay）
 - [ ] Live2D 支持（v1 不做，v1.x）
