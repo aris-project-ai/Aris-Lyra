@@ -186,3 +186,17 @@ def test_probe_relocatable_ok_when_prefix_exists(tmp_path: Path) -> None:
 
     ok, why = probe_relocatable(_FakeEnv(bin_dir))
     assert ok is True, why
+
+
+def test_probe_relocatable_allows_conda_build_prefix(tmp_path: Path) -> None:
+    """conda-forge 烧入 /pg 构建前缀属正常，当前 prefix 齐备即可搬运。"""
+    from aris.store.bootstrap import probe_relocatable
+
+    prefix = tmp_path / "pg"
+    bin_dir = prefix / "bin"
+    bin_dir.mkdir(parents=True)
+    (prefix / "share" / "zoneinfo").mkdir(parents=True)
+    (bin_dir / "postgres").write_bytes(b"\x00\x00/pg/share/zoneinfo\x00\x00")
+
+    ok, why = probe_relocatable(_FakeEnv(bin_dir))
+    assert ok is True, why

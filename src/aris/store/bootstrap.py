@@ -353,51 +353,26 @@ def probe_runnable(env: PgEnv, *, fresh: bool = False) -> tuple[bool, str]:
 
 
 def probe_relocatable(env: PgEnv) -> tuple[bool, str]:
-    """检查便携 PG 是否还「搬得动」（S5a）。
+    """检查便携 PG 当前环境是否自带 zoneinfo（可搬运）。
 
-    conda 打包的 postgres 会把编译期前缀烧进二进制（`--with-system-tzdata`、
-    `-rpath`）。整个 `<data>/` 从一个路径搬到另一个路径后，`--version` 仍然正常
-    （它不读时区库），但真正启动时会报 `could not open directory .../share/zoneinfo`。
-
-    这里查的是「烧进去的路径是否还存在」，比 `--version` 更贴近真实启动条件。
-    返回 `(可搬运, 说明)`；查不出问题就按可搬运处理（不误伤）。
+    conda-forge 的 postgresql 会把**构建机前缀**（如 `/pg`）烧进
+    `--with-system-tzdata`，但那是上游构建路径，`aris db start` 实测在任意
+    `<data>/pg` 目录都能正常启动；拿它是否存在判断搬运会触发无谓重装。
+    真正的条件是当前环境的 `share/zoneinfo` 齐备。
     """
     if not env.installed or env.bin_dir is None:
         return False, "未安装"
     postgres = env.bin_dir / "postgres"
-    try:
-        raw = postgres.read_bytes()
-    except OSError as exc:
-        return False, f"读取 {postgres} 失败：{exc}"
-
-    # 找二进制里烧进去的 zoneinfo 路径（编译期前缀），验证它现在还在不在
-    marker = b"/share/zoneinfo"
-    stale: str | None = None
-    start = 0
-    while True:
-        index = raw.find(marker, start)
-        if index < 0:
-            break
-        # 向前回溯到路径起点：从 marker 往前取一段，按 / 切成可见字符串再拼回去
-        window_start = max(0, index - 512)
-        window = raw[window_start : index + len(marker)]
-        slash = window.rfind(b"\x00")
-        candidate = window[slash + 1 :].decode("utf-8", "ignore")
-        if not candidate.startswith("/"):
-            head = raw[:index].rstrip(b"\x00")
-            candidate = head[head.rfind(b"/", 0, len(head)) :].decode("utf-8", "ignore")
-        if candidate.startswith("/") and not Path(candidate).is_dir():
-            stale = candidate
-            break
-        start = index + len(marker)
-
-    if stale is not None:
-        return (
-            False,
-            f"便携 PostgreSQL 的编译期路径已失效（{stale}）："
-            "数据目录被搬过位置，需要重新获取便携实例（aris db init 会重建 <data>/pg）",
-        )
-    return True, "可搬运"
+    if not postgres.is_file():
+        return False, f"缺少 {postgres}"
+    zoneinfo = env.bin_dir.parent / "share" / "zoneinfo"
+    if zoneinfo.is_dir():
+        return True, f"可搬运（{zoneinfo}）"
+    return (
+        False,
+        f"便携 PostgreSQL 缺少当前环境的 zoneinfo（{zoneinfo}），"
+        "需重新获取便携实例（aris db init 会重建 <data>/pg）",
+    )
 
 
 def _live_socket_port(env: PgEnv) -> int | None:

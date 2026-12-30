@@ -241,8 +241,7 @@ def _start(*, autostart: bool = True, init_if_missing: bool = True) -> dict[str,
     if env.installed:
         ok, why = probe_runnable(env)
         if ok:
-            # 二进制能跑还不够：conda 打包的 postgres 会把编译期路径烧进去，
-            # <data>/ 搬过位置后 --version 正常但启动会找不到 zoneinfo（S5a）
+            # 二进制能跑还不够：确认当前环境的 zoneinfo 齐备（构建机绝对路径不代表失效）
             ok, why = probe_relocatable(env)
         if not ok:
             if env.source is PgSource.PROJECT:

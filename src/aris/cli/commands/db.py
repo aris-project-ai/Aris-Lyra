@@ -38,7 +38,7 @@ def _cmd_db(args: argparse.Namespace) -> int:
     if action == "init":
         from aris.store.bootstrap import probe_relocatable
 
-        # <data>/ 搬过位置时，便携 PG 的编译期路径会失效：强制重新获取（S5a）
+        # 检查便携实例当前环境是否齐备（zoneinfo），不齐则重新获取（S5a）
         force = False
         relocatable, reason = probe_relocatable(env)
         if not relocatable:
