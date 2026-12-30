@@ -32,7 +32,7 @@ from .queue import (
     get_pipeline,
     reset_registry,
 )
-from .session import ChatSession, active_session_id
+from .session import ChatSession, active_session_id, format_source_header
 
 
 @dataclass(frozen=True)
@@ -90,7 +90,22 @@ def _default_batch_executor(batch: MessageBatch) -> None:
     overflow = batch.overflow_block()
     trigger = _trigger_of(batch)
     for message in batch.messages:
-        reply = "".join(session.ask(message.text, turn_id=batch.batch_id, tool_trigger=trigger))
+        # 把真实平台来源拼进段头；否则默认 TUI 段头会让模型误判为前端流而豁免 send_message
+        source_header = format_source_header(
+            platform=message.platform,
+            chat_label=message.chat_label,
+            chat_type=message.chat_type,
+            sender_label=message.sender_label,
+        )
+        reply = "".join(
+            session.ask(
+                message.text,
+                turn_id=batch.batch_id,
+                tool_trigger=trigger,
+                platform=message.platform,
+                source_header=source_header,
+            )
+        )
         if overflow is not None:
             # 溢出系统块随本批首个回复来源送达（S9 接线后由平台层发出）
             logger.info(f"溢出系统块待投递（S9）：{overflow[:60]}…")

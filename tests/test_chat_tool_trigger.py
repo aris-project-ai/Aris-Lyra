@@ -68,6 +68,8 @@ def test_default_batch_executor_passes_turn_and_trigger(monkeypatch) -> None:
     assert len(seen) == 1
     assert seen[0][1]["turn_id"] == "b7"
     assert seen[0][1]["tool_trigger"]["event_id"] == "$e9"
+    assert seen[0][1]["platform"] == "matrix"
+    assert seen[0][1]["source_header"].startswith("[matrix ")
 
 
 def test_ask_passes_tool_context_to_loop(monkeypatch) -> None:
