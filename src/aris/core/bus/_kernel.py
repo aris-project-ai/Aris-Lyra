@@ -36,8 +36,45 @@ class ServiceInfo:
     bound: bool
 
 
-class ServiceMissing(RuntimeError):
+class BusError(RuntimeError):
+    """总线契约与绑定错误的统一基类（保留 RuntimeError 兼容）。"""
+
+    code: str = "bus.error"
+
+    def __init__(self, message: str, *, code: str | None = None) -> None:
+        super().__init__(message)
+        if code is not None:
+            self.code = code
+
+
+class ContractPathError(BusError):
+    """契约声明路径非法或不在契约包内。"""
+
+    code = "bus.contract.path"
+
+
+class DuplicateContract(BusError):
+    """同一契约路径重复声明。"""
+
+    code = "bus.contract.duplicate"
+
+
+class BindingConflict(BusError):
+    """契约已绑定其他实现，拒绝覆盖。"""
+
+    code = "bus.service.binding_conflict"
+
+
+class OverrideError(BusError):
+    """测试覆盖上下文使用非法。"""
+
+    code = "bus.service.override_error"
+
+
+class ServiceMissing(BusError):
     """服务契约未绑定（直接调用未绑定的契约时抛出）。"""
+
+    code = "bus.service.missing"
 
     def __init__(self, path: str, owner: str, assembled: frozenset[str] | None) -> None:
         self.path = path
@@ -83,14 +120,14 @@ def _contract_path(fn: Callable[..., Any]) -> tuple[str, str]:
     elif module.startswith(_PACKAGE_PREFIX + "."):
         relative = module[len(_PACKAGE_PREFIX) + 1 :]
     else:
-        raise RuntimeError(
+        raise ContractPathError(
             f"契约 {fn.__name__} 必须声明在 {_PACKAGE_PREFIX} 包内（当前模块 {module}）"
         )
     if not relative:
-        raise RuntimeError(f"契约 {fn.__name__} 必须声明在 {_PACKAGE_PREFIX} 的子模块中")
+        raise ContractPathError(f"契约 {fn.__name__} 必须声明在 {_PACKAGE_PREFIX} 的子模块中")
     path = f"{relative}.{fn.__name__}"
     if path != path.lower():
-        raise RuntimeError(f"契约路径必须全小写：{path}")
+        raise ContractPathError(f"契约路径必须全小写：{path}")
     owner = path.split(".", 1)[0]
     return path, owner
 
@@ -106,7 +143,7 @@ class Service[**P, R]:
         with _lock:
             existing = _declared.get(self.path)
             if existing is not None and existing is not self:
-                raise RuntimeError(f"服务契约路径重复声明：{self.path}")
+                raise DuplicateContract(f"服务契约路径重复声明：{self.path}")
             _declared[self.path] = self
 
     @property
@@ -122,7 +159,7 @@ class Service[**P, R]:
             if existing is not _SENTINEL and existing is not impl:
                 if _same_target(existing, impl):
                     return
-                raise RuntimeError(
+                raise BindingConflict(
                     f"服务契约 {self.path} 已绑定其他实现，拒绝静默覆盖；测试请使用 .override"
                 )
             _bindings[self.path] = impl
@@ -158,7 +195,7 @@ class Event[**P]:
         with _lock:
             existing = _declared.get(self.path)
             if existing is not None and existing is not self:
-                raise RuntimeError(f"事件契约路径重复声明：{self.path}")
+                raise DuplicateContract(f"事件契约路径重复声明：{self.path}")
             _declared[self.path] = self
 
     def subscribe(self, handler: Callable[P, None]) -> None:
@@ -197,12 +234,16 @@ class _Override(AbstractContextManager[None]):
         self.impl = impl
         self._previous: object = _SENTINEL
         self._had_previous = False
+        self._entered = False
 
     def __enter__(self) -> None:
+        if self._entered:
+            raise OverrideError("override 上下文不可重复进入")
         with _lock:
             self._had_previous = self.path in _bindings
             self._previous = _bindings.get(self.path, _SENTINEL)
             _bindings[self.path] = self.impl
+            self._entered = True
 
     def __exit__(
         self,
@@ -211,6 +252,7 @@ class _Override(AbstractContextManager[None]):
         tb: TracebackType | None,
     ) -> None:
         with _lock:
+            self._entered = False
             if self._had_previous:
                 _bindings[self.path] = self._previous
             else:
@@ -264,7 +306,12 @@ def services() -> list[ServiceInfo]:
 
 
 __all__ = [
+    "BindingConflict",
+    "BusError",
+    "ContractPathError",
+    "DuplicateContract",
     "Event",
+    "OverrideError",
     "Service",
     "ServiceInfo",
     "ServiceMissing",

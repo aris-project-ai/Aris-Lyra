@@ -8,7 +8,12 @@
 from __future__ import annotations
 
 from ._kernel import (
+    BindingConflict,
+    BusError,
+    ContractPathError,
+    DuplicateContract,
     Event,
+    OverrideError,
     Service,
     ServiceInfo,
     ServiceMissing,
@@ -21,7 +26,12 @@ from ._kernel import (
 )
 
 __all__ = [
+    "BindingConflict",
+    "BusError",
+    "ContractPathError",
+    "DuplicateContract",
     "Event",
+    "OverrideError",
     "Service",
     "ServiceInfo",
     "ServiceMissing",
