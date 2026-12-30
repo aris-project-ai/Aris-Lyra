@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from aris.behavior.conf import ToolsConfig, load_tools_config
 from aris.behavior.registry import ToolRegistry
+from aris.core.tools import ToolResult
 
 
 def _registry(disabled: set[str] | None = None) -> ToolRegistry:
@@ -28,6 +29,21 @@ def test_enabled_tool_still_runs() -> None:
     registry = _registry({"echo"})
     registry.register("keep", description="k", parameters={}, fn=lambda **kw: "y")
     assert registry.execute("keep", {}).content == "y"
+
+
+def test_tool_returning_tool_result_is_not_json_serialized() -> None:
+    """工具 fn 可直接返回统一 ToolResult；不得被 json.dumps 判成参数不匹配。"""
+    registry = _registry()
+    registry.register(
+        "send",
+        description="s",
+        parameters={},
+        fn=lambda **kw: ToolResult(ok=False, content="[发送失败]", error_code="tool_error"),
+    )
+    result = registry.execute("send", {})
+    assert result.ok is False
+    assert result.content == "[发送失败]"
+    assert result.error_code == "tool_error"
 
 
 def test_disabled_snapshot_and_names() -> None:

@@ -271,8 +271,12 @@ class ToolRegistry:
                     raw = tool.fn(**arguments, _context=_ctx)
                 else:
                     raw = tool.fn(**arguments)
-                text = self._stringify(raw)
-                result_box.append(ToolResult(ok=True, content=text))
+                if isinstance(raw, ToolResult):
+                    # 工具契约允许直接返回统一 ToolResult（如 send_message 的失败回执）
+                    result_box.append(raw)
+                else:
+                    text = self._stringify(raw)
+                    result_box.append(ToolResult(ok=True, content=text))
             except TypeError as e:
                 result_box.append(
                     ToolResult(
