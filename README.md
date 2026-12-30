@@ -9,9 +9,9 @@
 
 > ## 当前 `0.8.0`（`alpha-v0.8.0`；上一个正式版 `0.4.5.1`；`v1.0.0` 「跨越」施工）
 >
-> uv sync && uv run aris serve : 一键启动
-> 本版完成记忆系统（AMS）与角色系统；第三方许可清单见 `NOTICE`
-> v1.0 前接口与数据格式可能变动，介意的话先别接自己的数据。
+> uv sync && uv run aris serve : 一键启动</br>
+> 本版完成记忆系统（AMS）与角色系统；第三方许可清单见 `NOTICE`</br>
+> v1.0 前接口与数据格式可能变动，介意的话先别接自己的数据。</br>
 
 ## 简介
 在 2026-07 看了 Neuro-sama 后，萌生了自建的想法；恰逢 Agentic 爆发，于是，在 AI 的辅助下，本项目诞生了。
@@ -19,7 +19,8 @@
 
 ## 快速开始
 
-环境要求：Python >= 3.15、uv（Python 由 uv 自动准备，不需要手动安装）
+环境要求：Linux,uv,Python >= 3.15
+对于 Windows 用户，推荐使用 WSL2。我们尚未对 macOS 进行测试。
 
 ### 启动
 ``` bash
@@ -70,18 +71,18 @@ aris web                      # 仅启动 WebUI
 
 - 变更记录：[`CHANGELOG.md`](CHANGELOG.md)（最新版本与未发布改动；历史版本在 [`changelogs/`](changelogs/)）
 - 开发流程与提交规范：[`docs/dev-flow.md`](docs/dev-flow.md)
-- 有问题或想改什么，先开 Issue 说清楚再动手，免得白做；项目是单人主导开发，回复可能慢，但都会看。
+- 目前来讲，本项目的文档及标准均不完善，如需参与，建议使用 AI 辅助
 
 ## 许可证
 
 本项目以 **AGPL-3.0-or-later** 发布，全文见 [`COPYING`](COPYING)。
 
 
-第三方依赖（含前端静态资源）与设计参考项目的许可信息见 [`NOTICE`](NOTICE)。
+第三方依赖与设计参考项目的许可信息见 [`NOTICE`](NOTICE)。
 
 ## 参考项目
 
-设计思路上重点参考过（不涉及代码复用，各自的许可与参考内容见 [`NOTICE`](NOTICE)）：
+设计和功能实现上参考过的项目（各自的许可与参考内容见 [`NOTICE`](NOTICE)）：
 
 - [AstrBot](https://github.com/AstrBotDevs/AstrBot)
 - [AIRI](https://github.com/moeru-ai/airi)
