@@ -74,11 +74,6 @@ from aris.service.memory import pending_recall as bus_memory_pending_recall
 from aris.service.memory.maintain import extract as bus_memory_maintain_extract
 from aris.service.store import connect as bus_store_connect
 
-# 兜底人设：仅当 character 模块未注册（服务缺失）时使用，正常路径不会走到
-_FALLBACK_SYSTEM_PROMPT = (
-    "你是 Aris，一个基于大语言模型、类似 Neuro-sama 的赛博生命体，说话简洁自然。"
-)
-
 
 def _resolve_cid(cid: str | None) -> str | None:
     """选定角色 cid：显式给的优先，否则问 character 模块要默认角色（未注册则 None）。"""
@@ -88,14 +83,15 @@ def _resolve_cid(cid: str | None) -> str | None:
 
 
 def _default_system_prompt(cid: str | None) -> str:
-    """默认系统提示词：经 CMCB 取该角色的人设（`cid` 省略时取默认角色）。
+    """默认系统提示词：经总线取该角色的人设（`cid` 省略时取默认角色）。
 
-    `character.system_prompt` 的 `cid` 必填（防静默串号），故先解析出 cid 再取。
+    `character.system_prompt` 的 `cid` 必填（防静默串号），故先解析出 cid 再取；
+    人设空就是空，不设兜底人设（角色设定完全归用户）。
     """
     if not bus_character_system_prompt.bound:
-        return _FALLBACK_SYSTEM_PROMPT
+        return ""
     resolved = cid or bus_character_resolve()
-    return bus_character_system_prompt(resolved) or _FALLBACK_SYSTEM_PROMPT
+    return bus_character_system_prompt(resolved)
 
 
 _chat_config = get_chat_config()
