@@ -80,8 +80,8 @@ def assemble() -> None:
 
     # W3 模块开关：先读配置再 import（注册即 import，关了就不能碰）
     state = resolve_modules(load_modules())
-    # CMCB 三态：先把「本次实际装配」注入总线，再 import——保证 --skip / --only
-    # 与 behavior 装配失败都能被 call() 正确表达（docs/forAiDoc/CMCB.md）
+    # MMCB：先把「本次实际装配」注入总线，再 import——保证 --skip / --only
+    # 与 behavior 装配失败都能被 ServiceMissing 正确表达（docs/forAiDoc/MMCB.md）
     assembled = frozenset(name for name, enabled in state.enabled.items() if enabled)
     set_assembled(assembled)
 

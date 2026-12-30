@@ -72,16 +72,18 @@ def _probe_services() -> str:
 
     清单由各模块自己声明（模块包里的 ``REQUIRED_SERVICES``），serve 只负责启动时
     统一核验——**不在这里维护一份名单**：名单写在 serve 里就必然和模块漂移。
-    模块开关关闭后，该模块声明的依赖不再核验（它本来就不会装配）。
+    按 ``assemble()`` 注入的实际装配集核验；未注入装配集时保守核验全部模块。
     """
     import importlib
 
-    from ..infra.modules import MODULES, module_enabled
+    from ..core.bus import assembled
+    from ..infra.modules import MODULES
 
+    current = assembled()
     checked = 0
     missing: list[str] = []
     for spec in MODULES:
-        if spec.import_path is None or not module_enabled(spec.name):
+        if spec.import_path is None or (current is not None and spec.name not in current):
             continue
         module = importlib.import_module(spec.import_path)
         required = tuple(getattr(module, "REQUIRED_SERVICES", ()))
