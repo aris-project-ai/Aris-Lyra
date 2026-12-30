@@ -26,8 +26,13 @@ from .registry import ToolRegistry, register_declared_tools
 from .skills import SkillManager
 from .tools import register_builtin_tools
 
-# 工具可用时追加到系统提示词
-TOOLS_SYSTEM_HINT = "当需要实时信息（如当前时间、资料搜索）时使用提供的工具，使用前简单说明一句。"
+# 工具可用时追加到系统提示词：工具自主、平台回复必须经 send_message、不回亦允许
+TOOLS_SYSTEM_HINT = (
+    "工具由你自主决定是否使用；实时信息（当前时间、资料搜索）按需使用对应工具。"
+    "当本轮来自消息平台（微信 / Matrix 等；WebChat 与 TUI 展示完整流，不适用）时："
+    "决定回复就必须调用 send_message 工具把回复发出，只输出纯文本不会送达对方；"
+    "决定不回就不调用发送工具，也不输出面向用户的正文。"
+)
 
 
 class BehaviorRuntime:
