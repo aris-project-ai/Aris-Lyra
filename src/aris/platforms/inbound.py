@@ -63,10 +63,10 @@ def deliver(
     is_cmd, cmd_name, cmd_arg = is_slash_command(inbound.text)
     text_for_model = inbound.text
     if is_cmd:
-        # 平台 /# 控制项直答（与 TUI 一致，但必须把结果发回来源、不进入上下文）
-        from aris.chat.submit import control_reply
+        # 平台 /# 入口（平台自己的帮助与指令表，通用动作委托 chat.submit）
+        from .commands import dispatch_platform_command
 
-        reply_text = control_reply(account.cid, cmd_name, cmd_arg)
+        reply_text = dispatch_platform_command(account.cid, cmd_name, cmd_arg)
         if reply_text is not None:
             return {"accepted": True, "reason": "control", "reply": reply_text, "trigger": "slash"}
         # 未命中指令表的 /#XXX = 「指定对模型说话」——剥前缀按普通消息

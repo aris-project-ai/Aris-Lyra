@@ -34,8 +34,9 @@ from prompt_toolkit.layout.layout import Layout
 from prompt_toolkit.widgets import TextArea
 
 from ..i18n import t
-from .commands import PROMPT_ARIS, PROMPT_USER, parse_command
+from .commands import parse_command
 from .session import ChatSession
+from .tui_commands import PROMPT_ARIS, PROMPT_USER
 
 # 两次 ESC 间隔在此值（秒）内视为双击中断
 # 注意：prompt_toolkit 对 ESC 有 timeoutlen 内部延迟，handler 实际间隔

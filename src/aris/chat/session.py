@@ -31,10 +31,7 @@ from ..core.tools import ToolContext
 from ..i18n import t
 from ..service.types import JsonObject
 from .commands import (
-    PROMPT_ARIS,
-    PROMPT_USER,
     ParsedCommand,
-    command_help,
     parse_command,
 )
 from .compact import (
@@ -57,6 +54,7 @@ from .history import (
     write_compact_row,
 )
 from .migrations import SESSIONS_TABLE
+from .tui_commands import PROMPT_ARIS, PROMPT_USER, tui_command_help
 
 if TYPE_CHECKING:
     from psycopg import Connection
@@ -498,7 +496,7 @@ class ChatSession:
         if parsed.name in {"quit", "exit"}:
             return CommandResult(text="", quit=True)
         if parsed.name == "help":
-            return CommandResult(text=command_help())
+            return CommandResult(text=tui_command_help())
         if parsed.name in {"new-s", "#new-s"}:
             return CommandResult(text=self.new_session())
         if parsed.name == "new":

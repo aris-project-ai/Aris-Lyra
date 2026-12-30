@@ -22,7 +22,6 @@ from aris.service.chat import submit as bus_chat_submit
 from aris.service.store import ready as bus_store_ready
 
 from ..i18n import t
-from .commands import command_help
 from .conf import ChatConfig, get_chat_config
 from .queue import (
     CONTROL_ITEMS,
@@ -189,9 +188,10 @@ def submit_control(cid: str, name: str, arg: str = "") -> SubmitResult:
 
 
 def control_reply(cid: str, name: str, arg: str = "") -> str | None:
-    """平台 /# 控制项直答：不进会话历史、不调模型；未命中返回 None（剥前缀当普通消息）。"""
-    if name == "help":
-        return command_help()
+    """通用 /# 控制动作：不进会话历史、不调模型；未命中返回 None。
+
+    帮助文本与各端专属指令归各端（TUI / 平台 / WebChat），这里只放通用动作。
+    """
     depth = CONTROL_ITEMS.get(name)
     if depth is None:
         return None
