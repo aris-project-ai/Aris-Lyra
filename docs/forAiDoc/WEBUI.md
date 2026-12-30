@@ -38,6 +38,8 @@
 - **非气泡**：自己右、Aris 左；整行；圆头像 + `Name` + 正文；**来源 `Character → Platform name`**；**`Do something`**（调了什么 + 几次；错误工具红标题 = 工具 + 错误）。
 - **`thinking.efforts` off/low/high/max 角色级**；`off_supported=false` 隐藏。
 - **输入区**：`+` 传**图片/文件**（v1 只图片）；**大片空白 = 输入框**；`Model` + 小字 `context percentage`（**只展示**）；点 `Model` 浮层 `provider/model` + `Thinking`；**Send 图标 / Stop 圆心正方形；点一下优雅、点两下强制；已执行工具不回滚；不做 `/#stop`**。
+- **`/#` 三端分治**：`/#` 本体只放通用语法与通用控制动作（new-s / new / model）；TUI（调试手段）自管 `/#clear`、`/#quit`/`/#exit` 与终端帮助，消息平台自管平台帮助与入口，**WebChat 自管自己独有的 `/#` 功能与呈现，三端互不复用 TUI 帮助**；命令不进会话历史。
+- **WebChat 展示完整流**（工具调用 / 思考 / 向某平台发送消息），因此豁免「消息平台回复必须经 `send_message`」的总提示：WebChat 直接呈现模型输出，不额外投递到平台。
 - **QueueDock**：流式期间、不限、只本人、Delete + 立即停止当前输出并发送、**不是 steer**、**编辑 v1.x**、不做大面板/排序/拖拽/批量；**`queue_max_messages=200`**；`chat.queue.status`。
 - **调试三开关**：思考链 / 工具调用 / 记忆命中；默认全关；存 `<data>/state/`；不进 `<data>/config/`。
 - **空态/错误态/加载/SSE 断线重连已最后收敛，不等图，不过度设计**（见下 §5；参考 DSH + AstrBot + 已给草图；`S12` 渲染）。
