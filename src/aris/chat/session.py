@@ -245,6 +245,10 @@ def format_source_header(
     frontend = {"tui", "webui"}
     if platform.lower() in frontend:
         return f"[{platform}] "
+    # chat_label 可能已是别名（微信·小明），避免段头重复平台名
+    prefix = f"{platform}·"
+    if chat_label.startswith(prefix):
+        chat_label = chat_label[len(prefix) :]
     if chat_type == "private" or not chat_label:
         # 私聊 / 群聊无名称：只写说话者（群名与说话者相同时不重复）
         who = sender_label or chat_label or "?"

@@ -19,6 +19,8 @@ from aris.chat.session import format_source_header
         # 前端：不写说话者（座前可能是普通用户）
         ("TUI", "", "frontend", "", "[TUI] "),
         ("WebUI", "", "frontend", "", "[WebUI] "),
+        # 别名已带平台短名时不重复（微信·小明 → [微信 小明]）
+        ("微信", "微信·小明", "private", "", "[微信 小明] "),
     ],
 )
 def test_header_shapes(
