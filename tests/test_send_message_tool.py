@@ -206,3 +206,10 @@ def test_no_target_and_no_source_errors() -> None:
     r = spec.fn(text="喂", _context=ToolContext(cid="cid1", turn_id="b9"))
     assert not r.ok
     assert "无可用发送目标" in r.content
+
+
+def test_description_carries_platform_reply_contract() -> None:
+    """平台入站回复须经本工具的引导写在工具定义里，WebChat 豁免。"""
+    spec = _spec(FakeManager())
+    assert "必须经本工具发出" in spec.description
+    assert "WebChat" in spec.description
