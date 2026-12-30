@@ -325,6 +325,22 @@ class PlatformsManager:
                 f"[{inbound.account}] 入站未受理：{result.get('reason')}"
                 f"（{inbound.sender_name}: {inbound.text[:30]}）"
             )
+        reply = result.get("reply")
+        if reply:
+            # 本回调在 owner 线程，而 adapter.send 会同步等 owner loop 的结果；
+            # 必须换线程发，否则自锁。控制项回复罕见，单起守护线程即可。
+            threading.Thread(
+                target=self._reply_to_source,
+                args=(inbound.account, inbound.chat.chat_id, reply),
+                name="aris-platforms-control-reply",
+                daemon=True,
+            ).start()
+
+    def _reply_to_source(self, account_id: str, chat_id: str, text: str) -> None:
+        """把控制项直答发回来源（不进会话历史、不经模型）。"""
+        result = self.send("", text, account_id=account_id, chat_id=chat_id)
+        if not result.get("ok"):
+            logger.warning(f"[{account_id}] 控制项回复发送失败：{result.get('error')}")
 
     def _send_direct(
         self, account_id: str, chat_id: str, text: str, *, reply_to: str | None = None

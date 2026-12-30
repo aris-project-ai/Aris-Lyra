@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from aris.chat.commands import command_help
 from aris.service.chat import control as bus_chat_control
 from aris.service.chat import submit as bus_chat_submit
 
@@ -64,6 +65,14 @@ def deliver(
     is_cmd, cmd_name, cmd_arg = is_slash_command(inbound.text)
     text_for_model = inbound.text
     if is_cmd:
+        if cmd_name == "help":
+            # 与 TUI 一致：直接回指令表，不进会话历史、不调模型（manager 负责把 reply 发回来源）
+            return {
+                "accepted": True,
+                "reason": "control",
+                "reply": command_help(),
+                "trigger": "slash",
+            }
         if bus_chat_control.bound:
             try:
                 result = bus_chat_control(account.cid, cmd_name, cmd_arg)

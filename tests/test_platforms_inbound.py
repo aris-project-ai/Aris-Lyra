@@ -108,6 +108,14 @@ def test_slash_control_intercepted(fake_bus: FakeBus) -> None:
     assert not fake_bus.submitted  # 命令不进模型
 
 
+def test_slash_help_replies_without_model_or_history(fake_bus: FakeBus) -> None:
+    """`/#help` 与 TUI 一致：直答指令表，不进模型、不调 chat.control。"""
+    r = deliver(inbound=_inbound(text="/#help"), account=_acc(), config=_config(), book=AliasBook())
+    assert r["accepted"] is True and r["reason"] == "control"
+    assert "/#new-s" in r["reply"]
+    assert not fake_bus.submitted and not fake_bus.controls
+
+
 def test_slash_unrecognized_strips(fake_bus: FakeBus) -> None:
     r = deliver(
         inbound=_inbound(text="/#hello 你好"), account=_acc(), config=_config(), book=AliasBook()
