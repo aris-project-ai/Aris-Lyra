@@ -91,13 +91,23 @@ class WeixinClawbotAdapter:
         self._save({"status": "connecting"})
 
     def start_sync(self, loop: Any) -> None:
+        """在 owner loop 上启动长轮询（主线程调用须跨线程安全唤醒 loop）。"""
         self._owner_loop = loop
-        self._task = loop.create_task(self._run())
+        asyncio.run_coroutine_threadsafe(self._launch_run(), loop)
+
+    async def _launch_run(self) -> None:
+        """在 owner loop 内记下当前 task，供 stop_sync 取消。"""
+        self._task = asyncio.current_task()
+        await self._run()
 
     def stop_sync(self, timeout_s: float = 10.0) -> None:
         task = self._task
         if task is not None and not task.done():
-            task.cancel()
+            loop = self._owner_loop
+            if loop is not None and loop.is_running():
+                loop.call_soon_threadsafe(task.cancel)
+            else:
+                task.cancel()
         self._save({"status": "stopped"})
 
     def _save(self, patch: dict[str, Any]) -> None:
