@@ -113,10 +113,10 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | `src/aris/character/` | 角色载体：`<data>/characters/<cid>/`（`prompt.md` 人设 + `character.toml` + `notes.sqlite` 角色笔记）；`cid` 创建时可手填、留空自动生成（12 位十六进制），**创建后不可改**；改名 / 改人设不影响 |
 | `src/aris/behavior/` | 行为：工具注册表（含世代同步）、agent loop、内置工具、skills 系统；联网搜索是**引擎池**（`behavior/search/`：Bing 直连 / Tavily 含 keyless / Exa 经 mcp，见 `docs/forAiDoc/WEB-SEARCH.md`） |
 | `src/aris/chat/` | 文字对话：会话状态机、入站队列与攒批、agent 轮次执行、历史落库；TUI（`aris tui`，开发调试用） |
-| `src/aris/platforms/` | 消息平台接入：入站管线（去重 / 门控 / 段头）、出站管理与别名簿、平台适配器（`adapters/matrix/`） |
+| `src/aris/platforms/` | 消息平台接入：入站管线（去重 / 门控 / 段头）、出站管理与别名簿、平台适配器（`adapters/matrix/`、`adapters/weixin_clawbot/`） |
 | `src/aris/backup/` | 备份与恢复（tar.zst + manifest，带版本与校验、可回滚） |
-| `src/aris/cli/` | CLI 组装根 / 入口（**独立顶层包，不放 `core/`、不做可开关 CMCB 模块**）：`parser.py` + `main.py` + `commands/*`；`aris.cli:main` |
-| `src/aris/serve/` | 启动编排：唯一组装根，按序拉起各模块；单向、非守护、不含 TUI（约束见 §6「CMCB」） |
+| `src/aris/cli/` | CLI 组装根 / 入口（**独立顶层包，不放 `core/`、不做可开关模块**）：`parser.py` + `main.py` + `commands/*`；`aris.cli:main` |
+| `src/aris/serve/` | 启动编排：唯一组装根，按序拉起各模块；单向、非守护、不含 TUI（约束见 §6「MMCB」） |
 | `src/aris/config_registry.py` | 配置事实入口：按固定清单 import 各模块的配置声明（触发 `@config_file` 登记）并提供 `config.items`；只 import，不跑启动步骤、不连库 |
 | `src/aris/webui/` | 管理后台（Jinja SSR + Alpine.js）：鉴权 / 仪表盘 / 审计 / 连接与提供商 / 技能 / MCP / 配置 / 日志 / 知识库 / 记忆 / 历史 / 角色 / 备份 / 消息平台 / 本地模型 |
 | `src/aris/i18n/` + `src/aris/locales/` | 文案本地化：`t()` 取 `locales/<语言>/<域>.json`，`zh-CN` 兜底；新增用户可见文案走这里，不硬编码 |
@@ -139,7 +139,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - **类型标注**尽量全，公开函数 / 类必须完整。
 - **行宽**：**代码**限 100 列；**文档不限宽**。
 - **格式与静态检查**：`ruff format` + `ruff check`（行宽 100，规则见 `pyproject.toml`）；
-  `mypy` 随 S10.5 扩到全仓 `src/aris`（见 `docs/process/v1/S10.5-mmcb.md`）。
+  `mypy` 覆盖全仓 `src/aris`。
 - **行尾 / 缩进**：由 `.editorconfig`、`.gitattributes` 统一（LF、UTF-8）。
 - **C 代码**：clang-format（仓库根 `.clang-format`，行宽 100）。命名：函数大驼峰（`ArisDemoAdd`）、
   变量小驼峰（`userCount`）、指针星号靠变量（`int *p`）、常量宏 UPPER_SNAKE_CASE。
@@ -161,48 +161,43 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 ## 6. 架构约束
 
-### CMCB（跨模块通讯总线）
+### MMCB（类型化跨模块通讯总线）
 
-- **定位**：`src/aris/core/bus.py` 一处承载三件事——服务注册表、事件广播、审计。
-  全项目的模块间通讯都走它，模块之间不互相 import。
+- **定位**：`src/aris/core/bus/` 承载服务契约、事件契约与轻量审计；`src/aris/service/` 是独立的
+  契约声明树（`@service` / `@event` + 类型）。全项目的模块间通讯都经契约对象，模块之间不直接 import 业务实现。
+  代码里只出现 `bus` / `Service` / `Event` 等中性词；MMCB 只用于文档与讨论。
 - **作用之一是在项目内替代 HTTP**：内部协作优先走总线（或既有机制），不要为项目内部通讯新增 HTTP 接口。
-- **服务面**：`provide(name, fn)` 注册、`call(name, ...)` 调用（同步、可有返回值）、
-  `has_service(name)` 探测、`services()` 列出。服务名 `domain.verb`、事件名 `domain.event`，2~3 段
-  （如 `llm.providers.load`、`store.vector.search`）；前缀是**功能域**——多数等于顶层模块名，
-  少数用 `core` / `behavior` 下的子能力名（`llm` / `audit` / `http` / `loop` / `tools` / `skills`）；
-  代码标识符不带 `aris`。
-- **注册方式**：核心类在自己的 `__init__` 里 `provide` 自己的方法（实例自注册）；
-  可关模块把模块级 `provide()` 与迁移登记收进模块级 `register()`，由 `serve.assemble()`
-  按模块开关显式调用，`__init__.py` 只做定义 / re-export（不 `provide()`、不 import 迁移）；
-  `core` 是常驻基础设施，保持 import 即注册。不另建注册中心。
-- **缺失与异常（三态，2026-11-11 定）**：`call` 遇到未注册的服务时，按**归属模块的实际装配状态**分级：
-  - 归属模块**本次没装配**（开关关 / `--skip` / `--only`）→ 记 **debug**、**返回 `None`**（预期降级）；
-  - 归属模块**已装配**、或前缀属于 core 常驻域（`llm` / `audit` / `http`）、
-    或前缀根本不存在（拼错）→ **抛 `ServiceMissing`**（带服务名、归属模块与模糊建议）；
-  - 被调函数抛异常 → 审计记 `ok=False` 后**原样抛出**。
-  归属靠 `infra/modules.py` 的 `ModuleSpec.services` 前缀反查，**装配集由 `serve.assemble()` 注入**
-  （取 `resolve_modules()` 的实际结果，不读 `modules.toml`）；没跑过 `assemble()` 的脚本保守保持
-  「miss 返回 `None`」。因此调用方只在模块可能没装的地方判 `None`，不要为「装配 bug」写兜底；
-  必需路径直接 `with call("store.connect") as conn:`——模块开着却缺服务就该当场炸。
-  **不设 `call_required()` 之类的双方法**：可选性边界由模块开关决定，不由调用点各自声明。
-- **事件**：`emit(event, payload)` / `subscribe(event, handler)`，同步执行；
-  无订阅者时静默丢弃，单个订阅者异常不影响其他订阅者。
-  **现状**：发布者有 `chat.turn_finished`（轮末维护窗口）、`system.freeze` / `system.thaw`（备份前后）、
-  `mcp.tools_changed`、`audit.event`；总线订阅者只有 memory（听 `chat.turn_finished`）；
-  WebUI 的 SSE 走自有 broker，不经总线事件。事件面是点到点使用，别把它当通用能力铺开。
-- **审计**：每次 `call` / `emit` 记一条流水（`audit.recent` / `audit.summary` 本身也是总线服务），
-  审计失败不影响业务调用。
+- **契约与路径**：服务路径由声明模块相对 `aris.service` 的 dotted 路径 + 函数名**自动派生且唯一**
+  （全小写、点分、模块优先，如 `memory.entries.search`）；不允许手写服务名。
+  契约签名完整标注，禁用裸 `Any`、无参数泛型与隐式可选；结构化数据用 `TypedDict` / dataclass，
+  动态 JSON 先归一再进契约；跨模块共享类型放 `service/types.py`，业务类型仅 `TYPE_CHECKING` 引用。
+- **注册方式**：只有 `serve.assemble()`、模块 `register()` 与运行时构建处可以 `.bind()`；
+  构造器、普通 import、WebUI 路由、CLI 命令都不自行绑定。`assemble()` 开始先 `reset()`，
+  并显式注册 `core` 服务（含 `core.config.items`）；可关模块的绑定与迁移登记收进 `register()`，
+  不另建注册中心。
+- **缺失与异常**：取消旧三态与 `has_service` 预探测；直接调用未绑定契约抛 `ServiceMissing`
+  （含路径、提供模块、装配状态与修复提示），可选能力在调用点显式判断 `.bound`。
+  绑定实现抛出的异常原样透传并记审计失败。统一错误基类 `BusError(RuntimeError)` 与稳定点分 code
+  （`bus.contract.path` / `bus.contract.duplicate` / `bus.service.binding_conflict` /
+  `bus.service.override_error` / `bus.service.missing`），`override` 仅测试约定、无开关。
+- **事件**：`@event` 声明签名，`Event.emit()` / `.subscribe()` 同步分发；handler 返回值忽略，
+  按订阅顺序同步、无优先级，单个 handler 异常逐条隔离；重复订阅去重，无订阅者是合法空操作但审计仍记录；
+  **事件分发期间不得 `reset()`**；`reset()` 清空全部绑定与订阅。
+  只保留有契约的发布点：`chat.turn_finished`、`system.freeze` / `system.thaw`；
+  WebUI 的 SSE 走自有 broker，不经总线事件。
+- **审计**：每次已绑定服务调用与每次事件发布都记一条轻量流水（类型、路径、耗时、成功与否，
+  事件另记订阅者数量），只存元数据不记参数与返回值；审计失败不影响业务调用，
+  查询经 `core.audit.recent` / `core.audit.summary` 向 WebUI 提供。
 - **不走总线的边界**：对象构造 / 依赖注入、同模块内部调用、纯类型引用（如 `Message`）、CLI 组装根。
 - **serve 是启动器，不是库**：任何模块不得 import `serve`（`cli` 入口与测试除外）；运行期单例（engine / registry / runtime）归 `behavior/runtime.py`。
 - **import 边界有守门**：`tests/test_import_boundaries.py`（AST 扫绝对 + 相对 import）禁止**跨业务模块直接 import**，
   放行 `core` / `infra` / `service` / 组装根 `cli` / `serve` / `config_registry` / **迁移登记** / **运行时依赖注入**（`chat → behavior`）；
-  同一文件还把每条相对导入**真实解析**一遍（见 §11）。
-  `scripts/check.sh` 的 `pytest` 已包含。
+  同一文件还把每条相对导入**真实解析**一遍（见 §11）。`scripts/check.sh` 的 `pytest` 已包含。
 - **依赖声明与核验**：各模块声明自己的 `REQUIRED_SERVICES`，由 `serve` 的 `services` 步骤
-  （required）统一核验；`serve.assemble()` 是**唯一**的 import 触发点，别在别处 import 所有者模块。
+  （按 `assemble()` 注入的实际装配集）统一核验；`serve.assemble()` 是**唯一**的 import 触发点，别在别处 import 所有者模块。
 - **改服务时**：新增 / 改名 / 删除要全仓搜索调用点；**清单以 `aris services list` 为准**，
-  文档里不再维护服务表（必然漂移）。
-- 命名规则、注册方式与边界详见 `docs/forAiDoc/CMCB.md`。
+  文档里不再维护服务表（必然漂移）；契约路径唯一、旧字符串 API 零引用与契约运行期 import 边界均有测试守门。
+- 契约与边界详见 `docs/forAiDoc/MMCB.md`。
 
 ### 模块自治与部分启动
 
@@ -221,7 +216,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - **CLI 属于后端**：与 `serve` 同侧，直接读 `<data>/`、直接调模块。因此「CLI 能力 ≥ 前端」是架构上的
   必然，不是口号——前端是壳，任何前端能力都必须先在后端 / CLI 存在。
 - 日常操作以 WebUI 为主，CLI 用于诊断、脚本化与出问题时的救援；不要求普通用户会 CLI。
-- 前端不承载业务逻辑：路由只经 `core.call`；路径一律由 `infra/paths.py` 解析（有守卫测试兜底）。
+- 前端不承载业务逻辑：路由只经契约服务调用；路径一律由 `infra/paths.py` 解析（有守卫测试兜底）。
 
 ### 依赖与错误处理
 
@@ -294,14 +289,14 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 | 要加 / 改 | 动哪里 |
 |---|---|
-| 新的跨模块能力 | 在模块 `register()` 里 `provide` 服务（清单用 `aris services list` 查，文档不再列服务表） |
+| 新的跨模块能力 | 在 `service/` 声明契约，在模块 `register()` 里 `.bind()` 实现（清单用 `aris services list` 查，文档不再列服务表） |
 | 新的内置工具 | `behavior/tools/<name>.py`（提供 `register(registry)`）+ 在 `tools/__init__.py` 汇总注册 |
-| 业务模块的 agent 工具 | 壳声明在**能力归属模块**：模块内 `tools.py` 构造 `ToolSpec`（`core/tools.py`），`register()` 里 `provide("<模块>.ai_tools", tool_specs)`；behavior 装配时探询收编，behavior / serve 零改动。工具 fn 不 provide 成总线服务。`ToolSpec` 除 `name/description/parameters/fn/owner/needs_context/enabled` 外**契约已定加** `concurrency_safe`（可选，不写不可并行）/ `read_only` / `timeout_s` / `max_result_chars`（均已落地）；统一 `ToolResult`；默认串行 + 并行实验性 `tool_call_concurrency`；**eager** `chat.toml eager`（`wait|native|auto|manual`，默认 `native`）；不加确认/破坏性/幂等/任务/排他；契约 §3.9。**文案不做人味**（不拟人、无第一人称）：只有 HTTP 报错给映射成「限流 / 鉴权失败」等人话 |
+| 业务模块的 agent 工具 | 壳声明在**能力归属模块**：模块内 `tools.py` 构造 `ToolSpec`（`core/tools.py`），`register()` 里 `.bind()` 该契约；behavior 装配时探询收编，behavior / serve 零改动。工具 fn 不绑成总线服务。`ToolSpec` 除 `name/description/parameters/fn/owner/needs_context/enabled` 外**契约已定加** `concurrency_safe`（可选，不写不可并行）/ `read_only` / `timeout_s` / `max_result_chars`（均已落地）；统一 `ToolResult`；默认串行 + 并行实验性 `tool_call_concurrency`；**eager** `chat.toml eager`（`wait|native|auto|manual`，默认 `native`）；不加确认/破坏性/幂等/任务/排他；契约 §3.9。**文案不做人味**（不拟人、无第一人称）：只有 HTTP 报错给映射成「限流 / 鉴权失败」等人话 |
 | 新的数据库表 | owner 模块自己的 `migrations.py`（`register([Migration(...)])`）：owner 内 version 递增，历史迁移不许改写；备份的库版本常量由守卫测试对照全部 owner，漏改会红 |
 | 新的可调参数 | 模块配置 dataclass 加字段（`Annotated` 元数据）+ `<data>/config/<module>.toml`（模板进 `src/aris/seed/config/`）；新配置类在 `src/aris/config_registry.py` 登记（随档 / 全局）；密钥不进来 |
 | 新的 CLI 子命令 | `cli/commands/<域>.py` 的 subparsers（含 `-h` 文案；`--version` / `--help` 在 `cli/parser.py`）；用户可见文案进 `locales/` |
-| 新的模块 | `infra/modules.py` 登记 `ModuleSpec`（开关 / 服务前缀 / `needs`）+ `serve/__init__.py` 的 `assemble()` 加 import + `serve/steps.py` 加步骤 + 声明 `REQUIRED_SERVICES` |
-| WebUI 页面 | `webui/routes/` + `webui/templates/` + `webui/static/`；路由一律走 `core.call` |
+| 新的模块 | `infra/modules.py` 登记 `ModuleSpec`（开关 / `needs`）+ `service/` 声明契约 + `serve/__init__.py` 的 `assemble()` 加 import + `register()` `.bind()` + `serve/steps.py` 加步骤 + 声明 `REQUIRED_SERVICES` |
+| WebUI 页面 | `webui/routes/` + `webui/templates/` + `webui/static/`；路由一律经契约服务调用 |
 
 ## 7. 验证
 
@@ -409,8 +404,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 | 要做的事 | 先读 |
 |---|---|
-| LLM 接入 / `core` 模块 | `docs/process/v1/S7-llm-connection.md` + `docs/forAiDoc/LLM-PROVIDER-MGMT.md` + `docs/forAiDoc/CMCB.md` |
-| 跨模块通讯总线 | 当前实现见 `docs/forAiDoc/CMCB.md`；S10.5 迁移后的目标契约见 `docs/forAiDoc/MMCB.md` |
+| LLM 接入 / `core` 模块 | `docs/process/v1/S7-llm-connection.md` + `docs/forAiDoc/LLM-PROVIDER-MGMT.md` + `docs/forAiDoc/MMCB.md` |
+| 跨模块通讯总线 | `docs/forAiDoc/MMCB.md`（旧总线契约已归档为 `CMCB-archive.md`） |
 | 配置体系 | `docs/forAiDoc/CONFIG.md` |
 | 启动编排 `serve/` | `docs/forAiDoc/SERVE.md` |
 | 记忆系统（AMS） | `docs/forAiDoc/MEMORY.md` + `docs/process/v1.0.0-plan.md` §4.7 + `docs/process/v1/S10-memory-character.md`；**AI 改 `MEMORY.md` 需开发者批准** |
@@ -422,7 +417,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | WebUI 管理后台 | `docs/forAiDoc/WEBUI.md` |
 | 可迁移性 / 单一会话 | `docs/forAiDoc/PORTABILITY-AND-SINGLE-SESSION.md` |
 | **v1.0 施工总纲与验收（施工入口，v1 construction master）** | `docs/process/v1.0.0-plan.md` |
-| **当前 `Sx` 施工文档（每批开工前必读）** | `docs/process/v1/Sx-<主题>.md`，S1–S14 均已开写，状态看各文档头部与 `PROGRESS.md`；**动模块前先读对应 `Sx`**。按主题找：基础 / S1，WebUI 外壳 / S2 + S5.5，备份 / S3，配置档 / S4，本地推理与连接池 / S5（S5a、S5b），会话与消息内容模型 / S6，LLM 连接 / S7，设置页 / S8，消息平台 / S9，记忆与角色 / S10，MMCB 迁移 + 全仓 mypy + 微信 ClawBot / S10.5，决策 · autorun + 知识库二期 + skills zip / S11，WebUI 大修 + WebChat 收口 / S12，打包 / S13，i18n 与公开 / S14 |
+| **当前 `Sx` 施工文档（每批开工前必读）** | `docs/process/v1/Sx-<主题>.md`，S1–S14 均已开写，状态看各文档头部与 `PROGRESS.md`；**动模块前先读对应 `Sx`**。按主题找：基础 / S1，WebUI 外壳 / S2 + S5.5，备份 / S3，配置档 / S4，本地推理与连接池 / S5（S5a、S5b），会话与消息内容模型 / S6，LLM 连接 / S7，设置页 / S8，消息平台 / S9，记忆与角色 / S10，MMCB 迁移 + 全仓 mypy + 微信 ClawBot / S10.5，重资源三档启动策略 / S10.6，决策 · autorun + 知识库二期 + skills zip / S11，WebUI 大修 + WebChat 收口 / S12，打包 / S13，i18n 与公开 / S14 |
 | 当前状态与下一步 | `PROGRESS.md` |
 | 待办与阶段计划（唯一真相源） | `todolist.md` |
 | 当前阶段施工文档（过程性） | `docs/process/`（阶段结束后移入 `docs/archive/`） |
@@ -523,8 +518,8 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - 相对导入按**所在包**起算（N 个点 = 往上 N-1 层），不按模块全名猜：`aris/platforms/adapters/matrix/sync.py` 里
   `from ...dedup` 指向 `aris.platforms.dedup`，多写一个点就成了不存在的 `aris.dedup`；ruff 不解析导入，
   层级写错靠 `tests/test_import_boundaries.py` 逐条真实解析兜底。
-- 可关模块的 `__init__.py` 不 `provide()` / 不 import 迁移；注册收进 `register()`，否则
-  `load_all()` 会把关闭模块的服务 / 迁移带进来。
+- 可关模块的 `__init__.py` 不 `.bind()` / 不 import 迁移；绑定收进 `register()`，否则
+  关闭模块的服务 / 迁移会被带进来。
 
 ### WebUI / 前端
 
@@ -579,7 +574,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - 插件系统（**v1.1**）：先做原生插件（能力对标 AstrBot），之后做 AstrBot 适配层；适配层原子化隔离。
   v1.0 不做、也不预留接口；草案在 `docs/process/v1.1-plugin-system.md`。
 - autorun 定时与主动任务：v1 内做，未开工。
-- 全仓 mypy：随 S10.5 扩到 `src/aris`（见 `docs/process/v1/S10.5-mmcb.md`）。
+- 全仓 mypy：已覆盖 `src/aris`。
 
 **明确不做（短期）**：
 

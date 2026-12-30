@@ -278,6 +278,8 @@
   "config.store.pool_max.label": "连接池上限",
   "config.store.pool_min.desc": "连接池保持的最小连接数",
   "config.store.pool_min.label": "连接池下限",
+  "config.network.conda_forge_mirror.label": "conda 通道镜像",
+  "config.network.conda_forge_mirror.desc": "便携 PostgreSQL 安装用的 conda 通道，留空或非法回落官方",
   "config.store.pool_timeout.desc": "从池中取连接的等待上限；checkout 失败按 StoreUnavailable 处理",
   "config.store.pool_timeout.label": "连接池超时（秒）",
   "config.store.truncate_dim.desc": "Matryoshka 截断维度；留空 = 用模型原生维度",

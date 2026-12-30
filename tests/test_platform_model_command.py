@@ -70,7 +70,7 @@ def test_model_switch_invalid_args(_session: _Session) -> None:
 def test_model_list_marks_missing_key_unreachable(
     monkeypatch: pytest.MonkeyPatch, _session: _Session
 ) -> None:
-    monkeypatch.setattr(plat_cmds, "_reachable", lambda provider: provider.id == "local")
+    monkeypatch.setattr("aris.chat.submit._reachable", lambda provider: provider.id == "local")
     text = plat_cmds.dispatch_platform_command("cid1", "model")
     assert "1. ❌ deepseek/deepseek-flash" in text
     assert "2. ✅ local/qwen" in text

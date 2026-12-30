@@ -19,6 +19,12 @@ def control(cid: str, name: str, arg: str = "") -> SubmitResult:
 
 
 @service
+def control_reply(cid: str, name: str, arg: str = "") -> str | None:
+    """通用 /# 控制动作直答：不进会话历史；未命中返回 None（剥前缀当普通消息）。"""
+    raise NotImplementedError
+
+
+@service
 def drain() -> None:
     """chat.drain：停定时器并关闭全部管线（优雅停机；已封批条目留在队列）。"""
     raise NotImplementedError
@@ -38,6 +44,7 @@ def turn_finished(cid: str | None, model_id: str, session_id: str) -> None:
 
 __all__ = [
     "control",
+    "control_reply",
     "drain",
     "submit",
     "turn_finished",

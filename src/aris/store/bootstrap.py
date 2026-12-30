@@ -355,7 +355,7 @@ def probe_runnable(env: PgEnv, *, fresh: bool = False) -> tuple[bool, str]:
 def probe_relocatable(env: PgEnv) -> tuple[bool, str]:
     """检查便携 PG 当前环境是否自带 zoneinfo（可搬运）。
 
-    conda-forge 的 postgresql 会把**构建机前缀**（如 `/pg`）烧进
+    上游 conda 通道的 postgresql 会把**构建机前缀**（如 `/pg`）烧进
     `--with-system-tzdata`，但那是上游构建路径，`aris db start` 实测在任意
     `<data>/pg` 目录都能正常启动；拿它是否存在判断搬运会触发无谓重装。
     真正的条件是当前环境的 `share/zoneinfo` 齐备。

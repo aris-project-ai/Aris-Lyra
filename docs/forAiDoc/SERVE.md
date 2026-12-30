@@ -17,19 +17,18 @@ serve 是**组装根 + 启动编排**，相当于一次 `init`：把各模块按
 - **非守护**：不做 daemonize / systemd / 后台化。前台运行，终端就是日志窗口；
   将来若真需要守护，由外部工具（systemd user unit / tmux）包裹，不写进代码。
 - **不含 TUI 对话**：`aris tui` 独立（调试手段，且会和常驻服务抢终端）。
-- **不做服务发现**：那是 CMCB 的事（`provide` / `call` / `has_service`）。
+- **不做服务发现**：跨模块能力由 `service/` 契约声明与 `.bind()` 绑定，不经字符串查表。
 
 ## 2. 「服务」分三类：不是所有模块都需要 start
 
 | 类 | 模块 | 需要启动动作吗 |
 |---|---|---|
-| ① import + `register()` 即就绪 | `core.llm`、`character`、`behavior`（工具 / skills）、`http.request` | **不需要**启动步骤——组装根 import 后调用 `register()`（可关模块）；`core` 保持 import 即 `provide()` |
+| ① import + `register()` 即就绪 | `core.llm`、`character`、`behavior`（工具 / skills）、`http.request` | **不需要**启动步骤——组装根 import 后调用 `register()`（可关模块）；`core` 服务由 `assemble()` 显式注册 |
 | ② 需要外部资源 / 耗时 | `store`（PG 起没起、embedding 预热）、`knowledge`（迁移、索引、计数） | **需要**真实步骤 |
 | ③ 入口 | `webui`（HTTP server）；将来 `voice`、平台适配 | 由 serve 决定是否拉起 |
 
 所以 serve 不搞「每个模块都必须实现生命周期接口」的形式主义：①类模块不写任何 hook，
-②③类模块各自 `provide("module.start", …)` / `provide("module.stop", …)`，
-serve 侧只持一张**有序清单**逐个 `core.call`。
+②③类模块各自绑定对应的启动 / 收尾契约，serve 侧只持一张**有序清单**逐个调用契约。
 
 ## 3. 启动顺序
 
@@ -70,7 +69,7 @@ aris serve v1.0.0  data=…/data  pid=12345
 ```
 
 > 末行由 `serve/steps.py` 按 `webui.REQUIRED_SERVICES` 的**实际条数**生成（每加一条依赖
-> 就会变），故上方数字只是某次运行的快照；全项目 `provide(` 注册点另计（2026-09-29 实测 52 个）。
+> 就会变），故上方数字只是某次运行的快照；契约绑定清单以 `aris services list` 为准。
 
 预热完成后再补一行：`✓ store.embed  就绪（用时 21s）`。
 
@@ -234,7 +233,7 @@ serve 只管「启不启」。
   的清单；服务自检由 `services` 步骤统一做。**v0.4.4 W3 起该清单来自
   `<data>/config/modules.toml`（`src/aris/infra/modules.py`）**：关闭的模块不 import、
   也不调用 `register()`，依赖被关的模块级联关闭（记 error、步骤标 skipped、不退出）；
-  可关模块的 `__init__` 不 `provide()`，`assemble()` 在 import 后调用 `register()`（见 CMCB.md）；
+  可关模块的 `__init__` 不 `.bind()`，`assemble()` 在 import 后调用 `register()`（见 MMCB.md）；
   `aris modules enable|disable`
   只写文件、下一次启动生效。`aris serve` / `aris web` 都走它，
   测试在 `tests/conftest.py` 里调它，`webui.create_app()` 只搭 HTTP 层、不再自己
@@ -265,7 +264,7 @@ serve 只管「启不启」。
   **`--only store.db,store.migrate` 都跑；`--only store.db --skip store.migrate` 只自启 PG 不跑迁移**；**`--skip webui,store.embed`**；**`--skip store.migrate`** 只跳这一步；**可组合 `--only/--skip` + `--dry-run`**；`S1` + `SERVE`。v1.0 **已定**。
 - **`[v1.x]` 第二实例「只起 WebUI」rescue 模式**：**v1.0 第二实例直接退出 1**；`instance.lock` `flock` 单写者不被抢；
   **v1.x `rescue mode`：第二实例只起 WebUI，不启动 `serve`/`store`/`inference`/`mcp`/`autorun`/`platforms`，不迁移，不启动 PG/embedding，不写 `<data>`，不释放/抢 `instance.lock`，不杀第一实例**；
-  **读第一实例 `webui.json`/`<data>` read-only；WebUI rescue 给查看/诊断/恢复入口，不 `chat.submit`，不 `core.call` 写服务**；具体入口 `--rescue` v1.x 再定；**v1.0 不实现**。
+  **读第一实例 `webui.json`/`<data>` read-only；WebUI rescue 给查看/诊断/恢复入口，不写 `chat.submit` 与任何契约服务**；具体入口 `--rescue` v1.x 再定；**v1.0 不实现**。
 
 ## 10. 实现次序与进度
 

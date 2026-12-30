@@ -1,11 +1,8 @@
 # 跨模块通讯总线（CMCB）
 
-> 状态：契约
-> 代码入口：`src/aris/core/bus.py`
+> 状态：归档（旧字符串总线契约，仅供历史追溯；现行契约见 `MMCB.md`）
+> 代码入口：已移除，现行实现见 `src/aris/core/bus/` 与 `src/aris/service/`
 > 事实查看：`aris services list`
-
-> 2026-08-12 定案并落地。本文档是跨模块通讯总线（CMCB）的**唯一权威说明**，
-> 后续改动 bus 相关代码或新增服务时，须同步更新本文件。
 >
 > **命名沿革**：本层原名「统一通讯层」，2026-09-18 按职责定名
 > **「跨模块通讯总线」（Cross-Module Communication Bus, CMCB）**，

@@ -6,12 +6,12 @@
 
 ## 当前版本
 
-`0.8.0`（tag `alpha-v0.8.0`，alpha 开发通道，S10，2026-12-24 发布）。上一个正式版是 `0.4.5.1`。
+`0.8.0.1`（tag `alpha-v0.8.0.1`，alpha 开发通道，S10.5）。上一个正式版是 `0.4.5.1`。
 **「跨越」开发周期从 `alpha-v0.4.6` 起算**（v1.0.0 本身即「跨越」；中版本代号从 v1.1 起、各版本周期开始时再定，见 `AGENTS.md` §9）。
 
 ## 当前阶段
 
-**v1.0「跨越」施工中：S1–S10 已完成；S10.5（MMCB 迁移 + 全仓 mypy + MCP 合并 + 微信 ClawBot）与 S11 起未开工。** 施工顺序见 `docs/process/v1.0.0-plan.md` §5。
+**v1.0「跨越」施工中：S1–S10.5 已完成；S10.6（重资源三档启动策略）与 S11 起未开工。** 施工顺序见 `docs/process/v1.0.0-plan.md` §5。
 各批次的状态、发布与文档（文档都在 `docs/process/v1/`）：
 
 | 批次 | 落地内容 | 发布 | 文档 |
@@ -28,7 +28,8 @@
 | S8 | 设置页完整版：`config.items` 接入、界面内重启与重启编排、单实例锁 | `alpha-v0.6.3` | `S8-settings.md` |
 | S9 | 消息平台（Matrix）：`src/aris/platforms/`、入站去重 / 门控 / 段头、`send_message` 工具；**别名链路已补接线，待真机验收** | `alpha-v0.6.4` | `S9-message-platform.md` |
 | S10 | 记忆（AMS）与角色：full / lite 双后端、事件抽取、事实与人物卡、两周记、大会话时间轴、角色笔记、注入四块、CLI 与 WebUI 三页、多角色隔离 | `alpha-v0.8.0` | `S10-memory-character.md`；契约 `docs/forAiDoc/MEMORY.md` |
-| S10.5 | MMCB（类型化总线）迁移、全仓 mypy、MCP 并入 behavior、`inference.chat` 补全、微信 ClawBot（核心文本链路） | 未开工 | `S10.5-mmcb.md` |
+| S10.5 | MMCB（类型化总线）迁移、全仓 mypy、MCP 并入 behavior、`inference.chat` 补全、微信 ClawBot（核心文本链路）、平台 `/#model` 与 `/#` 三端分治 | `alpha-v0.8.0.1` | `S10.5-mmcb.md` |
+| S10.6 | 重资源三档启动策略（`always` / `on_demand` / `lazy`，默认按需） | 未开工 | `S10.6-startup-modes.md` |
 | S11 | 决策模型门控、autorun、知识库二期（多库 / PDF / 混合检索）、skills zip 导入（后端 / CLI） | 未开工 | `S11-decision-autorun-knowledge.md` |
 | S12 | WebUI 大修与收口（WebChat、htmx 试点、autorun 任务页、KB / skills 页面、关于页 / 版本检测 / 彩蛋） | 未开工 | `S12-webui.md` |
 | S13 | 打包与分发（后端 + WebUI；Arch / deb / Gentoo、首启流程、外部组件分发） | 规划中，等 S11 后端与 S12 WebUI 收口完成 | `S13-packaging.md` |
@@ -36,12 +37,12 @@
 
 ## 在手 / 待商议
 
-- S10.5 未开工（契约与施工文档已定，见 `docs/process/v1/S10.5-mmcb.md`）；GUI 已移出 Aris-Lyra 本体（独立项目 / 外部客户端），本仓不保留 GUI 计划。
+- S10.6 未开工（施工文档见 `docs/process/v1/S10.6-startup-modes.md`）；GUI 已移出 Aris-Lyra 本体（独立项目 / 外部客户端），本仓不保留 GUI 计划。
 - 其余待办与待商议只记在 `todolist.md`，这里不复制。
 
 ## 质量基线
 
-`bash scripts/check.sh` 全绿（含真 PG + 真 embedding）：1687 passed / 2 skipped / 9 deselected（live 默认排除），ruff + mypy 全绿。
+`bash scripts/check.sh` 全绿（含真 PG + 真 embedding）：1893 passed / 2 skipped / 9 deselected（live 默认排除），ruff + mypy 全绿；全量约 6 分 51 秒。
 
 ## 已收口（当前有效；完整契约在对应文档，这里不重复）
 
@@ -54,7 +55,7 @@
 - **命令 / 控制项**：`/#` 本体独立（`chat/commands.py` 只放三端共用语法），**通用控制动作**（`new-s`/`new`/`model`）在 `chat.queue.CONTROL_ITEMS` + `chat.submit.control_reply`；**三端各自实现专属 `/#` 与帮助**：TUI（调试手段）`chat/tui_commands.py` 管 `/#clear`、`/#quit`/`/#exit` 与终端交互提示，消息平台 `platforms/commands.py` 管平台帮助与入口，WebChat 管自己的 `/#`（S12）；**互不复用 TUI 帮助**。`/#new`=手动 compact、`/#new-s`=新会话；移除 `/new`/`/#reset`/`/#stop`；**`/#stop` 不做**，WebChat 按钮/新消息顶掉；**改会话状态走队列**，**先冲刷再独立执行；命令不进历史；`/#new-s` 不确认**。
 - **背压**：`queue_max_messages=200` 丢最旧 + `queue_overflow_preview_*`；`chat.queue.status` + WebUI QueueDock。
 - **时间感知**（§4.27）：`time_gap_minutes`(10,0关)；**`time_gap` 改 `[当前时间 … 周X]` 格式**；**`time_awareness_*`**（`enabled=false`,`refresh_minutes=30`,`show_timezone=false`；最近 X 分钟无时间信息 → 下一轮末条 user 最前 `[当前时间 … 周X(+tz)]`；三来源；不进历史；不做主动问候）；**记忆 `[YYYY-MM-DD HH:MM]` 过去时间**；`get_current_time` 返回并保留；S6。
-- **CLI 拆分**（S7 填缝，已落地）：**`aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块**；`parser`/`main`/`commands/*`；**`--version`(唯一源)+`--help`**；`aris.cli:main`。
+- **CLI 拆分**（S7 填缝，已落地）：**`aris/cli/` 独立顶层包、不放 `core/`、不做可开关模块**；`parser`/`main`/`commands/*`；**`--version`(唯一源)+`--help`**；`aris.cli:main`。
 - **发版改革**（`docs/dev-flow.md` §6 + `AGENTS` §8/§9）：release.sh→人工润色 CHANGELOG→release PR→auto-merge→tag→main→develop PR→合并→同步回 fork；**人工润色固定一步**；`release-check`；**不加** prepare workflow/release-gate/build-before-tag/dry-run workflow/nightly/第三方/签名分离/双语/日历版本；**版本号**：纯数字 `X.Y.Z(.W)`+三渠道 tag+号码全线唯一+「跨越」+`bump-version.sh`+`__version__` 唯一源；**推送与发版默认由开发者执行**，v1.0.0 开发期间特批 AI 可做（`AGENTS` §8）；**迁移兼容性 v1.0.0 后**。
 - **WebChat**（§4.1，S12）：Jinja SSR 不改；**No sessions**（拟人+单一会话不回溯）；**非气泡自己右/Aris 左**；**`Do something` 工具组+错误红标题**；**`thinking.efforts` 角色级**；**输入区 `+`+输入框+`Model`+`context percentage`+Model 浮层**；**Send/Stop(优雅/强制)**；**QueueDock 待发条（不限/只自己/Delete+立即停止当前输出并发送，编辑 v1.x，不是 steer）**；**WebChat 不改其它设置**；**抄 DeepSeek Harness=只抄界面不抄架构**；**空态/错误态/加载/SSE 已收敛不等图**；**同一 `chat.submit`**；**开发者草图已给 + root 截图已移 `docs/process/assets/webui-2026-11-28/`**。
 - **记忆 / AMS**（`MEMORY.md`，**当前契约**）：**`Memorate`**；**不加锁 + 串行队列**；compact + 事件抽取 + **两周记（fortnightly journal）**；**`memory_write_events` 仅事件抽取**；**两周记只读 + `memory_write_fortnightly_journal`(只在该会话，必须调用，没调用提醒，读了但没写 vs 调用失败分开，**多次=完全覆盖**，不是事件/新事实，主进程一事务 `kind=fortnightly_journal`)**；**v1 不开放模型主动写事件/新事实**；**记忆写工具串行**；记忆键 `advanced`；**AI 改 `MEMORY.md` 需开发者批准**。

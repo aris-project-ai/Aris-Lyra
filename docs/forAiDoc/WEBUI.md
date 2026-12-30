@@ -9,7 +9,7 @@
 ## 1. 定位与边界
 
 - **拆成 Dashboard（运维后台）+ WebChat（对话界面）一外壳**；TUI 仍只作开发调试；**最终对话界面不是 TUI**。
-- **本体内置前端只有 WebUI**（桌面 / 手机客户端属于外部客户端，不属本体）；**前端不承载业务逻辑**；**所有路由 `core.call`**；**CLI 属后端，CLI 能力 ≥ 前端**。
+- **本体内置前端只有 WebUI**（桌面 / 手机客户端属于外部客户端，不属本体）；**前端不承载业务逻辑**；**所有路由经契约服务调用**；**CLI 属后端，CLI 能力 ≥ 前端**。
 - **网页对话**：v1.0 做 WebChat；**群聊 v1.x**；**不做 SPA**；**`STT/TTS` / 全双工 v1.0 不做**。
 - **`/history`**：§4.26 **运维只读**，不是「多对话切换」；**No sessions**。
 
@@ -49,7 +49,7 @@
 ### WebChat 空态 / 错误态 / 加载态 / SSE 最终收敛（根据 Aris 项目性质，不过度设计）
 
 - **根据项目性质**：Aris 是**赛博生命 / 拟人**，**不是多会话 SPA/SaaS**；**WebChat No sessions + 单一当前会话 + 不回溯**；**并发输入串行 `chat.submit`**；
-  **Matrix/TUI/WebChat 同队列**；**Jinja SSR + Alpine 不 SPA**；**`core.call`**；**CLI ≥ 前端**；**WebChat 不改全局设置**；**记忆独立 Dashboard**；
+  **Matrix/TUI/WebChat 同队列**；**Jinja SSR + Alpine 不 SPA**；**路由经契约服务调用**；**CLI ≥ 前端**；**WebChat 不改全局设置**；**记忆独立 Dashboard**；
   **v1 不 STT/TTS/全双工、只图片**；**诚实/透明 + `Do something` + 调试开关**；**`S9/S12` 落，不改代码**。
 - **空态**：**首屏无消息 `No sessions` + composer 保留 + 不假造历史 + 不假装有工具**；**不是错误、不发报错文案**；**`_state_empty` 数据区空另算**；
   **`Do something` 无工具不显示**；**QueueDock 无待发不显示**；**`/history`/memory `uninitialized`/`_state_empty` 分开**；**`session_stale` 重建不发报错文案**。
@@ -60,14 +60,14 @@
   **`session_stale`/`queue_full`/SSE/记忆/工具 分开**；**服务端映射、不 `alert()`、不暴露 key/路径/traceback**；**`S9`**。
 - **SSE**：**`text/event-stream` + `EventSource` + cookie + `onopen` + `onerror` + `tojson` + 文本节点 + 不 token query + 不 XSS + CPU 不 `async def`**；
   **`onopen` 恢复、断线分隔、不补历史、不 `Last-Event-ID` replay、不重发 `chat.submit`、不重跑工具、不重复已输出、不重新发报错文案**；
-  **连接态单独，不混 `_state_*`/`llm_error_mode`/`queue_full`**；**`SSE 插分隔不补历史`**；**DSH 退避参考不抄架构，AstrBot retry 参考不抄观感**；**历史 `/history` 另走 `core.call`**。
+  **连接态单独，不混 `_state_*`/`llm_error_mode`/`queue_full`**；**`SSE 插分隔不补历史`**；**DSH 退避参考不抄架构，AstrBot retry 参考不抄观感**；**历史 `/history` 另走契约服务**。
 - **不加额外态/不做大面板/不做 SPA/不做重试注入/不做 `steer`/不做编辑待发 v1/不做 `/#stop`**。
 
 ### 5.1 前端三态（加载 / 空 / 错；§4.27⑧）
 
 - 每个数据区域三态齐全；**加载**区域内一行不遮整页；**空**一句话 + 下一步；**错**可重试 + 错误文案**服务端集中映射，前端只显示**；表单 inline；**3 s toast**；**不 `alert()`**。
 - 收成 Jinja include：`_state_loading.html` / `_state_empty.html` / `_state_error.html`。
-- **不是「报错文案」**。**`session_stale`** 重建等不发报错文案。**CMCB 三态**是服务缺失，另一回事。
+- **不是「报错文案」**。**`session_stale`** 重建等不发报错文案。**`ServiceMissing`** 是未绑定契约，另一回事。
 
 ### 5.2 报错文案（四态；§4.27⑬；`llm_error_mode`）
 
@@ -98,13 +98,13 @@
 
 ## 7. CLI 拆分 + 共享底层 + `<data>`
 
-- **CLI 拆分** `aris/cli/` 独立顶层包、不放 `core/`、不做可开关 CMCB 模块；`parser/main/commands/*`；`--version`(唯一源 `__version__`)+`--help`；`aris.cli:main`；**`aris web` → `cli/commands/*`**。
-- **「CLI 拆分」vs「不为复用改 CLI→共享底层」分开**：拆包 + **共享底层函数**（`load_providers`/`fetch.*`/`audit.*`/`core.call`），**不为 WebUI 改 CLI**。
+- **CLI 拆分** `aris/cli/` 独立顶层包、不放 `core/`、不做可开关模块；`parser/main/commands/*`；`--version`(唯一源 `__version__`)+`--help`；`aris.cli:main`；**`aris web` → `cli/commands/*`**。
+- **「CLI 拆分」vs「不为复用改 CLI→共享底层」分开**：拆包 + **共享底层函数**（`load_providers`/`fetch.*`/`audit.*`/契约服务），**不为 WebUI 改 CLI**。
 - **`<data>`**，不写 `data/`；运行时数据不进 git；`assets/`（项目根图标/横幅）不是 `<data>`；`tmp/` 项目根参考不进 `<data>`。
 
 ## 8. 当前实现 vs 待做
 
-- **已实现**：Jinja SSR 外壳（三段式 / 折叠轨 / 手机抽屉）；`Dashboard | Chat` 分段；侧栏导航分组；主题与强调色（`ui.json`）；`_state_*.html` 三态；providers / skills / config / logs / audit / knowledge / history / memory / characters / backup / password / about 页面；SSE（日志、审计）；密码鉴权；`core.call` 全部走总线；**`S5.5` 已把样式层换成 UnoCSS**。
+- **已实现**：Jinja SSR 外壳（三段式 / 折叠轨 / 手机抽屉）；`Dashboard | Chat` 分段；侧栏导航分组；主题与强调色（`ui.json`）；`_state_*.html` 三态；providers / skills / config / logs / audit / knowledge / history / memory / characters / backup / password / about 页面；SSE（日志、审计）；密码鉴权；路由全部经契约服务调用；**`S5.5` 已把样式层换成 UnoCSS**。
 - **骨架页（未接数据）**：`/local-models`（待接 `inference.page.overview`）、`/mcp`（待接 `mcp.tools` 总线服务）；只渲染空列表 + 空态，不编造假数据。
 - **待做**：WebChat 全部（S12）；角色侧栏数据（S12）。
 - **不建 `/models` 页**：提供商页已含「允许模型列表 / 联网模型列表」，同一份事实不设两处；**`S5.5` 已删该死链**。

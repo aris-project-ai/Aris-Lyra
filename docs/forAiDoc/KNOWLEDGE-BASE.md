@@ -35,7 +35,7 @@
 - **实现方式**：走 RAG，但**不用现有框架**（LangChain / LlamaIndex 等），自研轻量实现
 - **表结构预留宽松**，为后续 GraphRAG 留口
 - **重依赖隔离**：推理后端 / 运行时装进 `inference` 的独立 worker venv，主进程依赖保持轻量
-- **模块间通讯走 `core.call` / `core.provide`**，服务命名 `module.service`
+- **模块间通讯走 `service/` 契约声明与 `.bind()`**，路径由模块路径 + 函数名自动派生
 - 密钥一律放 `<data>/config/secrets.toml`；文档中禁止写死密钥
 
 ---
@@ -77,9 +77,7 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 - `store.health` / `store.migrate` —— 连接健康与 schema 迁移
 - `knowledge.search` / `knowledge.ingest` / `knowledge.sources`
 
-> **总线改名（已收口，2026-09-19）**：定名「跨模块通讯总线」（CMCB），
-> 文档与注释已统一改名（架构文档 `docs/forAiDoc/CMCB.md`）；服务名等代码
-> 标识符保持不变，详见 `AGENTS.md` §6 与 `CMCB.md`。
+> 跨模块通讯契约见 `docs/forAiDoc/MMCB.md` 与 `AGENTS.md` §6（旧总线契约已归档为 `CMCB-archive.md`）。
 
 ### 4.2 D. 检索侧
 

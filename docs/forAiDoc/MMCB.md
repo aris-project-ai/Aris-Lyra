@@ -114,6 +114,6 @@ MMCB 是 **Multi-Module Communication Bus** 的文档与讨论用名（`M²CB` �
 - 守门测试至少覆盖：路径唯一与自动派生、未绑定缺失分类、重复绑定 / 幂等、`override` 恢复、`reset` 隔离、
   事件去重与异常隔离、审计成功失败、模块关闭 / 装配缺项、契约模块不运行期 import 业务模块、
   `behavior.tools.<provider>.ai_tools` 收编、旧字符串总线 API 在源码中零引用。
-- 现行字符串服务 API（`provide(name, fn)` / `call(name)` / `has_service(name)` / `emit(name)` / `subscribe(name)`）
-  在本契约落地时同批删除，不留兼容层或新旧双轨；旧 CMCB 文档在完成后归档为 `CMCB-archive.md`。
+- 旧字符串服务 API（`provide(name, fn)` / `call(name)` / `has_service(name)` / `emit(name)` / `subscribe(name)`）
+  已全量删除，不留兼容层或新旧双轨；旧总线契约归档为 `CMCB-archive.md`。
 - 验收以全仓 mypy、`bash scripts/check.sh`、`aris serve --dry-run`、真实启动冒烟以及 CLI / WebUI 关键路径为准。
