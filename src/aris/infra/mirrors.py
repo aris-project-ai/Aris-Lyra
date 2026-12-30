@@ -1,7 +1,10 @@
-"""GitHub 下载加速：**一个地址**，直接拼在下载链接前面。
+"""下载镜像：GitHub 下载加速与 conda-forge channel 镜像。
 
-用法就一句：配置里填一个加速地址（如 `https://v6.gh-proxy.com`），所有 GitHub
+GitHub：配置里填一个加速地址（如 `https://v6.gh-proxy.com`），所有 GitHub
 **下载**链接变成 `<加速地址>/<原始链接>`；留空 = 直连，什么都不改。
+
+conda-forge：默认走 USTC 镜像（国内直连 conda.anaconda.org 的 488MB repodata 会卡住），
+`network.toml` 可覆盖；留空或非法则回落官方 `conda-forge`。
 
 **只改下载类链接**（`releases/download`、`archive`、`raw`）：`api.github.com` / 网页 /
 登录页不改——把那些也塞进第三方代理，是把不该给的东西给出去了。
@@ -25,12 +28,16 @@ _DOWNLOAD_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^https?://raw\.githubusercontent\.com/"),
 )
 
+DEFAULT_CONDA_CHANNEL = "conda-forge"
+DEFAULT_CONDA_FORGE_MIRROR = "https://mirrors.ustc.edu.cn/anaconda/cloud/conda-forge"
+
 
 @dataclass
 class _NetworkFile:
-    """`network.toml`（只有一个键）。"""
+    """`network.toml`（全局网络配置）。"""
 
     github_proxy: str = field(default="")
+    conda_forge_mirror: str = field(default=DEFAULT_CONDA_FORGE_MIRROR)
 
 
 class ProxyError(RuntimeError):
@@ -72,8 +79,26 @@ def current_download_url(url: str) -> str:
     return rewrite_url(url, get_proxy())
 
 
+@lru_cache
+def conda_channel() -> str:
+    """conda-forge channel 地址（默认国内镜像，留空/非法回落官方）。"""
+    from .toml import load_config
+
+    raw = load_config(_NetworkFile(), "network.toml")
+    value = str(raw.conda_forge_mirror or "").strip().rstrip("/")
+    if not value:
+        return DEFAULT_CONDA_CHANNEL
+    if not value.startswith(("http://", "https://")):
+        logger.warning(f"conda-forge 镜像地址非法（需 http(s)），改用官方 channel：{value!r}")
+        return DEFAULT_CONDA_CHANNEL
+    return value
+
+
 __all__ = [
+    "DEFAULT_CONDA_CHANNEL",
+    "DEFAULT_CONDA_FORGE_MIRROR",
     "ProxyError",
+    "conda_channel",
     "current_download_url",
     "get_proxy",
     "is_download_url",

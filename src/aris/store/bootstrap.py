@@ -34,6 +34,7 @@ from ..infra.components import (
     require_sha,
     resolve_url,
 )
+from ..infra.mirrors import conda_channel
 from .conf import get_store_config
 from .pgenv import (
     SOCKET_PREFIX,
@@ -151,7 +152,7 @@ def _conda_install(env: PgEnv, mamba: Path, *, packages: list[str]) -> None:
             "-p",
             str(env.prefix),
             "-c",
-            POSTGRESQL.channel,
+            conda_channel(),
             *packages,
         ],
         env=mamba_env,

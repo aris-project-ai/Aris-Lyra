@@ -5,3 +5,7 @@
 # api.github.com / 网页 / 登录页不受影响。
 # 例：github_proxy = "https://v6.gh-proxy.com"
 github_proxy = ""
+
+# conda-forge channel 镜像：便携 PostgreSQL 首次安装用；留空走官方 conda-forge。
+# 默认 USTC（国内直连 conda.anaconda.org 的 repodata 约 488MB，通常卡住）。
+conda_forge_mirror = "https://mirrors.ustc.edu.cn/anaconda/cloud/conda-forge"
