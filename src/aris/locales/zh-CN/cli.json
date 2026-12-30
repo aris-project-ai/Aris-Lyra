@@ -33,6 +33,7 @@
   "cli.chat.compact_failed": "上下文压缩失败，本轮未回复；下一轮会重试（也可用 /#new-s 开新会话）。",
   "cli.chat.compact_nothing": "没有可压缩的内容。",
   "cli.chat.current_model": "当前模型：{model}\n可用模型：\n{models}",
+  "cli.chat.control_not_ready": "控制项 /#{name} 尚未就绪，已忽略且不产生副作用。",
   "cli.chat.default_marker": "[默认]",
   "cli.chat.degraded": "\n[已降级到模型: {model}]\n",
   "cli.chat.esc_hint": "\n[再按一次 ESC 终止输出]\n",

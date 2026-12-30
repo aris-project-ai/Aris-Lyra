@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from aris.chat.commands import command_help
-from aris.service.chat import control as bus_chat_control
 from aris.service.chat import submit as bus_chat_submit
 
 from .aliases import AliasBook, whitelist_allows
@@ -65,31 +63,30 @@ def deliver(
     is_cmd, cmd_name, cmd_arg = is_slash_command(inbound.text)
     text_for_model = inbound.text
     if is_cmd:
-        if cmd_name == "help":
-            # 与 TUI 一致：直接回指令表，不进会话历史、不调模型（manager 负责把 reply 发回来源）
-            return {
-                "accepted": True,
-                "reason": "control",
-                "reply": command_help(),
-                "trigger": "slash",
-            }
-        if bus_chat_control.bound:
-            try:
-                result = bus_chat_control(account.cid, cmd_name, cmd_arg)
-            except ValueError:
-                # chat.submit_control：未命中指令表的 /#XXX = 「指定对模型说话」——剥前缀按普通消息
-                text_for_model = inbound.text[2:].strip()
-            else:
-                accepted = bool(result and getattr(result, "accepted", False))
-                return {"accepted": accepted, "reason": "control", "trigger": "slash"}
-        else:
-            # 控制项服务未装配（老部署）：剥前缀按普通消息
-            text_for_model = inbound.text[2:].strip()
+        # 平台 /# 控制项直答（与 TUI 一致，但必须把结果发回来源、不进入上下文）
+        from aris.chat.submit import control_reply
+
+        reply_text = control_reply(account.cid, cmd_name, cmd_arg)
+        if reply_text is not None:
+            return {"accepted": True, "reason": "control", "reply": reply_text, "trigger": "slash"}
+        # 未命中指令表的 /#XXX = 「指定对模型说话」——剥前缀按普通消息
+        text_for_model = inbound.text[2:].strip()
 
     # 4) chat.submit
     from aris.core.inbound import InboundMessage
 
-    entry = book.resolve(_alias_of(book, inbound)) or book.resolve(inbound.chat.display_name)
+    entry = book.resolve(_alias_of(book, inbound))
+    if entry is None:
+        # 首条入站可能早于房间快照：就地登记，保证 chat_label 与 send_message 的 target 一致
+        book.register(
+            account=inbound.account,
+            account_display=getattr(account, "name", "") or account.id,
+            chat_id=inbound.chat.chat_id,
+            chat_type=chat_type,
+            manual_name=override.name if override is not None else "",
+            auto_candidates=[inbound.chat.display_name],
+        )
+        entry = book.resolve(_alias_of(book, inbound))
     chat_label = entry.alias if entry else (inbound.chat.display_name or inbound.chat.chat_id)
     message = InboundMessage(
         cid=account.cid,

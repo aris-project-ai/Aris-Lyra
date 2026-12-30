@@ -202,8 +202,7 @@ class WeixinClawbotAdapter:
             occurred_at=occurred_at,
             raw=msg,
         )
-        if self._inbound_cb is not None:
-            self._inbound_cb(inbound)
+        # 先登记房间快照，再投递入站：让 inbound.deliver 解析别名时簿中已有该聊天
         if self._rooms_cb is not None and context_token:
             self._rooms_cb(
                 self.account.id,
@@ -216,6 +215,8 @@ class WeixinClawbotAdapter:
                     )
                 ],
             )
+        if self._inbound_cb is not None:
+            self._inbound_cb(inbound)
 
     def send(self, outbound: Outbound, loop: Any = None) -> SendResult:
         target_loop = loop if loop is not None else self._owner_loop

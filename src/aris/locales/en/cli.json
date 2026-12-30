@@ -33,6 +33,7 @@
   "cli.chat.compact_failed": "Context compaction failed; no reply this turn. It will retry next turn (or start a new session with /#new-s).",
   "cli.chat.compact_nothing": "Nothing to compact.",
   "cli.chat.current_model": "Current model: {model}\nAvailable models:\n{models}",
+  "cli.chat.control_not_ready": "Control /#{name} is not ready yet; ignored with no side effects.",
   "cli.chat.default_marker": "[default]",
   "cli.chat.degraded": "\n[degraded to model: {model}]\n",
   "cli.chat.esc_hint": "\n[press ESC again to stop output]\n",

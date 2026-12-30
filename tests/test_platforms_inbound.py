@@ -104,8 +104,8 @@ def test_private_always(fake_bus: FakeBus) -> None:
 def test_slash_control_intercepted(fake_bus: FakeBus) -> None:
     r = deliver(inbound=_inbound(text="/#new"), account=_acc(), config=_config(), book=AliasBook())
     assert r["reason"] == "control"
-    assert fake_bus.controls[0][1] == "new"
-    assert not fake_bus.submitted  # 命令不进模型
+    assert "尚未就绪" in r["reply"]
+    assert not fake_bus.submitted and not fake_bus.controls  # 平台控制项直答、不进模型与历史
 
 
 def test_slash_help_replies_without_model_or_history(fake_bus: FakeBus) -> None:

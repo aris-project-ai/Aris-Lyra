@@ -21,6 +21,8 @@ from aris.service.chat import drain as bus_chat_drain
 from aris.service.chat import submit as bus_chat_submit
 from aris.service.store import ready as bus_store_ready
 
+from ..i18n import t
+from .commands import command_help
 from .conf import ChatConfig, get_chat_config
 from .queue import (
     CONTROL_ITEMS,
@@ -184,6 +186,18 @@ def submit_control(cid: str, name: str, arg: str = "") -> SubmitResult:
     except PipelineClosed:
         return SubmitResult(accepted=False, reason="disabled")
     return SubmitResult(accepted=True)
+
+
+def control_reply(cid: str, name: str, arg: str = "") -> str | None:
+    """平台 /# 控制项直答：不进会话历史、不调模型；未命中返回 None（剥前缀当普通消息）。"""
+    if name == "help":
+        return command_help()
+    depth = CONTROL_ITEMS.get(name)
+    if depth is None:
+        return None
+    if depth == "full" and name == "new-s":
+        return _session_for(cid).new_session()
+    return t("cli.chat.control_not_ready", name=name)
 
 
 def _audit_overflow(target: str, detail: dict) -> None:
