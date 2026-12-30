@@ -20,7 +20,7 @@ from ..infra.toml import load_config
 class StoreConfig:
     """store 模块配置。"""
 
-    # 连接池（§3.7）：borrow 超时固定 5 秒（见 store/pool.py），这里只调大小
+    # 连接池（§3.7）：borrow 超时默认 5 秒（见 store/pool.py），可按环境调整
     pool_min: int = 1
     pool_max: int = 8
     pool_timeout: float = 5.0

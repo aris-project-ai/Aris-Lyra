@@ -19,9 +19,10 @@ from typing import Any
 
 from loguru import logger
 
+from .conf import get_store_config
 from .pgenv import PgEnv, detect
 
-# 借出超时（秒）：PG 挂掉时调用方最多等这么久
+# 借出超时默认值（秒）：实际取 store.toml 的 pool_timeout；PG 挂掉时调用方最多等这么久
 POOL_TIMEOUT = 5.0
 # store.ready 的探活超时（秒）
 READY_TIMEOUT = 2.0
@@ -62,14 +63,12 @@ def _create(env: PgEnv) -> Any:
     except ImportError as exc:  # pragma: no cover —— 依赖缺失属环境问题
         raise StoreUnavailable("缺少 psycopg_pool 依赖，请先运行 uv sync") from exc
 
-    from .conf import get_store_config
-
     cfg = get_store_config()
     return ConnectionPool(
         conninfo=env.dsn,
         min_size=cfg.pool_min,
         max_size=cfg.pool_max,
-        timeout=POOL_TIMEOUT,
+        timeout=cfg.pool_timeout,
         check=ConnectionPool.check_connection,
         configure=_configure,
         open=True,
@@ -120,7 +119,7 @@ def connection(*, timeout: float | None = None) -> Iterator[Any]:
 
     pool = get_pool()
     try:
-        with pool.connection(timeout=timeout or POOL_TIMEOUT) as conn:
+        with pool.connection(timeout=timeout or get_store_config().pool_timeout) as conn:
             yield conn
     except (PoolTimeout, PoolClosed, psycopg.OperationalError) as exc:
         # 原始异常只进日志，不冒给业务层（不带 DSN / 路径）

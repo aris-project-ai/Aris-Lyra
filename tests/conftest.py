@@ -95,6 +95,17 @@ def _isolate_temp_data_dir_from_real_db(
     real_port = detect(real_root).port
     is_pg = request.node.get_closest_marker("pg") is not None
     guard_port = DEFAULT_PORT + 1 if real_port == DEFAULT_PORT else DEFAULT_PORT
+    if not is_pg:
+        from dataclasses import replace
+
+        from aris.store.conf import get_store_config
+
+        # 非集成用例不保证 PG 在跑；短超时避免每次借连接白等生产值 5 秒
+        monkeypatch.setattr(
+            store_pool,
+            "get_store_config",
+            lambda: replace(get_store_config(), pool_timeout=0.2),
+        )
 
     def guarded_detect(data_dir: Path | str | None = None):
         root = (

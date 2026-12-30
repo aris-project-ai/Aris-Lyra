@@ -72,6 +72,58 @@ def test_pool_timeout_constant() -> None:
     assert pool.READY_TIMEOUT == 2.0
 
 
+def test_create_pool_uses_configured_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """store.toml 的 pool_timeout 真正接到连接池，而非只存在于配置类。"""
+    from types import SimpleNamespace
+
+    import psycopg_pool
+
+    from aris.store.conf import StoreConfig
+
+    captured: dict = {}
+
+    class _FakePool:
+        check_connection = staticmethod(lambda conn: True)
+
+        def __init__(self, **kwargs: object) -> None:
+            captured.update(kwargs)
+
+    monkeypatch.setattr(psycopg_pool, "ConnectionPool", _FakePool)
+    monkeypatch.setattr(
+        pool,
+        "get_store_config",
+        lambda: StoreConfig(pool_min=1, pool_max=2, pool_timeout=0.35),
+    )
+    pool.get_pool(SimpleNamespace(dsn="postgresql://aris@127.0.0.1:55432/aris"), rebuild=True)
+    assert captured["timeout"] == 0.35
+
+
+def test_connection_default_timeout_uses_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    """connection() 未显式传 timeout 时按配置读，不使用硬编码常量。"""
+    from aris.store.conf import StoreConfig
+
+    class _RecordingPool:
+        last_timeout: float | None = None
+
+        def connection(self, *, timeout: float | None = None):
+            _RecordingPool.last_timeout = timeout
+
+            class _Ctx:
+                def __enter__(self):
+                    return object()
+
+                def __exit__(self, *args):
+                    return False
+
+            return _Ctx()
+
+    monkeypatch.setattr(pool, "get_store_config", lambda: StoreConfig(pool_timeout=0.35))
+    monkeypatch.setattr(pool, "get_pool", lambda *a, **k: _RecordingPool())
+    with pool.connection():
+        pass
+    assert _RecordingPool.last_timeout == 0.35
+
+
 def test_is_external_default_false(monkeypatch: pytest.MonkeyPatch) -> None:
     """默认（本地便携实例）不算外部。"""
     from aris.store.pgenv import PgSource
