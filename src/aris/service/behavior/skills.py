@@ -36,6 +36,12 @@ def list() -> builtins.list[JsonObject]:
 
 
 @service
+def import_zip(path: str) -> str:
+    """从 zip 导入一个用户技能，返回技能名；同名冲突或校验失败抛 SkillImportError。"""
+    raise NotImplementedError
+
+
+@service
 def menu() -> str:
     raise NotImplementedError
 
@@ -50,6 +56,7 @@ __all__ = [
     "create",
     "delete",
     "detail",
+    "import_zip",
     "list",
     "menu",
     "save",

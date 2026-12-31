@@ -30,7 +30,7 @@ async def dashboard(request: Request) -> HTMLResponse:
     return render(
         request,
         "dashboard.html",
-        {"stats": _gather_stats()},
+        {"stats": _gather_stats(), "pg_status": _pg_status()},
         active_page="dashboard",
     )
 
@@ -46,6 +46,19 @@ def _degraded_stats() -> dict[str, Any]:
         "status": "-",
         "characters": [],
     }
+
+
+def _pg_status() -> dict[str, Any]:
+    """PG 来源诊断（失败时给空状态，不影响仪表盘）。"""
+    from aris.service.store import pg_diagnose as bus_store_pg_diagnose
+
+    if not bus_store_pg_diagnose.bound:
+        return {}
+    try:
+        return dict(bus_store_pg_diagnose() or {})
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"PG 诊断失败：{exc}")
+        return {}
 
 
 def _gather_stats() -> dict[str, Any]:

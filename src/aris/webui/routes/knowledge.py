@@ -54,11 +54,10 @@ def _safe_status() -> dict:
 
 
 def _friendly_db_error(message: str) -> str:
-    """把连接类报错换成可操作的提示（便携实例不会随开机自启，属于常见状态）。"""
-    markers = ("Connection refused", "connection failed", "could not connect")
-    if any(m in message for m in markers):
-        return "数据库未运行：在项目目录执行 `aris db start` 后刷新本页"
-    return message
+    """把连接类报错换成可操作的提示（系统优先 / WebUI 便携安装按钮）。"""
+    from ._pg_hint import friendly_pg_error
+
+    return friendly_pg_error(message)
 
 
 @router.get("/knowledge", response_class=HTMLResponse)

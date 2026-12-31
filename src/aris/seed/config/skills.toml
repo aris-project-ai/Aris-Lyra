@@ -1,0 +1,7 @@
+# skills 模块可调参数（用户技能导入限额）
+# 限额按解压后计算，防 zip bomb；只换数字，不做技能级开关。
+
+[import]
+max_total_mb = 10
+max_entries = 500
+max_file_mb = 2

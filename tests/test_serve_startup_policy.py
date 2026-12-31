@@ -91,6 +91,31 @@ def test_on_demand_respects_module_switches(_isolated_data, tmp_path) -> None:
     assert (decision.pg, decision.embed) == (False, False)
 
 
+def test_on_demand_deferred_enables_lazy_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """on_demand 未预拉 PG 时，运行期首次使用也走单飞闸门（S11.1 兜底）。"""
+    from aris.infra.modules import ModulesState
+    from aris.serve import serve
+    from aris.serve.steps import ServeStep
+    from aris.store.startup import StartupState, gate
+
+    monkeypatch.setattr(
+        "aris.serve.get_serve_config",
+        lambda: ServeConfig(startup_mode=StartupMode.ON_DEMAND),
+    )
+    monkeypatch.setattr("aris.infra.instance_lock.acquire", lambda: object())
+    monkeypatch.setattr("aris.serve.assemble", lambda: None)
+    monkeypatch.setattr("aris.serve._module_state", lambda: ModulesState({}, {}))
+    monkeypatch.setattr("aris.serve.run_plan", lambda *a, **k: ([], []))
+    monkeypatch.setattr(
+        "aris.serve.build_steps",
+        lambda config: [ServeStep("store.db", "store.db", lambda: "", deferred_reason="无消费者")],
+    )
+    assert serve() == 0
+    assert gate.enabled is True
+    assert gate.state == StartupState.IDLE
+    gate.disable()
+
+
 def test_explicit_only_overrides_deferred(monkeypatch: pytest.MonkeyPatch) -> None:
     """显式 --only store.db 不受 on_demand 待用影响（--only 语义不变）。"""
     from aris.serve import _honor_explicit_only, run_plan

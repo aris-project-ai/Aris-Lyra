@@ -311,14 +311,12 @@ def serve(
     plan = select_steps(build_steps(config), only, skipped)
     plan = _honor_explicit_only(plan, only)
 
-    # S10.6 lazy：仅当 serve 把 store.db 标为待用时启用 PG 启动闸门
+    # S11.1：on_demand 与 lazy 共用首次使用闸门（启动期未拉起 PG 时，运行期自动生成消费者也能兜底）
     from ..store.startup import gate
-    from .conf import StartupMode
 
     db_step = next((s for s in plan if s.name == "store.db"), None)
     if (
-        config.startup_mode == StartupMode.LAZY
-        and not dry_run
+        not dry_run
         and db_step is not None
         and bool(db_step.deferred_reason)
         and "store.db" not in state.enabled_steps()

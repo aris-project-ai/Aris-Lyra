@@ -94,6 +94,9 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
     settings = get_settings()
     prefs = load_ui_preference(settings.data_dir)
     all_items = load_all()
+    from aris.service.store import pg_diagnose as bus_store_pg_diagnose
+
+    pg_status = dict(bus_store_pg_diagnose() or {}) if bus_store_pg_diagnose.bound else {}
 
     # 值联接：按文件缓存文档（一个文件只 parse 一次）
     docs: dict[str, tomlkit.TOMLDocument] = {}
@@ -189,6 +192,7 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
             "saved": request.query_params.get("saved") == "1",
             "error": request.query_params.get("error"),
             "restart_banner": request.query_params.get("restart") == "1",
+            "pg_status": pg_status,
         },
         active_page="settings",  # 与侧栏 NavItem key 一致（否则不高亮）
     )

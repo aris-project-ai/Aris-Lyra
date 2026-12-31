@@ -26,6 +26,7 @@ from .commands.llm import (
 from .commands.memory import _cmd_memory
 from .commands.platforms import _cmd_platforms
 from .commands.serve import _cmd_serve
+from .commands.skills import _cmd_skills
 from .commands.store import _cmd_store
 from .commands.tools import _cmd_services, _cmd_tools
 from .commands.web import _cmd_web
@@ -515,6 +516,18 @@ def build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argument
     p_kb_search.set_defaults(func=_cmd_knowledge)
     p_kb_reindex = p_kb_sub.add_parser("reindex", help=t("cli.help.knowledge.reindex"))
     p_kb_reindex.set_defaults(func=_cmd_knowledge)
+
+    p_skills = sub.add_parser("skills", help=t("cli.help.skills"))
+    p_skills_sub = p_skills.add_subparsers(dest="skills_command")
+    p_skills_sub.add_parser("list", help=t("cli.help.skills.list")).set_defaults(func=_cmd_skills)
+    p_skills_import = p_skills_sub.add_parser("import", help=t("cli.help.skills.import"))
+    p_skills_import.add_argument("zip", help=t("cli.help.skills.zip"))
+    p_skills_import.add_argument("-y", "--yes", action="store_true", help=t("cli.help.yes"))
+    p_skills_import.set_defaults(func=_cmd_skills)
+    p_skills_delete = p_skills_sub.add_parser("delete", help=t("cli.help.skills.delete"))
+    p_skills_delete.add_argument("name", help=t("cli.help.skills.name"))
+    p_skills_delete.set_defaults(func=_cmd_skills)
+    p_skills.set_defaults(func=_cmd_skills, skills_command="list")
 
     p_tools = sub.add_parser("tools", help=t("cli.help.tools"))
     p_tools_sub = p_tools.add_subparsers(dest="tools_command")

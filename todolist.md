@@ -24,7 +24,7 @@
   - **后续可选收窄**：宽类型 `JsonObject` 载荷按消费方需要补 TypedDict / dataclass；将来做热重载时需处理 `reset_runtime()` 后实例服务重绑。
 - [x] 微信 ClawBot 消息平台（`weixin_clawbot`；个人微信单聊、本人扫码绑定、核心文本链路；后续能力见 `docs/forAiDoc/WEIXIN-CLAWBOT.md` §6）
 - [x] **重资源三档启动策略**（S10.6；施工见 `docs/process/v1/S10.6-startup-modes.md`）：`always` / `on_demand` / `lazy`，**默认 `on_demand`**；作用对象 = 便携 PG + 本地模型运行时 + 记忆；模块级布尔开关仍表示「启用与否」。**按需判据**：启用且有实际消费者（如启用记忆且有角色绑定记忆库）；知识库作为**条件消费者**（有文档才需要 PG / embedding），不单独纳管；**WebUI 不算 PG 消费者**（离了 PG 可降级运行）。`lazy` = 首次真正调用时才拉起（需单飞锁与阻塞处理）。
-- [ ] 系统 PostgreSQL 优先与 WebUI 便携安装按钮（S11.1；口径见 `docs/process/v1/S11-decision-autorun-knowledge.md` §3）：系统要求不满足或无系统 PG 时给可操作提示与按钮，不自动下载、不删 `pgdata`；连接外部已运行的 PG 服务降为实验性
+- [x] 系统 PostgreSQL 优先与 WebUI 便携安装按钮（S11.1；口径见 `docs/process/v1/S11-decision-autorun-knowledge.md` §3）：系统要求不满足或无系统 PG 时给可操作提示与按钮，不自动下载、不删 `pgdata`；连接外部已运行的 PG 服务降为实验性
 - [ ] 对于发行版进行软件包打包（v1：进源只走 AUR 的 `aris-lyra`，deb 与 Gentoo ebuild 只挂 Release / 本地 overlay；打包版启动为 `arisl serve`，`arisl` 仅用于打包版）
 - [ ] Live2D 支持（v1 不做，v1.x）
 - [x] 记忆系统和角色系统

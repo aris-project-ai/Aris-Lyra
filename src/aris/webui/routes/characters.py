@@ -125,7 +125,9 @@ async def characters_create(
             _back(str(created["cid"]), notice=f"已创建角色 {created['cid']}"), status_code=303
         )
     except Exception as exc:  # noqa: BLE001
-        return RedirectResponse(_back(error=f"{type(exc).__name__}: {exc}"), status_code=303)
+        from ._pg_hint import friendly_pg_error
+
+        return RedirectResponse(_back(error=friendly_pg_error(exc)), status_code=303)
 
 
 @router.post("/characters/update")

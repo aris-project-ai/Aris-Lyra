@@ -55,6 +55,18 @@ def start(*, autostart: bool = True, init_if_missing: bool = True) -> JsonObject
 
 
 @service
+def pg_diagnose() -> JsonObject:
+    """总线服务：PG 来源诊断与安装提示（给 WebUI 状态条）。"""
+    raise NotImplementedError
+
+
+@service
+def install_portable() -> JsonObject:
+    """总线服务：后台单飞安装便携 PG（只写 <data>/pg，不动 pgdata）。"""
+    raise NotImplementedError
+
+
+@service
 def startup_state() -> JsonObject:
     """总线服务：lazy 启动状态（enabled / state / reason），供探活与队列闸门查询。"""
     raise NotImplementedError
@@ -77,7 +89,9 @@ __all__ = [
     "db_status",
     "ensure_started",
     "health",
+    "install_portable",
     "likely_running",
+    "pg_diagnose",
     "pool_close",
     "ready",
     "start",

@@ -1,4 +1,8 @@
 {
+  "dashboard.pg_banner_title": "数据库尚未就绪",
+  "dashboard.pg_install_btn": "安装便携版",
+  "dashboard.pg_banner_title": "数据库尚未就绪",
+  "dashboard.pg_install_btn": "安装便携版",
   "dashboard.welcome": "Welcome!",
   "dashboard.platforms": "平台账号",
   "dashboard.messages": "今日对话",

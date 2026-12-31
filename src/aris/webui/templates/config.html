@@ -4,6 +4,8 @@
 {# 设置页（S8/S9）：服务端渲染 + 原生 JS（不依赖 Alpine 组件生死——曾因 options 语法错整页失效） #}
 <div class="relative mx-auto max-w-4xl pb-20" id="settings-page">
   <h1 class="page-title mb-4">{{ t('settings.title') }}</h1>
+  {% include "_pg_banner.html" %}
+  {% include "_pg_banner.html" %}
 
   {% if saved %}<div class="alert-success mb-3">{{ t('settings.saved') }}</div>{% endif %}
   {% if error %}<div class="alert-error mb-3">{{ error }}</div>{% endif %}

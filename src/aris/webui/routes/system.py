@@ -5,6 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from aris.service.store import install_portable as bus_store_install_portable
+from aris.service.store import pg_diagnose as bus_store_pg_diagnose
 from aris.service.system import restart as bus_system_restart
 
 from ..templates import render
@@ -33,3 +35,19 @@ def restart(request: Request) -> JSONResponse:
     # call 不返回（进程被替换）；异常经总线原样上抛 → FastAPI 500 + 前端遮罩超时
     bus_system_restart()
     return JSONResponse({"ok": True})
+
+
+@router.get("/system/pg-status")
+def pg_status() -> JSONResponse:
+    """PG 来源诊断（供状态条轮询）。"""
+    if not bus_store_pg_diagnose.bound:
+        return JSONResponse({"ready": False, "reason": "诊断服务未装配"}, status_code=503)
+    return JSONResponse(bus_store_pg_diagnose())
+
+
+@router.post("/system/pg-install")
+def pg_install() -> JSONResponse:
+    """后台单飞安装便携 PostgreSQL（只写 <data>/pg，不动 pgdata）。"""
+    if not bus_store_install_portable.bound:
+        return JSONResponse({"ok": False, "detail": "安装服务未装配"}, status_code=503)
+    return JSONResponse(bus_store_install_portable())

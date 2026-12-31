@@ -1,4 +1,8 @@
 {
+  "dashboard.pg_banner_title": "Database not ready",
+  "dashboard.pg_install_btn": "Install portable PostgreSQL",
+  "dashboard.pg_banner_title": "Database not ready",
+  "dashboard.pg_install_btn": "Install portable PostgreSQL",
   "dashboard.welcome": "Welcome!",
   "dashboard.platforms": "Platforms",
   "dashboard.messages": "Messages today",

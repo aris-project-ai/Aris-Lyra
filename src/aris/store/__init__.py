@@ -33,7 +33,9 @@ from aris.service.store import connect as bus_store_connect
 from aris.service.store import db_status as bus_store_db_status
 from aris.service.store import ensure_started as bus_store_ensure_started
 from aris.service.store import health as bus_store_health
+from aris.service.store import install_portable as bus_store_install_portable
 from aris.service.store import likely_running as bus_store_likely_running
+from aris.service.store import pg_diagnose as bus_store_pg_diagnose
 from aris.service.store import pool_close as bus_store_pool_close
 from aris.service.store import ready as bus_store_ready
 from aris.service.store import start as bus_store_start
@@ -396,6 +398,11 @@ def register() -> None:
     bus_store_vector_count.bind(_vector_count)
     bus_store_start.bind(_start)
     bus_store_startup_state.bind(_startup_state)
+    from .pg_diagnose import install_portable as _install_portable
+    from .pg_diagnose import pg_diagnose as _pg_diagnose
+
+    bus_store_pg_diagnose.bind(_pg_diagnose)
+    bus_store_install_portable.bind(_install_portable)
     bus_store_ensure_started.bind(gate.trigger)
     bus_store_db_status.bind(_db_status)
     bus_store_stop.bind(_stop)

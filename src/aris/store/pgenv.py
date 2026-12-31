@@ -141,12 +141,28 @@ def _pg_config_bindir(pg_config: str) -> Path | None:
 
 
 def _source_mode() -> str:
-    """读 ``ARIS_PG_SOURCE``，非法值按 ``auto`` 兜底并记 warning（可选项，不拦启动）。"""
-    raw = os.environ.get(SOURCE_ENV, DEFAULT_SOURCE).strip().lower()
+    """读来源开关：``ARIS_PG_SOURCE`` > ``store.toml [pg].source`` > ``auto``。"""
+    raw = os.environ.get(SOURCE_ENV, "").strip().lower()
+    if not raw:
+        try:
+            import tomllib
+
+            from ..infra.toml import config_path
+
+            path = config_path("store.toml")
+            if path is not None and path.is_file():
+                with path.open("rb") as f:
+                    table = tomllib.load(f).get("pg")
+                if isinstance(table, dict):
+                    raw = str(table.get("source") or "").strip().lower()
+        except (OSError, tomllib.TOMLDecodeError, ImportError) as exc:
+            logger.warning(f"store.toml [pg].source 读取失败，按 auto 处理：{exc}")
+    if not raw:
+        return DEFAULT_SOURCE
     if raw in SOURCE_MODES:
         return raw
     modes = "/".join(sorted(SOURCE_MODES))
-    logger.warning(f"{SOURCE_ENV}={raw!r} 非法（可选 {modes}），按 auto 处理")
+    logger.warning(f"PG 来源开关 {raw!r} 非法（可选 {modes}），按 auto 处理")
     return DEFAULT_SOURCE
 
 

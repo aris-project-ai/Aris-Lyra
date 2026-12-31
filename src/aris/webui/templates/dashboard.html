@@ -2,6 +2,7 @@
 {% block title %}{{ t('nav.dashboard') }} - {{ app_name }}{% endblock %}
 {% block content %}
 <h1 class="page-title">{{ t('dashboard.welcome') }}</h1>
+{% include "_pg_banner.html" %}
 
 <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
     {% for title_key, value in [
