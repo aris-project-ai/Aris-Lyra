@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ t('local_models.title') }} - {{ app_name }}{% endblock %}
+{% block content %}
+{# 骨架页（S5.5）：布局与空态到位，数据接口在 S8 接。 #}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <h1 class="page-title">{{ t('local_models.title') }}</h1>
+    <div class="flex items-center gap-2">
+        <span class="text-sm text-muted">{{ t('local_models.list') }}</span>
+        <button class="btn btn-sm btn-outline" disabled>{{ t('local_models.refresh') }}</button>
+        <button class="btn btn-sm btn-primary" disabled>{{ t('local_models.new') }}</button>
+    </div>
+</div>
+
+{% if models %}
+<div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+    {% for model in models %}
+    <article class="card flex items-start justify-between gap-3 p-4">
+        <div class="min-w-0">
+            <h2 class="section-title truncate">{{ model.name }}</h2>
+            <div class="mt-1 text-xs text-muted">{{ t('local_models.backend') }} · {{ model.backend }}</div>
+            <div class="text-xs text-muted">{{ t('local_models.status') }} · {{ model.status }}</div>
+        </div>
+        <div class="flex shrink-0 gap-1">
+            <button class="icon-btn" disabled title="{{ t('local_models.toggle') }}">▶</button>
+            <button class="icon-btn" disabled title="{{ t('local_models.manage') }}">⚙</button>
+        </div>
+    </article>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card px-6 py-10">
+    {% with message=t('local_models.empty'), hint=t('local_models.empty_hint') %}
+        {% include "_state_empty.html" %}
+    {% endwith %}
+</div>
+{% endif %}
+{% endblock %}

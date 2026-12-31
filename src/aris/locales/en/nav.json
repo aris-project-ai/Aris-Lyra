@@ -1,0 +1,21 @@
+{
+  "nav.about": "About",
+  "nav.audit": "Audit",
+  "nav.backup": "Backup",
+  "nav.characters": "Characters",
+  "nav.chat": "Chat",
+  "nav.connections": "Connections",
+  "nav.dashboard": "Dashboard",
+  "nav.history": "History",
+  "nav.knowledge": "Knowledge",
+  "nav.local_models": "Local models",
+  "nav.logs": "Logs",
+  "nav.mcp": "MCP",
+  "nav.memory": "Memory",
+  "nav.message_platforms": "Message platforms",
+  "nav.password": "Password",
+  "nav.providers": "Providers",
+  "nav.settings": "Settings",
+  "nav.skills": "Skills",
+  "nav.tools": "Tools"
+}

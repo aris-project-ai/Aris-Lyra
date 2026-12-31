@@ -1,0 +1,6 @@
+{
+  "state.loading": "加载中…",
+  "state.empty": "暂无内容",
+  "state.error": "出错了",
+  "state.retry": "重试"
+}

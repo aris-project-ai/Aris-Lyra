@@ -1,62 +1,216 @@
 {% extends "base.html" %}
-{% block title %}配置管理 - {{ app_name }}{% endblock %}
+{% block title %}{{ t('nav.settings') }} - {{ app_name }}{% endblock %}
 {% block content %}
-<h2 class="text-2xl font-semibold mb-6">配置管理</h2>
+{# 设置页（S8/S9）：服务端渲染 + 原生 JS（不依赖 Alpine 组件生死——曾因 options 语法错整页失效） #}
+<div class="relative mx-auto max-w-4xl pb-20" id="settings-page">
+  <h1 class="page-title mb-4">{{ t('settings.title') }}</h1>
+  {% include "_pg_banner.html" %}
+  {% include "_pg_banner.html" %}
 
-<!-- .env 状态（只读） -->
-<div class="bg-white rounded-lg shadow p-4 mb-6">
-    <h3 class="font-medium mb-3">环境变量状态</h3>
-    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">
-        {% for var in env_vars %}
-        <div class="flex items-center gap-2">
-            <span>{% if var.configured %}✅{% else %}❌{% endif %}</span>
-            <span class="font-mono text-gray-600">{{ var.name }}</span>
+  {% if saved %}<div class="alert-success mb-3">{{ t('settings.saved') }}</div>{% endif %}
+  {% if error %}<div class="alert-error mb-3">{{ error }}</div>{% endif %}
+
+  {# 待重启横幅 #}
+  {% if restart_banner %}
+  <div class="alert-warning mb-4 flex items-center gap-3">
+    <span class="flex-1">{{ t('settings.restart_pending') }}</span>
+    <button type="button" class="btn btn-sm btn-primary" onclick="restartNow(this)">{{ t('settings.restart_now') }}</button>
+    <a class="btn btn-sm btn-ghost" href="/config">{{ t('settings.restart_later') }}</a>
+  </div>
+  {% endif %}
+
+  {# 工具条：配置档切换 + 搜索 #}
+  <div class="mb-4 flex flex-wrap items-center gap-2">
+    <form method="post" action="/config/profile" class="flex items-center gap-1">
+      <select name="cfid" class="select" onchange="this.form.submit()">
+        {% for p in profiles %}
+        <option value="{{ p.cfid }}" {{ 'selected' if p.is_active }}>
+          {{ p.cfid }}{% if p.is_default %}（默认）{% endif %}
+        </option>
+        {% endfor %}
+      </select>
+      <span class="field-desc">{{ t('settings.profiles_hint') }}</span>
+    </form>
+    <input id="cfg-search" class="input input-sm ml-auto w-56" oninput="filterCards(this.value)"
+           placeholder="{{ t('settings.search') }}">
+  </div>
+
+  {# 分类 tab 条 #}
+  <div class="tabbar mb-4" role="tablist">
+    {% for tab in cfg_tabs %}
+    <a href="/config?tab={{ tab }}" class="{{ 'tab tab-active' if tab == active_tab else 'tab' }}" role="tab">
+      {{ t('config.tab.' + tab) if tab != 'lab' else t('settings.lab') }}
+    </a>
+    {% endfor %}
+  </div>
+
+  {% if active_tab == "profiles" %}
+  {# 配置管理（S4 能力，S8/S9 起并入设置页） #}
+  <div class="mb-6">
+    {% include "_profiles_section.html" %}
+  </div>
+  {% endif %}
+
+  {% if active_tab == "security" %}
+  <div class="mb-6 rounded-xl border border-line bg-surface p-5">
+    {% include "_password_section.html" %}
+  </div>
+  {% endif %}
+
+  {# 内容：模块分组 → section → 卡片 #}
+  <form method="post" action="/config/save" id="cfg-form"{% if active_tab in ("security", "profiles") %} hidden{% endif %}>
+    {% for group in groups %}
+    <div class="mb-6" data-cfg-group="{{ group.module }}">
+      <div class="mb-2 flex items-center gap-3">
+        <h2 class="text-lg font-semibold">{{ t('config.module.' + group.module) if t('config.module.' + group.module) != 'config.module.' + group.module else group.module }}</h2>
+        {% if not group.enabled %}<span class="badge">{{ t('settings.module_off') }}</span>{% endif %}
+        {% if group.has_advanced %}
+        <label class="ml-auto flex cursor-pointer items-center gap-2 text-sm text-faint">
+          <input type="checkbox" data-adv-toggle {{ 'checked' if group.advanced_on }}
+                 onchange="toggleAdvanced('{{ group.module }}', this.checked)">
+          {{ t('settings.advanced_toggle') }}
+        </label>
+        {% endif %}
+      </div>
+      {% if group.advanced_on %}<p class="field-desc mb-2">{{ t('settings.advanced_risk') }}</p>{% endif %}
+      {% for sec in group.sections %}
+      {% if sec.name %}<h3 class="field-desc mb-1 mt-3">{{ sec.name }}</h3>{% endif %}
+      <div class="grid gap-2">
+        {% for card in sec.cards %}
+        <div data-cfg-card data-text="{{ card.label }} {{ card.desc }} {{ card.key }}"
+             {% if not card.cond_ok %}hidden data-cond-hidden{% endif %}
+             {% if card.advanced and not group.advanced_on %}hidden{% endif %}>
+        {% include "_primitives/_config_card.html" %}
         </div>
         {% endfor %}
+      </div>
+      {% endfor %}
     </div>
+    {% endfor %}
+
+    {# 保存钮：内容区左下角固定圆圈钮；有未保存改动才出现（§3.3 / 参考图 bottom-action）
+       - fixed → 滚动不移
+       - style.display 控制显隐（hidden 属性会被 .btn 的 display 覆盖）
+       - 跨 tab 共享：dirty 存 sessionStorage（换 tab 仍在） #}
+    <button type="submit" id="cfg-save" aria-label="{{ t('common.save') }}"
+            class="btn btn-primary absolute bottom-4 left-0 z-30 grid h-12 w-12 place-items-center rounded-full shadow-pop"
+            style="display:none" title="{{ t('common.save') }}">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+            <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+        </svg>
+    </button>
+  </form>
 </div>
 
-<!-- 模块配置 -->
-<div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
-    <!-- 左侧：模块列表 -->
-    <div class="col-span-1 lg:col-span-1">
-        <div class="bg-white rounded-lg shadow">
-            {% for mod in modules %}
-            <a href="/config?module={{ mod.name }}"
-               class="block p-3 border-b border-gray-100 hover:bg-gray-50 text-sm
-                      {% if current_module == mod.name %}bg-blue-50 font-medium{% endif %}">
-                {{ mod.label }}
-            </a>
-            {% endfor %}
-        </div>
-    </div>
-    <!-- 右侧：配置表单 -->
-    <div class="col-span-1 lg:col-span-3">
-        <div class="bg-white rounded-lg shadow p-4">
-            {% if current_module %}
-            <h3 class="font-medium mb-4">{{ current_module_label }}</h3>
-            <form method="post" action="/config/save">
-                <input type="hidden" name="module" value="{{ current_module }}">
-                {% for field in fields %}
-                <div class="mb-3">
-                    <label class="block text-sm text-gray-600 mb-1">{{ field.key }}</label>
-                    <input type="text" name="{{ field.key }}" value="{{ field.value }}"
-                           class="w-full px-3 py-1.5 border border-gray-300 rounded text-sm
-                                  font-mono focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    {% if field.description %}
-                    <p class="text-xs text-gray-400 mt-1">{{ field.description }}</p>
-                    {% endif %}
-                </div>
-                {% endfor %}
-                <button type="submit"
-                        class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm">
-                    保存（重启生效）
-                </button>
-            </form>
-            {% else %}
-            <p class="text-gray-400">选择左侧模块查看配置</p>
-            {% endif %}
-        </div>
-    </div>
-</div>
+<script>
+(function () {
+  const form = document.getElementById('cfg-form');
+  const saveBtn = document.getElementById('cfg-save');
+  const KEY = 'aris.cfg.dirty';  // 跨 tab 共享的待保存状态（sessionStorage）
+
+  // 待保存值：{ "<tab>": { "cfg:key": "value", ... } }
+  function loadDirty() {
+    try { return JSON.parse(sessionStorage.getItem(KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function saveDirty(state) {
+    sessionStorage.setItem(KEY, JSON.stringify(state));
+  }
+  function hasAny(state) {
+    return Object.keys(state).some((tab) => Object.keys(state[tab] || {}).length > 0);
+  }
+  function syncButton() {
+    saveBtn.style.display = hasAny(loadDirty()) ? 'grid' : 'none';
+  }
+
+  const TAB = {{ active_tab | tojson }};
+
+  // 恢复本 tab 上次未保存的值（换回来还在）
+  const state = loadDirty();
+  const mine = state[TAB] || {};
+  Object.entries(mine).forEach(([name, value]) => {
+    const el = form.querySelector('[name="' + CSS.escape(name) + '"]');
+    if (!el) return;
+    if (el.type === 'checkbox') el.checked = value === 'true';
+    else el.value = value;
+  });
+  syncButton();
+
+  // 收集本 tab 当前表单值
+  function collect() {
+    const out = {};
+    new FormData(form).forEach((value, name) => {
+      if (!name.startsWith('cfg:')) return;
+      // 同键多值（checkbox 的 hidden false + checked true）：取最后一个 true
+      if (value === 'false' && out[name] === 'true') return;
+      out[name] = String(value);
+    });
+    return out;
+  }
+
+  function markDirty() {
+    const all = loadDirty();
+    all[TAB] = collect();
+    saveDirty(all);
+    syncButton();
+  }
+  form.addEventListener('input', markDirty);
+  form.addEventListener('change', markDirty);
+
+  // 提交前把**所有 tab**的待保存值合并成一个表单（保存按钮是全设置页通用的）
+  form.addEventListener('submit', () => {
+    const all = loadDirty();
+    all[TAB] = collect();
+    Object.entries(all).forEach(([tab, values]) => {
+      Object.entries(values).forEach(([name, value]) => {
+        const el = form.querySelector('[name="' + CSS.escape(name) + '"]');
+        if (el) return;  // 本 tab 已在表单里
+        const hidden = document.createElement('input');
+        hidden.type = 'hidden';
+        hidden.name = name;
+        hidden.value = value;
+        form.appendChild(hidden);
+      });
+    });
+    sessionStorage.removeItem(KEY);
+  });
+
+  // 离开**设置页**才提示（换 tab 不算离开）
+  window.addEventListener('beforeunload', (e) => {
+    if (!hasAny(loadDirty())) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+
+  // 搜索：本地过滤（不依赖框架）
+  window.filterCards = function (q) {
+    const needle = (q || '').trim().toLowerCase();
+    document.querySelectorAll('[data-cfg-card]').forEach((card) => {
+      const text = (card.dataset.text || '').toLowerCase();
+      const hiddenByAdvanced = card.hasAttribute('data-adv-hidden') || card.hasAttribute('data-cond-hidden');
+      card.hidden = hiddenByAdvanced || (needle !== '' && !text.includes(needle));
+    });
+  };
+
+  // 模块高级开关
+  window.toggleAdvanced = function (module, open) {
+    fetch('/ui/prefs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ advanced_mode: module, open: open }),
+    }).then(() => location.reload());
+  };
+
+  // 重启
+  window.restartNow = function (btn) {
+    btn.disabled = true;
+    fetch('/system/restart', { method: 'POST' })
+      .then(() => { location.href = '/system/restarting'; })
+      .catch(() => { btn.disabled = false; alert('重启失败，请手动重启'); });
+  };
+})();
+</script>
 {% endblock %}
+{% include "_modals/_profile_modal.html" %}
+{% include "_profile_script.html" %}

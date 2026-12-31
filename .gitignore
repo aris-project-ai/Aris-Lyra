@@ -38,6 +38,10 @@ htmlcov/
 build/
 dist/
 
+# 前端工具链（Node 只在仓库根 webui/ 使用；产物 app.css 入库）
+webui/node_modules/
+.pnpm-store/
+
 # C 编译产物
 *.so
 *.o

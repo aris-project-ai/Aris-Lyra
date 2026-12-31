@@ -1,6 +1,6 @@
 # NOTICE
 
-Aris-Project 以 **AGPL-3.0-or-later** 发布，全文见 [`COPYING`](COPYING)。
+Aris Lyra 以 **AGPL-3.0-or-later** 发布，全文见 [`COPYING`](COPYING)。
 
 Copyright (C) 2026 kasamorin
 
@@ -29,16 +29,9 @@ Copyright (C) 2026 kasamorin
 | pgvector（Python 客户端） | MIT |
 | mcp（官方 Python SDK） | MIT |
 
-### embedding 组（默认安装，可 `--no-default-groups` 跳过）
+### 本地推理 worker 依赖（按需安装，不在主进程依赖中）
 
-| 包 | 许可 |
-|---|---|
-| sentence-transformers | Apache-2.0 |
-| optimum | Apache-2.0 |
-| openvino | Apache-2.0 |
-| transformers | Apache-2.0 |
-| torch | BSD-3-Clause（二进制内含若干第三方组件，详见其 LICENSE） |
-| torchvision | BSD-3-Clause |
+由 `aris inference runtime install` 装进 `<data>/runtime/` 的独立 venv，许可以各包上游声明为准。
 
 ### 数据库（首次启动经 micromamba 获取，不在仓库内分发）
 
@@ -52,20 +45,20 @@ Copyright (C) 2026 kasamorin
 |---|---|---|
 | marked | `src/aris/webui/static/marked.min.js` | MIT |
 | DOMPurify | `src/aris/webui/static/purify.min.js` | Apache-2.0 或 MPL-2.0（双许可） |
-| UnoCSS runtime | `src/aris/webui/static/uno.js` | MIT |
+| Alpine.js | `src/aris/webui/static/alpine.js` | MIT |
 
 ## 三、模型
 
-- `hotchpotch/bekko-embedding-v1-a25m` — 首次启动从 Hugging Face 下载，不在本仓库分发；
+- `granite-embedding-97m-multilingual-r2`（Apache-2.0）— 首次启动从 Hugging Face 下载，不在本仓库分发；
   许可以该模型卡（model card）的声明为准。
 
-## 四、设计来源与参考项目
+## 四、设计来源与协议移植来源
 
-以下项目只在设计上参考（**不含代码复用**），版权与许可归各自作者：
+除下表特别注明外，以下项目只在设计上参考（**不含代码复用**），版权与许可归各自作者：
 
 | 项目 | 许可 | 参考内容 |
 |---|---|---|
-| [AstrBot](https://github.com/AstrBotDevs/AstrBot) | AGPL-3.0 | 插件 / 适配层、配置与面板的整体设计思路 |
+| [AstrBot](https://github.com/AstrBotDevs/AstrBot) | AGPL-3.0-or-later | 插件 / 适配层、配置与面板的整体设计思路；`src/aris/platforms/adapters/weixin_clawbot/` 的协议客户端与登录状态机以其 `weixin_oc` 适配器为母本移植改写（遵循腾讯官方文档），原作版权归 AstrBot 作者所有，按 AGPL-3.0-or-later 保留归属 |
 | [AIRI](https://github.com/moeru-ai/airi) | MIT | 角色与人格的表达方式 |
 | [deepseek-harness](https://github.com/deepseek-ai/deepseek-harness) | MIT | agent 工具编排思路 |
 | [opencode](https://github.com/anomalyco/opencode) | MIT | 开发协作方式与文档组织 |

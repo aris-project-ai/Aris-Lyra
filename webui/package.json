@@ -1,0 +1,17 @@
+{
+  "name": "aris-webui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@11.28.5",
+  "description": "Aris WebUI 前端源码（UnoCSS + Alpine.js；产物入库，不装 Node 也能跑）",
+  "scripts": {
+    "build": "unocss -c uno.config.js \"src/styles.css\" \"../src/aris/webui/templates/**/*.html\" -o ../src/aris/webui/static/app.css",
+    "watch": "unocss -c uno.config.js -w \"src/styles.css\" \"../src/aris/webui/templates/**/*.html\" -o ../src/aris/webui/static/app.css"
+  },
+  "devDependencies": {
+    "@unocss/cli": "66.13.0",
+    "alpinejs": "^3.17.5",
+    "unocss": "66.13.0"
+  }
+}

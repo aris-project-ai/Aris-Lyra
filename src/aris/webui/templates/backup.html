@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ t('backup.title') }} - {{ app_name }}{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-4xl">
+    <h1 class="page-title">{{ t('backup.title') }}</h1>
+    <p class="page-desc mb-4">
+        {{ t('backup.note') }}
+        <code class="code ml-1">{{ directory }}</code>
+    </p>
+
+    {# 新建备份 #}
+    <form method="post" action="/backup/create" class="card mb-6 flex flex-wrap items-end gap-3 p-4">
+        <label class="flex items-center gap-2 text-sm">
+            <input type="checkbox" class="checkbox" name="full" value="1">
+            {{ t('backup.include_rebuildable') }}
+        </label>
+        <label class="flex flex-1 flex-col gap-1 text-sm">
+            <span class="field-desc">{{ t('backup.notes') }}</span>
+            <input class="input input-sm" name="notes" maxlength="200">
+        </label>
+        <button class="btn btn-primary btn-sm" type="submit">{{ t('backup.create') }}</button>
+    </form>
+
+    {# 列表 #}
+    {% if items %}
+        <div class="space-y-2">
+            {% for item in items %}
+                <div class="card flex flex-wrap items-center gap-3 px-4 py-3">
+                    <div class="min-w-0 flex-1">
+                        <div class="truncate font-medium">{{ item.name }}</div>
+                        <div class="text-xs text-muted">
+                            {{ item.created_at }} · {{ item.app_version }} · {{ item.cfid }}
+                            {% if item.full %}<span class="badge badge-accent ml-1">full</span>{% endif %}
+                            {% if item.notes %}<span class="ml-2">{{ item.notes }}</span>{% endif %}
+                        </div>
+                    </div>
+                    <span class="text-sm text-muted">{{ (item.size_bytes / 1048576) | round(1) }} MiB</span>
+                    <div class="flex gap-1">
+                        <a class="btn btn-xs btn-outline" href="/backup/download?path={{ item.path | urlencode }}">{{ t('backup.download') }}</a>
+                        <form method="post" action="/backup/delete" onsubmit="return confirm('{{ t('backup.confirm_delete') }}')">
+                            <input type="hidden" name="path" value="{{ item.path }}">
+                            <button class="btn btn-xs btn-danger" type="submit">{{ t('backup.delete') }}</button>
+                        </form>
+                        <form method="post" action="/backup/restore" onsubmit="return confirm('{{ t('backup.confirm_restore') }}')">
+                            <input type="hidden" name="path" value="{{ item.path }}">
+                            <input type="hidden" name="confirm" value="yes">
+                            <button class="btn btn-xs btn-outline" type="submit">{{ t('backup.restore') }}</button>
+                        </form>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        {% with message=t('backup.empty'), hint=t('backup.empty_hint') %}
+            {% include "_state_empty.html" %}
+        {% endwith %}
+    {% endif %}
+
+    <p class="mt-6 text-xs text-faint">{{ t('backup.same_disk_warning') }}</p>
+</div>
+{% endblock %}

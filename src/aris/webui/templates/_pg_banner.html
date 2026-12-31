@@ -1,0 +1,44 @@
+{% if pg_status and not pg_status.ready and not pg_status.deferred %}
+<div id="pg-banner" class="card mb-6 border-2 p-4" data-state="{{ pg_status.install.running and 'running' or 'idle' }}">
+  <div class="font-medium">{{ t("dashboard.pg_banner_title") }}</div>
+  <div class="mt-1 text-sm text-muted">{{ pg_status.reason }}</div>
+  <div class="mt-1 text-sm">{{ pg_status.hint }}</div>
+  {% if pg_status.install.running %}
+    <div class="mt-2 text-sm">{{ pg_status.install.detail }}</div>
+  {% elif pg_status.install.error %}
+    <div class="mt-2 text-sm text-danger">{{ pg_status.install.error }}</div>
+  {% endif %}
+  <div class="mt-3 flex items-center gap-3">
+    <button id="pg-install-btn" type="button" class="btn btn-primary" {% if pg_status.install.running %}disabled{% endif %}>
+      {{ t("dashboard.pg_install_btn") }}
+    </button>
+    <span id="pg-install-msg" class="text-xs text-muted"></span>
+  </div>
+</div>
+<script>
+(function () {
+  var banner = document.getElementById("pg-banner");
+  var btn = document.getElementById("pg-install-btn");
+  var msg = document.getElementById("pg-install-msg");
+  if (!banner || !btn) return;
+  function poll() {
+    fetch("/system/pg-status").then(function (r) { return r.json(); }).then(function (d) {
+      if (d.ready || d.deferred) { window.location.reload(); return; }
+      var inst = d.install || {};
+      msg.textContent = inst.running ? (inst.detail || '') : (inst.error || '');
+      btn.disabled = !!inst.running;
+      if (inst.running) setTimeout(poll, 3000);
+    }).catch(function () { });
+  }
+  btn.addEventListener("click", function () {
+    btn.disabled = true;
+    msg.textContent = "…";
+    fetch("/system/pg-install", { method: "POST" }).then(function (r) { return r.json(); }).then(function (d) {
+      msg.textContent = d.detail || '';
+      poll();
+    }).catch(function (e) { msg.textContent = String(e); btn.disabled = false; });
+  });
+  if (banner.dataset.state === 'running') poll();
+})();
+</script>
+{% endif %}

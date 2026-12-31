@@ -2,7 +2,7 @@
 
 > 状态：契约（v1.0 施工输入）
 > 代码入口：`src/aris/memory/`
-> 事实查看：`aris memory list`（规划中）
+> 事实查看：`aris memory list`
 
 ## 0. 定位
 
@@ -61,7 +61,7 @@
 | **原始对话** | 逐条 `角色: 内容`，与正常历史同格式 | 不主动进；工具可查 | 是（按语义块，切块规则见 §10） |
 | **事件** | `content`（2~4 句）+ `brief`（一句话）+ 可选 `mood` | 进（关键 + 近期） | 是（唯一逐条向量化的提炼物） |
 | **事实** | 一条 claim：主体 / 谓词 / 对象 + 置信度 / 来源 / 有效期 | 进（人物卡槽位段） | 否（按主体 + 谓词直取） |
-| **两周记** | 聚合叙事（原料 = compact 摘要 + 事件） | 进（最近 1 篇） | 否 |
+| **两周记** | 聚合叙事（原料 = 事件 + 原文，经只读工具） | 进（最近 1 篇） | 否 |
 
 - 总结类产物与事实一律不向量化：整段叙事切块后检索回来是残缺片段；两周记靠**时间直取 + 关键词**，事实靠**主体 + 谓词**直取。
 - 另有**角色笔记**（§7.4）：角色自己写的，不参与权重 / 衰减 / 晋升 / 向量化，v1 不自动注入。
@@ -150,13 +150,13 @@ w_eff = weight × 0.5^(Δt / H)
 
 ### 4.3 命中
 
-- 命中 = **真实检索把它返回给模型**（`memory_search`）；**注入不算、WebUI 浏览不算**。
+- 命中 = **真实检索把 refined 记忆条目返回给模型**（`memory_search(scope="refined")`）；**注入不算、WebUI 浏览不算**；`scope="raw"` 返回的是原文块，不算记忆命中。
 - **命中只续命**：`hit_count += 1`、`last_reinforced_at = now()`；**不改 `weight`**。
-- **6h 兜底检索 / `memory_recall` / 两周记会话里的 `memory_search`、`memory_browse`、`memory_open` 不算命中**：不写库、不重置时钟、不计晋升；它们只是把内容塞进上下文或给维护会话看。
+- **不算命中的检索**：6h 兜底检索、`memory_recall`、两周记会话里的 `memory_search` / `memory_browse` / `memory_open`，以及 raw 原文档案检索（含 `scope="raw"` 的向量 / 关键词命中）——都不写库、不重置时钟、不计晋升；它们只是把内容塞进上下文或给维护会话看。
 - 同一轮同一条只算一次。
 - **每次命中写一行 `memory_hits`**（`entry_id` + `hit_on` 自然日 + `hit_at`）：晋升按 30 天内
   `COUNT(DISTINCT hit_on)` 判定；`memory_entries.hit_count` 仍逐次累加（统计用）。
-- **只有 `kind=event` 参与晋升**：compact / digest 被检索到也写命中记录，但不计入任何事件的晋升。
+- **只有 `kind=event` 参与晋升**：两周记被检索到也写命中记录，但不计入任何事件的晋升。
 - **晋升**：**30 天滚动窗口**内 ≥5 个不同自然日的真实命中 → 中期 → 长期（`weight` 抬到 256、H 变 73）。晋升**止步于长期**；「重要」只能由模型标注或用户手动给。
 
 ### 4.4 用户干预
@@ -168,9 +168,10 @@ w_eff = weight × 0.5^(Δt / H)
 - **可见性** `normal | private | sealed | hidden`（只由用户在 WebUI/CLI 改，默认 `normal`；不给模型开工具，避免它自己藏记忆）：
   - `normal`：默认；注入 + 检索 + 列表都可见；
   - `private`：不进自动注入，仍可被检索（想主动想起时才取），列表可见；
-  - `sealed`：不注入不检索，仅 WebUI/CLI 可见；
-  - `hidden`：软隐藏，不注入不检索，WebUI 列表默认折叠（可切换显示），数据保留、可恢复。
-- **可见性只管注入与检索，不管回复发到哪**：回复目标由发送工具决定，注入阶段不看目标渠道，也不按来源渠道过滤（§19.2）。
+  - `sealed`：不注入、不进 refined 记忆检索，仅 WebUI/CLI 可见；
+  - `hidden`：软隐藏，不注入、不进 refined 记忆检索，WebUI 列表默认折叠（可切换显示），数据保留、可恢复。
+- **可见性只管注入与 refined 记忆检索，不管回复发到哪**：回复目标由发送工具决定，注入阶段不看目标渠道，也不按来源渠道过滤（§19.2）。
+- **可见性是提炼记忆条目的状态，不是原文块属性**：`sealed/hidden/private` 属于 `memory_entries.visibility`，不传播到 `memory_chunks`；raw 是显式原文档案检索，可见性维度只按角色分区与删除状态取块、不自动注入，不继承提炼条目的 sealed/hidden。
 - **硬删除**才真删行，只删提炼物、不动原文。
 - 改权重、标重要、钉住、可见性、隐藏/恢复，WebUI 与 CLI 都能做。
 - **人物卡（§5.4）也归用户管**：印象、重要度、固定位、槽位事实都能改；
@@ -185,14 +186,16 @@ w_eff = weight × 0.5^(Δt / H)
 
 | 表 | 内容 |
 |---|---|
-| `memory_entities` | `cid`、`type`（person/place/thing/org/world）、`name`、`aliases`、`attrs`、**`is_owner`**、`impression`、`first_seen`、`last_seen` |
+| `memory_entities` | `cid`、`type`（person/place/thing/org/world）、`name`、`aliases`、**`is_owner`**、`impression`、`importance`、`first_seen`、`last_seen` |
 | `memory_facts` | 一条 claim：主体、谓词、对象（实体或字面量）、置信度、来源、有效期、状态 |
 | `memory_event_entities` | 事件 ↔ 实体，角色：主体 / 对象 / 地点 |
 
 - **不再有 `relations` 表**：关系就是「对象是实体的 fact」，同一条信息只存一处；
   图遍历 = `memory_facts WHERE object_entity_id IS NOT NULL`。
 - **`memory_entities.is_owner`**：这个角色**属于谁**——**至多一个、可以没有**，由用户手动设，抽取模型不产生。
-  它**不代表当前发言人**：当前发言人每轮从消息信封 `speaker` 解析成实体（§14），解析不到就按 `last_seen` 兜底。
+  它**不代表当前发言人**：当前发言人每轮从消息信封 `speaker` 经 `memory_identities` 解析成实体（§14）。
+  **解析不到就新建一个只带平台身份的实体，不按 `last_seen` 兜底**——兜底会把 A 的话记到 B 头上，
+  比忘记更糟；新建实体是「我认识了这个 id」，下次自然能解析到。
   唯一性由数据库保证：`CREATE UNIQUE INDEX … ON memory_entities (cid) WHERE is_owner`。
 - **双时态**（Graphiti 式）：`valid_from` / `valid_to` 是**世界时间**（这事在现实里何时成立 / 失效），
   `created_at` / `superseded_at` 是**系统时间**（我们何时记下、何时不再相信）。
@@ -233,6 +236,12 @@ w_eff = weight × 0.5^(Δt / H)
 1. **归一化**：去首尾标点/空白、ASCII 小写；
 2. **blocking**：embedding 找相似候选；
 3. **判定**：**有决策模型就用**（boolean，阈值 0.7）；没有就字符串 + 向量阈值 0.85；
+   > **0.85 是绝对值的占位，不是校准值**：embedding 空间各向异性很强，语义无关的文本
+   > 余弦也不是 0（本机实测 Granite 97M：无关语句中位 **0.684**、95 分位 **0.731**，同义 0.91~0.94）。
+   > 绝对阈值会随模型换而失效，正确口径是「**地板 + 相对偏移**」，地板由 artifact 声明
+   > （`inference` 的 `embedding.json` 里有 `similarity_floor`）。
+   > **本机无法在 S10 校准**：真实记忆要长期运行才够数据，S10 到达时也只能按设计做；
+   > 因此 v1 保留 0.85 作默认，但**实现必须读 `similarity_floor` 做偏移**，不把 0.85 当普适常数。
 4. **合并**：canonical 实体 + `aliases`，原文引用不改；`memory_identities` 一并改绑到 canonical，
    `is_owner` 保留（同一 `cid` 至多一个，不会冲突）；**WebUI 人工合并**兜底。
 
@@ -344,11 +353,25 @@ w_eff = weight × 0.5^(Δt / H)
 1. **候选**（按 scope 分）：`refined` 走 事件向量 topK×3 + 总结/两周记关键词 topK×3（查询命中实体时加图路：实体 → 事实 / 事件）；`raw` 走 原文块向量 topK×3 + 关键词 topK×3；
 2. **融合**：RRF（`Σ 1/(60 + rank)`），免分数归一化；
 3. **重排**：`final = 0.7×rel + 0.3×norm(w_eff)`（权重进配置）；`w_eff` 已同时含重要度与新鲜度，
-  不再单独加 `importance` / `recency`（同一信号计三次会喧宾夺主）；`norm` = 候选集内 `w_eff / max(w_eff)`；
-4. **去重**：MMR（λ=0.7），避免一次返回五条同义；
-5. 返回每条带 `id` / `kind` / 时间 / 权重 / 来源，并同时给 `sim` 与 `w_eff`；中间分记调试页。
+  不再单独加 `importance` / `recency`（同一信号计三次会喧宾夺主）；`norm` = 候选集内 `w_eff / max(w_eff)`。raw 原文块没有 `weight` / `w_eff`，raw 通路不套记忆衰减项，按相关度 / RRF 分数与消息时间排序；
+4. **去重**：MMR（λ=0.7），避免一次返回五条同义；full 优先用候选向量相似度，缺向量时回退 trigram / 词项集合的 Jaccard 或 Dice，lite 无向量时同样用词面相似度（接受同义不同字不敏感的降级），不跳过 MMR；
+5. 返回每条带 `id` / `kind` / 时间 / 来源，并给 `sim`；refined 条目同时给 `w_eff`，raw 原文块不给 `w_eff`（或给 `None`）；中间分记调试页。
 
 - 可按查询意图调路线权重（问「关系」时图谱 +0.2）；同一记忆多路命中给交叉奖励。
+
+**中文关键词检索（2026-12-09 定）**
+
+- **不用 `pg_trgm`**：它默认只为字母数字生成 trigram，**中文完全无效**——实测 `show_trgm('季度预算')`
+  返回空数组，`similarity()` 恒为 0。
+- **不用 PG 侧分词扩展**（zhparser / pg_jieba / pg_bigm）：需要用户机器装 PG 扩展，
+  违反「运行时不改代码」；conda-forge 也未必提供。
+- **full 走「应用层 jieba 分词 + `tsvector`」**：写入时把需要关键词检索的正文（raw 原文块、总结 / 两周记条目）切成词存进 `content_tsv`，
+  查询时同样切词拼 `to_tsquery`（词之间 **AND**），走 GIN 索引。PG 用 `simple` 配置——
+  分词已经在应用层做完，PG 不该再做一次。
+- **lite 仍用 FTS5 + trigram**：它是给低配设备的，不该多一个 jieba 词典依赖。
+  代价是**只能命中连续 3 字子串**（「季度的预算」查不到「季度预算」），这是**有意接受的降级**。
+  短词（<3 字）回退 `LIKE`。
+- **两通路互补**：向量管「同义不同词」（看医生 ↔ 牙医），关键词管「精确字面」（专有名词、代号）。
 
 ### 7.2 工具（读 / 写 / 笔记）
 
@@ -363,7 +386,7 @@ w_eff = weight × 0.5^(Δt / H)
   **不与工具并行**；**`MEMORY` 维护本身在 chat 串行队列**；**已执行不回滚**。**`concurrency_safe` 不写即不可并行**。
 
 **记忆读**
-- `memory_search(query, scope="refined"|"raw", limit=5, time_from=null, time_to=null)`：查，命中计 hit。
+- `memory_search(query, scope="refined"|"raw", limit=5, time_from=null, time_to=null)`：查；refined 与 raw 的命中 / 不计命中口径见 §4.3。
   - `time_from` / `time_to` 可选，按 `occurred_from` / `occurred_to` 过滤（工具描述里承诺的「查某段时间」靠它兑现）；
   - `refined`：事件走向量 + 权重微调；总结/两周记走关键词 + 时间；
   - `raw`：查原文块，带时间与来源；
@@ -391,7 +414,7 @@ w_eff = weight × 0.5^(Δt / H)
 
 ### 7.3 总结类产物的取用
 
-- 两周记 / compact 摘要不向量化，两条通路：**按时间直取** + **关键词匹配**（`pg_trgm` 或 tsvector，不用裸 ILIKE）。
+- 两周记 / compact 摘要不向量化，两条通路：**按时间直取** + **关键词匹配**（见 §7.1「中文关键词检索」，不用裸 ILIKE）。
 
 ### 7.4 角色笔记（常驻工具）
 
@@ -429,9 +452,8 @@ character_notes (
 - **上下文大小三手**：provider `usage` 实测（流式开 `include_usage`）→ 调用前 tokenizer/字符预估 + 预留输出 → 被拒超长按 85/70/50/35% 逐级缩。
 - **输入只有真实历史**：system prompt 与注入的记忆块都不参与压缩。
 - **产物**：摘要 + 保留尾部原文（默认 **6 条**，可配 0~20；按**对话消息**计，`history` 只含 system / user / assistant，工具中间轮不进 history）。
-  摘要写成 `chat_messages` 里一条 `kind=compact` 的行（自带 `covers_upto_seq`，见 `v1.0.0-plan` §4.4），
-  同时作为 `memory_entries.kind=compact` 落记忆库供检索、不向量化——两处同名不同物：前者是会话历史里的摘要节点，
-  后者是记忆库的提炼物。
+  摘要只写成 `chat_messages` 里一条 `kind=compact` 的行（自带 `covers_upto_seq`，见 `v1.0.0-plan` §4.4）。
+  **记忆库不存总结**（2026-12-20 定）：记忆产物已有事件与两周记，多存一份摘要只增维护成本与误解。
 - **重组顺序**：system + 记忆块 +〔摘要 + compact 前最后 N 条原文〕+ 后续消息；摘要是**一条 `user` 消息**，开头 `[记忆·对话摘要]`，不另加 assistant 确认（同角色连续不是协议限制，见 `docs/process/v1.0.0-plan.md` §4.4；概率回复下 `user` 连发本就是常态）。
 - **摘要结构**：**要素化，不写第一人称叙述**（§9.2「叙事给人看，要素给模型用」）：五节 = §9.2 的统一要素，条目式，用名字 + 绝对时间，不写「我 / 你 / 用户 / 对方」，没内容写「（无）」；不提压缩过程、不写文件路径。具体提示词随实现进代码常量，不在文档里维护。
 - **不设长度上限**：靠写法约束（短句、单行条目、不写大段、不嵌套、不写前言），不做事后截断、不做模板校验；撞输出上限或缺小节都接受并记 warning，**只有空输出算失败**。
@@ -583,7 +605,7 @@ memory_entries (
     entry_id uuid PRIMARY KEY,
     cid text NOT NULL,                 -- 角色分区
     preset text NOT NULL,              -- 预设 id：core / mid / long（显示名：重要 / 中期 / 长期）
-    kind text NOT NULL,                -- event | compact | digest（summary 预留给大会话总结，v1 不产出）
+    kind text NOT NULL,                -- event | fortnightly_journal（summary 预留给大会话总结，v1 不产出）
     importance real,                   -- 抽取原始分 0~1（只用于定预设、审计、重新分层；不参与运行期排序）
     mood text,                         -- 事件情绪基调，可空；七档预设或角色自拟短词（≤12 字）
     content text NOT NULL,
@@ -600,7 +622,7 @@ memory_entries (
     schema_version text NOT NULL,
     pinned_at timestamptz,
     visibility text NOT NULL DEFAULT 'normal',  -- normal | private | sealed | hidden
-    stale boolean NOT NULL DEFAULT false,  -- 派生它的来源被删时置 true（仅 digest 有意义）
+    stale boolean NOT NULL DEFAULT false,  -- 派生它的来源被删时置 true（仅两周记有意义）
     meta jsonb NOT NULL DEFAULT '{}',
     created_at timestamptz NOT NULL DEFAULT now(),
     deleted_at timestamptz
@@ -614,7 +636,6 @@ memory_entities (
     type text NOT NULL,                -- person | place | thing | org | world
     name text NOT NULL,
     aliases jsonb NOT NULL DEFAULT '[]',
-    attrs jsonb NOT NULL DEFAULT '{}',
     is_owner boolean NOT NULL DEFAULT false,  -- 至多一个（部分唯一索引）；不是「当前发言人」
     impression text,                   -- 自由段「我的印象」，≤150 字
     importance integer NOT NULL DEFAULT 50,   -- 0~100；人物卡排序与注入用（仅 person 有意义）
@@ -675,7 +696,7 @@ memory_identities (                    -- 平台身份 → 实体；当前发言
 )
 ```
 
-- `preset` / `weight` 只对 `kind=event` 有意义；compact / digest 按时间直取，不参与 `w_eff` 排序与晋升。
+- `preset` / `weight` 只对 `kind=event` 有意义；两周记按时间直取，不参与 `w_eff` 排序与晋升。
 - 索引：`memory_facts (cid, subject_id, status, predicate)`、`memory_facts (cid, object_entity_id)`、
   `memory_entities (cid, last_seen DESC)`、`memory_entities (cid, importance DESC)`、
   `memory_entities (cid) WHERE is_owner`（部分唯一）、
@@ -684,7 +705,7 @@ memory_identities (                    -- 平台身份 → 实体；当前发言
 - **事件的参与者只存 `memory_event_entities` 一处**：`memory_entries` 不再冗余 `participants` 列，避免实体合并后两处漂移。
 - **逐条原文不在记忆库（2026-11-13 定）**：会话历史归 `chat` 的 `chat_sessions` / `chat_messages`
   （见 `docs/process/v1.0.0-plan.md` §4.4），记忆库不再存逐条消息，也不再持有 `speaker` / `kind` /
-  `source` / `expects_reply` 这些逐条字段。
+  `source` 这些逐条字段。
 - **`memory_chunks`（原 `memory_messages`，2026-11-13 改名并改定位）**：语义块表，带 `source_ref`
   （`{kind: "chat_message", id}`，**只做溯源、不反查**）、块正文与 `embedding` / `embedding_model`；
   **按语义边界切块**：最小单位 = 消息、不切半条；话轮（user→assistant→tool→tool result）不拆；
@@ -722,17 +743,33 @@ memory_identities (                    -- 平台身份 → 实体；当前发言
 - **切换前的那张表保留 `storage.retention_days`**（默认 7 天，可配 0~30；0 = 切换成功即删）：保留期内可回滚
   （把绑定指回旧表）；到期自动清理，WebUI 显示剩余天数。
 - **允许换，但必须提示「需要全量重写向量，耗时可能很长」**：红色按钮 + 二次确认（CLI 两次 y 或 `-y`）；换后按本节流程重建（新建影子表，不原地改维度）。
+- **换模型 ≠ 换变体**：同一模型换 `cpu` → `cuda` 变体（或 EP）**不重写向量**——向量由模型权重决定，
+  与执行设备无关；只有换**模型身份**（provider / model / revision）才需要重建。
 
 ### 12.2 后端与默认值
 
-- 后端：`auto | openvino | onnx-cpu | onnx-cuda | onnx-directml | torch | llama.cpp`；`auto` 按硬件探测（Intel iGPU/NPU → OpenVINO，CUDA → onnx-cuda，否则 CPU）。
+- **两个概念分开**（S5b 实测）：**推理后端** = 执行框架（`onnx_runtime` / `llama_cpp`；`openvino`
+  不是独立后端，而是 ONNX 的一个变体），**变体** = 同一框架下按硬件区分的产物。
+- **变体在安装期决定，运行期只能从「已装进来的 EP」里挑**：`onnxruntime` 只带 CPU EP，
+  `onnxruntime-gpu` 才带 CUDA EP，`onnxruntime-openvino` 带 OpenVINO EP。
+  `get_all_providers()` 认得 19 个 EP 名，`get_available_providers()` 只回包里编进去的那些——
+  **能识别 ≠ 可用**。
+- ONNX 变体：`cpu` / `cuda` / `openvino` / `directml`；llama.cpp 变体：`cpu` / `cu124` / `rocm72` / `vulkan`。
+  **`directml` 只有 Windows wheel**，Linux 装不到（v1 本地推理只保证 Linux x86_64）。
+- 设备选择走 `inference.toml` 的 `device`（`auto` / `cpu` / `cuda` / `openvino` / `directml`）：
+  `auto` 按「CUDA → OpenVINO → CPU」取第一个**实际可用**的 EP；显式指定但该 EP 不存在时报
+  `device.not_available` 并提示装哪个变体。
+- **不设 `torch` 后端**：v1 的本地推理只有 ONNX Runtime 与 llama.cpp 两条路径；
+  `transformers` / `torch` 那套留给以后的插件体系，不为它单独建运行时。
 - **首次启动只播种配置、不初始化任何库**（v1 §4.6）：LLM 云端、embedding 云端、存储本地是**创建记忆库 / 知识库时的建议默认**，不是启动默认；建库才建表。
 - **联网模型列表 vs 允许模型列表**：联网列表只读展示；用户手动添加或点「+」才进允许列表；实测结果（上下文长度、tools/vision/thinking、emb 维度）写回允许列表元信息；联网列表消失只标 `unavailable`，**不自动删除**。
 
 ## 13. memory-lite
 
 - 同一套逻辑 schema 与工具面，SQLite 后端：时间 ISO8601 TEXT、JSON TEXT、**无向量列**。
-- 检索：**FTS5 + trigram**（中文 3 字切分，短词回退 LIKE）+ BM25 + 权重 + 时间；`memory_search` 语义不变（`refined` 查事件/总结/两周记，`raw` 查原文块）；`memory_recall` 同样加权随机。
+- 检索：**FTS5 + trigram**（中文 3 字滑窗切分，短词回退 LIKE）+ BM25；排序、权重与 raw 口径见 §7.1；`memory_search` 语义不变（`refined` 查事件/总结/两周记，`raw` 查原文块）；`memory_recall` 同样加权随机。
+  **只命中连续子串**：trigram 按 3 字符滑窗切，「季度预算」在「季度的预算」里不连续就查不到——
+  与 full 的 jieba 分词有实质差距，**这是 lite 有意接受的降级**（低配设备不该为检索质量多背一个词典依赖）。
 - 衰减在 Python 侧按同一公式算，不依赖 SQLite 的 `pow()`（有些发行版没编译 math 扩展）；
   候选集本来就小，代价值得。
 - pragma：WAL、`synchronous=NORMAL`、合理 `cache_size`、`temp_store=MEMORY`；启动轻量 `ANALYZE`。
@@ -788,7 +825,7 @@ memory_identities (                    -- 平台身份 → 实体；当前发言
 | 场景 | 有决策模型 | 没有时 |
 |---|---|---|
 | 自主回复门控 | 决策模型布尔 / 概率 | 概率回复 + 规则（频率/时段/关系） |
-| 实体去重 | 候选对布尔（阈值 0.7） | 字符串归一 + 向量相似度阈值 0.85 |
+| 实体去重 | 候选对布尔（阈值 0.7） | 字符串归一 + 向量相似度（**地板 + 偏移**，默认偏移按 0.85 起，见 §5.3） |
 | 事件重要度 | 不依赖决策模型：始终由抽取时的主模型在同一次调用里打分（§1 / §9.5） | 同左 |
 | 自动 memory_recall | 概率触发 | 固定随机间隔 + 空闲条件 |
 | autorun 执行与否 | 决策模型 | 规则 |
@@ -811,5 +848,5 @@ memory_identities (                    -- 平台身份 → 实体；当前发言
 ## 19. 实现默认（v1.0）
 
 1. **记忆库的物理隔离**：full 用 **PG schema 每库一个**（库内表名一致，`cid` 仍在行上），lite 用 **每库一个 SQLite 文件**；库 id 在角色配置里绑定。
-2. **可见性只按 `visibility` 走**：`private` = **不进注入、仍可检索**；`sealed` = 不注入不检索；`hidden` = 软隐藏；与「回复发到哪」无关——**回复目标由发送工具决定**，注入阶段不做目标过滤、也不自动判定来源。
+2. **可见性只按 `visibility` 走**：默认值、注入 / 检索与 raw 边界见 §4.4；与「回复发到哪」无关——**回复目标由发送工具决定**，注入阶段不做目标过滤、也不自动判定来源。
 3. **记忆库切换**：新建库 = 建 schema/文件 + 初始化为空；切换 = 改角色绑定 + 热重载记忆模块；**允许换 embedding 模型**（§12.1），但必须走影子表全量重建 + 原子切换，禁止原地改维度或混用；lite 库不涉及。`uninitialized` 状态下记忆工具不暴露给模型。

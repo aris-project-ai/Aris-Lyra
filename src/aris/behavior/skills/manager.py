@@ -22,11 +22,28 @@ from pathlib import Path
 
 from loguru import logger
 
+from aris.service.behavior.skills import create as bus_behavior_skills_create
+from aris.service.behavior.skills import delete as bus_behavior_skills_delete
+from aris.service.behavior.skills import detail as bus_behavior_skills_detail
+from aris.service.behavior.skills import import_zip as bus_behavior_skills_import_zip
+from aris.service.behavior.skills import list as bus_behavior_skills_list
+from aris.service.behavior.skills import save as bus_behavior_skills_save
+
 from ..registry import ToolRegistry
 from .frontmatter import SkillMeta, read_skill_meta
+from .import_zip import import_skill_zip
 
-# skills 目录（相对本文件，包内），每个子目录是一个 skill
+# 内置技能（包内，只读）与用户技能（<data>/skills/，可导入 / 自建 / 删除）
 SKILLS_DIR = Path(__file__).resolve().parent
+
+
+def user_skills_dir() -> Path:
+    """用户技能根目录（随数据目录走，不写进包内）。"""
+    from ...infra import paths
+
+    return paths.skills_dir()
+
+
 # 菜单中单条 description 的最大长度（字符，超过截断）。Anthropic 官方 skill
 # 的 description 可达 400+ 字符（含触发关键词），截断过短会让模型漏判激活时机，
 # 故放宽到 500（note 等中文描述则远短于此）。
@@ -54,9 +71,6 @@ class SkillManager:
         self.skills_dir = skills_dir or SKILLS_DIR
         self._skills: dict[str, Skill] = {}
         self._activated: set[str] = set()
-        from aris.core import provide
-
-        provide("skills.menu", self.menu)
         self._discover()
         registry.register(
             "activate_skill",
@@ -80,24 +94,29 @@ class SkillManager:
         )
 
     def _discover(self) -> None:
-        """扫描 skills 目录，收集各 skill 的元数据（只读 frontmatter）。"""
-        for child in self.skills_dir.iterdir():
-            skill_md = child / "SKILL.md"
-            if not child.is_dir() or not skill_md.exists():
+        """扫描内置与用户技能目录（内置先、用户后，同名内置优先）。"""
+        self._skills.clear()
+        for root in (self.skills_dir, user_skills_dir()):
+            if not root.is_dir():
                 continue
-            try:
-                text = skill_md.read_text(encoding="utf-8")
-            except OSError as e:
-                logger.warning(f"skill {child.name} 的 SKILL.md 读取失败: {e}")
-                continue
-            meta = read_skill_meta(text)
-            if not meta.name:
-                logger.warning(f"skill {child.name} 缺少 name，忽略")
-                continue
-            self._skills[meta.name] = Skill(name=meta.name, meta=meta, path=child)
+            for child in sorted(root.iterdir()):
+                skill_md = child / "SKILL.md"
+                if not child.is_dir() or not skill_md.exists():
+                    continue
+                try:
+                    text = skill_md.read_text(encoding="utf-8")
+                except OSError as e:
+                    logger.warning(f"skill {child.name} 的 SKILL.md 读取失败: {e}")
+                    continue
+                meta = read_skill_meta(text)
+                if not meta.name:
+                    logger.warning(f"skill {child.name} 缺少 name，忽略")
+                    continue
+                self._skills.setdefault(meta.name, Skill(name=meta.name, meta=meta, path=child))
 
     def menu(self) -> str:
-        """技能菜单文本：各 skill 的 name + 精简描述，供注入 system prompt。"""
+        """技能菜单文本：每次重建以反映导入 / 删除（下一轮请求前生效，不要求重启）。"""
+        self._discover()
         if not self._skills:
             return ""
         lines = ["可用技能（skill）列表："]
@@ -188,12 +207,13 @@ def _validate_skill_name(name: str) -> bool:
     return bool(_NAME_RE.fullmatch(name))
 
 
-def _safe_skill_dir(name: str) -> Path | None:
-    """校验通过返回技能目录；非法或解析后越出 skills 目录返回 None。"""
+def _safe_skill_dir(name: str, *, root: Path | None = None) -> Path | None:
+    """校验通过返回技能目录；非法或解析后越出根目录返回 None。"""
     if not _validate_skill_name(name):
         return None
-    skill_dir = (SKILLS_DIR / name).resolve()
-    if not skill_dir.is_relative_to(SKILLS_DIR.resolve()):
+    base = (root or user_skills_dir()).resolve()
+    skill_dir = (base / name).resolve()
+    if not skill_dir.is_relative_to(base):
         return None
     return skill_dir
 
@@ -201,37 +221,45 @@ def _safe_skill_dir(name: str) -> Path | None:
 def skills_list() -> list[dict]:
     """扫描技能目录，返回 name + description（frontmatter 解析）。"""
     result: list[dict] = []
-    if not SKILLS_DIR.exists():
-        return result
-    for d in sorted(SKILLS_DIR.iterdir()):
-        if not d.is_dir():
+    seen: set[str] = set()
+    for root in (SKILLS_DIR, user_skills_dir()):
+        if not root.is_dir():
             continue
-        skill_md = d / "SKILL.md"
-        if not skill_md.exists():
-            continue
-        try:
-            desc = read_skill_meta(skill_md.read_text(encoding="utf-8")).description
-        except OSError as e:
-            logger.warning(f"skill {d.name} 的 SKILL.md 读取失败: {e}")
-            desc = ""
-        if not desc:
-            # 兜底：无 frontmatter 时取首个非空非标题行前 100 字符
+        for d in sorted(root.iterdir()):
+            if not d.is_dir() or d.name in seen:
+                continue
+            skill_md = d / "SKILL.md"
+            if not skill_md.exists():
+                continue
+            seen.add(d.name)
             try:
+                desc = read_skill_meta(skill_md.read_text(encoding="utf-8")).description
+            except OSError as exc:
+                logger.warning(f"skill {d.name} 的 SKILL.md 读取失败: {exc}")
+                desc = ""
+            if not desc:
                 for line in skill_md.read_text(encoding="utf-8").splitlines():
                     line = line.strip()
                     if line and not line.startswith("#"):
                         desc = line[:100]
                         break
-            except OSError:
-                desc = ""
-        result.append({"name": d.name, "description": desc})
+            result.append({"name": d.name, "description": desc})
     return result
+
+
+def _find_skill_dir(name: str) -> Path | None:
+    """先用户目录、再内置目录定位技能（同名内置优先，与菜单一致）。"""
+    for root in (SKILLS_DIR, user_skills_dir()):
+        candidate = _safe_skill_dir(name, root=root)
+        if candidate is not None and candidate.is_dir() and (candidate / "SKILL.md").is_file():
+            return candidate
+    return None
 
 
 def skills_detail(name: str) -> dict | None:
     """读取单个技能详情（SKILL.md 全文 + 是否有 tools.py）。"""
-    skill_dir = _safe_skill_dir(name)
-    if skill_dir is None or not skill_dir.is_dir():
+    skill_dir = _find_skill_dir(name)
+    if skill_dir is None:
         return None
     skill_md = skill_dir / "SKILL.md"
     try:
@@ -250,9 +278,9 @@ def skills_create(name: str, description: str) -> tuple[bool, str]:
     """创建技能目录 + 初始化 SKILL.md。成功返回 (True, "")，失败给出原因。"""
     if not _validate_skill_name(name):
         return False, "名称格式错误（仅允许小写字母/数字/连字符）"
-    skill_dir = SKILLS_DIR / name
-    if skill_dir.exists():
+    if _find_skill_dir(name) is not None:
         return False, f"技能 {name} 已存在"
+    skill_dir = user_skills_dir() / name
     skill_dir.mkdir(parents=True)
     content = f"# {name}\n\n{description}\n" if description else f"# {name}\n"
     (skill_dir / "SKILL.md").write_text(content, encoding="utf-8")
@@ -260,7 +288,7 @@ def skills_create(name: str, description: str) -> tuple[bool, str]:
 
 
 def skills_save(name: str, content: str) -> bool:
-    """保存技能编辑（覆盖 SKILL.md 全文）。"""
+    """保存用户技能编辑（覆盖 SKILL.md 全文；内置只读）。"""
     skill_dir = _safe_skill_dir(name)
     if skill_dir is None or not skill_dir.is_dir():
         return False
@@ -273,24 +301,26 @@ def skills_save(name: str, content: str) -> bool:
 
 
 def skills_delete(name: str) -> bool:
-    """删除技能目录（防御：拒绝删除 skills 根目录自身）。"""
+    """删除用户技能（内置技能只读；防御：拒绝删除 skills 根目录自身）。"""
     skill_dir = _safe_skill_dir(name)
-    skills_root = SKILLS_DIR.resolve()
+    skills_root = user_skills_dir().resolve()
     if skill_dir is None or skill_dir == skills_root or not skill_dir.is_dir():
         return False
     _shutil.rmtree(skill_dir)
     return True
 
 
-def _register_skills_services() -> None:
-    """注册技能 CRUD 总线服务（模块导入时调用）。"""
-    from aris.core.bus import provide
-
-    provide("skills.list", skills_list)
-    provide("skills.detail", skills_detail)
-    provide("skills.create", skills_create)
-    provide("skills.save", skills_save)
-    provide("skills.delete", skills_delete)
+def skills_import_zip(path: str) -> str:
+    """导入用户技能 zip（经契约暴露；同名冲突与校验失败抛 SkillImportError）。"""
+    return import_skill_zip(path, user_skills_dir(), builtin_dir=SKILLS_DIR)
 
 
-_register_skills_services()
+def register_skills_services() -> None:
+    """注册技能 CRUD 总线服务（由 `behavior.register()` 调用，import 不注册）。"""
+
+    bus_behavior_skills_list.bind(skills_list)
+    bus_behavior_skills_detail.bind(skills_detail)
+    bus_behavior_skills_create.bind(skills_create)
+    bus_behavior_skills_save.bind(skills_save)
+    bus_behavior_skills_delete.bind(skills_delete)
+    bus_behavior_skills_import_zip.bind(skills_import_zip)

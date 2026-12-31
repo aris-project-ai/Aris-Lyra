@@ -12,31 +12,58 @@
 - ``knowledge.reindex`` —— 建 HNSW 索引（幂等）
 - ``knowledge.ai_tools`` —— agent 工具声明（壳在 `tools.py`，契约见 AGENTS.md §6）
 
-启用开关：`data/config/modules.toml` 的 ``[modules] knowledge``（v0.4.4 W3 起）。
+启用开关：`<data>/config/modules.toml` 的 ``[modules] knowledge``（v0.4.4 W3 起）。
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from ..core import provide
+from aris.service.behavior.tools.knowledge import ai_tools as bus_behavior_tools_knowledge_ai_tools
+from aris.service.knowledge import ingest as bus_knowledge_ingest
+from aris.service.knowledge import reindex as bus_knowledge_reindex
+from aris.service.knowledge import remove as bus_knowledge_remove
+from aris.service.knowledge import search as bus_knowledge_search
+from aris.service.knowledge import sources as bus_knowledge_sources
+from aris.service.knowledge import start as bus_knowledge_start
+from aris.service.knowledge import status as bus_knowledge_status
+from aris.service.knowledge import upload as bus_knowledge_upload
+
 from ..infra.modules import module_enabled
-from . import migrations  # noqa: F401  —— import 即登记建表迁移
+from ..service.store import connect as _store_connect_contract
+from ..service.store import embed as _store_embed_contract
+from ..service.store.embed import dimension as _store_embed_dimension_contract
+from ..service.store.migrate import run as _store_migrate_run_contract
+from ..service.store.vector import count as _vector_count_contract
+from ..service.store.vector import dimension as _vector_dimension_contract
 from .conf import KnowledgeConfig, get_knowledge_config
 from .service import KnowledgeError, KnowledgeService, get_service
 from .tools import tool_specs
 
 _service = get_service()
 
-provide("knowledge.ingest", _service.ingest)
-provide("knowledge.sources", _service.list_sources)
-provide("knowledge.remove", _service.remove)
-provide("knowledge.search", _service.search)
-provide("knowledge.reindex", _service.ensure_index)
-provide("knowledge.upload", _service.upload)
-provide("knowledge.status", _service.status)
-# agent 工具声明（.ai_tools 契约）：behavior 装配时探询收编，见 core/tools.py
-provide("knowledge.ai_tools", tool_specs)
+
+def register() -> None:
+    """注册 knowledge 的总线服务并登记迁移（由组装根按模块开关显式调用）。
+
+    可关模块的 `__init__.py` 只做定义 / re-export：`provide()` 与迁移登记都
+    收在这里，否则关掉模块只 import 一下也会注册服务 / 建表（AGENTS §6）。
+    """
+    from . import migrations  # noqa: F401  —— 登记建表迁移
+
+    bus_knowledge_ingest.bind(_service.ingest)
+    bus_knowledge_sources.bind(_service.list_sources)
+    bus_knowledge_remove.bind(_service.remove)
+    bus_knowledge_search.bind(_service.search)
+    bus_knowledge_reindex.bind(_service.ensure_index)
+    bus_knowledge_upload.bind(_service.upload)
+    bus_knowledge_status.bind(_service.status)
+    # agent 工具声明（.ai_tools 契约）：behavior 装配时探询收编，见 core/tools.py
+    bus_behavior_tools_knowledge_ai_tools.bind(tool_specs)
+    bus_knowledge_start.bind(_start)
+
+
+_register_hook = register  # 供组装根显式调用（见 serve.assemble）
 
 
 def _start() -> dict[str, Any]:
@@ -54,16 +81,14 @@ def _start() -> dict[str, Any]:
     return {"enabled": True, "docs": status["docs"], "chunks": status["chunks"]}
 
 
-provide("knowledge.start", _start)
-
 # knowledge 依赖的总线服务（本模块声明；serve 的 `services` 步骤启动时统一核验）
 REQUIRED_SERVICES = (
-    "store.connect",
-    "store.embed",
-    "store.embed_dimension",
-    "store.migrate.run",
-    "store.vector.count",
-    "store.vector.dimension",
+    _store_connect_contract,
+    _store_embed_contract.run,
+    _store_embed_dimension_contract,
+    _store_migrate_run_contract,
+    _vector_count_contract,
+    _vector_dimension_contract,
 )
 
 __all__ = [

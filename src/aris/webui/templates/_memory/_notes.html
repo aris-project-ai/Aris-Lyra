@@ -1,0 +1,53 @@
+{# 笔记 tab：每角色独立 SQLite；列表 / 搜索 / 新建 / 编辑 / 删除（S10 T18） #}
+<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <h2 class="section-title">{{ t('memory.notes') }}</h2>
+    <div class="flex items-center gap-2">
+        <form method="get" action="/memory" class="flex items-center gap-2">
+            <input type="hidden" name="character" value="{{ cid }}">
+            <input type="hidden" name="tab" value="notes">
+            <input class="input input-sm w-44" name="note_q" value="{{ note_q }}" placeholder="{{ t('common.search') }}">
+            <button class="btn btn-sm btn-soft">{{ t('common.search') }}</button>
+        </form>
+        <a class="btn btn-sm btn-primary" href="/memory?character={{ cid }}&tab=notes&note=">{{ t('memory.note_new') }}</a>
+    </div>
+</div>
+
+<div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+    <div class="card overflow-hidden">
+        {% for item in notes %}
+        <a class="block border-b border-line px-4 py-3 text-sm hover:bg-surface-2 {{ 'bg-accent-soft text-accent' if note and note.note_id == item.note_id }}"
+           href="/memory?character={{ cid }}&tab=notes&note={{ item.note_id }}&note_q={{ note_q }}">
+            <div class="truncate font-medium">{{ (item.content.splitlines() or [''])[0] }}</div>
+            <div class="mt-1 text-[11px] text-faint">{{ item.updated_at }} · {{ item.note_id }}</div>
+        </a>
+        {% else %}
+        <div class="px-6 py-8">
+            {% with message=t('memory.no_notes'), hint=t('memory.no_notes_hint') %}
+                {% include "_state_empty.html" %}
+            {% endwith %}
+        </div>
+        {% endfor %}
+    </div>
+
+    <form method="post" action="/memory/note" class="card flex flex-col gap-2 p-4">
+        <input type="hidden" name="character" value="{{ cid }}">
+        <input type="hidden" name="note_id" value="{{ note.note_id if note else '' }}">
+        <label class="text-xs text-muted">{{ t('memory.note_content') }}
+            <span class="text-faint">{{ t('memory.note_hint') }}</span>
+        </label>
+        <textarea class="textarea min-h-64 font-mono text-xs" name="content" rows="14"
+                  placeholder="{{ t('memory.note_placeholder') }}">{{ note.content if note else '' }}</textarea>
+        <div class="flex items-center justify-between gap-2">
+            <div class="text-[11px] text-faint">
+                {% if note %}{{ note.created_at }} → {{ note.updated_at }}{% endif %}
+            </div>
+            <div class="flex gap-2">
+                {% if note %}
+                <button class="btn btn-sm btn-danger" name="action" value="delete"
+                        onclick="return confirm('{{ t('memory.note_delete_confirm') }}')">{{ t('common.delete') }}</button>
+                {% endif %}
+                <button class="btn btn-sm btn-primary" name="action" value="write">{{ t('common.save') }}</button>
+            </div>
+        </div>
+    </form>
+</div>

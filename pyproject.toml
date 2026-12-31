@@ -1,7 +1,7 @@
 [project]
-name = "aris-project"
+name = "aris-lyra"
 dynamic = ["version"]
-description = "Aris —— 基于大语言模型、类似 Neuro-sama 的赛博生命体"
+description = "Aris Lyra —— 基于大语言模型、类似 Neuro-sama 的赛博生命"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 license-files = ["COPYING"]
@@ -13,11 +13,10 @@ classifiers = [
     "Intended Audience :: End Users/Desktop",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
-# TODO(3.15): 等 OpenVINO 提供 cp315 wheel 后再升
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 dependencies = [
     "pydantic-settings>=2.0",
     "loguru>=0.7",
@@ -31,31 +30,27 @@ dependencies = [
     "uvicorn>=0.52.4",
     "jinja2>=3.1.6",
     "python-multipart>=0.0.32",
-    "psycopg[binary]>=3.2",
+    "psycopg[binary,pool]>=3.2",
     "pgvector>=0.3",
     # MCP 官方 SDK；代码按 v2 API 写（v1 的 FastMCP/旧客户端已废），锁上限防 v3 破坏
     "mcp>=2.0,<3",
     "tomlkit",
+    "msgpack>=1.1",
+    "pillow>=13.0.0",
+    "matrix-nio",
+    "jieba",
+    "qrcode>=8.0",
 ]
 
 [project.scripts]
 aris = "aris.cli:main"
 
+# 显示名与仓库地址的唯一来源是 src/aris/infra/branding.py；PEP 621 不支持动态 urls，
+# 这里只能手写一份，发版前人工对一次（见 docs/process/v1/S1-foundation.md T4）。
 [project.urls]
-Homepage = "https://github.com/aris-project-ai/Aris-Project"
-Repository = "https://github.com/aris-project-ai/Aris-Project"
-Issues = "https://github.com/aris-project-ai/Aris-Project/issues"
-
-[tool.uv.sources]
-# torch / torchvision 在 Linux 默认拉 CUDA wheel（本机无 NVIDIA GPU，纯浪费体积），
-# 且两者必须同源同版本，否则 torchvision::nms 算子缺失导致 transformers 导入失败
-torch = { index = "pytorch-cpu" }
-torchvision = { index = "pytorch-cpu" }
-
-[[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
-explicit = true
+Homepage = "https://github.com/aris-project-ai/Aris-Lyra"
+Repository = "https://github.com/aris-project-ai/Aris-Lyra"
+Issues = "https://github.com/aris-project-ai/Aris-Lyra/issues"
 
 # 开发依赖（uv sync 默认安装 dev group；测试运行：uv run pytest）
 [dependency-groups]
@@ -64,23 +59,16 @@ dev = [
     "pytest>=8",
     "ruff>=0.17.2",
 ]
-# 本地 embedding（重依赖，见 docs/forAiDoc/EMBEDDING.md）：默认安装，
-# 想要轻量环境可用 `uv sync --no-default-groups`
-embedding = [
-    "sentence-transformers>=5",
-    "optimum[openvino]>=1.20",
-    "openvino>=2025",
-    "transformers<5.1",
-    "torch",
-    "torchvision",
-]
+# 本地模型（embedding / chat / decision）的重依赖**不进主依赖**：主进程 Python 3.15 没有
+# cp315 wheel（OpenVINO 只到 cp314），向量与文本计算由 inference 的独立 worker
+# （Python 3.13）承担，运行时按需装进 `<data>/runtime`，见 docs/process/v1/S5-local-inference.md。
 
 [tool.uv]
 # 版本号唯一源是 src/aris/__init__.py（pyproject 用 dynamic version）；
 # 不声明 cache-key 的话 uv 只按 pyproject.toml 判定缓存，改了 __init__.py 也不会重建
 cache-keys = [{ file = "src/aris/__init__.py" }]
-# 默认把 embedding 组也装上：避免「uv run 隐式把重依赖卸掉」的坑
-default-groups = ["dev", "embedding"]
+# 只有 dev 组是默认组：`uv sync --no-default-groups` 即轻量环境（alpha 的 smoke 档用它）
+default-groups = ["dev"]
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -102,18 +90,29 @@ aris = [
     "py.typed",
     "csrc/demo.c",
     "seed/config/*.toml",
+    "locales/*/*.json",
     "webui/templates/*.html",
     "webui/static/*",
+    "webui/static/*.png",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
+markers = [
+    "live: 需要真模型（默认 skip，不进全量；ARIS_LIVE=1 才跑）",
+    "pg: 需要 PostgreSQL（本地缺库就 skip；集成 job 用 ARIS_REQUIRE_PG=1 强制失败）",
+    "embedding: 需要本地 embedding 模型（缺依赖就 skip；集成 job 可强制失败）",
+    "memory_regression: 记忆抽取回归样例（默认不收集，本地手动跑）",
+]
+# 默认排除 live：真模型测试要外部服务与真实耗时，不进 check.sh；
+# strict-markers / strict-config 让拼错的 marker 或配置键当场报错。
+addopts = "-m 'not live' --strict-markers --strict-config"
 
 # 代码格式与静态检查（AGENTS.md §2/§7）；文档目录不参与
 [tool.ruff]
 line-length = 100
-target-version = "py314"
+target-version = "py315"
 src = ["src", "tests"]
 extend-exclude = ["docs", "data", "tmp"]
 
@@ -122,10 +121,10 @@ select = ["E", "F", "W", "I", "UP", "B", "BLE", "SIM", "RUF", "C4", "PERF"]
 # 中文注释/文案里的全角标点会被 RUF001-003 判为「易混淆字符」，本项目不适用
 ignore = ["RUF001", "RUF002", "RUF003"]
 
-# mypy 渐进推进：先只查 core + store，稳定后再逐步扩大
+# mypy 全仓检查：S10.5 起范围扩到 src/aris（tests 不跑 mypy）
 [tool.mypy]
-python_version = "3.14"
-files = ["src/aris/core", "src/aris/store"]
+python_version = "3.15"
+files = ["src/aris"]
 check_untyped_defs = true
 disallow_untyped_defs = true
 no_implicit_optional = true

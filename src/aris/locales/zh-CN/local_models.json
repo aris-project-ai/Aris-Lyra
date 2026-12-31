@@ -1,0 +1,12 @@
+{
+  "local_models.title": "本地模型",
+  "local_models.list": "模型列表",
+  "local_models.refresh": "刷新",
+  "local_models.new": "新建",
+  "local_models.backend": "后端",
+  "local_models.status": "状态",
+  "local_models.toggle": "运行 / 停止",
+  "local_models.manage": "管理",
+  "local_models.empty": "还没有本地模型",
+  "local_models.empty_hint": "模型来自 inference 模块的运行时目录；S8 接上数据后这里会列出已安装的模型与后端。"
+}

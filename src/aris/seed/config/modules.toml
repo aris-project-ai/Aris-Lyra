@@ -3,9 +3,12 @@
 
 [modules]
 store = true
+backup = true
 knowledge = true
-mcp = true
+memory = true
 behavior = true
+platforms = true
 webui = true
 character = true
+inference = true
 voice = true

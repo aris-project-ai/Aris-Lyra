@@ -8,6 +8,8 @@ import pytest
 
 from aris.knowledge.chunking import ChunkingError, chunk_document
 from aris.knowledge.loaders import LoadError, iter_files, load_document
+from support.embedding import requires_embedding
+from support.marks import requires_pg
 
 # ---------------------------------------------------------------------------
 # 分块：标题层级 + 定长兜底重叠
@@ -27,7 +29,7 @@ OpenVINO 用于本地推理。
 
 # 使用
 
-直接运行 aris chat。
+直接运行 aris tui。
 """
 
 
@@ -147,21 +149,8 @@ def test_iter_files_recurses_and_filters(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def _pg_available() -> bool:
-    try:
-        from aris.store import detect, is_running
-
-        return is_running(detect())
-    except Exception:  # noqa: BLE001
-        return False
-
-
-requires_pg = pytest.mark.skipif(
-    not _pg_available(), reason="PostgreSQL 未运行（先 aris db start）"
-)
-
-
 @requires_pg
+@requires_embedding
 def test_ingest_search_remove_roundtrip(tmp_path: Path):
     """hash 幂等、变更重建、检索带来源、移除后查不到——一条链路全走通。"""
     from aris.knowledge import get_service

@@ -8,26 +8,52 @@
 
 总线服务：
 - ``store.health`` —— 数据库探活（服务端版本 / vector 扩展版本 / 当前库）
-- ``store.embed`` —— 文本 → 向量（懒加载本地 provider）
+- ``store.embed`` —— 文本 → 向量（门面：转调 ``inference.embed``，本模块不算向量）
 - ``store.migrate.run`` / ``store.migrate.pending`` —— 迁移执行与待办查询
 - ``store.vector.search`` / ``upsert`` / ``ensure_index`` / ``dimension`` ——
   pgvector 通用动作（业务语义留在 `knowledge/` / `memory/`）
 - ``store.start`` / ``store.stop`` —— 启动编排用（确保可用并迁移；只停自己拉起的实例）
 - ``store.embed_preload`` / ``store.embed_status`` —— 后台预热与就绪状态
 
-实现进度：环境探测、便携实例获取、连接与探活、embedding 抽象与本地 provider、
-迁移机制与向量检索 helper 均已就位；落地首个业务表时即可验证端到端。
+实现进度：环境探测、便携实例获取、连接与探活、迁移机制与向量检索 helper 均已就位；
+向量计算归 ``inference`` 的独立 worker（本地 provider 已退役）。
 """
 
 from __future__ import annotations
 
-from contextlib import closing
-from threading import Thread
 from typing import Any
 
 from loguru import logger
 
-from ..core import provide
+from aris.service.inference.embed import dimension as bus_inference_embed_dimension
+from aris.service.inference.embed import preload as bus_inference_embed_preload
+from aris.service.inference.embed import run as bus_inference_embed_run
+from aris.service.inference.embed import status as bus_inference_embed_status
+from aris.service.store import connect as bus_store_connect
+from aris.service.store import db_status as bus_store_db_status
+from aris.service.store import ensure_started as bus_store_ensure_started
+from aris.service.store import health as bus_store_health
+from aris.service.store import install_portable as bus_store_install_portable
+from aris.service.store import likely_running as bus_store_likely_running
+from aris.service.store import pg_diagnose as bus_store_pg_diagnose
+from aris.service.store import pool_close as bus_store_pool_close
+from aris.service.store import ready as bus_store_ready
+from aris.service.store import start as bus_store_start
+from aris.service.store import startup_state as bus_store_startup_state
+from aris.service.store import stop as bus_store_stop
+from aris.service.store.embed import dimension as bus_store_embed_dimension
+from aris.service.store.embed import preload as bus_store_embed_preload
+from aris.service.store.embed import run as bus_store_embed_run
+from aris.service.store.embed import status as bus_store_embed_status
+from aris.service.store.migrate import pending as bus_store_migrate_pending
+from aris.service.store.migrate import run as bus_store_migrate_run
+from aris.service.store.vector import count as bus_store_vector_count
+from aris.service.store.vector import dimension as bus_store_vector_dimension
+from aris.service.store.vector import ensure_index as bus_store_vector_ensure_index
+from aris.service.store.vector import search as bus_store_vector_search
+from aris.service.store.vector import upsert as bus_store_vector_upsert
+
+from ..infra.components import PGVECTOR
 from .bootstrap import (
     BootstrapError,
     align_user,
@@ -35,30 +61,44 @@ from .bootstrap import (
     choose_port,
     ensure_database,
     is_running,
+    pgvector_outdated,
+    probe_relocatable,
     probe_runnable,
     start,
     stop,
+    upgrade_pgvector,
 )
 from .conf import StoreConfig, get_store_config
 from .embedding import EmbeddingError, EmbeddingProvider, get_provider
 from .pgenv import PgEnv, PgSource, detect, ownership_error
+from .startup import StartupState, gate
 
 
 def _embed_dimension() -> int:
-    """总线服务：当前 embedding provider 的向量维度（建表前要先问它）。"""
+    """总线服务：当前 embedding 的向量维度（建表前要先问它）。
+
+    S5b 起向量计算归 `inference`，这里只做门面：`inference.embed.dimension`
+    不加载模型就能给维度。inference 关闭时 `get_provider()` 会抛出可操作的错误——
+    本地 provider 已退役，维度是模型的身份，拿不到就报错，不猜。
+    """
+    dimension = bus_inference_embed_dimension()
+    if dimension:
+        return int(dimension)
     return get_provider().dimension
 
 
 def _connect() -> Any:
-    """总线服务：提供一个数据库连接（调用方负责关闭）。
+    """总线服务：从连接池借一个连接（`with call("store.connect") as conn:`）。
 
-    边界：**「怎么连」由 store 决定**（DSN / 适配器 / 探针），但业务模块自己的
+    边界：**「怎么连」由 store 决定**（池 / DSN / 适配器），但业务模块自己的
     建表与业务 SQL 归各模块所有——它们经此服务取连接后自行执行，不再各自
-    处理 DSN 与凭据。
+    处理 DSN 与凭据。**对借出的连接不要调 close()**（会真的关掉池里的连接）。
     """
-    from .db import connect
+    from .pool import StoreUnavailable, connection
 
-    return connect()
+    if gate.state != StartupState.READY:
+        raise StoreUnavailable("PostgreSQL 尚未就绪（lazy 启动中）")
+    return connection()
 
 
 def _health() -> dict[str, Any]:
@@ -69,43 +109,60 @@ def _health() -> dict[str, Any]:
 
 
 def _embed(texts: list[str]) -> list[list[float]]:
-    """总线服务：文本 → 向量（provider 懒加载，未装重依赖时报可读错误）。"""
-    return get_provider().embed(texts)
+    """总线服务：文本 → 向量（门面，S5b 起转调 `inference.embed`）。
+
+    为什么保留这个服务名：`knowledge` / `memory` 的调用点不必改动，
+    `store` 仍是「取向量」的唯一入口；实现搬到 `inference` 的 worker 里。
+    inference 关闭时给出可读错误（而不是 ServiceMissing），因为调用方
+    期望的是「向量不可用」，不是「装配 bug」。
+    """
+
+    if not bus_inference_embed_run.bound:
+        raise EmbeddingError(
+            "本地推理模块未启用：知识库与记忆需要它来算向量"
+            "（在 modules.toml 里把 inference 设为 true 后重启）"
+        )
+    # S10.6 lazy：未预热时首次取向量触发后台单飞预热
+    if bus_store_embed_preload.bound:
+        status = bus_store_embed_status() if bus_store_embed_status.bound else {}
+        if str((status or {}).get("status", "")) in ("", "idle", "skipped"):
+            bus_store_embed_preload()
+    return bus_inference_embed_run(texts)
 
 
 def _migrate_run() -> list[str]:
     """总线服务：应用全部待执行迁移，返回本次应用的 id。"""
-    from .db import connect
     from .migrate import run
+    from .pool import connection
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         return run(conn)
 
 
 def _migrate_pending() -> list[str]:
     """总线服务：列出待执行迁移 id。"""
-    from .db import connect
     from .migrate import pending_ids
+    from .pool import connection
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         return pending_ids(conn)
 
 
 def _vector_search(table: str, query: list[float], **options: Any) -> list[dict[str, Any]]:
     """总线服务：向量近邻检索（参数见 store.vector.search）。"""
-    from .db import connect
+    from .pool import connection
     from .vector import search
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         return search(conn, table, query, **options)
 
 
 def _vector_upsert(table: str, rows: list[dict[str, Any]], **options: Any) -> int:
     """总线服务：按主键 upsert（序列字段按 vector 处理），返回影响行数。"""
-    from .db import connect
+    from .pool import connection
     from .vector import upsert
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         affected = upsert(conn, table, rows, **options)
         conn.commit()
         return affected
@@ -113,10 +170,10 @@ def _vector_upsert(table: str, rows: list[dict[str, Any]], **options: Any) -> in
 
 def _vector_ensure_index(table: str, column: str = "embedding", **options: Any) -> str:
     """总线服务：建 HNSW 索引（幂等），返回索引名。"""
-    from .db import connect
+    from .pool import connection
     from .vector import ensure_index
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         name = ensure_index(conn, table, column, **options)
         conn.commit()
         return name
@@ -124,19 +181,19 @@ def _vector_ensure_index(table: str, column: str = "embedding", **options: Any) 
 
 def _vector_dimension(table: str, column: str = "embedding") -> int | None:
     """总线服务：读某表向量列维度（换维度 = 重建表 + 重摄入，见 C1 定案）。"""
-    from .db import connect
+    from .pool import connection
     from .vector import table_dimension
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         return table_dimension(conn, table, column)
 
 
 def _vector_count(table: str, **options: Any) -> int:
     """总线服务：统计行数（options 见 store.vector.count，如 where/params）。"""
-    from .db import connect
+    from .pool import connection
     from .vector import count
 
-    with closing(connect()) as conn:
+    with connection() as conn:
         return count(conn, table, **options)
 
 
@@ -181,17 +238,23 @@ def _start(*, autostart: bool = True, init_if_missing: bool = True) -> dict[str,
 
     可迁移性（D14）都在这条路径上落地，顺序不可颠倒：
 
-    1. **二进制实际可运行**验证 → ``data/pg`` 跑不起来就重新获取（``pgdata`` 不动）
+    1. **二进制实际可运行**验证 → ``<data>/pg`` 跑不起来就重新获取（``pgdata`` 不动）
     2. **数据目录属主**检查 → 属主不是当前用户时报可操作错误（不自动 chown）
     3. **端口**被占 → 换一个可用端口（不落配置）
     4. **角色名**在线对齐（换机后角色名可能与宿主用户名不同）→ 写 ``pgdata/aris-role``
+
+    pgvector 的版本钉变了（``infra/components.py``）时：实例停着就在起库前就地重新编译，
+    起库后把库里的扩展版本跟上；实例在跑则不替换运行中的库文件，报可操作错误。
     """
     global _db_started_by_serve
     env = detect()
 
-    # ① 文件在 ≠ 能跑：换平台/架构后 data/pg 里的二进制会在本机直接报格式错误
+    # ① 文件在 ≠ 能跑：换平台/架构后 <data>/pg 里的二进制会在本机直接报格式错误
     if env.installed:
         ok, why = probe_runnable(env)
+        if ok:
+            # 二进制能跑还不够：确认当前环境的 zoneinfo 齐备（构建机绝对路径不代表失效）
+            ok, why = probe_relocatable(env)
         if not ok:
             if env.source is PgSource.PROJECT:
                 logger.warning(f"便携 PostgreSQL 在本机跑不起来（{why}），重新获取 ...")
@@ -215,17 +278,27 @@ def _start(*, autostart: bool = True, init_if_missing: bool = True) -> dict[str,
         _db_started_by_serve = True
 
     running = is_running(env)
+    # pgvector 的版本钉变了（升级）：趁实例停着就地重新编译；在跑则不替换运行中的库文件
+    outdated = pgvector_outdated(env)
+    if outdated is not None and running:
+        raise BootstrapError(
+            f"pgvector 需要升级（已装 {outdated or '未装'}，当前要求 {PGVECTOR.version}）："
+            "先执行 `aris db stop`，再次启动时会自动重新编译"
+        )
     if not running:
         if not autostart:
             raise BootstrapError("数据库未运行，且已禁用自启：先执行 `aris db start`")
+        if outdated is not None:
+            upgrade_pgvector(env)
         env = choose_port(env)  # ③ 端口被占则换端口
         logger.info(f"数据库未运行，正在自启便携实例（端口 {env.port}）...")
         start(env)
         _db_started_by_serve = True
 
     env = align_user(env)  # ④ 角色名在线复核（写 pgdata/aris-role）
-    ensure_database(env)  # 幂等：建库 + 建 vector 扩展
+    ensure_database(env)  # 幂等：建库 + 建 vector 扩展 + 库内扩展版本跟上已装版本
     applied = _migrate_run()
+    gate.mark_ready()
     return {
         "created": not installed,
         "running_before": running,
@@ -246,59 +319,99 @@ def _stop(*, only_self_started: bool = True) -> bool:
     return stopped
 
 
-def _embed_preload() -> dict[str, Any]:
-    """总线服务：后台预热 embedding（立即返回，不阻塞启动流程）。
+def _startup_state() -> dict:
+    """总线服务：lazy 启动状态（enabled / state / reason）。"""
+    return dict(gate.as_dict())
 
-    懒加载会让首个检索/工具调用等约 20s，容易顶穿调用方 timeout；本地模型
-    反正迟早要常驻，故由 serve 在启动阶段就放到后台线程去加载。预热失败不致命
-    （真正调用时会重试加载并抛出可读错误）。
+
+def _ready() -> bool:
+    """总线服务：store.ready —— 2 秒内探活，只回 bool，不抛异常。"""
+    if gate.state != StartupState.READY:
+        return False
+    from .pool import ready
+
+    return ready()
+
+
+def _likely_running() -> bool:
+    """总线服务：零成本粗判实例是否在跑（只探 socket，不建连接池）。
+
+    页面在库没起来时要快速降级，不能等 5 秒的连接池超时；
+    权威探活仍是 store.ready。
     """
-    if _embed_state["status"] in ("warming", "ready"):
-        return dict(_embed_state)
-    provider = get_provider()
-    warmup = getattr(provider, "warmup", None)
-    if warmup is None:  # 未来云端 provider 无需预热
-        _embed_state.update(status="skipped", detail=f"{provider.name} 无需预热")
-        return dict(_embed_state)
-    _embed_state.update(status="warming", detail=f"{provider.name} 预热中")
+    if gate.state != StartupState.READY:
+        return False
+    from .precheck import likely_running
 
-    def _work() -> None:
-        try:
-            warmup()
-        except Exception as exc:  # 预热失败只记日志，不阻断 serve  # noqa: BLE001
-            logger.warning(f"embedding 预热失败：{exc}")
-            _embed_state.update(status="failed", detail=str(exc))
-        else:
-            logger.success(f"embedding 预热就绪：{provider.name}（{provider.dimension} 维）")
-            _embed_state.update(
-                status="ready", detail=f"{provider.name}（{provider.dimension} 维）"
-            )
+    return likely_running()
 
-    Thread(target=_work, name="aris-embed-preload", daemon=True).start()
+
+def _pool_close() -> bool:
+    """总线服务：关连接池（备份前「关池 → 停库」用；下次借出会自动重建）。"""
+    from .pool import close_pool
+
+    close_pool()
+    return True
+
+
+def _embed_preload() -> dict[str, Any]:
+    """总线服务：后台预热 embedding（委托 inference；S5b 起它是真实现方）。"""
+
+    if not bus_inference_embed_preload.bound:
+        _embed_state.update(status="skipped", detail="inference 模块未启用")
+        return dict(_embed_state)
+    state = bus_inference_embed_preload() or {}
+    _embed_state.update(
+        status=str(state.get("status", "idle")),
+        detail=str(state.get("detail", "")),
+    )
     return dict(_embed_state)
 
 
 def _embed_status() -> dict[str, Any]:
-    """总线服务：embedding 预热状态（不触发加载）。"""
+    """总线服务：embedding 预热状态（不触发加载）。
+
+    inference 启用时读它的事实（真状态机在那里），否则退回本地状态。
+    """
+
+    if bus_inference_embed_status.bound:
+        return dict(bus_inference_embed_status() or _embed_state)
     return dict(_embed_state)
 
 
-provide("store.health", _health)
-provide("store.embed", _embed)
-provide("store.embed_dimension", _embed_dimension)
-provide("store.connect", _connect)
-provide("store.migrate.run", _migrate_run)
-provide("store.migrate.pending", _migrate_pending)
-provide("store.vector.search", _vector_search)
-provide("store.vector.upsert", _vector_upsert)
-provide("store.vector.ensure_index", _vector_ensure_index)
-provide("store.vector.dimension", _vector_dimension)
-provide("store.vector.count", _vector_count)
-provide("store.start", _start)
-provide("store.db_status", _db_status)
-provide("store.stop", _stop)
-provide("store.embed_preload", _embed_preload)
-provide("store.embed_status", _embed_status)
+def register() -> None:
+    """注册 store 的总线服务（由组装根按模块开关显式调用）。
+
+    可关模块的 `__init__.py` 只做定义 / re-export，不在此处 `provide()`：
+    否则「关掉 store 只 import 一下」也会把服务注册进去（AGENTS §6）。
+    """
+    bus_store_health.bind(_health)
+    bus_store_embed_run.bind(_embed)
+    bus_store_embed_dimension.bind(_embed_dimension)
+    bus_store_connect.bind(_connect)
+    bus_store_migrate_run.bind(_migrate_run)
+    bus_store_migrate_pending.bind(_migrate_pending)
+    bus_store_vector_search.bind(_vector_search)
+    bus_store_vector_upsert.bind(_vector_upsert)
+    bus_store_vector_ensure_index.bind(_vector_ensure_index)
+    bus_store_vector_dimension.bind(_vector_dimension)
+    bus_store_vector_count.bind(_vector_count)
+    bus_store_start.bind(_start)
+    bus_store_startup_state.bind(_startup_state)
+    from .pg_diagnose import install_portable as _install_portable
+    from .pg_diagnose import pg_diagnose as _pg_diagnose
+
+    bus_store_pg_diagnose.bind(_pg_diagnose)
+    bus_store_install_portable.bind(_install_portable)
+    bus_store_ensure_started.bind(gate.trigger)
+    bus_store_db_status.bind(_db_status)
+    bus_store_stop.bind(_stop)
+    bus_store_ready.bind(_ready)
+    bus_store_likely_running.bind(_likely_running)
+    bus_store_pool_close.bind(_pool_close)
+    bus_store_embed_preload.bind(_embed_preload)
+    bus_store_embed_status.bind(_embed_status)
+
 
 __all__ = [
     "BootstrapError",
@@ -315,6 +428,7 @@ __all__ = [
     "get_store_config",
     "is_running",
     "probe_runnable",
+    "register",
     "start",
     "stop",
 ]

@@ -1,13 +1,14 @@
-"""外部组件清单：运行期要下载 / 安装到 ``data/`` 的第三方产物，一处给出版本与校验值。
+"""外部组件清单：运行期要下载 / 安装到 ``<data>/`` 的第三方产物，一处给出版本与校验值。
 
 定位（2026-11-06 定，见 `docs/process/v1.0.0-plan.md` §3.8）：
 
 - **代码事实，不是配置**：不进设置页、不随配置档；升级 = 改这里 + 发版。
-- **只收运行期真的要获取的东西**：便携 PostgreSQL、pgvector、micromamba、embedding 模型。
+- **只收运行期真的要获取的东西**：便携 PostgreSQL、pgvector、micromamba。
+  embedding 等本地模型由 `inference` 的模型目录管理（`aris inference models`），不在这里。
   uv 是打包时的构建工具（deb 里随包分发），运行期一次都不用，故**不收**——它归 S13 打包脚本。
 - **缺校验即失败**：可下载条目的 ``sha256`` 缺失或对不上时抛 :class:`ComponentsError`，
   不允许「跳过校验继续装」。
-- **用户只能换下载地址**：镜像覆盖读 ``data/config/store.toml`` 的 ``[mirror]``，
+- **用户只能换下载地址**：镜像覆盖读 ``<data>/config/store.toml`` 的 ``[mirror]``，
   只替换 URL，``sha256`` 永远取本模块；镜像必须是字节一致的副本。
 
 本模块**不 import 业务模块**（``infra`` 的边界），因此不自己读配置：镜像表由调用方传入。
@@ -73,30 +74,52 @@ class CondaPackage:
     channel: str
 
 
-@dataclass(frozen=True, slots=True)
-class Model:
-    """Hugging Face 模型：用 commit 锁死，不跟 ``main`` 或 tag。"""
-
-    id: str
-    repo: str
-    revision: str
-    dimension: int
-    license: str
-
-
-type Component = Archive | CondaPackage | Model
+type Component = Archive | CondaPackage
 
 
 # ---------------------------------------------------------------------------
 # 清单本体
 #
-# PostgreSQL / pgvector 版本绑死：pgvector 0.8.6 要求 libpq >= 18.6，
-# 而 PG 17 最高只能配 0.8.1。S5 会把这一对升到 18.6 / 0.8.6 并重建 data/pgdata，
-# 在那之前保持 17 / 0.8.1（与现有开发库一致，避免无谓重建）。
+# **PostgreSQL 19 + pgvector 1.0.0**。
+#
+# 为什么是这两个数字：
+#
+# - PostgreSQL 19 是上游当前最新的大版本（conda-forge 同步到 19.0，支持期到 2031-11）。
+# - conda-forge 上 pgvector 最高只到 0.8.6，而 0.8.6 的 libpq 约束是
+#   `>=18.6,<19.0a0`——**明确排除 PG 19**。想在 19 上用 pgvector，只能自己编译；
+#   既然要自编译，就用上游正式版（上游在 0.8.7 之后直接发了 1.0.0，两个都没被打包）。
+#
+# 当前状态（重要）：
+#
+# - pgvector **不进 conda 依赖**：`bootstrap.ensure_pg_env()` 只用 conda 装 PG + 服务端头文件，
+#   再由 `install_pgvector_from_source()` 源码编译进同一个 `<data>/pg`。
+# - 全新环境的首次引导因此多两个前提：机器上有 git / make / gcc，且能联网取源码；
+#   已装且版本一致就整体跳过，已有环境不受影响。
+# - 这里改了版本号，已有环境会自动跟上：实例停着时下次启动就地重新编译，起库后把库里的
+#   扩展版本也升到新版本（`ALTER EXTENSION vector UPDATE`）；实例在跑则拒绝启动并提示先停库。
+# - 源码编译是开发期的过渡路径，给普通用户的分发方式见下方 PGVECTOR 处与 S13 §4.1。
+#
+# 编译踩过的两个坑写在 `install_pgvector_from_source()` 的 docstring 里，不在这里重复。
 # ---------------------------------------------------------------------------
 
-POSTGRESQL = CondaPackage(id="postgresql", version="17", channel="conda-forge")
-PGVECTOR = CondaPackage(id="pgvector", version="0.8.1", channel="conda-forge")
+POSTGRESQL = CondaPackage(id="postgresql", version="19", channel="conda-forge")
+# 服务端头文件（编译扩展必需）。conda 的 postgresql 包从 19 起拆分了，
+# 头文件搬到 postgresql-devel；不加这个，`make` 会报 `postgres.h: No such file`。
+PG_DEVEL = CondaPackage(id="postgresql-devel", version="19", channel="conda-forge")
+# pgvector 不进 conda 依赖，由 bootstrap.install_pgvector_from_source() 源码编译。
+# 分发决策见 `docs/process/v1/S13-packaging.md` §4.1（2026-12-08 定）：
+# **优先等 conda-forge 发布对应版本（改回纯 CondaPackage），到 S13 开工时还没有**
+# **就由我们自己构建各平台产物、作为 Archive 组件分发**（与 micromamba 同一套 sha256 校验）。
+# 现在这套源码编译是开发期的过渡路径，**不是给普通用户的方案**——用户机器不该要 gcc。
+#
+# 宗旨（开发者 2026-12-08）：**运行时不改代码**。用户拿到包就能跑，
+# 不该出现「你自己改个版本号 / 自己编译一下」这种要求。
+#
+# 1.0.0 的行为变化：HNSW 默认开启 iterative index scan（`strict_order`）——带过滤条件的
+# 近邻查询会补满 `LIMIT` 条，不再因为候选被过滤掉而返回不足。我们的检索都是
+# `ORDER BY distance LIMIT k`、不带距离过滤，上游升级说明点名的「距离过滤 + iterative scan」
+# 性能回退场景不涉及。
+PGVECTOR = CondaPackage(id="pgvector", version="1.0.0", channel="conda-forge")
 
 _MICROMAMBA_VERSION = "2.9.0-0"
 _MICROMAMBA_BASE = (
@@ -114,15 +137,7 @@ MICROMAMBA = Archive(
     },
 )
 
-BEKKO_A25M = Model(
-    id="bekko-a25m",
-    repo="hotchpotch/bekko-embedding-v1-a25m",
-    revision="44f0b8af0f487acd0ccf1a7cb7ae7a29a6dfc09c",
-    dimension=384,
-    license="MIT",
-)
-
-COMPONENTS: tuple[Component, ...] = (MICROMAMBA, POSTGRESQL, PGVECTOR, BEKKO_A25M)
+COMPONENTS: tuple[Component, ...] = (MICROMAMBA, POSTGRESQL, PG_DEVEL, PGVECTOR)
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +179,7 @@ def resolve_url(
 ) -> str:
     """取下载地址：先查镜像覆盖，再回落到官方地址。
 
-    镜像键（``data/config/store.toml`` 的 ``[mirror]``）：
+    镜像键（``<data>/config/store.toml`` 的 ``[mirror]``）：
     - ``"<id>"``：**镜像目录**，按当前平台自动拼上官方文件名
       （``micromamba = "https://mirror.example/releases/2.9.0-0"`` →
       ``.../2.9.0-0/micromamba-linux-64``）；
@@ -202,35 +217,25 @@ def as_dict(component: Component) -> dict[str, object]:
             "urls": {p: component.url(p) for p in component.files},
             "sha256": dict(component.sha256),
         }
-    if isinstance(component, CondaPackage):
-        return {
-            "id": component.id,
-            "kind": "conda",
-            "version": component.version,
-            "channel": component.channel,
-        }
     return {
         "id": component.id,
-        "kind": "model",
-        "repo": component.repo,
-        "revision": component.revision,
-        "dimension": component.dimension,
-        "license": component.license,
+        "kind": "conda",
+        "version": component.version,
+        "channel": component.channel,
     }
 
 
 __all__ = [
-    "BEKKO_A25M",
     "COMPONENTS",
     "MICROMAMBA",
     "PGVECTOR",
+    "PG_DEVEL",
     "POSTGRESQL",
     "SUPPORTED_PLATFORMS",
     "Archive",
     "Component",
     "ComponentsError",
     "CondaPackage",
-    "Model",
     "Platform",
     "all_components",
     "as_dict",

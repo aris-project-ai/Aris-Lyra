@@ -4,11 +4,11 @@
 
 1. 环境变量 ``ARIS_PG_BIN``（显式覆盖，指向外部安装的 bin 目录）
 2. PATH 中的 ``pg_config``（系统已装则直接用）
-3. 项目内 ``data/pg/bin/postgres``（bootstrap 自动装的便携实例）
+3. 项目内 ``<data>/pg/bin/postgres``（bootstrap 自动装的便携实例）
 4. 全无 → 视为未安装，提示先跑 ``aris db init``
 
 ``ARIS_PG_SOURCE=auto|project|system`` 可收窄这条链（默认 ``auto``）：``project`` 跳过
-系统 ``pg_config``，``system`` 跳过 ``data/pg``；``ARIS_PG_BIN`` 始终最高优先。
+系统 ``pg_config``，``system`` 跳过 ``<data>/pg``；``ARIS_PG_BIN`` 始终最高优先。
 
 可覆盖的环境变量：``ARIS_PG_BIN`` / ``ARIS_PG_SOURCE`` / ``ARIS_PG_PORT`` /
 ``ARIS_PG_USER`` / ``ARIS_PG_DB`` / ``ARIS_PG_DSN``（整条 DSN 直用，优先级最高）。
@@ -44,7 +44,7 @@ PGDATA_NAME = "pgdata"  # 数据目录：<data_dir>/pgdata
 ROLE_MARKER_NAME = "aris-role"  # <pgdata>/aris-role：本集群实际角色名（提示，启动时复核）
 SOCKET_PREFIX = ".s.PGSQL."  # unix socket 文件名前缀，后接端口号
 
-# 探针来源开关：auto（默认）> project（只用 data/pg）> system（只用 PATH 中的 pg_config）
+# 探针来源开关：auto（默认）> project（只用 <data>/pg）> system（只用 PATH 中的 pg_config）
 SOURCE_ENV = "ARIS_PG_SOURCE"
 DEFAULT_SOURCE = "auto"
 SOURCE_MODES = {"auto", "project", "system"}
@@ -55,7 +55,7 @@ class PgSource(StrEnum):
 
     ENV = "env"  # ARIS_PG_BIN 指定
     SYSTEM = "system"  # PATH 中的 pg_config（系统安装）
-    PROJECT = "project"  # data/pg（本项目 bootstrap 安装）
+    PROJECT = "project"  # <data>/pg（本项目 bootstrap 安装）
     MISSING = "missing"  # 未找到任何可用实例
 
 
@@ -141,12 +141,28 @@ def _pg_config_bindir(pg_config: str) -> Path | None:
 
 
 def _source_mode() -> str:
-    """读 ``ARIS_PG_SOURCE``，非法值按 ``auto`` 兜底并记 warning（可选项，不拦启动）。"""
-    raw = os.environ.get(SOURCE_ENV, DEFAULT_SOURCE).strip().lower()
+    """读来源开关：``ARIS_PG_SOURCE`` > ``store.toml [pg].source`` > ``auto``。"""
+    raw = os.environ.get(SOURCE_ENV, "").strip().lower()
+    if not raw:
+        try:
+            import tomllib
+
+            from ..infra.toml import config_path
+
+            path = config_path("store.toml")
+            if path is not None and path.is_file():
+                with path.open("rb") as f:
+                    table = tomllib.load(f).get("pg")
+                if isinstance(table, dict):
+                    raw = str(table.get("source") or "").strip().lower()
+        except (OSError, tomllib.TOMLDecodeError, ImportError) as exc:
+            logger.warning(f"store.toml [pg].source 读取失败，按 auto 处理：{exc}")
+    if not raw:
+        return DEFAULT_SOURCE
     if raw in SOURCE_MODES:
         return raw
     modes = "/".join(sorted(SOURCE_MODES))
-    logger.warning(f"{SOURCE_ENV}={raw!r} 非法（可选 {modes}），按 auto 处理")
+    logger.warning(f"PG 来源开关 {raw!r} 非法（可选 {modes}），按 auto 处理")
     return DEFAULT_SOURCE
 
 
@@ -154,7 +170,7 @@ def _probe_bin(prefix: Path) -> tuple[Path | None, PgSource]:
     """按探针链找可执行文件目录，返回 (bin_dir, 来源)。
 
     ``ARIS_PG_SOURCE`` 限制可用来源：``project`` 跳过系统 ``pg_config``（系统 PG 未必
-    装了 pgvector，CI 用它强制走便携实例），``system`` 跳过 ``data/pg``；缺省 ``auto``
+    装了 pgvector，CI 用它强制走便携实例），``system`` 跳过 ``<data>/pg``；缺省 ``auto``
     保持 ENV > 系统 > 便携。``ARIS_PG_BIN`` 始终最先命中。
     """
     env_bin = os.environ.get("ARIS_PG_BIN")

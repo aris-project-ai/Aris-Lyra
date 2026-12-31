@@ -1,0 +1,96 @@
+"""`aris store info|embed`：只依赖总线契约取向量，不碰已退役的本地 provider。"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import sys
+
+import pytest
+
+from aris.cli.commands.store import _cmd_store
+from aris.infra.modules import module_enabled
+from aris.service.inference.embed import identity as bus_inference_embed_identity
+from aris.service.store.embed import run as bus_store_embed_run
+from aris.service.store.embed import status as bus_store_embed_status
+
+
+def _ns(**kwargs) -> argparse.Namespace:
+    return argparse.Namespace(**kwargs)
+
+
+@pytest.fixture
+def fake_embedding():
+    """用假服务顶替真实 embedding：验证命令只认总线契约，不依赖本机装没装模型。"""
+    calls: list[list[str]] = []
+
+    def _embed(texts: list[str]) -> list[list[float]]:
+        calls.append(list(texts))
+        return [[0.1, -0.2, 0.3] for _ in texts]
+
+    with (
+        bus_inference_embed_identity.override(lambda: {"model": "fake-model", "dimension": 3}),
+        bus_store_embed_status.override(lambda: {"status": "idle", "detail": "未预热"}),
+        bus_store_embed_run.override(_embed),
+    ):
+        yield calls
+
+
+def test_store_info_reports_model_and_self_check(fake_embedding, capsys) -> None:
+    assert _cmd_store(_ns(store_command="info", text=[])) == 0
+    out = capsys.readouterr().out
+    assert "model: fake-model | dimension: 3 | 状态: 未预热" in out
+    assert "自检: 通过（返回 3 维向量）" in out
+    assert len(fake_embedding) == 1, "info 只做一次自检编码"
+
+
+def test_store_info_without_inference_is_a_readable_error(capsys) -> None:
+    """identity 为空：要给一句人话，不能是 traceback。"""
+    with bus_inference_embed_identity.override(lambda: {}):
+        assert _cmd_store(_ns(store_command="info", text=[])) == 1
+    assert "inference 模块已关闭" in capsys.readouterr().out
+
+
+def test_store_embed_prints_one_row_per_text(fake_embedding, capsys) -> None:
+    assert _cmd_store(_ns(store_command="embed", text=["你好", "world"])) == 0
+    out = capsys.readouterr().out
+    assert "3 维 | +0.1000, -0.2000, +0.3000 ... | 你好" in out
+    assert "| world" in out
+    assert fake_embedding == [["你好", "world"]]
+
+
+def test_store_embed_without_text_fails(fake_embedding, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    assert _cmd_store(_ns(store_command="embed", text=[])) == 1
+    assert "没有可编码的文本" in capsys.readouterr().out
+    assert fake_embedding == []
+
+
+def test_store_embed_reads_lines_from_stdin(fake_embedding, monkeypatch, capsys) -> None:
+    """管道喂入：逐行编码，空行跳过。"""
+    monkeypatch.setattr(sys, "stdin", io.StringIO("第一行\n\n  \nsecond\n"))
+    assert _cmd_store(_ns(store_command="embed", text=[])) == 0
+    out = capsys.readouterr().out
+    assert fake_embedding == [["第一行", "second"]]
+    assert out.count("3 维 |") == 2
+
+
+def test_store_embed_reports_backend_error(fake_embedding, capsys) -> None:
+    def _broken(texts: list[str]) -> list[list[float]]:
+        raise RuntimeError("没有可用的 embedding 模型：先跑 `aris inference models add`")
+
+    with bus_store_embed_run.override(_broken):
+        assert _cmd_store(_ns(store_command="embed", text=["x"])) == 1
+    assert "没有可用的 embedding 模型" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(
+    not module_enabled("store") or not module_enabled("inference"),
+    reason="store / inference 模块已关闭",
+)
+def test_store_info_runs_against_real_services(capsys) -> None:
+    """不替身、不装模型也要能跑完。"""
+    _cmd_store(_ns(store_command="info", text=[]))
+    out = capsys.readouterr().out
+    assert "model:" in out
+    assert "Traceback" not in out

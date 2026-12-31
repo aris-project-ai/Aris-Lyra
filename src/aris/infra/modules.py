@@ -1,8 +1,8 @@
-"""模块开关（data/config/modules.toml）：7 个业务模块的启停与依赖解析。
+"""模块开关（data/config/modules.toml）：业务模块的启停与依赖解析。
 
 规则（v0.4.4 W3；决策 D7 / D8）：
-- 关闭模块 = `serve.assemble()` **不 import** 它（模块服务在 import 时自注册，必须
-  先读配置再决定 import）；
+- 关闭模块 = `serve.assemble()` **不 import** 它（服务绑定收在模块 `register()`，必须
+  先读配置再决定是否调用）；
 - 用户主动关闭的模块被依赖时：记 error 日志、跳过依赖方、**不退出程序**；
 - `enable / disable` 只写 modules.toml 的布尔值，不碰运行中的进程，下一次启动生效；
 - 仍为 required 的只有「启用 store 时的 store.db」。
@@ -33,7 +33,6 @@ class ModuleSpec:
     label: str
     import_path: str | None = None  # 组装根 import 的包路径；None = 暂无代码
     depends_on: tuple[str, ...] = ()
-    services: tuple[str, ...] = ()  # 服务名前缀（探针/文档用）
     steps: tuple[str, ...] = ()  # serve 步骤名
 
 
@@ -43,51 +42,64 @@ MODULES: tuple[ModuleSpec, ...] = (
         "store",
         "存储（便携 PG + embedding）",
         "aris.store",
-        services=("store.",),
         steps=("store.db", "store.embed"),
+    ),
+    ModuleSpec(
+        "backup",
+        "备份与恢复（tar.zst + manifest）",
+        "aris.backup",
+        steps=(),
     ),
     ModuleSpec(
         "knowledge",
         "知识库（RAG 摄入 / 检索）",
         "aris.knowledge",
         depends_on=("store",),
-        services=("knowledge.",),
         steps=("knowledge",),
     ),
     ModuleSpec(
-        "mcp",
-        "通用 MCP 客户端",
-        "aris.mcp",
-        services=("mcp.",),
-        steps=("mcp",),
+        "memory",
+        "记忆（AMS：事件 / 摘要 / 两周记 / 人物）",
+        "aris.memory",
+        depends_on=("store",),
+        steps=("memory",),
     ),
     ModuleSpec(
         "behavior",
         "行为（工具 / 技能 / agent loop）",
         "aris.behavior",
-        services=("tools.", "loop.", "skills."),
         steps=("behavior",),
+    ),
+    ModuleSpec(
+        "platforms",
+        "消息平台（Matrix）",
+        "aris.platforms",
+        depends_on=("behavior",),
+        steps=("platforms",),
     ),
     ModuleSpec(
         "webui",
         "管理后台",
         "aris.webui",
         depends_on=("store", "knowledge"),
-        services=("webui.",),
         steps=("webui",),
     ),
     ModuleSpec(
         "character",
         "角色载体",
         "aris.character",
-        services=("character.",),
         steps=("character",),
+    ),
+    ModuleSpec(
+        "inference",
+        "本地推理（本地模型 / 后端 / 运行时）",
+        "aris.inference",
+        steps=("inference",),
     ),
     ModuleSpec(
         "voice",
         "语音（STT / TTS，占位）",
         "aris.voice",
-        services=("voice.",),
     ),
 )
 
@@ -99,11 +111,14 @@ class ModulesConfig:
     """modules.toml 的 `[modules]` 表（缺键 = true）。"""
 
     store: bool = True
+    backup: bool = True
     knowledge: bool = True
-    mcp: bool = True
+    memory: bool = True
     behavior: bool = True
+    platforms: bool = True
     webui: bool = True
     character: bool = True
+    inference: bool = True
     voice: bool = True
 
 

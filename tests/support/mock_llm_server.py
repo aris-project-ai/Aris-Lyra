@@ -92,6 +92,8 @@ class Scenario:
     thinking: list[str] = field(default_factory=list)  # 思考链分片
     tool_calls: list[dict] = field(default_factory=list)  # 工具调用增量（含 finish_reason 用它）
     finish_reason: str = "stop"
+    # 流末尾的 usage chunk（第一手 token 实测）；None = 不发（模拟不支持的提供方）
+    usage: dict | None = None
 
 
 # ---------------------------------------------------------------- HTTP 处理器
@@ -123,6 +125,7 @@ class _Handler(BaseHTTPRequestHandler):
 
         scenario = mock.scenario_for(pid, model)
         mock.count_request(pid, model)
+        mock.record_body(pid, model, body)
 
         with mock.lock:
             status = int(scenario.errors.pop(0)) if scenario.errors else None
@@ -193,6 +196,9 @@ class _Handler(BaseHTTPRequestHandler):
                     self._write_sse(json.dumps(_delta(content=frag)))
                     self._maybe_pause(scenario.chunk_delay)
             self._write_sse(json.dumps(_delta(finish_reason=scenario.finish_reason)))
+            if scenario.usage:
+                # OpenAI 兼容:usage chunk 的 choices 为空,位于 finish 之后
+                self._write_sse(json.dumps({"choices": [], "usage": scenario.usage}))
             self._write_sse("[DONE]")
         finally:
             with contextlib.suppress(OSError):
@@ -223,6 +229,7 @@ class MockLLMServer:
         self.scenarios: dict[tuple[str, str], Scenario] = {}
         self.scripts: dict[tuple[str, str], list[Scenario]] = {}
         self.counts: dict[tuple[str, str], int] = {}
+        self.bodies: list[tuple[str, str, dict]] = []  # (pid, model, 请求体) 按到达顺序
         self.models: dict[str, list[str]] = {}
         self.port = self._httpd.server_address[1]
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
@@ -283,6 +290,21 @@ class MockLLMServer:
         with self.lock:
             return self.counts.get((pid, model), 0)
 
+    def record_body(self, pid: str, model: str, body: dict) -> None:
+        with self.lock:
+            self.bodies.append((pid, model, body))
+
+    def last_body(self, pid: str | None = None, model: str | None = None) -> dict:
+        """最近一次匹配请求体（None = 不按该维度过滤）；没请求过返回空 dict。"""
+        with self.lock:
+            for body_pid, body_model, body in reversed(self.bodies):
+                if pid is not None and body_pid != pid:
+                    continue
+                if model is not None and body_model != model:
+                    continue
+                return body
+        return {}
+
     def total_requests(self) -> int:
         with self.lock:
             return sum(self.counts.values())
@@ -292,7 +314,7 @@ class MockLLMServer:
 
 
 def main() -> None:
-    """独立运行 mock 提供方，供 `aris llm test` / `aris chat` / `llm fetch` 真机验证。
+    """独立运行 mock 提供方，供 `aris llm test` / `aris tui` / `llm fetch` 真机验证。
 
     默认启动一个正常流式回复的提供方（pid=mock，模型 mock-model，端口 8765），
     可用参数覆盖为错误序列 / 首字延迟 / 慢流等场景。Ctrl+C 停止。

@@ -5,3 +5,7 @@ file_rotation = "10 MB"
 
 # 日志保留期（超过即清理，loguru 时间格式）
 retention = "30 days"
+
+# 是否把对话正文写进日志（[chat] 频道）。
+# 关掉后 [chat] 行整条丢弃，运维日志一条不少；`aris logs export` 默认也会剔除这些行。
+log_chat_content = true

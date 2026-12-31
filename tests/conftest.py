@@ -35,8 +35,96 @@ from aris.serve import assemble as _assemble  # noqa: E402
 # 测试也是宿主——create_app() 不再自己 import 各模块，建应用前得先注册好服务。
 _assemble()
 
+# 会话启动时记录原始数据目录（后续用例可能改 ARIS_DATA_DIR / paths.data_root）
+from aris.infra import paths as _paths  # noqa: E402
+
+_ORIG_ROOT = _paths.data_root()
+
+# 语言固定为 zh-CN：CI / 终端环境的 LANG 可能把 t() 切成 en，让断言中文输出的用例随机失败。
+# 需要别的语言的用例自己 set_locale。
+from aris.i18n import set_locale as _set_locale  # noqa: E402
 from support.mock_http import MockHTTP  # noqa: E402
 from support.mock_llm_server import MockLLMServer  # noqa: E402
+
+_set_locale("zh-CN")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _require_external_services() -> None:
+    """集成 job 的保险：声明需要 PG / embedding 时，缺服务必须失败而不是 skip。"""
+    from support.marks import require_services
+
+    require_services()
+
+
+@pytest.fixture(autouse=True)
+def _skip_unprovisioned_embedding(request: pytest.FixtureRequest) -> None:
+    """带 embedding 标记的用例：运行时或模型没装就跳过；装了却坏不跳，让用例自己失败。
+
+    放在 setup 而不是收集期：判断只在真要跑这类用例时才做，`--collect-only`（IDE 的
+    测试发现）与 `-m` / `-k` 筛掉的用例都不触发。
+    """
+    if request.node.get_closest_marker("embedding") is None:
+        return
+
+    from support.embedding import embedding_skip_reason
+
+    reason = embedding_skip_reason()
+    if reason is not None:
+        pytest.skip(reason)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_temp_data_dir_from_real_db(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """用例把数据目录打到临时目录时，不得静默连到默认端口上的真实库。
+
+    `detect()` 在临时目录探不到便携实例，原会回落到 DEFAULT_PORT 55432——
+    正好是开发机真实库。这里在 detect 层显式钉端口：声明 `pg` marker 的用例
+    钉到真实运行端口（直连与连接池一致），其余用例钉到无监听的隔离端口。
+    """
+    import os
+    from pathlib import Path
+
+    from aris.store import db as store_db
+    from aris.store import pool as store_pool
+    from aris.store.pgenv import DEFAULT_PORT, detect
+
+    real_root = Path(os.environ.get("ARIS_DATA_DIR") or _ORIG_ROOT).resolve()
+    real_port = detect(real_root).port
+    is_pg = request.node.get_closest_marker("pg") is not None
+    guard_port = DEFAULT_PORT + 1 if real_port == DEFAULT_PORT else DEFAULT_PORT
+    if not is_pg:
+        from dataclasses import replace
+
+        from aris.store.conf import get_store_config
+
+        # 非集成用例不保证 PG 在跑；短超时避免每次借连接白等生产值 5 秒
+        monkeypatch.setattr(
+            store_pool,
+            "get_store_config",
+            lambda: replace(get_store_config(), pool_timeout=0.2),
+        )
+
+    def guarded_detect(data_dir: Path | str | None = None):
+        root = (
+            Path(data_dir)
+            if data_dir is not None
+            else Path(os.environ.get("ARIS_DATA_DIR") or "").resolve()
+            if os.environ.get("ARIS_DATA_DIR")
+            else Path(_ORIG_ROOT)
+        ).resolve()
+        if (
+            root != real_root
+            and not os.environ.get("ARIS_PG_DSN")
+            and "ARIS_PG_PORT" not in os.environ
+        ):
+            monkeypatch.setenv("ARIS_PG_PORT", str(real_port if is_pg else guard_port))
+        return detect(data_dir)
+
+    monkeypatch.setattr(store_pool, "detect", guarded_detect)
+    monkeypatch.setattr(store_db, "detect", guarded_detect)
 
 
 @pytest.fixture

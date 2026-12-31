@@ -24,6 +24,7 @@ from aris.core.llm.fetch import (
     update_missing,
     write_providers,
 )
+from aris.core.llm.message import ApiFormat
 
 _TODAY = dt.date(2026, 10, 30)
 
@@ -34,10 +35,10 @@ def _model(mid: str) -> LLMModel:
 
 def _provider(*model_ids: str) -> LLMProvider:
     return LLMProvider(
+        api_format=ApiFormat.CHAT,
         id="oc",
         name="OC",
         base_url="https://example.test/v1",
-        api_key_env="OC_API_KEY",
         models=[_model(m) for m in model_ids],
     )
 
@@ -45,7 +46,7 @@ def _provider(*model_ids: str) -> LLMProvider:
 def _cfg(provider: LLMProvider) -> ProviderConfig:
     return ProviderConfig(
         providers=[provider],
-        order=[provider.id],
+        provider_order=[provider.id],
         default_model=provider.models[0].id if provider.models else None,
     )
 
@@ -104,7 +105,7 @@ def test_apply_sync_removes_missing_and_records(tmp_path: Path) -> None:
     providers_path = tmp_path / "providers.toml"
     missing_path = tmp_path / "llm-list-missing.json"
 
-    plan = plan_sync(provider, ["b", "c"], {})
+    plan = plan_sync(provider, ["b", "c"])
     recorded = apply_sync(
         plan,
         ["c"],
@@ -124,7 +125,7 @@ def test_apply_sync_keep_excludes_from_missing(tmp_path: Path) -> None:
     """keep 的模型既不从配置移除，也不进缺失记录。"""
     provider = _provider("a", "b")
     cfg = _cfg(provider)
-    plan = plan_sync(provider, ["b"], {})
+    plan = plan_sync(provider, ["b"])
 
     recorded = apply_sync(
         plan,
@@ -140,25 +141,15 @@ def test_apply_sync_keep_excludes_from_missing(tmp_path: Path) -> None:
     assert recorded == []
 
 
-def test_plan_sync_enriches_candidates() -> None:
-    """新增候选带 models.dev 元数据；无元数据时 id 兜底。"""
-    modelsdev = {
-        "oc": {
-            "models": {
-                "c": {
-                    "name": "Model C",
-                    "limit": {"context": 128000},
-                    "tool_call": True,
-                }
-            }
-        }
-    }
-    plan = plan_sync(_provider("a"), ["a", "c", "d"], modelsdev)
+def test_plan_sync_candidates_default_metadata_to_id() -> None:
+    """新增候选只带端点给的 id；name / request_name 缺省取 id，元信息留白。"""
+    plan = plan_sync(_provider("a"), ["a", "c", "d"])
 
     by_id = {m.id: m for m in plan.candidates}
-    assert by_id["c"].name == "Model C"
-    assert by_id["c"].context_length == 128000
-    assert "tools" in by_id["c"].capabilities
+    assert by_id["c"].name == "c"
+    assert by_id["c"].request_name == "c"
+    assert by_id["c"].context_length is None
+    assert by_id["c"].capabilities == []
     assert by_id["d"].name == "d"
 
 
@@ -181,7 +172,6 @@ def test_missing_entries_are_sorted(tmp_path: Path) -> None:
 
 def test_config_to_dict_roundtrip_keeps_every_field(tmp_path: Path) -> None:
     """写回再读回，提供方 / 模型的非默认字段一个都不能丢（历史 bug 回归）。"""
-    from aris.core.llm.config import TransportKind
 
     model = LLMModel(
         id="m1",
@@ -189,32 +179,31 @@ def test_config_to_dict_roundtrip_keeps_every_field(tmp_path: Path) -> None:
         request_name="m1-remote",
         context_length=128_000,
         capabilities=["text", "tool_use"],
-        thinking_default=True,
-        fallback_models=["m2"],
+        thinking_default="high",
+        thinking_efforts=["low", "high", "max"],
+        thinking_off_supported=True,
     )
     provider = LLMProvider(
+        api_format=ApiFormat.CHAT,
         id="oc",
         name="OC",
         base_url="https://example.test/v1",
-        api_key_env="OC_API_KEY",
         timeout=45.0,
-        transport=TransportKind.HTTPX,
-        connect_timeout=5.0,
-        retry_count=3,
-        backoff_base=1.5,
-        race_fallback=False,
         models=[model],
     )
-    cfg = ProviderConfig(providers=[provider], order=[provider.id], default_model="m1")
+    cfg = ProviderConfig(providers=[provider], provider_order=[provider.id], default_model="oc/m1")
 
     data = config_to_dict(cfg)
-    assert data["providers"]["provider"][0]["connect_timeout"] == 5.0
-    assert data["providers"]["provider"][0]["retry_count"] == 3
-    assert data["providers"]["provider"][0]["backoff_base"] == 1.5
-    assert data["providers"]["provider"][0]["race_fallback"] is False
-    assert data["providers"]["provider"][0]["models"][0]["fallback_models"] == ["m2"]
+    assert data["providers"]["provider"][0]["timeout"] == 45.0
 
     target = tmp_path / "providers.toml"
     write_providers(target, cfg)
     back = load_providers(target)
     assert back.providers == [provider]
+
+
+def test_config_to_dict_omits_default_thinking() -> None:
+    """思考档位全为默认时不写 thinking 表（保持配置文件精简）。"""
+    provider = _provider("a")
+    model = config_to_dict(_cfg(provider))["providers"]["provider"][0]["models"][0]
+    assert "thinking" not in model

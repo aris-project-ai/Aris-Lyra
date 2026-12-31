@@ -1,0 +1,21 @@
+{
+  "nav.about": "关于",
+  "nav.audit": "审计",
+  "nav.backup": "备份",
+  "nav.characters": "角色",
+  "nav.chat": "Chat",
+  "nav.connections": "连接",
+  "nav.dashboard": "Dashboard",
+  "nav.history": "历史",
+  "nav.knowledge": "知识库",
+  "nav.local_models": "本地模型",
+  "nav.logs": "日志",
+  "nav.mcp": "MCP",
+  "nav.memory": "记忆",
+  "nav.message_platforms": "消息平台",
+  "nav.password": "登录密码",
+  "nav.providers": "提供商",
+  "nav.settings": "设置",
+  "nav.skills": "技能",
+  "nav.tools": "工具"
+}

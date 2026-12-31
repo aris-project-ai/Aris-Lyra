@@ -1,14 +1,10 @@
 # 知识库（Knowledge Base）
 
-> 状态：**首期已实现（契约）**；二期（PDF / 混合检索 / 多库）**尚未开工**，
-> 以 `docs/process/v1.0.0-plan.md` §4.9 为准，开工时按那节重写本文。
-> 代码入口：`src/aris/knowledge/`；事实查看：`aris knowledge ...`。
-> 本文前半部分（§3–§5）记录的是**首期定案**，实现已完成，可以照此理解现状。
+> 状态：契约
+> 代码入口：`src/aris/knowledge/`、`src/aris/store/`
+> 事实查看：`aris knowledge ...`、服务清单看 `aris services list`
 
-- 起始日期：2026-09-14
-- 开发分支：`feat/knowledge`（`store/` 部分已并入 `develop` @ `273a0cf`）
-- 阶段：**首期已实现（2026-09-18）**——A/B/C/D 全部议题与部署方式均已定案，
-  `store/` 三块地基 + `knowledge/` 首期（两表 / 分块 / 摄入 / 检索）已跑通
+- 首期（两表 / 分块 / 摄入 / 检索）已实现；二期（PDF / 混合检索 / 多库）未开工，以 `docs/process/v1.0.0-plan.md` §4.9 为准。
 
 ---
 
@@ -34,129 +30,24 @@
 
 以下来自 `docs/forAiDoc/EMBEDDING.md`，直接沿用：
 
-- **Embedding 双 provider**：热记忆本地 embedding（**当前 Bekko，将要被 Granite R2 取代；维度随模型，不定死 384**，
-  OpenVINO CPU）/ 冷记忆云端 Cloudflare BGE-M3（1024 维），**维度不同不混表**，
-  各建独立 pgvector 表
+- **本地 embedding**：`store.embed` 经总线转调 `inference` 的独立 worker（推荐 Granite R2；维度随模型，不定死 384）；不做冷侧云端分层，一个表一种维度
 - **存储**：PostgreSQL + pgvector；**向量检索由数据库执行**，与 provider 无关
 - **实现方式**：走 RAG，但**不用现有框架**（LangChain / LlamaIndex 等），自研轻量实现
 - **表结构预留宽松**，为后续 GraphRAG 留口
-- **重依赖隔离**：sentence-transformers / openvino 等放 `pyproject.toml` 的
-  dependency-group `embedding`（默认安装、代码侧懒加载；轻量环境可
-  `uv sync --no-default-groups`）
-- **模块间通讯走 `core.call` / `core.provide`**，服务命名 `module.service`
-- 密钥一律放 `.env`；文档中禁止写死密钥
+- **重依赖隔离**：推理后端 / 运行时装进 `inference` 的独立 worker venv，主进程依赖保持轻量
+- **模块间通讯走 `service/` 契约声明与 `.bind()`**，路径由模块路径 + 函数名自动派生
+- 密钥一律放 `<data>/config/secrets.toml`；文档中禁止写死密钥
 
 ---
 
-## 3. 数据库环境部署方案（2026-09-18 定案）
+## 3. 数据库环境部署方案
 
-**问题**（2026-09-14 实机探测）：`psql` / `pg_config` / `pgvector` / `postgresql`
-服务均不存在，`docker` / `podman` 也没有。而"要求用户先 `pacman -S postgresql`"
-与项目既有规范（clone 下来就能用）相冲突。
+- 便携 PostgreSQL 19.0 + pgvector 1.0.0（pgvector 走源码编译，版本钉变更后自动升级）；版本常量见 `src/aris/infra/components.py`，事实查看 `aris components list` / `aris db status`。
+- PG 由 micromamba 获取并装进 `<data>/pg/`，数据与缓存收在 `<data>/` 下，不污染用户主目录；引导与升级逻辑见 `src/aris/store/bootstrap.py`。
+- 分发方式（S13 前 pgvector 尚无 conda 二进制）见 `docs/process/v1.0.0-plan.md` §3.10.1 与 `docs/process/v1/S13-packaging.md` §4.1；发行包不得要求用户装编译器。
+- 分层与迁移：owner 模块自己的 `migrations.py` 登记迁移，备份版本常量由守卫测试对照全部 owner；CLI 为 `aris db init|start|stop|status|migrate|psql`。
 
-**定案目标**：**不依赖系统安装**，由项目脚本按需自动获取便携实例；系统已装则直接用。
-
-### 3.1 探针链（按序命中即终止）
-
-1. `ARIS_PG_BIN` 环境变量（显式覆盖，指向外部安装）
-2. PATH 中的 `pg_config` / `postgres`（系统已装则直接用）
-3. 项目内 `<data>/pg/bin/postgres`
-4. 全无 → 自动下载（见 3.2）
-
-`ARIS_PG_SOURCE=auto|project|system` 可收窄来源（默认 `auto`）：`project` 跳过系统
-`pg_config`，`system` 跳过 `<data>/pg`；`ARIS_PG_BIN` 始终最优先。系统 PostgreSQL 未必
-装了 pgvector，此时 `CREATE EXTENSION vector` 会失败——用 `project` 强制走便携实例。
-
-### 3.2 获取方式：micromamba + conda-forge（定案）
-
-实测排除 **EDB 官方 binaries tarball**：`get.enterprisedb.com/postgresql/
-postgresql-*-linux-x64-binaries.tar.gz` 现返回 **403**（改走 `getfile.jsp`
-许可跳转），无法脚本化，且本身不含 pgvector。
-
-定案改用 **conda-forge**：
-
-- `postgresql` 与 `pgvector` **同源**，版本匹配由 solver 保证（conda-forge 上
-  `pgvector` 有 linux-64 / linux-aarch64）
-- **精确钉死**（不写 `>=`：浮动在 PG 大版本钳制下会静默落到旧版本，等于假约束）。
-  目标版本是 `postgresql=18.6` + `pgvector=0.8.6`（2026-11-06 定），两者**绑死**——
-  pgvector 0.8.6 要求 `libpq >=18.6`，PG 17 最高只能配 0.8.1。
-  **S1 收编清单时先保持 `17` / `0.8.1`**（与现有 `<data>/pgdata` 一致），
-  S5 连同 `<data>/pgdata` 重建一起切到 `18.6` / `0.8.6`。
-  版本常量在 `infra/components.py`，升级 = 改那里 + 发版。
-- 由 **micromamba 单文件静态二进制**驱动，**免 root、免编译**，安装到 `<data>/pg/`
-  （`.gitignore` 已覆盖 `<data>/`，仓库零体积增长）；下载地址**按 CPU 架构选**
-  （`micromamba-linux-64` / `micromamba-linux-aarch64`），sha256 按架构分开记
-- 首次下载实测约 **40MB**（29 个包）——走单一路径，
-  不保留"系统 pacman 优先"的双路径分支
-
-**pgvector 直接取 conda-forge 预编译包，不源码编译。** 依据（已读源码确认）：
-pgvector 在 glibc Linux + GCC/Clang 上会自动启用 `USE_TARGET_CLONES`
-（`src/halfvec.h`），生成 `target_clones("default", "fma")`，**运行期按 CPU 选 FMA
-快路径**，通用编译的包同样吃到 SIMD。而本机 CPU 为 Xeon E5-2673 v3（Haswell-EP），
-**无 AVX-512**，`-march=native` 相比 `target_clones` 无额外收益。
-
-> 可选后手（当前不需要）：若日后换到支持 AVX-512 的 CPU，可用该 PG 的 `pg_config`
-> 源码编译 `make OPTFLAGS="-march=native"` 覆盖，收益量级约 10~20%。
-
-### 3.3 实现形态与职责（幂等）
-
-**实现落点在 `store/` 模块（Python），不另写 shell 脚本**
-`scripts/pg-bootstrap.sh` / `pg-ctl.sh` **取消**：探测与生命周期统一在 Python 编排
-（`subprocess` 调 `initdb` / `pg_ctl` / `psql`），避免 shell 与 Python 两套探测逻辑
-日后各自漂移。
-
-| 文件 | 职责 |
-|---|---|
-| `store/pgenv.py` | 探针链 + `PgEnv`（bin / pgdata / run / port / user / db）+ DSN 拼装 |
-| `store/bootstrap.py` | micromamba 获取（sha256 校验）→ conda 环境 → `initdb` → 启停 → 建库 → 建扩展 → `versions.txt` |
-| `store/db.py` | psycopg 连接与探活（对外总线服务 `store.health`） |
-| `store/conf.py` + `<data>/config/store.toml` | embedding 可调参数（provider / 模型 / batch / 截断维度）；外部组件镜像 `[mirror]` |
-| `store/embedding/` | embedding 抽象（Protocol）+ 本地 Bekko provider（懒加载；总线服务 `store.embed`） |
-| `store/migrate.py` | 轻量迁移：按 `(owner, version)` 记录到 `store_schema_migrations`，每条单事务，防历史改写 |
-| `store/vector.py` | pgvector 通用 helper：建 HNSW 索引 / upsert / 近邻检索 / 维度读取（标识符校验 + 算子白名单） |
-
-- CLI：`aris db init|start|stop|status|psql`（`psql` 的后续参数原样透传）
-- 服务端口默认 **55432**，避开将来系统 PG 的 5432；socket 落 `<data>/pg/run`，
-  仅监听 `127.0.0.1`
-- micromamba 的**版本 / 架构相关 URL / sha256 常量收在 `infra/components.py`**（2026-11-06 定），
-  与 PG、embedding 同一份清单；升级 = 改该文件 + 发版。用户层 `store.toml` 的 `[mirror]`
-  只能覆盖 `url`（`sha256` 永远取清单）
-- Python 侧依赖 `psycopg[binary]`（自带 libpq，不依赖系统 libpq）
-- **系统已装则不下载**（`ARIS_PG_BIN` / `pg_config` 命中）：只确保库与扩展存在；
-  系统 PG 缺 pgvector 时用 `ARIS_PG_SOURCE=project` 改走便携实例（CI 即如此）
-
-**实现状态（2026-09-18 跑通）**：
-
-- **数据库**：`aris db init|start|stop|status|psql` 全部可用；2026-09-18 首次跑通时为
-  PostgreSQL **17.11** + pgvector **0.8.1**；**18.6 + 0.8.6 定为目标，S5 切换**
-  （`<data>/pg` 约 166MB，另有包缓存 `<data>/pg-pkgs` 约 91MB 可随时删）。
-  **升级必须重建 `<data>/pgdata`**：PG 大版本变了，集群目录不兼容，`pg_upgrade` 不在支持范围内。
-  micromamba 与 conda 的根前缀、包缓存、元数据缓存以及 `HOME` 全部收在 `<data>/` 下，
-  不污染用户主目录；`pg_ctl` 启动失败时会附带服务日志末尾，便于定位。
-- **embedding**：`aris store info|embed` 可用；实测本地 Bekko a25m（v1 推荐改 Granite R2；不锁死单一模型） **384 维**编码通过，
-  模型缓存落 `<data>/models`（约 224MB）。
-- **迁移与向量 helper（2026-09-18 续）**：`aris db migrate` 可用；临时表上实测
-  「建 HNSW 索引 → upsert → 余弦近邻检索 → where 过滤 → 维度读取」全链路通过，
-  集成用例在 PG 未运行时自动跳过。`store/` 对外共 10 个总线服务：
-  `store.health` / `store.embed` / `store.embed_dimension` / `store.connect` /
-  `store.migrate.run|pending` / `store.vector.search|upsert|ensure_index|dimension`。
-- **重依赖打包（2026-09-18 定案）**：embedding 栈（sentence-transformers /
-  `optimum[openvino]` / openvino / `transformers<5.1` / torch + torchvision）放
-  **dependency-group `embedding` 并加入 `[tool.uv] default-groups`**：`uv sync` 一次装齐
-  （要轻量环境用 `--no-default-groups`），同时避开「`uv run` 隐式把额外依赖卸掉」的坑。
-  **torch 与 torchvision 必须同锁 PyTorch CPU 源**（`[tool.uv.sources]` + explicit index）：
-  两者不同源会报 `operator torchvision::nms does not exist`，进而 `transformers` 导入
-  失败（实测踩到）。
-
-### 3.4 边界
-
-- **代码只认 DSN**，不感知是系统实例还是便携实例 → 本决策**不影响议题 A/B/C/D**
-- WebUI 的「psql 未安装」提示保留，但降级为**兜底**：正常路径是引导用户执行
-  `aris db init`
-
----
-
-## 4. 已定案：A 边界与归属 / D 检索侧（2026-09-18）
+## 4. 已定案：A 边界与归属 / D 检索侧
 
 ### 4.1 A. 边界与归属
 
@@ -168,7 +59,7 @@ pgvector 在 glibc Linux + GCC/Clang 上会自动启用 `USE_TARGET_CLONES`
 | `knowledge/` | 知识库业务：摄入、分块、来源管理、检索语义 | 连接经总线 `store.connect` 取得（DSN/凭据归 store），业务 SQL 归自己 |
 
 - `memory/` 后续实现时**复用 `store/`**，不自建第二套连接/迁移/embedding。
-- **模型本体（Bekko 等）放 `<data>/models/`**，不进仓库（与「数据不进 git」一致）。
+- **模型本体放 `<data>/models/`**，不进仓库（与「数据不进 git」一致）。
 - 依赖方向：`knowledge →（总线）→ store`；底层永不反向依赖业务模块。
 
 **A2 —— 存储实现细节归 `store/`**：热/冷两套 provider、维度差异（384/1024）、
@@ -186,9 +77,7 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 - `store.health` / `store.migrate` —— 连接健康与 schema 迁移
 - `knowledge.search` / `knowledge.ingest` / `knowledge.sources`
 
-> **总线改名（已收口，2026-09-19）**：定名「跨模块通讯总线」（CMCB），
-> 文档与注释已统一改名（架构文档 `docs/forAiDoc/CMCB.md`）；服务名等代码
-> 标识符保持不变，详见 `AGENTS.md` §6 与 `CMCB.md`。
+> 跨模块通讯契约见 `docs/forAiDoc/MMCB.md` 与 `AGENTS.md` §6（旧总线契约已归档为 `CMCB-archive.md`）。
 
 ### 4.2 D. 检索侧
 
@@ -209,7 +98,7 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 
 ---
 
-## 5. 已定案：B 摄入侧 / C 存储与切分（2026-09-18）
+## 5. 已定案：B 摄入侧 / C 存储与切分
 
 ### 5.1 B. 摄入侧
 
@@ -230,11 +119,8 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 
 ### 5.2 C. 存储与切分
 
-- **C1 向量维度：本地 embedding 随模型，不定死 384；当前 Bekko 将要被 Granite R2 取代**。理由（用户决策）：**云端是给 `memory/` 冷侧
-  用的，与知识库无关**；且 Cloudflare 可能断联，走云端需额外写断联降级逻辑。代价与对策：
-  - 本地 Bekko 属**重依赖**（sentence-transformers / OpenVINO，常驻约 1.5 GiB），
-    放 dependency-group `embedding` 并默认安装；`store/` 对其
-    **懒加载**，依赖缺失时给出可读提示（见 3.3 实现状态）
+- **C1 向量维度：本地 embedding 随模型，不定死 384；推荐 Granite R2**。理由（用户决策）：**不做冷侧云端分层**；且云端可能断联，走云端需额外写断联降级逻辑。代价与对策：
+  - 本地推理属**重依赖**，装进 `inference` 的独立 worker venv，主进程不常驻；依赖缺失时给出可读提示
   - 本地 embedding 批量摄入是 CPU 密集型（`EMBEDDING.md` 实测连续压力约 1164% CPU）
     → 摄入**串行 / 限并发**，必要时降优先级，避免打满主机
   - 表结构**按维度参数化**（`store/` 提供建表 helper，维度取自 provider），日后换
@@ -250,12 +136,12 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
   pgvector 默认值跑通再调）；查询期 `ef_search` 可调（默认 40）；top-k 默认 5；
   **初期不设相似度阈值**（避免误杀）。**先导数据、后建索引**。
 
-### 5.3 实现次序（2026-09-18 定案）
+### 5.3 实现次序
 
 **`store/` 底层先行**：PG 环境 bootstrap → 连接池 → 迁移 → embedding provider →
 建表 helper，跑通后再做 `knowledge/` 的摄入与检索；`memory/` 随后复用同一底层。
 
-### 5.4 实现状态（2026-09-18 首期完成）
+### 5.4 实现状态
 
 | 分层 | 文件 | 说明 |
 |---|---|---|
@@ -291,7 +177,7 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 
 **待实现**：PDF 与混合检索（第二阶段）。
 
-### 5.5 摄入中断与失败（2026-11-22 定，v1.0 契约）
+### 5.5 摄入中断与失败
 
 - **每文档一个事务，embedding 在事务外做**：读 hash → 解析 / 切块 → 算向量（不占连接）→ 短事务
   （复核 hash、软删旧版本、插新版本）。中断 / 掉线只回滚当前文档，旧版本保留，重跑按 hash 幂等。
@@ -316,8 +202,8 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 | 2026-09-18 | A1/A2/A3 边界与归属 | 新建 **`store/`**（embedding + PG 基础设施）+ **`knowledge/`** 两模块，共享底层、依赖单向；**不做 skill**，经大总线暴露；开关 `<data>/config/knowledge.toml: enabled`（v0.4.4 起并入 modules.toml） | 目录结构与服务表定型；`memory/` 后续复用 `store/` |
 | 2026-09-18 | D1/D2/D3/D4 检索侧 | agent 工具**自主调用**（无自动注入）；第一阶段**纯向量**；结果格式沿用 web_search 约定 + **必带来源**；与记忆**两条独立通路** | 对外契约定型；`knowledge_search` 工具与 `store.embed` 服务可直接实现 |
 | 2026-09-18 | B1–B4 摄入侧 | 本地文件/目录 + HTML 起步（**无 PDF / 目录监听 / 对话沉淀**）；**CLI 先行**，**agent 不给摄入权**；content hash 幂等 + **软删重建** | 摄入链路定型；`knowledge_docs` / `knowledge_chunks` 两表 |
-| 2026-09-18 | C1–C4 存储与切分 | 维度 **本地 embedding 随模型，不定死 384；当前 Bekko→Granite R2**（不占云端）；标题层级切 + 定长兜底重叠；元数据 11 字段 + `meta jsonb`；HNSW cosine `m=16` / `ef_construction=64`，先导数据后建索引 | 表结构定型；本地 embedding 列可选依赖 + 摄入限并发 |
+| 2026-09-18 | C1–C4 存储与切分 | 维度 **本地 embedding 随模型，不定死 384；推荐 Granite R2**（不占云端）；标题层级切 + 定长兜底重叠；元数据 11 字段 + `meta jsonb`；HNSW cosine `m=16` / `ef_construction=64`，先导数据后建索引 | 表结构定型；本地 embedding 列可选依赖 + 摄入限并发 |
 | 2026-09-18 | 实现次序 | **`store/` 底层先行**，再做 `knowledge/`，`memory/` 随后复用 | 下一步进入实现 |
-| 2026-11-22 | 摄入中断与失败 | 每文档一事务、embedding 在事务外；不建状态列 / 不续传；文档级错误继续、环境级中止；索引失败不连坐（见 5.5） | S5 / S12 按此实现 |
+| 2026-11-22 | 摄入中断与失败 | 每文档一事务、embedding 在事务外；不建状态列 / 不续传；文档级错误继续、环境级中止；索引失败不连坐（见 5.5） | S5 / S11 按此实现 |
 
 （待续）

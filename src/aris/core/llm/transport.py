@@ -11,14 +11,14 @@
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Iterator
-from dataclasses import dataclass
+from typing import Any
 
 import httpx
 from loguru import logger
 
-from .config import LLMProvider, TransportKind
+from .adapters.base import StreamDelta
+from .config import DEFAULT_CONNECT_TIMEOUT, LLMProvider
 from .errors import (
     AuthError,
     LLMError,
@@ -31,58 +31,49 @@ from .formatters import to_openai_chat_body
 from .message import ChatRequest, ToolCall
 
 # openai SDK 内建退避重试次数：瞬时断连容忍（sdk 默认 2），与 httpx 手写路径对齐
-SDK_MAX_RETRIES = 2
+SDK_MAX_RETRIES = 0  # §4.2：SDK 内建重试关闭，重试只由 engine 负责
 
-
-@dataclass
-class StreamDelta:
-    """一次流式增量（文本 / 思考链 / 完成事件 / 首字占位）。
-
-    完成事件（流结束时的最后一个 delta）：content/reasoning 为空，
-    finish_reason 有值，tool_calls 携带拼好的完整调用列表。
-    上层据此判断本轮是否调用了工具。
-    stall：首字占位增量（超过 stall 阈值仍无产出时 engine 发出），
-        content 携带预设提示语；UI 应显示后换行，不把它当作最终回答。
-    model_id / degraded / race_possible：仅完成事件携带，供上层
-        （agent loop / session）判断实际生效的模型与是否进入竞速恢复。
-    """
-
-    content: str = ""
-    reasoning: str = ""
-    finish_reason: str | None = None
-    tool_calls: list[ToolCall] | None = None
-    stall: bool = False
-    model_id: str | None = None
-    degraded: bool = False
-    race_possible: bool = False
+__all__ = ["StreamDelta", "stream_chat"]
 
 
 def stream_chat(
     provider: LLMProvider, request: ChatRequest, timeout: float
 ) -> Iterator[StreamDelta]:
-    """按提供方配置的传输方式流式请求 chat 格式。"""
-    if provider.transport == TransportKind.HTTPX:
-        yield from _stream_httpx(provider, request, timeout)
-    else:
-        yield from _stream_openai_sdk(provider, request, timeout)
+    """按 api_format 分发到协议适配器。"""
+    from .adapters.base import get_adapter
+
+    adapter = get_adapter(provider.api_format.value)
+    yield from adapter.stream(provider, request, timeout)
+
+
+def _sdk_timeout(total: float, connect: float) -> Any:
+    """构造 openai SDK 可接受的超时对象。
+
+    openai 3.x 的 HTTP 层是 httpx2，传 httpx.Timeout 会在类型检查里报错。
+    优先用 httpx2；老版本 openai（httpx 时代）回退到 httpx。
+    """
+    try:
+        import httpx2
+
+        return httpx2.Timeout(total, connect=connect)
+    except ImportError:
+        return httpx.Timeout(total, connect=connect)
 
 
 def _api_key(provider: LLMProvider) -> str:
-    """从环境变量读取该提供方的 API key。
+    """该提供方的 API key；没配置就返回占位符（无鉴权端点）。
 
-    若当前进程未注入（如被直接 import 使用而非走 CLI 入口），
-    先把 data/config 的配置同步进 os.environ 再读取。
+    密钥在 `<data>/config/secrets.toml` 的 `[llm.<provider_id>] api_key`。
+    缺 key 不再当配置错误：本地 Ollama / LM Studio 本来就不需要；
+    需要鉴权的端点会自己回 401（错误信息来自服务端）。
     """
-    from aris.infra.settings import ensure_config_loaded
+    from aris.infra.settings import secret
 
-    ensure_config_loaded()
-    key = os.environ.get(provider.api_key_env)
-    if not key:
-        raise AuthError(
-            f"未找到 API key，请在 data/config/secrets.toml 设置 {provider.api_key_env}",
-            provider_id=provider.id,
-        )
-    return key
+    key = secret("llm", provider.id, "api_key")
+    if key:
+        return key
+    # openai SDK 拒绝空串；本地端点不校验这个占位符
+    return "not-needed"
 
 
 def _stream_openai_sdk(
@@ -94,14 +85,16 @@ def _stream_openai_sdk(
     except ImportError as e:
         raise LLMError(f"openai SDK 未安装: {e}", provider_id=provider.id) from e
 
-    model = provider.get_model(request.model_id)
+    _, mid = request.model_id.split("/", 1)  # 引用口径 provider/model
+    model = provider.get_model(mid)
     if model is None:
         raise LLMError(
             f"提供方 {provider.id} 不支持模型 {request.model_id}", provider_id=provider.id
         )
 
-    # 结构化超时：connect 单独设短，总超时/读超时沿用 provider.timeout
-    http_timeout = httpx.Timeout(timeout, connect=provider.connect_timeout)
+    # 结构化超时：connect 单独设短，总超时/读超时沿用 provider.timeout。
+    # openai 3.x 改用 httpx2 作为 HTTP 层，Timeout 必须来自 httpx2（httpx 1.x 的类型不兼容）。
+    http_timeout = _sdk_timeout(timeout, DEFAULT_CONNECT_TIMEOUT)
     client = OpenAI(
         api_key=_api_key(provider),
         base_url=provider.base_url,
@@ -109,15 +102,21 @@ def _stream_openai_sdk(
         max_retries=SDK_MAX_RETRIES,
     )
     body = to_openai_chat_body(request, model.request_name)
-    # openai SDK 不认 thinking 等非标准参数，需放进 extra_body（DeepSeek 系兼容）
+    # openai SDK 不认 thinking / reasoning_effort 等非标准参数，需放进 extra_body
     extra_body: dict = {}
-    if "thinking" in body:
-        extra_body["thinking"] = body.pop("thinking")
+    for extra_key in ("thinking", "reasoning_effort"):
+        if extra_key in body:
+            extra_body[extra_key] = body.pop(extra_key)
 
     try:
         stream = client.chat.completions.create(**body, extra_body=extra_body or None)
         calls: dict[int, dict] = {}  # index -> {id, name, arguments}
+        finished = False
         for chunk in stream:
+            # usage chunk 的 choices 为空,必须在这之前取(第一手:实测 token)
+            usage = getattr(chunk, "usage", None)
+            if usage is not None:
+                yield StreamDelta(usage=_usage_dict(usage))
             if not chunk.choices:
                 continue
             choice = chunk.choices[0]
@@ -136,15 +135,38 @@ def _stream_openai_sdk(
                         slot["name"] = tc.function.name
                     if tc.function and tc.function.arguments:
                         slot["arguments"] += tc.function.arguments
-            if choice.finish_reason:
-                # 流结束：带完整 tool_calls + finish_reason 的完成事件
+            if choice.finish_reason and not finished:
+                # 流结束：带完整 tool_calls + finish_reason 的完成事件。
+                # 不 break:usage chunk 在 finish 之后,要继续读到流尾。
+                finished = True
                 yield StreamDelta(
                     finish_reason=choice.finish_reason, tool_calls=_finalize_calls(calls)
                 )
                 calls.clear()
-                break
     except Exception as e:
         raise _wrap_sdk_error(e, provider.id) from e
+
+
+def _usage_dict(usage: object) -> dict[str, int]:
+    """提供方的 usage(SDK 对象或 SSE dict)→ 统一字段。
+
+    只收三个标准字段;各协议命名不同(Anthropic 是 input/output_tokens),
+    由各适配器先映射成 prompt/completion。
+    """
+
+    def _get(key: str) -> object:
+        if isinstance(usage, dict):
+            return usage.get(key)
+        return getattr(usage, key, None)
+
+    out: dict[str, int] = {}
+    for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        value = _get(key)
+        if isinstance(value, (int, float, str)):
+            out[key] = int(value)
+    if "total_tokens" not in out and out:
+        out["total_tokens"] = out.get("prompt_tokens", 0) + out.get("completion_tokens", 0)
+    return out
 
 
 def _finalize_calls(calls: dict[int, dict]) -> list[ToolCall]:
@@ -168,7 +190,8 @@ def _stream_httpx(
     provider: LLMProvider, request: ChatRequest, timeout: float
 ) -> Iterator[StreamDelta]:
     """httpx 手写实现（SSE 解析）。"""
-    model = provider.get_model(request.model_id)
+    _, mid = request.model_id.split("/", 1)  # 引用口径 provider/model
+    model = provider.get_model(mid)
     if model is None:
         raise LLMError(
             f"提供方 {provider.id} 不支持模型 {request.model_id}", provider_id=provider.id
@@ -182,7 +205,7 @@ def _stream_httpx(
     body = to_openai_chat_body(request, model.request_name)
 
     try:
-        http_timeout = httpx.Timeout(timeout, connect=provider.connect_timeout)
+        http_timeout = httpx.Timeout(timeout, connect=DEFAULT_CONNECT_TIMEOUT)
         with httpx.stream("POST", url, json=body, headers=headers, timeout=http_timeout) as resp:
             if resp.status_code >= 400:
                 detail = resp.read().decode("utf-8", errors="replace")
@@ -200,6 +223,9 @@ def _stream_httpx(
                 except json.JSONDecodeError:
                     logger.debug(f"忽略无法解析的 SSE 行: {line}")
                     continue
+                usage = obj.get("usage")
+                if usage:
+                    yield StreamDelta(usage=_usage_dict(usage))
                 if not obj.get("choices"):
                     continue
                 choice = obj["choices"][0]

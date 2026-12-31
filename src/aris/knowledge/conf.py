@@ -1,7 +1,7 @@
-"""knowledge 模块的可调参数（优先级：代码内默认值 < `data/config/knowledge.toml`）。
+"""knowledge 模块的可调参数（优先级：代码内默认值 < `<data>/config/knowledge.toml`）。
 
 只放**真正可调**的参数（分块尺寸、检索条数、索引参数）；模块开关不在这里，
-统一由 `data/config/modules.toml` 管（v0.4.4 W3 起）。
+统一由 `<data>/config/modules.toml` 管（v0.4.4 W3 起）。
 """
 
 from __future__ import annotations

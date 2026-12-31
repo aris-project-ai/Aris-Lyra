@@ -1,4 +1,4 @@
-"""全屏 TUI 文字对话界面（aris chat 交互模式）。
+"""全屏 TUI 文字对话界面（aris tui 交互模式）。
 
 布局：上方只读输出区（对话记录 + 流式回复，自动滚动），底部输入框。
 交互规则：
@@ -33,8 +33,10 @@ from prompt_toolkit.layout.dimension import Dimension
 from prompt_toolkit.layout.layout import Layout
 from prompt_toolkit.widgets import TextArea
 
-from .commands import PROMPT_ARIS, PROMPT_USER, parse_command
+from ..i18n import t
+from .commands import parse_command
 from .session import ChatSession
+from .tui_commands import PROMPT_ARIS, PROMPT_USER
 
 # 两次 ESC 间隔在此值（秒）内视为双击中断
 # 注意：prompt_toolkit 对 ESC 有 timeoutlen 内部延迟，handler 实际间隔
@@ -133,11 +135,9 @@ class ChatTUI:
         self._state_start = 0  # 状态行起点（Aris: 提示符之后的位置）
         self._spinner_char = _SPINNER_FRAMES[0]
         self._tool_name = ""
-        self._append_output(
-            "开始与 Aris 对话（输入 /help 查看指令，ESC 两次中断回复，Ctrl-C 退出）\n"
-        )
+        self._append_output(t("cli.chat.tui_start") + "\n")
 
-        self.app = Application(
+        self.app: Application[None] = Application(
             layout=Layout(HSplit([self.output_area, self.input_area])),
             key_bindings=merge_key_bindings([load_key_bindings(), self._build_key_bindings()]),
             full_screen=True,
@@ -165,7 +165,7 @@ class ChatTUI:
         """把状态行渲染到输出区：`Aris: ⠋ 工具调用: 名称`（有工具名时）。"""
         state = self._spinner_char
         if self._tool_name:
-            state += f" 工具调用: {self._tool_name}"
+            state += t("cli.chat.tool_running", name=self._tool_name)
         self._output_text = self._output_text[: self._state_start] + state
         self._set_output_document()
 
@@ -179,7 +179,7 @@ class ChatTUI:
             self._tool_name = name
             self._render_state_line()
         else:
-            self._append_output(f"\n  [调用工具: {name}]\n")
+            self._append_output(t("cli.chat.tool_call_line", name=name))
 
     def _clear_state_line(self) -> None:
         """内容到达：移除 spinner 与工具名，保留 `Aris: ` 前缀直接输出内容。"""
@@ -203,13 +203,13 @@ class ChatTUI:
         kb = KeyBindings()
 
         @kb.add("c-c")
-        def _exit(_event) -> None:
+        def _exit(_event: KeyPressEvent) -> None:
             self.app.exit()
 
         # Enter 发送（默认多行模式下 Enter 是换行，需覆盖为发送）
         # ~in_paste_mode：粘贴多行文本时让默认绑定把换行当文本插入，不误发送
         @kb.add("enter", filter=~in_paste_mode)
-        def _send(_event) -> None:
+        def _send(_event: KeyPressEvent) -> None:
             _event.current_buffer.validate_and_handle()
 
         # Shift+Enter 换行：两种终端序列都绑定，互不冲突
@@ -218,25 +218,25 @@ class ChatTUI:
         # 不支持 CSI-u / SS3 的终端该键与 Enter 无法区分（Alt+Enter 兜底）
         @kb.add("escape", "[", "1", "3", ";", "2", "u")
         @kb.add("escape", "O", "M")
-        def _shift_enter(event) -> None:
+        def _shift_enter(event: KeyPressEvent) -> None:
             event.current_buffer.insert_text("\n")
 
         # Alt+Enter 换行：CSI-u 不支持时的兜底
         @kb.add("escape", "c-m")
-        def _alt_enter(event) -> None:
+        def _alt_enter(event: KeyPressEvent) -> None:
             event.current_buffer.insert_text("\n")
 
         @kb.add("escape")
-        def _esc(_event) -> None:
+        def _esc(_event: KeyPressEvent) -> None:
             if not self._generating:
                 return
             now = time.monotonic()
             if now - self._last_esc < _ESC_DOUBLE_GAP:
                 self._cancel_event.set()
-                self._append_output("\n[已中断本次回复]\n")
+                self._append_output(t("cli.chat.interrupted"))
             else:
                 self._last_esc = now
-                self._append_output("\n[再按一次 ESC 终止输出]\n")
+                self._append_output(t("cli.chat.esc_hint"))
 
         # 鼠标事件：带 SHIFT 修饰时放行（return NotImplemented 不消费），
         # 让终端恢复系统文本选中；其余事件委托给默认处理器（点击定位/滚动）。
@@ -343,7 +343,7 @@ class ChatTUI:
             elif isinstance(item, DegradedNotice):
                 # 降级提示：告知本回合实际生效的模型
                 self._clear_state_line()
-                self._append_output(f"\n[已降级到模型: {item.model_id}]\n")
+                self._append_output(t("cli.chat.degraded", model=item.model_id))
             else:
                 self._clear_state_line()  # 首个内容 delta：移除 spinner 与工具名
                 self._append_output(item)

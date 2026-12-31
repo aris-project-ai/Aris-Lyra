@@ -1,0 +1,21 @@
+{
+  "dashboard.pg_banner_title": "Database not ready",
+  "dashboard.pg_install_btn": "Install portable PostgreSQL",
+  "dashboard.pg_banner_title": "Database not ready",
+  "dashboard.pg_install_btn": "Install portable PostgreSQL",
+  "dashboard.welcome": "Welcome!",
+  "dashboard.platforms": "Platforms",
+  "dashboard.messages": "Messages today",
+  "dashboard.cpu": "CPU",
+  "dashboard.memory": "Memory",
+  "dashboard.uptime": "Uptime",
+  "dashboard.status": "Status",
+  "dashboard.characters": "Characters",
+  "dashboard.model_unset": "No model",
+  "dashboard.thinking": "Thinking",
+  "dashboard.switch": "Enabled",
+  "dashboard.no_characters": "No characters yet",
+  "dashboard.no_characters_hint": "Create a character via CLI (chat lands in S11)",
+  "dashboard.title": "Dashboard",
+  "dashboard.switch_hint": "Whether this character is enabled (wired to real state in S11)"
+}

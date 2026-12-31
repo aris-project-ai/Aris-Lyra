@@ -11,14 +11,22 @@ from __future__ import annotations
 
 import hashlib
 import re
-from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from loguru import logger
 
-from ..core import call
+from aris.service.inference.embed import identity as bus_inference_embed_identity
+from aris.service.knowledge import KnowledgeHit, KnowledgeSearchResponse
+from aris.service.store import connect as bus_store_connect
+from aris.service.store import likely_running as bus_store_likely_running
+from aris.service.store.embed import run as bus_store_embed_run
+from aris.service.store.migrate import run as bus_store_migrate_run
+from aris.service.store.vector import count as bus_store_vector_count
+from aris.service.store.vector import ensure_index as bus_store_vector_ensure_index
+from aris.service.store.vector import search as bus_store_vector_search
+
 from ..infra.modules import module_enabled
 from .chunking import chunk_document
 from .conf import KnowledgeConfig, get_knowledge_config
@@ -89,20 +97,73 @@ class KnowledgeService:
     # ------------------------------------------------------------------
 
     def ensure_schema(self) -> None:
-        """确保表已建（幂等），并校验表维度与当前 provider 是否一致。"""
-        call("store.migrate.run")
-        table_dim = call("store.vector.dimension", CHUNKS_TABLE)
-        provider_dim = call("store.embed_dimension")
-        if table_dim is not None and table_dim != provider_dim:
+        """确保表已建（幂等），并校验「库绑定模型」与「当前模型」是否一致。
+
+        校验两层（`MEMORY.md` §12.1）：
+
+        - **身份**：provider + model + revision 缺一不可；同维度不同模型也不可互换；
+        - **维度**：表宽必须与当前模型的实际输出维度一致。
+
+        首次使用时把当前模型写进绑定表（空库无副作用）；已绑定且不一致就**报错**，
+        不静默混用——混用会让检索结果慢慢变差，而且没有任何报错。
+        """
+        bus_store_migrate_run()
+        current = current_identity()
+        bound = self._read_binding()
+        if bound is None:
+            self._write_binding(current)
+            logger.info(f"知识库已绑定 embedding 模型：{current.label}（{current.dimension} 维）")
+        elif not bound.matches(current):
             raise KnowledgeError(
-                f"{CHUNKS_TABLE} 的向量维度是 {table_dim}，当前 provider 是 {provider_dim}："
-                "换维度需重建该表并重新摄入（KNOWLEDGE-BASE.md 5.2 C1）"
+                f"知识库绑定的 embedding 模型是 {bound.label}（{bound.dimension} 维），"
+                f"当前是 {current.label}（{current.dimension} 维）："
+                "同维度不同模型也不可互换，换模型需重建该表并重新摄入"
+                "（MEMORY.md §12.1）"
             )
+        elif bound.dimension != current.dimension:
+            raise KnowledgeError(
+                f"知识库绑定的维度是 {bound.dimension}，当前模型是 {current.dimension} 维："
+                "换维度需重建该表并重新摄入"
+            )
+
+    def _read_binding(self) -> Any:
+        """读库绑定（没有则 None）。"""
+        from ..infra.embedding_identity import ModelIdentity
+        from .migrations import IDENTITY_TABLE
+
+        with bus_store_connect() as conn:
+            row = conn.execute(
+                "SELECT embedding_provider, embedding_model, embedding_revision, "
+                f"embedding_dim FROM {IDENTITY_TABLE} WHERE id = 1"
+            ).fetchone()
+        if not row:
+            return None
+        return ModelIdentity(
+            provider=row[0], model=row[1], revision=row[2] or "", dimension=row[3] or 0
+        )
+
+    def _write_binding(self, identity: Any) -> None:
+        """写库绑定（幂等 upsert）。"""
+        from .migrations import IDENTITY_TABLE
+
+        with bus_store_connect() as conn:
+            conn.execute(
+                f"INSERT INTO {IDENTITY_TABLE} "
+                "(id, embedding_provider, embedding_model, embedding_revision, embedding_dim) "
+                "VALUES (1, %s, %s, %s, %s) "
+                "ON CONFLICT (id) DO UPDATE SET "
+                "embedding_provider = EXCLUDED.embedding_provider, "
+                "embedding_model = EXCLUDED.embedding_model, "
+                "embedding_revision = EXCLUDED.embedding_revision, "
+                "embedding_dim = EXCLUDED.embedding_dim, "
+                "bound_at = now()",
+                (identity.provider, identity.model, identity.revision, identity.dimension),
+            )
+            conn.commit()
 
     def ensure_index(self) -> str:
         """建 HNSW 索引（幂等）。定案要求先导数据后建索引，故在摄入结束时调用。"""
-        return call(
-            "store.vector.ensure_index",
+        return bus_store_vector_ensure_index(
             CHUNKS_TABLE,
             "embedding",
             distance="cosine",
@@ -143,7 +204,7 @@ class KnowledgeService:
         doc = load_document(path)
         source_path = str(path.resolve())
 
-        with closing(call("store.connect")) as conn, conn.transaction():
+        with bus_store_connect() as conn, conn.transaction():
             existing = conn.execute(
                 f"SELECT doc_id, content_hash FROM {DOCS_TABLE} "
                 "WHERE source_path = %s AND deleted_at IS NULL",
@@ -162,7 +223,7 @@ class KnowledgeService:
             if not chunks:
                 raise LoadError(f"没有切出任何块：{path.name}（正文过短或全为空行）")
 
-            vectors = call("store.embed", [c.embed_text for c in chunks])
+            vectors = bus_store_embed_run([c.embed_text for c in chunks])
             if len(vectors) != len(chunks):
                 raise KnowledgeError(
                     f"embedding 返回 {len(vectors)} 条，与块数 {len(chunks)} 不一致"
@@ -191,6 +252,7 @@ class KnowledgeService:
                     len(chunks),
                 ),
             ).fetchone()
+            assert row is not None
             doc_id = row[0]
 
             for chunk, vector in zip(chunks, vectors, strict=True):
@@ -289,10 +351,15 @@ class KnowledgeService:
             "error": "",
         }
         try:
-            self.ensure_schema()
-            info["docs"] = len(self.list_sources())
+            # 只读统计：**不调 ensure_schema()**——建表 / 建索引归启动步骤（knowledge.start），
+            # 每个页面请求都跑一遍会让知识库页卡好几秒（实测 3.8s）。
+            # 库没在跑时先零成本预检，避免白等连接池的 5 秒超时（页面从 5s 降到毫秒级）。
+            if not bus_store_likely_running():
+                info["error"] = "数据库未运行：在项目目录执行 `aris db start` 后刷新本页"
+                return info
+            info["docs"] = int(bus_store_vector_count(DOCS_TABLE, where="deleted_at IS NULL") or 0)
             info["chunks"] = int(
-                call("store.vector.count", CHUNKS_TABLE, where="deleted_at IS NULL")
+                bus_store_vector_count(CHUNKS_TABLE, where="deleted_at IS NULL") or 0
             )
         except Exception as exc:  # 状态查询不该因数据库未就绪而让页面 500  # noqa: BLE001
             logger.warning(f"知识库状态查询失败：{exc}")
@@ -305,7 +372,7 @@ class KnowledgeService:
 
     def list_sources(self) -> list[dict[str, Any]]:
         """列出所有活跃文档（新→旧）。"""
-        with closing(call("store.connect")) as conn:
+        with bus_store_connect() as conn:
             rows = conn.execute(
                 f"SELECT source_path, title, chunk_count, byte_size, ingested_at "
                 f"FROM {DOCS_TABLE} WHERE deleted_at IS NULL ORDER BY ingested_at DESC"
@@ -324,7 +391,7 @@ class KnowledgeService:
     def remove(self, source_path: str) -> dict[str, Any]:
         """软删一个文档及其全部块（可重新摄入恢复）。"""
         key = str(Path(source_path).expanduser().resolve())
-        with closing(call("store.connect")) as conn, conn.transaction():
+        with bus_store_connect() as conn, conn.transaction():
             row = conn.execute(
                 f"SELECT doc_id, chunk_count FROM {DOCS_TABLE} "
                 "WHERE source_path = %s AND deleted_at IS NULL",
@@ -347,7 +414,7 @@ class KnowledgeService:
     # 检索
     # ------------------------------------------------------------------
 
-    def search(self, query: str, limit: int | None = None) -> dict[str, Any]:
+    def search(self, query: str, limit: int | None = None) -> KnowledgeSearchResponse:
         """纯向量近邻检索（D2 第一阶段），返回带来源标识的结果。"""
         if not module_enabled("knowledge"):
             logger.warning("知识库已关闭（data/config/modules.toml），检索返回空结果")
@@ -356,9 +423,8 @@ class KnowledgeService:
             raise KnowledgeError("检索词不能为空")
 
         self.ensure_schema()
-        vector = call("store.embed", [query])[0]
-        rows = call(
-            "store.vector.search",
+        vector = bus_store_embed_run([query])[0]
+        rows = bus_store_vector_search(
             CHUNKS_TABLE,
             vector,
             limit=int(limit or self._config.top_k),
@@ -366,15 +432,15 @@ class KnowledgeService:
             where="deleted_at IS NULL",
             ef_search=self._config.ef_search,
         )
-        results = [
+        results: list[KnowledgeHit] = [
             {
                 "id": index + 1,
-                "source_path": row["source_path"],
-                "title": row["title"],
-                "heading_path": row["heading_path"],
-                "chunk_index": row["chunk_index"],
-                "content": row["content"],
-                "distance": float(row["distance"]),
+                "source_path": cast(str, row["source_path"]),
+                "title": cast(str, row["title"]),
+                "heading_path": cast(str, row["heading_path"]),
+                "chunk_index": cast(int, row["chunk_index"]),
+                "content": cast(str, row["content"]),
+                "distance": float(str(row["distance"])),
             }
             for index, row in enumerate(rows)
         ]
@@ -383,6 +449,27 @@ class KnowledgeService:
 
 
 _service: KnowledgeService | None = None
+
+
+def current_identity() -> Any:
+    """当前 embedding 模型的身份（库绑定 / 建表维度都用它）。
+
+    经总线问 inference：**不加载模型**就能拿到 provider / model / revision / 维度。
+    知识库与记忆共用同一套口径（`MEMORY.md` §12.1），不各算一套。
+    """
+    from ..infra.embedding_identity import ModelIdentity
+
+    info = bus_inference_embed_identity() or {}
+    if not info:
+        raise KnowledgeError(
+            "拿不到 embedding 模型身份：inference 模块未启用或没有可用的 embedding 模型"
+        )
+    return ModelIdentity(
+        provider=str(info.get("provider", "local")),
+        model=str(info.get("model", "")),
+        revision=str(info.get("revision", "")),
+        dimension=int(info.get("dimension", 0) or 0),
+    )
 
 
 def get_service() -> KnowledgeService:

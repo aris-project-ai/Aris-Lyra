@@ -10,11 +10,12 @@ import os
 import shutil
 import subprocess
 from collections.abc import Callable
-from dataclasses import dataclass
 
 from loguru import logger
 
 from aris.infra.toml import load_config
+
+from ..conf import NotifyConfig
 
 # 广播处理器：title, message -> None。可通过 register_push 注册手机推送等。
 PushHandler = Callable[[str, str], None]
@@ -25,14 +26,7 @@ _handlers: list[PushHandler] = []
 _DEFAULT_XDG_RUNTIME_DIR = f"/run/user/{os.getuid()}" if hasattr(os, "getuid") else ""
 
 
-@dataclass
-class NotifyConfig:
-    """桌面通知可调参数（data/config/notify.toml）。"""
-
-    timeout_seconds: float = 5.0
-
-
-_notify_config = load_config(NotifyConfig(), "notify.toml")
+_notify_config = load_config(NotifyConfig(), "notify.toml")  # 配置类在 core/conf.py
 
 
 def register_push(handler: PushHandler) -> None:

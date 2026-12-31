@@ -1,0 +1,9 @@
+{
+  "chat.no_sessions": "No sessions",
+  "chat.empty_state": "No conversation yet",
+  "chat.empty_hint": "Send a message to start (chat lands in S11)",
+  "chat.attach": "Attach image",
+  "chat.input_placeholder": "Message…",
+  "chat.model": "Model",
+  "chat.send": "Send"
+}

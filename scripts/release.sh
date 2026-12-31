@@ -180,7 +180,7 @@ echo "  6. 合并后在上游 main 打 tag 并推送：$tag_hint"
 echo "  7. 再开 PR：main → develop（--no-ff 合并）"
 echo "  8. **同步回 fork**：git fetch upstream && git switch develop && git pull upstream develop && git push origin develop"
 echo "  9. 删除 $release_branch"
-echo " 10. 不创建 GitHub Release（等 GUI 打包后补）"
+echo " 10. 不创建 GitHub Release（等打包 CI 到位后补）"
 echo "     （不加 prepare-release CI workflow / release-gate / build-before-tag / dry-run workflow / nightly / 第三方工具 / 签名分离 / 双语）"
 
 if [ "$rc" -ne 0 ]; then

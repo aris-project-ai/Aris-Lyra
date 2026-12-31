@@ -19,6 +19,7 @@ from loguru import logger
 
 from ..core.tools import ToolSpec
 from ..infra.modules import module_enabled
+from ..service.knowledge import KnowledgeHit
 from .service import get_service
 
 # 单块内容截断上限：与分块上限（data/config/knowledge.toml: max_chars）同量级，
@@ -29,7 +30,7 @@ RESULT_TYPE = "knowledge_search_results"
 ERROR_TYPE = "knowledge_search_error"
 
 
-def _label(hit: dict) -> str:
+def _label(hit: KnowledgeHit) -> str:
     """结果标题行：标题（与文件名不同才显示）｜路径 › 标题层级（距离）。
 
     距离一并给出是有意的：C4 定案「初期不设相似度阈值」，纯向量检索必然返回
@@ -45,7 +46,7 @@ def _label(hit: dict) -> str:
     return f"{prefix}{path}{heading}{suffix}"
 
 
-def _format_markdown(results: list[dict]) -> str:
+def _format_markdown(results: list[KnowledgeHit]) -> str:
     """把命中片段拼成省 token 的 markdown（每条带自增 id 与来源）。"""
     blocks: list[str] = []
     for hit in results:

@@ -1,0 +1,18 @@
+{
+  "common.cancel": "Cancel",
+  "common.close": "Close",
+  "common.data_dir": "Data dir: {path}",
+  "common.delete": "Delete",
+  "common.filter": "Filter",
+  "common.python": "Python: {version} (requires >= {min})",
+  "common.reset": "Reset",
+  "common.save": "Save",
+  "common.search": "Search",
+  "common.service_missing": "Missing required bus service: {error}",
+  "common.unknown_subcommand": "Unknown {command} subcommand: {value}",
+  "common.view": "View",
+  "empty": "(empty)",
+  "no": "no",
+  "none": "none",
+  "yes": "yes"
+}

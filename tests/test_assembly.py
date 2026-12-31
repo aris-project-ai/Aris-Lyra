@@ -24,9 +24,9 @@ from aris.behavior.runtime import (
     reset_runtime,
 )
 from aris.chat import ChatSession
-from aris.core import bus, has_service
 from aris.core.llm.message import Message, MessageRole
 from aris.serve import assemble
+from aris.service.system import restart as bus_system_restart
 
 
 class _StubEngine:
@@ -35,7 +35,7 @@ class _StubEngine:
     def __init__(self) -> None:
         self.requests: list = []
 
-    def stream_deltas(self, request) -> Iterator[SimpleNamespace]:
+    def stream_deltas(self, request, *, error_text: str | None = None) -> Iterator[SimpleNamespace]:
         self.requests.append(request)
         yield SimpleNamespace(
             stall=False,
@@ -49,9 +49,11 @@ class _StubEngine:
         )
 
 
-def _service(name: str):
-    """取服务实现本体（`call()` 是直接调用服务，`services()` 只给名字）。"""
-    return bus._services[name]
+def _service(path: str):
+    """取服务实现本体（只读，用于验证绑定指向哪一份运行时对象）。"""
+    from aris.core.bus._kernel import _bindings
+
+    return _bindings[path]
 
 
 def _echo_registry() -> ToolRegistry:
@@ -90,26 +92,32 @@ def test_assembly_registers_instance_services() -> None:
     """组装后单槽服务指向那一份运行时；旧的 loop.set_model 不再存在。"""
     assemble()
     runtime = get_runtime()
-    for name in ("tools.execute", "loop.run", "skills.menu"):
-        assert has_service(name), name
-    assert not has_service("loop.set_model"), "模型已改为按调用传，不该再有 loop.set_model"
-    assert _service("tools.execute").__self__ is runtime.registry
-    assert _service("loop.run").__self__ is runtime.loop
-    assert _service("skills.menu").__self__ is runtime.skills
+    from aris.core.bus import services
+
+    for path in (
+        "behavior.tools.execute",
+        "behavior.loop.run",
+        "behavior.skills.menu",
+    ):
+        assert any(info.path == path and info.bound for info in services()), path
+    assert all(info.path != "loop.set_model" for info in services())
+    assert _service("behavior.tools.execute").__self__ is runtime.registry
+    assert _service("behavior.loop.run").__self__ is runtime.loop
+    assert _service("behavior.skills.menu").__self__ is runtime.skills
 
 
 def test_two_sessions_share_one_runtime() -> None:
     """开第二段会话不会把 registry / skills 服务顶掉（M1 验收点）。"""
     assemble()
     runtime = get_runtime()
-    model = runtime.engine.providers.resolve_default_model()
-    names = ("tools.execute", "loop.run", "skills.menu")
-    before = {name: _service(name) for name in names}
+    model = runtime.engine.providers.default_model
+    paths = ("behavior.tools.execute", "behavior.loop.run", "behavior.skills.menu")
+    before = {path: _service(path) for path in paths}
 
     a = ChatSession(runtime=runtime, model_id=model)
     b = ChatSession(runtime=runtime, model_id=model, tools_enabled=False)
 
-    assert {name: _service(name) for name in names} == before, "单槽服务被第二个会话顶掉了"
+    assert {path: _service(path) for path in paths} == before, "单槽服务被第二个会话顶掉了"
     assert a.registry is b.registry is runtime.registry
     assert a.runtime is b.runtime is runtime
     # 人设 + 工具提示/技能菜单只在工具启用时拼（--no-tools 用原始人设）
@@ -170,3 +178,26 @@ def test_assembly_failure_is_visible_in_probe(monkeypatch) -> None:
     monkeypatch.undo()
     reset_runtime()
     assemble()  # 恢复一份装配好的运行时给后续用例
+
+
+def test_restart_service_survives_behavior_failure(monkeypatch) -> None:
+    """behavior 装配失败时 WebUI 仍要能起来：重启服务不能被提前 return 跳过。"""
+    import aris.behavior.runtime as runtime_module
+    from aris.infra.modules import module_enabled
+
+    if not module_enabled("behavior"):
+        pytest.skip("behavior 模块已关闭，走不到装配失败分支")
+    reset_runtime()
+
+    def _boom():
+        raise RuntimeError("provider 配置坏了")
+
+    monkeypatch.setattr(runtime_module, "build_engine", _boom)
+    try:
+        assemble()
+        assert assembly_error() == "provider 配置坏了", "用例没走到装配失败分支"
+        assert bus_system_restart.bound, "降级路径丢了重启入口"
+    finally:
+        monkeypatch.undo()
+        reset_runtime()
+        assemble()  # 给后续用例留一份装配好的运行时

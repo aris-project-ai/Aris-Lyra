@@ -106,5 +106,5 @@ def install_loguru_sink() -> None:
         loguru_log_sink,
         format="{message}",
         level="DEBUG",
-        filter=lambda record: record["name"].startswith("aris"),
+        filter=lambda record: (record["name"] or "").startswith("aris"),
     )

@@ -24,7 +24,7 @@ git switch -c feat/add-knowledge-pdf
 
 标准：
 
-- Python 3.14+；变量 / 函数 / 类名英文，注释与 docstring 中文；行宽不超过 100。
+- Python 3.15+；变量 / 函数 / 类名英文，注释与 docstring 中文；行宽不超过 100。
 - 公开函数 / 类写全类型标注；新代码尽量带类型。
 - 运行时数据只进 `<data>/`，密钥只进 `<data>/config/secrets.toml`，两者都不入 git。
 
@@ -37,6 +37,15 @@ uv run aris db start           # 依赖真库的用例需要；未启动会自�
 uv run aris doctor             # 环境与装配自检
 uv run aris serve --dry-run    # 改启动 / 配置 / 路径时跑
 ```
+
+测试分档（与 `pyproject.toml` 的 marker 一致）：
+
+- **普通档**（本地 / 普通 PR）：`uv run pytest -q`；缺 PG 或 embedding 时自动 skip。
+- **轻量档**（alpha / fork PR）：`uv run pytest -q -m "not pg and not embedding and not live"`。
+- **集成档**（beta / 正式）：起 PG、装好 embedding 后跑全量；CI 设
+  `ARIS_REQUIRE_PG=1` / `ARIS_REQUIRE_EMBEDDING=1`，缺服务直接失败而不是静默跳过。
+- **真模型 / 记忆回归**（手动，不进 CI）：`ARIS_LIVE=1` 跑 `tests/live`；
+  `ARIS_MEMORY_REGRESSION=1` 跑 `tests/regression/memory_extract`，模型用 `ARIS_LIVE_MODEL` 指定。
 
 标准：
 
@@ -88,20 +97,16 @@ git push origin --delete feat/add-knowledge-pdf
 - 先验证再合并；合并用 `--no-ff`，保留分支历史。
 - 合并后删本地与远程 feature 分支。
 - 合并冲突尽量不要用「强制覆盖」解决。
-- **推送到 fork**（`kasamorin/Aris-Project`），不要直接推上游；攒够一批再向上游
-  `aris-project-ai/Aris-Project` 的 `develop` 提 PR。
+- **推送到 fork**（`kasamorin/Aris-Lyra`），不要直接推上游；攒够一批再向上游
+  `aris-project-ai/Aris-Lyra` 的 `develop` 提 PR。
 
 ## 6. 发版
 
-> **v1.0.0 开发期间特批（`AGENTS.md` §8，2026-11-28）**：**允许 AI 进行 `git push` 和发版**（`origin` fork + `upstream` 上游，
-> **两个仓库都可**；**直推不用 PR**；非要 PR 用 `gh` 提交 + 自行通过）。**直接 `git push` 失败则不 push 并提醒开发者。**
-> **`v1.0.0` 正式版本发布前必须停下来告诉开发者**；**`v1.0.0` 发版操作本身需要使用 PR**。范围仅 v1.0.0 开发期间。
-> **跨越横跨多小版本**：****`Sx` 是施工排期不是发布单元**；**发布单元 = 一个已完成可独立验收不破坏主线的功能 / task / 小步**（大 `Sx` 尤其记忆 `S10` 拆子功能分次发，不等整个 `Sx`，不发半成品，不每 commit 都发）；AI 自主发版，不要求每个小版本都由开发者指挥**；
-> **积攒多少功能发 + 哪些功能哪个版本发** 见 `docs/process/v1.0.0-plan.md` §5 + `todolist.md`（§9 同步）。
-> **`v1.0.0` changelog `v0.4.5.1...v1.0.0`**；**v1.0.0 本身 PR 发版**。
-> 不绕过推送限制 / 不强推 / 不改 ssh / 不换 remote / 不伪造 token / 不删不覆盖不认识改动。
-
-## 6. 发版
+> **v1.0.0 开发期间的发版口径**：alpha 开发通道只在 `develop` 打 `alpha-vX.Y.Z`，可按已完成、
+> 可独立验收且不破坏主线的功能小步发版，不等整个 `Sx`；`S10` 记忆是紧密整体，不拆子功能发版。
+> `v1.0.0` 正式版走 `release/v1.0.0 → main` 的 PR 与 tag，发布前必须通知开发者；不保留 `beta-v1.0.0`。
+> `v1.0.0` 的变更记录覆盖 `v0.4.5.1...v1.0.0`。推送与发版默认由开发者执行；不绕过推送限制、
+> 不强推、不改 ssh / 不换 remote / 不直接推 `main`、不删不覆盖不认识的改动。
 
 先记住三条硬规则：
 
@@ -186,7 +191,7 @@ git push origin release/vX.Y.Z
    git push origin develop
    ```
 8. 删除 release 分支（本地 `git branch -d`；远端 PR 页面 **Delete branch**）。
-9. **不创建 GitHub Release**（等 GUI 打包后补；发版产物与 `SHA256SUMS` 随打包 CI 生成）。
+9. **不创建 GitHub Release**（等打包 CI 到位后补；发版产物与 `SHA256SUMS` 随打包 CI 生成）。
 
 > 装了 `gh` 也可以用 `gh pr merge --auto --merge`；网页操作与它完全等价。
 > **不加**：prepare-release CI workflow、`release-gate` environment 批准、build-before-tag、dry-run workflow、
@@ -204,8 +209,8 @@ git push origin release/vX.Y.Z
 
 ### 6.4 约定与 CI
 
-- 远端约定：`origin` = 日常 fork（`kasamorin/Aris-Project`），`upstream` = 上游
-  （`aris-project-ai/Aris-Project`）；代码只推 `origin`，PR 开在 `upstream`。
+- 远端约定：`origin` = 日常 fork（`kasamorin/Aris-Lyra`），`upstream` = 上游
+  （`aris-project-ai/Aris-Lyra`）；代码只推 `origin`，PR 开在 `upstream`。
 - 渠道与分支：alpha 不走 release 分支，直接在 `develop` 打 `alpha-vX.Y.Z`；beta 用
   `release/beta-vX.Y.Z`；正式版用 `release/vX.Y.Z`。tag 与分支一一对应，号码全线唯一。
 - tag 在 fork 与上游各保留一份：alpha tag 指向 develop 的 bump 提交（等提交进入

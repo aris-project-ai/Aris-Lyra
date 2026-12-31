@@ -15,7 +15,9 @@ import pytest
 from aris.behavior import AgentLoop, LoopEventType
 from aris.behavior.registry import ToolRegistry
 from aris.knowledge.tools import tool_specs
+from support.embedding import requires_embedding
 from support.helpers import build_engine, events_of, user_messages
+from support.marks import requires_pg
 from support.mock_llm_server import MockLLMServer, Scenario, tool_call_chunk
 
 DOC_TEXT = """# 部署手册
@@ -28,20 +30,6 @@ Aris 的知识库数据库跑在 55432 端口，避免和系统 PostgreSQL 的 5
 
 数据目录是 data/pgdata，备份用 pg_dump。
 """
-
-
-def _pg_available() -> bool:
-    try:
-        from aris.store import detect, is_running
-
-        return is_running(detect())
-    except Exception:  # noqa: BLE001
-        return False
-
-
-requires_pg = pytest.mark.skipif(
-    not _pg_available(), reason="PostgreSQL 未运行（先 aris db start）"
-)
 
 
 @pytest.fixture
@@ -70,9 +58,10 @@ def ingested_doc(tmp_path: Path):
 
 
 @requires_pg
+@requires_embedding
 def test_tool_returns_sourced_markdown(registry: ToolRegistry, ingested_doc: Path) -> None:
     """工具返回外层 JSON + 内部 markdown，且每条带来源路径与标题层级。"""
-    raw = registry.execute("knowledge_search", {"query": "知识库数据库端口是多少"})
+    raw = registry.execute("knowledge_search", {"query": "知识库数据库端口是多少"}).content
 
     payload = json.loads(raw)
     assert payload["type"] == "knowledge_search_results"
@@ -84,8 +73,9 @@ def test_tool_returns_sourced_markdown(registry: ToolRegistry, ingested_doc: Pat
 
 
 @requires_pg
+@requires_embedding
 def test_tool_respects_top_k(registry: ToolRegistry, ingested_doc: Path) -> None:
-    raw = registry.execute("knowledge_search", {"query": "端口", "top_k": 1})
+    raw = registry.execute("knowledge_search", {"query": "端口", "top_k": 1}).content
     payload = json.loads(raw)
 
     assert payload["count"] == 1
@@ -93,9 +83,11 @@ def test_tool_respects_top_k(registry: ToolRegistry, ingested_doc: Path) -> None
 
 
 @requires_pg
+@requires_embedding
 def test_tool_reports_distance_for_weak_hits(registry: ToolRegistry, ingested_doc: Path) -> None:
     """不设相似度阈值（C4 定案）：无关查询也会返回最近片段，故必须给出距离供模型判断。"""
-    unrelated = json.loads(registry.execute("knowledge_search", {"query": "量子纠缠退相干"}))
+    unrelated_raw = registry.execute("knowledge_search", {"query": "量子纠缠退相干"}).content
+    unrelated = json.loads(unrelated_raw)
 
     assert unrelated["type"] == "knowledge_search_results"
     assert unrelated["count"] >= 1
@@ -103,11 +95,12 @@ def test_tool_reports_distance_for_weak_hits(registry: ToolRegistry, ingested_do
 
 
 @requires_pg
+@requires_embedding
 def test_tool_reports_disabled(registry: ToolRegistry, ingested_doc: Path, monkeypatch) -> None:
     """知识库关闭时明确说明，不抛异常。"""
     monkeypatch.setattr("aris.knowledge.service.module_enabled", lambda name: False)
 
-    off = json.loads(registry.execute("knowledge_search", {"query": "端口"}))
+    off = json.loads(registry.execute("knowledge_search", {"query": "端口"}).content)
 
     assert off["count"] == 0
     assert "已关闭" in off["results"]
@@ -127,7 +120,7 @@ def test_tool_handles_empty_results(monkeypatch) -> None:
     for spec in tool_specs():
         reg.register_spec(spec)
 
-    payload = json.loads(reg.execute("knowledge_search", {"query": "任意"}))
+    payload = json.loads(reg.execute("knowledge_search", {"query": "任意"}).content)
 
     assert payload["count"] == 0
     assert "没有找到" in payload["results"]
@@ -135,17 +128,19 @@ def test_tool_handles_empty_results(monkeypatch) -> None:
 
 def test_tool_rejects_bad_arguments(registry: ToolRegistry) -> None:
     """参数不合法走错误返回（工具层宽容降级，不抛异常）。"""
-    bad_query = json.loads(registry.execute("knowledge_search", {"query": "   "}))
+    bad_query = json.loads(registry.execute("knowledge_search", {"query": "   "}).content)
     assert bad_query["type"] == "knowledge_search_error"
 
-    bad_top_k = json.loads(registry.execute("knowledge_search", {"query": "端口", "top_k": 0}))
+    bad_top_k_raw = registry.execute("knowledge_search", {"query": "端口", "top_k": 0}).content
+    bad_top_k = json.loads(bad_top_k_raw)
     assert bad_top_k["type"] == "knowledge_search_error"
 
-    missing = registry.execute("knowledge_search", {})
-    assert missing.startswith("[工具 knowledge_search 调用失败")  # registry 层兜底
+    missing = registry.execute("knowledge_search", {}).content
+    assert missing.startswith("[工具 knowledge_search")  # registry 层兜底（§3.9 ToolResult）
 
 
 @requires_pg
+@requires_embedding
 def test_agent_loop_calls_knowledge_search(
     llm_server: MockLLMServer, registry: ToolRegistry, ingested_doc: Path
 ) -> None:

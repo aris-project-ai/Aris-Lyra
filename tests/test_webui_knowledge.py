@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 
 from aris.knowledge.service import KnowledgeError, safe_filename
+from support.embedding import requires_embedding
+from support.marks import requires_pg
 
 # ---------------------------------------------------------------------------
 # 文件名安全（无外部依赖）
@@ -93,24 +95,10 @@ def test_upload_refuses_when_disabled(upload_service, monkeypatch) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _pg_available() -> bool:
-    try:
-        from aris.store import detect, is_running
-
-        return is_running(detect())
-    except Exception:  # noqa: BLE001
-        return False
-
-
-requires_pg = pytest.mark.skipif(
-    not _pg_available(), reason="PostgreSQL 未运行（先 aris db start）"
-)
-
-
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """带登录、data_dir 隔离的 WebUI 测试客户端。"""
-    monkeypatch.setenv("ARIS_WEBUI_PASSWORD", "test-pass")
+    monkeypatch.setattr("aris.webui.auth._legacy_password", lambda: "test-pass")
 
     from aris.webui import rate_limit
 
@@ -181,6 +169,7 @@ def test_expired_job_is_reported_without_polling(client) -> None:
 
 
 @requires_pg
+@requires_embedding
 def test_webui_upload_ingest_search_remove(client, monkeypatch) -> None:
     """上传 → 后台摄入 → 轮询到完成 → 列表出现 → 检索命中 → 移除后消失。"""
     content = (
@@ -224,6 +213,7 @@ def test_webui_upload_ingest_search_remove(client, monkeypatch) -> None:
 
 
 @requires_pg
+@requires_embedding
 def test_uploaded_doc_is_retrievable_by_agent(client, llm_server, monkeypatch) -> None:
     """全链路：WebUI 上传 → 知识库 → Aris 自主调用 knowledge_search 作答。"""
     content = "# 值班表\n\n周三的值班人是 Morin，联系方式 13800000000。\n".encode()

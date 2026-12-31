@@ -1,8 +1,8 @@
 # serve 模块 —— 启动编排（`aris serve`）
 
-> **状态：方案定案 + 首期已实现（2026-09-19）。**
-> 本文是 serve 的唯一权威设计；商讨结论逐条落在下面；**不 no-increment；当前 `S1` 已定 + `v1.x` 另列**。
-> 首期实现范围见 §10「实现次序」（步骤 1–2 已完成，3–5 待做）。
+> 状态：契约
+> 代码入口：`src/aris/serve/`
+> 事实查看：`aris serve --dry-run`、`aris services list`、`aris doctor`
 
 ## 1. 定位与边界（定案）
 
@@ -16,20 +16,19 @@ serve 是**组装根 + 启动编排**，相当于一次 `init`：把各模块按
   （`store.health` / `knowledge.status` / `platforms.status` / `llm.providers.load` …）。
 - **非守护**：不做 daemonize / systemd / 后台化。前台运行，终端就是日志窗口；
   将来若真需要守护，由外部工具（systemd user unit / tmux）包裹，不写进代码。
-- **不含 TUI 对话**：`aris chat` 独立（调试手段，且会和常驻服务抢终端）。
-- **不做服务发现**：那是 CMCB 的事（`provide` / `call` / `has_service`）。
+- **不含 TUI 对话**：`aris tui` 独立（调试手段，且会和常驻服务抢终端）。
+- **不做服务发现**：跨模块能力由 `service/` 契约声明与 `.bind()` 绑定，不经字符串查表。
 
 ## 2. 「服务」分三类：不是所有模块都需要 start
 
 | 类 | 模块 | 需要启动动作吗 |
 |---|---|---|
-| ① import + `register()` 即就绪 | `core.llm`、`character`、`behavior`（工具 / skills）、`http.request` | **不需要**启动步骤——组装根 import 后调用 `register()`（可关模块）；`core` 保持 import 即 `provide()` |
+| ① import + `register()` 即就绪 | `core.llm`、`character`、`behavior`（工具 / skills）、`http.request` | **不需要**启动步骤——组装根 import 后调用 `register()`（可关模块）；`core` 服务由 `assemble()` 显式注册 |
 | ② 需要外部资源 / 耗时 | `store`（PG 起没起、embedding 预热）、`knowledge`（迁移、索引、计数） | **需要**真实步骤 |
 | ③ 入口 | `webui`（HTTP server）；将来 `voice`、平台适配 | 由 serve 决定是否拉起 |
 
 所以 serve 不搞「每个模块都必须实现生命周期接口」的形式主义：①类模块不写任何 hook，
-②③类模块各自 `provide("module.start", …)` / `provide("module.stop", …)`，
-serve 侧只持一张**有序清单**逐个 `core.call`。
+②③类模块各自绑定对应的启动 / 收尾契约，serve 侧只持一张**有序清单**逐个调用契约。
 
 ## 3. 启动顺序
 
@@ -45,13 +44,14 @@ serve 侧只持一张**有序清单**逐个 `core.call`。
 | 5 | `store.db` | 探活；没跑则**自启**便携 PG（端口被占则换端口、二进制跑不起来则重获取、角色名在线对齐）；跑迁移到最新 | **required** |
 | 6 | `store.embed` | **后台预热** embedding（就绪标志；见 §4） | optional |
 | 7 | `knowledge` | 建表 / 建索引 / 统计文档与块数 | optional（依赖 5） |
-| 8 | `mcp` | 报 server 面状态（连接已在 4 的 behavior 装配时发生；`mcp.status`） | optional（装配即就绪） |
-| 9 | `platforms` | 启动消息平台账号（`platforms.start`，后台常驻；连不上不影响整机，账号级隔离）——v1 新增，随 S9 落地 | optional |
-| 10 | `webui` | 端口探测 → 起 HTTP（见 §4）；**resident** | optional |
+| 8 | `platforms` | 启动消息平台账号（`platforms.start`，后台常驻；连不上不影响整机，账号级隔离） | optional |
+| 9 | `webui` | 端口探测 → 起 HTTP（见 §4）；**resident** | optional |
 
 说明：探针是「只读 + 可失败」的体检（`aris doctor` 复用同一份），启动动作才是真正
-拉东西；`--dry-run` 只跑前者。`needs` **只负责启动顺序与 `--only` 闭包**，不再「依赖失败就
-跳过依赖方」——每个模块自己降级、残缺运行（见 §5）。
+拉东西；`--dry-run` 只跑前者。`store.db` / `store.embed` / `memory` 按 `startup_mode`
+与消费者判据可标为「待用」（清单符号 `·`），此时不执行探针与启动动作（见 §4）。
+`needs` **只负责启动顺序与 `--only` 闭包**，不再「依赖失败就跳过依赖方」——
+每个模块自己降级、残缺运行（见 §5）。
 
 终端输出形态（清单结构化，便于日志检索）：
 
@@ -71,27 +71,43 @@ aris serve v1.0.0  data=…/data  pid=12345
 ```
 
 > 末行由 `serve/steps.py` 按 `webui.REQUIRED_SERVICES` 的**实际条数**生成（每加一条依赖
-> 就会变），故上方数字只是某次运行的快照；全项目 `provide(` 注册点另计（2026-09-29 实测 52 个）。
+> 就会变），故上方数字只是某次运行的快照；契约绑定清单以 `aris services list` 为准。
 
 预热完成后再补一行：`✓ store.embed  就绪（用时 21s）`。
 
-## 4. 自启策略（定案）
+## 4. 重资源启动策略（定案）
 
-### PG：默认自启，且**随 serve 一起停**
+### 三档启动策略
 
-- 启动时探活：在跑 → 复用；没跑 → 走 `aris db start` 的等价调用（`bootstrap_env`）。
-- **缺则自建（`init_db`，默认开）**：便携实例不存在时 serve 直接调用
-  `bootstrap_env()`（micromamba + conda-forge → `initdb` → 建库 → 建扩展，
-  需联网，首次约数分钟）。这是 **v0.4.1「clone 下来一条命令起服务」** 的关键——
-  用户不必先敲 `aris db init`。关掉该开关则退回「未初始化即报错并提示 `aris db init`」。
-- **退出时只停「serve 自己拉起的」那个**：判据是 serve 启动前 `is_running()` 为假。
-  本来就在跑的不动——避免把用户自己开的库停掉。
-- 不注册系统服务、不后台常驻（沿用既有便携实例的运维约定）。
-- **例外（已实现时补的规则）**：若本次没有任何常驻步骤（webui 未启用或被 `--skip`），
-  serve 启动完就退出，此时**不执行收尾停止**——否则「起了又立刻停」等于白折腾，
-  `aris serve --only store.db` 这种用法也会彻底没用。日志会说明库保持运行。
+便携 PG、本地模型运行时（embedding worker）与记忆按 `<data>/config/serve.toml` 的
+`startup_mode` 决定启动时机；`modules.toml` 仍只管模块启用与否，两者职责不重复。
 
-#### 换机与启动幂等（D14，2026-10-01 M0 落地）
+| 档 | 语义 |
+|---|---|
+| `always` | 每次 `serve` 都拉起三类重资源（PG 缺则自建、worker 预热、打开角色绑定的记忆库） |
+| `on_demand`（默认） | 模块启用且存在可计算的实际消费者才在启动期拉起，否则对应步骤标「待用」 |
+| `lazy` | 启动期一律「待用」，首次真正使用时由单飞锁后台拉起，不阻塞消息热路径 |
+
+消费者判据只用**不依赖 PG 的本地事实**：`platforms.toml` 有未禁用账号（去重表在 PG）、
+`<data>/knowledge/` 有受支持源文件、角色 `character.toml` 绑定的 `library_id` 不是 lite 文件
+（即 full 记忆库）。`pgdata/` 存在不算消费者；知识库是条件消费者（有文档才触发 PG 与
+embedding）；WebUI 不算 PG 消费者（离了 PG 可降级运行）；对话历史不预先算消费者
+（首条消息走 lazy 排队等待）。`--skip store.db` 或 `store` 模块关闭属显式禁用，
+不是「待用」，`chat.submit` 立即返回 `store_unavailable`。
+
+**lazy 首次使用**：`store.startup_state` / `store.ensure_started` 暴露状态与单飞触发；
+`chat.submit` 遇「待用 / 启动中」关住 `InboundPipeline` 的执行闸门、入队等待，
+后台启动完成后自动放行；启动失败按 `format_llm_error` 四态把角色级报错文案发回来源。
+`store.ready` / `store.connect` / `store.likely_running` 在待用期快速短路，不白等连接池超时。
+`store.embed` 首次取向量触发单飞预热。
+
+**来源与获取**：系统 PostgreSQL 优先（`ARIS_PG_BIN > 系统 pg_config > <data>/pg`，`<data>/config/store.toml` 提供 `pg.source`）；系统 PG 主版本与清单钉不符、缺对应版本 pgvector、`pgdata/PG_VERSION` 与系统主版本不符、或没有系统 PG 时，一律不自动下载便携 PG、不切数据目录、不删 `pgdata`，WebUI 提示安装 / 升级系统版或点「安装便携版」按钮（后台只写 `<data>/pg`）。连接外部已运行的 PG 服务（`ARIS_PG_DSN`）为实验性。
+
+**收尾**：`stop_db_on_exit` 只停「本进程拉起的」实例（含按需与 lazy 拉起的），
+原本就在跑的不动；不注册系统服务、不后台常驻。若本次没有任何常驻步骤（webui 未启用
+或被 `--skip`），serve 启动完就退出且不执行收尾停止。
+
+#### 换机与启动幂等
 
 换机 = 新机 `git clone` → 拷 `<data>/` → `uv run aris serve`。四个缺口依次在这条路径上处理
 （实现全在 `store/pgenv.py` + `store/bootstrap.py`，不落任何"已验证状态"进库）：
@@ -107,16 +123,14 @@ aris serve v1.0.0  data=…/data  pid=12345
 崩溃残留的 `postmaster.pid` 与 `.s.PGSQL.*`（含 `.lock`）由 `_clear_stale_runtime()`
 在启动前清掉（只清第一次也是唯一一次：`is_running()` 已确认服务不在）。
 
-### embedding：启动即预热（后台 + 就绪标志）
+### embedding：后台预热（后台 + 就绪标志）
 
-- 理由：懒得等。本地模型加载约 20s，首个工具调用撞上会**顶穿我们设的 timeout**，
-  而 serve 是长驻进程，模型迟早要加载。
 - 形态：**后台线程预热，不阻塞清单打印**；就绪标志对外可查，检索侧若早于就绪
   **等待**而不是失败；就绪时日志补一行耗时。
-- 开关：`preload_embedding`（配置 + `--no-preload`），默认开。首次下载模型
-  2–3 分钟进度**尽力而为最简单百分比 + 阶段，不假造精确**。
+- 时机由 `startup_mode` 决定：`always` 直启，`on_demand` 有知识库或 full 记忆库消费者才预热，
+  `lazy` 在首次取向量时触发单飞预热。首次下载模型 2–3 分钟进度尽力而为给阶段，不假造精确百分比。
 
-### 单实例：内核文件锁（2026-11-22 改定）
+### 单实例：内核文件锁
 
 - **仲裁范围是 `<data>`，不是整台机器**：不同 `ARIS_DATA_DIR` 的实例互不影响；同一 `<data>`
   只有一个主写者，避免 Matrix `/sync` 互踩、会话双写与维护任务重复执行。
@@ -144,7 +158,7 @@ aris serve v1.0.0  data=…/data  pid=12345
   正常退出删除，崩溃残留由读者按 pid 存活 + `/api/health` 判失效。**单实例下只有一份**，
   不需要每 pid 一份，也没有 primary / rescue 的选择。
 - `aris web` 走同一道探测。
-- 免鉴权模式（未配 `ARIS_WEBUI_PASSWORD` → 只绑回环）沿用既有护栏。
+- 免鉴权模式（未配 WebUI 密码 → 只绑回环）沿用既有护栏。
 
 ## 5. 失败分级、状态与退出（定案）
 
@@ -178,7 +192,7 @@ aris serve v1.0.0  data=…/data  pid=12345
   `chat.submit` 用它判断，不用会跑子进程的 `store.db_status`。
 - `chat.submit` 的 `reason` 增加 `store_unavailable` / `llm_unavailable`（入口拒绝，不排队）。
 - 平台入站仍收，按 §4.4 的 报错文案 提示（每房间 5 分钟冷却，故障第一条立即发）。
-- `aris chat`（TUI / `--once`）DB 不可用 → 内存模式继续 + warning；平台入站则拒绝并提示。
+- `aris tui`（TUI / `--once`）DB 不可用 → 内存模式继续 + warning；平台入站则拒绝并提示。
 
 ### 退出码
 
@@ -218,10 +232,8 @@ CLI（默认全启）：
 `<data>/config/serve.toml`（模块级，加载方式同 `store/conf.py`）：
 
 ```toml
-start_db = true            # 没跑就自启便携 PG
-init_db = true             # 便携实例不存在就自动获取（clone 即用；false = 要求先 aris db init）
+startup_mode = "on_demand" # always / on_demand / lazy（PG / 本地模型运行时 / 记忆的启动策略）
 stop_db_on_exit = true     # 退出时停掉「自己拉起的」那个
-preload_embedding = true   # 启动即后台预热 embedding
 web_enabled = true         # 是否并入 WebUI
 skip = []                  # 默认跳过的步骤（CLI --skip 追加）
 ```
@@ -235,7 +247,7 @@ serve 只管「启不启」。
   的清单；服务自检由 `services` 步骤统一做。**v0.4.4 W3 起该清单来自
   `<data>/config/modules.toml`（`src/aris/infra/modules.py`）**：关闭的模块不 import、
   也不调用 `register()`，依赖被关的模块级联关闭（记 error、步骤标 skipped、不退出）；
-  可关模块的 `__init__` 不 `provide()`，`assemble()` 在 import 后调用 `register()`（见 CMCB.md）；
+  可关模块的 `__init__` 不 `.bind()`，`assemble()` 在 import 后调用 `register()`（见 MMCB.md）；
   `aris modules enable|disable`
   只写文件、下一次启动生效。`aris serve` / `aris web` 都走它，
   测试在 `tests/conftest.py` 里调它，`webui.create_app()` 只搭 HTTP 层、不再自己
@@ -244,7 +256,7 @@ serve 只管「启不启」。
   的知识搬到 serve 里重新写一遍。
 - `aris web` → 先 `serve.assemble()`，再跑 `webui` 那一步（端口探测也在其中）；它和 `aris serve`
   一样必须持有 `instance.lock`（WebUI 也能改配置、摄入知识库，不是只读进程）。
-- `aris chat` → **调试入口，不自启服务**：不触发 PG 自启、不触发 embedding 预热，只 import 自己需要的模块
+- `aris tui` → **调试入口，不自启服务**：不触发 PG 自启、不触发 embedding 预热，只 import 自己需要的模块
   （保持轻量组装）。它同样尝试 `instance.lock`：拿到 → 正常写 PG / JSONL；拿不到（serve / web / 另一个
   TUI 在跑）或 DB 不可用 → **内存模式**继续并记 warning。理由：TUI 是随手敲的调试入口，不该为它等 20s
   或改动系统状态。
@@ -266,44 +278,4 @@ serve 只管「启不启」。
   **`--only store.db,store.migrate` 都跑；`--only store.db --skip store.migrate` 只自启 PG 不跑迁移**；**`--skip webui,store.embed`**；**`--skip store.migrate`** 只跳这一步；**可组合 `--only/--skip` + `--dry-run`**；`S1` + `SERVE`。v1.0 **已定**。
 - **`[v1.x]` 第二实例「只起 WebUI」rescue 模式**：**v1.0 第二实例直接退出 1**；`instance.lock` `flock` 单写者不被抢；
   **v1.x `rescue mode`：第二实例只起 WebUI，不启动 `serve`/`store`/`inference`/`mcp`/`autorun`/`platforms`，不迁移，不启动 PG/embedding，不写 `<data>`，不释放/抢 `instance.lock`，不杀第一实例**；
-  **读第一实例 `webui.json`/`<data>` read-only；WebUI rescue 给查看/诊断/恢复入口，不 `chat.submit`，不 `core.call` 写服务**；具体入口 `--rescue` v1.x 再定；**v1.0 不实现**。
-
-## 10. 实现次序与进度
-
-| # | 内容 | 状态 |
-|---|---|---|
-| 1 | `serve/conf.py` + `<data>/config/serve.toml` + `aris serve`（清单与日志） | ✅ 2026-09-19 |
-| 2 | 各模块补启动 hook（`store.start/stop`、`store.embed_preload`、`knowledge.start`、`webui.start/probe`） | ✅ 2026-09-19 |
-| 3 | 端口探测 + 失败分级日志 + `--only/--skip/--dry-run` | ✅ 2026-09-19 |
-| 4 | 上收组装根与依赖清单（`create_app()` 只搭 HTTP 层；`serve.assemble()` 唯一触发点；`services` 步骤统一核验 `REQUIRED_SERVICES`） | ✅ 2026-09-19 |
-| 5 | 与 `aris doctor` 合流探针（`serve.probe_all()`；LLM 体检收敛为 `llm.providers.check` 总线服务） | ✅ 2026-09-19 |
-| 6 | 收尾（v0.4.1）：缺则自建（`init_db`）、退出语义与二次 Ctrl-C、README 快速开始改为 `aris serve`、端到端实测 | ✅ 2026-09-19 |
-
-首期落地（2026-09-19）：
-
-- `src/aris/serve/{__init__,conf,steps}.py`——组装根（`assemble()`）、步骤表（探针 +
-  启动动作）、编排（选步骤 / 依赖闭包 / 失败分级 / 清单 / 收尾）
-- `core.bus.services()`：列出已注册服务（清单与自检用）
-- store 侧新增 `store.start` / `store.stop` / `store.db_status` / `store.embed_preload`
-  / `store.embed_status`，以及 `LocalBekkoProvider.warmup()`
-- knowledge 侧新增 `knowledge.start`；webui 侧新增 `webui.probe` / `webui.start` 与
-  `port_in_use()`（`aris web` 也走同一道端口探测）
-- CLI 新增 `aris serve [--only] [--skip] [--dry-run]`；并把 serve / web 的控制台日志
-  级别固定为 INFO——这两个命令的启动清单本身就是输出，被 WARNING 阈值吞掉就等于没有
-- 测试：`tests/test_serve.py` 10 例（选择与依赖闭包、dry-run 只探针、optional/required
-  失败分级、阻塞步骤延迟、真实步骤表结构、缺则自建的探针分支、端口探测）
-
-已知缺口（下一步）：
-
-已完成（v1.0 M1，2026-10-07）：**工具注册表 / agent loop / LLM engine / `skills.menu` 已上收**——
-一份**进程级运行时**（`BehaviorRuntime`：engine + registry + skills + loop），`ChatSession`
-接受注入、缺省取 `get_runtime()`。**v0.4.4 W4 起运行期单例归 `behavior/runtime.py`**：serve
-只转调、不持有（`serve/assembly.py` 已删）；任何模块不得 import `serve`，守卫见
-`tests/test_import_boundary.py`；装配失败由 behavior 步骤探针如实报错（不再只 warning）。
-`behavior` 步骤由此有了真实启动动作与「运行时已装配」探针。按 `cid` / `session_id` 分的资源
-map 留给 M3（D15 单一会话下暂不需要，运行时 docstring 已留接缝）。
-
-已完成（v1.0 M2，2026-10-07）：**角色载体落地**——角色 = `<data>/characters/<cid>/`
-（`character.toml` + 三段占位 md，加载器 `character/carrier.py`），服务改为
-`character.system_prompt(cid)`（**必填**）/ `character.list` / `character.resolve`；
-character 步骤由此有了启动动作（解析 / 播种默认角色）与「N 个角色」探针。
+  **读第一实例 `webui.json`/`<data>` read-only；WebUI rescue 给查看/诊断/恢复入口，不写 `chat.submit` 与任何契约服务**；具体入口 `--rescue` v1.x 再定；**v1.0 不实现**。

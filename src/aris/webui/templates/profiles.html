@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ t('profiles.title') }} - {{ app_name }}{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl">
+{% include "_profiles_section.html" %}
+</div>
+{% include "_modals/_profile_modal.html" %}
+{% include "_profile_script.html" %}
+{% endblock %}

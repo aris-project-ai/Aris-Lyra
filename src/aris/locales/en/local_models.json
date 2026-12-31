@@ -1,0 +1,12 @@
+{
+  "local_models.title": "Local models",
+  "local_models.list": "Model list",
+  "local_models.refresh": "Refresh",
+  "local_models.new": "New",
+  "local_models.backend": "Backend",
+  "local_models.status": "Status",
+  "local_models.toggle": "Run / stop",
+  "local_models.manage": "Manage",
+  "local_models.empty": "No local models yet",
+  "local_models.empty_hint": "Models live under the inference runtime directory; S8 wires the data source that lists them here."
+}

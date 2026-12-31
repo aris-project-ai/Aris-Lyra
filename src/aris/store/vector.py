@@ -15,8 +15,8 @@ from typing import Any
 
 from loguru import logger
 
-# 合法标识符（表名 / 列名 / 索引名）
-_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# 标识符校验归 core.sql（跨模块共用的纯工具）；这里只做 re-export 保持调用方不变
+from ..core.sql import IdentifierError, qualified, quote_ident
 
 # 距离算子：pgvector 的 <-> L2、<=> cosine、<#> 内积（返回负内积）
 _OPS = {"cosine": "<=>", "l2": "<->", "inner_product": "<#>"}
@@ -39,15 +39,26 @@ DEFAULT_EF_CONSTRUCTION = 64
 DEFAULT_EF_SEARCH = 40
 
 
-class VectorError(ValueError):
-    """向量 helper 的参数/使用错误（非法标识符、未知算子、维度不符等）。"""
+# 标识符校验归 `core.sql`，那里抛 `IdentifierError`。这里**直接别名**而不是新类：
+# `except VectorError` 等价于 `except IdentifierError`，老的调用方一行都不用改。
+VectorError = IdentifierError
 
 
-def quote_ident(name: str) -> str:
-    """校验并引用标识符；非法名直接报错（不静默转义）。"""
-    if not isinstance(name, str) or not _IDENTIFIER.match(name):
-        raise VectorError(f"非法标识符: {name!r}（只允许字母/数字/下划线，且不以数字开头）")
-    return f'"{name}"'
+__all__ = [
+    "DEFAULT_EF_CONSTRUCTION",
+    "DEFAULT_EF_SEARCH",
+    "DEFAULT_M",
+    "VectorError",
+    "count",
+    "ensure_index",
+    "qualified",
+    "quote_ident",
+    "register_adapters",
+    "search",
+    "table_dimension",
+    "to_vector_literal",
+    "upsert",
+]
 
 
 def to_vector_literal(values: Sequence[float]) -> str:
@@ -72,22 +83,35 @@ def register_adapters(conn: Any) -> bool:
     return True
 
 
-def table_dimension(conn: Any, table: str, column: str = "embedding") -> int | None:
+def table_dimension(
+    conn: Any, table: str, column: str = "embedding", *, schema: str | None = None
+) -> int | None:
     """读某表向量列的维度；列不存在或不是 ``vector(n)`` 时返回 None。
 
     维度定案见 docs/forAiDoc/KNOWLEDGE-BASE.md 5.2（C1）：换维度 = 重建该表 + 重摄入，
     故调用方应先读维度再决定是否建表。
     """
-    with conn.cursor() as cur:
-        cur.execute(
-            """
+    # 带 schema 时按命名空间过滤：同名表在不同 schema 是不同对象，只按 relname
+    # 查会撞上第一张（记忆库按角色一个 schema，必然同名）
+    if schema is not None:
+        sql = """
+            SELECT format_type(a.atttypid, a.atttypmod)
+            FROM pg_attribute a
+            JOIN pg_class c ON c.oid = a.attrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = %s AND c.relname = %s AND a.attname = %s AND a.attnum > 0
+        """
+        params: tuple[Any, ...] = (schema, table, column)
+    else:
+        sql = """
             SELECT format_type(a.atttypid, a.atttypmod)
             FROM pg_attribute a
             JOIN pg_class c ON c.oid = a.attrelid
             WHERE c.relname = %s AND a.attname = %s AND a.attnum > 0
-            """,
-            (table, column),
-        )
+        """
+        params = (table, column)
+    with conn.cursor() as cur:
+        cur.execute(sql, params)
         row = cur.fetchone()
     if not row or not row[0]:
         return None
@@ -103,6 +127,7 @@ def ensure_index(
     distance: str = "cosine",
     m: int = DEFAULT_M,
     ef_construction: int = DEFAULT_EF_CONSTRUCTION,
+    schema: str | None = None,
 ) -> str:
     """建 HNSW 索引（已存在则跳过），返回索引名。
 
@@ -118,7 +143,7 @@ def ensure_index(
     if m <= 0 or ef_construction <= 0:
         raise VectorError("m / ef_construction 必须为正整数")
 
-    table_sql = quote_ident(table)
+    table_sql = qualified(table, schema)
     column_sql = quote_ident(column)
     index_name = f"{table}_{column}_hnsw"
     index_sql = quote_ident(index_name)
@@ -136,6 +161,7 @@ def upsert(
     rows: Sequence[dict[str, Any]],
     *,
     conflict_key: str = "id",
+    schema: str | None = None,
 ) -> int:
     """按主键 upsert 若干行（值为序列的字段按 vector 处理），返回影响行数。"""
     if not rows:
@@ -168,13 +194,14 @@ def upsert(
     updates = ", ".join(
         f"{quote_ident(c)} = EXCLUDED.{quote_ident(c)}" for c in columns if c != conflict_key
     )
+    table_sql = qualified(table, schema)
     sql = (
-        f"INSERT INTO {quote_ident(table)} "
+        f"INSERT INTO {table_sql} "
         f"({', '.join(quote_ident(c) for c in columns)}) "
         f"VALUES {', '.join(placeholders)} "
         f"ON CONFLICT ({conflict_sql}) DO UPDATE SET {updates}"
         if updates
-        else f"INSERT INTO {quote_ident(table)} "
+        else f"INSERT INTO {table_sql} "
         f"({', '.join(quote_ident(c) for c in columns)}) "
         f"VALUES {', '.join(placeholders)} "
         f"ON CONFLICT ({conflict_sql}) DO NOTHING"
@@ -196,6 +223,7 @@ def search(
     where: str | None = None,
     params: Sequence[Any] = (),
     ef_search: int | None = DEFAULT_EF_SEARCH,
+    schema: str | None = None,
 ) -> list[dict[str, Any]]:
     """向量近邻检索，返回带 ``distance`` 字段的行（按距离升序）。
 
@@ -213,7 +241,7 @@ def search(
     select_sql = ", ".join("*" if c == "*" else quote_ident(c) for c in select)
     sql = (
         f"SELECT {select_sql}, {quote_ident(column)} {op} %s::vector AS distance "
-        f"FROM {quote_ident(table)}"
+        f"FROM {qualified(table, schema)}"
     )
     if where:
         sql += f" WHERE {where}"
@@ -228,9 +256,16 @@ def search(
         return list(cur.fetchall())
 
 
-def count(conn: Any, table: str, *, where: str | None = None, params: Sequence[Any] = ()) -> int:
+def count(
+    conn: Any,
+    table: str,
+    *,
+    where: str | None = None,
+    params: Sequence[Any] = (),
+    schema: str | None = None,
+) -> int:
     """统计行数（``where`` 规则同 :func:`search`）。"""
-    sql = f"SELECT count(*) FROM {quote_ident(table)}"
+    sql = f"SELECT count(*) FROM {qualified(table, schema)}"
     if where:
         sql += f" WHERE {where}"
     with conn.cursor() as cur:

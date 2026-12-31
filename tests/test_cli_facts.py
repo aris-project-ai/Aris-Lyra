@@ -73,7 +73,7 @@ def test_config_env_prints_aris_variables(capsys) -> None:
 def test_modules_list_shows_every_module(capsys) -> None:
     assert _cmd_modules(_ns(modules_command="list")) == 0
     out = capsys.readouterr().out
-    for name in ("store", "knowledge", "mcp", "behavior", "webui", "character", "voice"):
+    for name in ("store", "knowledge", "behavior", "webui", "character", "voice"):
         assert name in out
 
 

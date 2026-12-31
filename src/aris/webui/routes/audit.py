@@ -8,6 +8,8 @@ from collections.abc import AsyncGenerator
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 
+from aris.service.core.audit import recent as bus_core_audit_recent
+
 from ..templates import render
 
 router = APIRouter()
@@ -28,7 +30,6 @@ async def audit_page(
         request,
         "audit.html",
         {
-            "active_page": "audit",
             "records": records,
             "page": page,
             "total_pages": total_pages,
@@ -36,6 +37,7 @@ async def audit_page(
             "module": module or "",
             "action": action or "",
         },
+        active_page="audit",
     )
 
 
@@ -49,10 +51,8 @@ def _query_records(
     try:
         import datetime
 
-        from aris.core import call
-
         # 拉取足够覆盖目标页的记录数，再切片出该页窗口
-        records = call("audit.recent", page * page_size) or []
+        records = bus_core_audit_recent(page * page_size) or []
         matched = [r for r in records if _record_matches(r, module, action)]
         window = matched[(page - 1) * page_size : page * page_size]
         result = []
@@ -91,9 +91,7 @@ def _record_matches(r: object, module: str | None, action: str | None) -> bool:
 def _count_records(module: str | None = None, action: str | None = None) -> int:
     """统计筛选后的记录总数（上限为环形缓冲容量）。"""
     try:
-        from aris.core import call
-
-        records = call("audit.recent", None) or []  # 全量（受 max_records 环形缓冲约束）
+        records = bus_core_audit_recent(None) or []  # 全量（受 max_records 环形缓冲约束）
         return sum(1 for r in records if _record_matches(r, module, action))
     except Exception as e:  # noqa: BLE001
         from loguru import logger

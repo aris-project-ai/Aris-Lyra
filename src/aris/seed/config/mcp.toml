@@ -20,10 +20,10 @@
 # [servers.exa]
 # transport = "http"
 # url = "https://mcp.exa.ai/mcp"
-# # bearer_env = "EXA_API_KEY"      # .env 里提供该变量（免 key 的端点可省）
+# # http 鉴权：token 写 secrets.toml 的 [mcp.<server>] bearer_token
 #
 # [servers.files]
 # transport = "stdio"
 # command = "npx"
 # args = ["-y", "@modelcontextprotocol/server-filesystem", "/home/me/notes"]
-# # env_names = ["SOME_CREDENTIAL"]  # 只写 .env 里的环境变量名，值自动转发给子进程
+# # env_names = ["SOME_CREDENTIAL"]  # 值写 secrets.toml 的 [mcp.<server>.env]

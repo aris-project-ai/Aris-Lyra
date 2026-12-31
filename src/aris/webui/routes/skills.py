@@ -11,7 +11,11 @@ from urllib.parse import quote
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from aris.core import call
+from aris.service.behavior.skills import create as bus_behavior_skills_create
+from aris.service.behavior.skills import delete as bus_behavior_skills_delete
+from aris.service.behavior.skills import detail as bus_behavior_skills_detail
+from aris.service.behavior.skills import list as bus_behavior_skills_list
+from aris.service.behavior.skills import save as bus_behavior_skills_save
 
 from ..templates import render
 
@@ -21,38 +25,38 @@ router = APIRouter()
 @router.get("/skills", response_class=HTMLResponse)
 async def skills_page(request: Request) -> HTMLResponse:
     """技能列表页面。"""
-    skills = call("skills.list") or []
+    skills = bus_behavior_skills_list() or []
     return render(
         request,
         "skills.html",
         {
-            "active_page": "skills",
             "skills": skills,
         },
+        active_page="skills",
     )
 
 
 @router.get("/skills/{name}", response_class=HTMLResponse)
 async def skill_detail(request: Request, name: str) -> HTMLResponse:
     """技能详情页面（SKILL.md 内容）。"""
-    skill = call("skills.detail", name)
+    skill = bus_behavior_skills_detail(name)
     if skill is None:
         return render(
             request,
             "skills.html",
             {
-                "active_page": "skills",
-                "skills": call("skills.list") or [],
+                "skills": bus_behavior_skills_list() or [],
                 "error": f"技能 {name} 不存在",
             },
+            active_page="skills",
         )
     return render(
         request,
         "skill_detail.html",
         {
-            "active_page": "skills",
             "skill": skill,
         },
+        active_page="skills",
     )
 
 
@@ -63,25 +67,25 @@ async def skill_create(
     description: str = Form(""),
 ) -> RedirectResponse:
     """创建新技能。"""
-    ok, error = call("skills.create", name, description)
+    ok, error = bus_behavior_skills_create(name, description)
     if not ok:
         return RedirectResponse(url=f"/skills?error={quote(error)}", status_code=303)
     return RedirectResponse(url=f"/skills/{quote(name)}", status_code=303)
 
 
-@router.get("/skills/{name}/edit", response_class=HTMLResponse)
-async def skill_edit_page(request: Request, name: str) -> HTMLResponse:
+@router.get("/skills/{name}/edit", response_class=HTMLResponse, response_model=None)
+async def skill_edit_page(request: Request, name: str) -> HTMLResponse | RedirectResponse:
     """技能编辑页面。"""
-    skill = call("skills.detail", name)
+    skill = bus_behavior_skills_detail(name)
     if skill is None:
         return RedirectResponse(url="/skills", status_code=303)
     return render(
         request,
         "skill_edit.html",
         {
-            "active_page": "skills",
             "skill": skill,
         },
+        active_page="skills",
     )
 
 
@@ -92,7 +96,7 @@ async def skill_edit_save(
     content: str = Form(...),
 ) -> RedirectResponse:
     """保存技能编辑。"""
-    ok = call("skills.save", name, content)
+    ok = bus_behavior_skills_save(name, content)
     if not ok:
         return RedirectResponse(url="/skills", status_code=303)
     return RedirectResponse(url=f"/skills/{quote(name)}", status_code=303)
@@ -101,5 +105,5 @@ async def skill_edit_save(
 @router.post("/skills/{name}/delete", response_model=None)
 async def skill_delete(name: str) -> RedirectResponse:
     """删除技能。"""
-    call("skills.delete", name)
+    bus_behavior_skills_delete(name)
     return RedirectResponse(url="/skills", status_code=303)

@@ -26,8 +26,13 @@ from .registry import ToolRegistry, register_declared_tools
 from .skills import SkillManager
 from .tools import register_builtin_tools
 
-# 工具可用时追加到系统提示词
-TOOLS_SYSTEM_HINT = "当需要实时信息（如当前时间、资料搜索）时使用提供的工具，使用前简单说明一句。"
+# 工具可用时追加到系统提示词：工具自主、平台回复必须经 send_message、不回亦允许
+TOOLS_SYSTEM_HINT = (
+    "工具由你自主决定是否使用；实时信息（当前时间、资料搜索）按需使用对应工具。"
+    "当本轮来自消息平台（微信 / Matrix 等；WebChat 与 TUI 展示完整流，不适用）时："
+    "决定回复就必须调用 send_message 工具把回复发出，只输出纯文本不会送达对方；"
+    "决定不回就不调用发送工具，也不输出面向用户的正文。"
+)
 
 
 class BehaviorRuntime:
@@ -50,7 +55,13 @@ class BehaviorRuntime:
         声明探询要求 owner 模块已被 import——时序由组装根保证。
         """
         self.engine = engine
-        self.registry = ToolRegistry()
+        from .conf import load_tools_config
+
+        self.registry = ToolRegistry(disabled=set(load_tools_config().disabled))
+        # MCP runtime 的世代同步经注入回调走本运行时注册表（ToolRegistry 先建，MCP 后建）
+        from .mcp import set_sync_generation
+
+        set_sync_generation(self.registry.sync_generation)
         self.skills: SkillManager | None = None
         if with_tools:
             register_builtin_tools(self.registry)
@@ -59,7 +70,35 @@ class BehaviorRuntime:
             # 各模块经 <模块名>.ai_tools 声明的 agent 工具探询收编；
             # 失败已在 registry 侧记 warning 并进 declaration_failures
             register_declared_tools(self.registry)
+            self._warn_unknown_disabled()
         self.loop = AgentLoop(engine, registry=self.registry)
+
+    def bind_services(self) -> None:
+        """把本运行时的实例服务绑定到总线（仅在未绑定时绑定，重复调用幂等）。"""
+        from ..service.behavior import skills as skills_contract
+        from ..service.behavior import tools as tools_contract
+        from ..service.behavior.loop import run as loop_run_contract
+        from ..service.core import llm as llm_contract
+
+        if not llm_contract.stream.bound:
+            llm_contract.stream.bind(self.engine.stream)
+        if not llm_contract.deltas.bound:
+            llm_contract.deltas.bind(self.engine.stream_deltas)
+        if not tools_contract.execute.bound:
+            tools_contract.execute.bind(self.registry.execute)
+        if not loop_run_contract.bound:
+            loop_run_contract.bind(self.loop.iter_events)
+        if self.skills is not None and not skills_contract.menu.bound:
+            skills_contract.menu.bind(self.skills.menu)
+
+    def _warn_unknown_disabled(self) -> None:
+        """tools.toml 里出现未注册的名字只记 warning（插件 / 模块可能暂时关闭）。"""
+        known = set(self.registry.names())
+        unknown = sorted(self.registry.disabled - known)
+        if unknown:
+            logger.warning(
+                f"tools.toml 关闭项中这些工具未注册：{', '.join(unknown)}（保留原值，不自动清理）"
+            )
 
     def tool_count(self) -> int:
         """当前登记的工具数（启动探针用）。
@@ -91,15 +130,24 @@ _assembly_error: str | None = None
 def build_engine() -> LLMEngine:
     """按 data/config（settings.toml / providers.toml）建 LLM engine。"""
     from ..core.llm import load_providers
+    from ..core.llm.config import make_local_provider
     from ..infra.settings import get_settings
+    from ..service.inference.models import local_chat_models
 
     settings = get_settings()
     providers = load_providers(settings.llm_providers_file)
+    # 本地 chat 模型投影为 id=local 的 provider（origin=local，不写进 providers.toml）；
+    # inference 关闭时契约未绑定，跳过即可。
+    if local_chat_models.bound:
+        local = local_chat_models()
+        if local:
+            providers.providers.append(make_local_provider(local))
     return LLMEngine(
         providers,
         timeout=settings.llm_fallback_timeout,
         first_token_stall=settings.llm_first_token_stall,
-        error_message=settings.llm_error_message,
+        error_mode=settings.llm_error_mode,
+        error_text=settings.llm_error_text,
     )
 
 
@@ -123,6 +171,7 @@ def get_runtime(*, rebuild: bool = False) -> BehaviorRuntime:
             raise
         _assembly_error = None
         logger.debug(f"behavior 运行时已装配：{_runtime.tool_count()} 个工具")
+    _runtime.bind_services()
     return _runtime
 
 

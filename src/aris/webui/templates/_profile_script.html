@@ -1,0 +1,31 @@
+{# 配置档弹窗脚本（设置页 tab 与整页共用） #}
+<script>
+function showProfileModal() {
+    const m = document.getElementById('profile-modal');
+    const form = document.getElementById('profile-form');
+    form.action = '/settings/profiles/new';
+    document.getElementById('profile-modal-title').textContent = '{{ t("profiles.new") }}';
+    document.getElementById('profile-cfid').value = '';
+    document.getElementById('profile-cfid').name = 'cfid';
+    form.querySelectorAll('input[name=old]').forEach((el) => el.remove());
+    m.classList.remove('hidden'); m.classList.add('flex');
+}
+function renameProfile(cfid) {
+    const m = document.getElementById('profile-modal');
+    const form = document.getElementById('profile-form');
+    form.action = '/settings/profiles/rename';
+    document.getElementById('profile-modal-title').textContent = '{{ t("profiles.rename") }}: ' + cfid;
+    const input = document.getElementById('profile-cfid');
+    input.value = cfid;
+    input.name = 'new';
+    form.querySelectorAll('input[name=old]').forEach((el) => el.remove());
+    const oldInput = document.createElement('input');
+    oldInput.type = 'hidden'; oldInput.name = 'old'; oldInput.value = cfid;
+    form.appendChild(oldInput);
+    m.classList.remove('hidden'); m.classList.add('flex');
+}
+function hideProfileModal() {
+    const m = document.getElementById('profile-modal');
+    m.classList.add('hidden'); m.classList.remove('flex');
+}
+</script>

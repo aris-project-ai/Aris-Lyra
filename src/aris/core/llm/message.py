@@ -14,6 +14,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+from .content import ContentBlock
+
 
 class MessageRole(StrEnum):
     """统一消息角色（OpenAI chat 兼容）。"""
@@ -25,9 +27,15 @@ class MessageRole(StrEnum):
 
 
 class ApiFormat(StrEnum):
-    """请求格式（当前仅 chat；新增格式在此扩展）。"""
+    """请求协议族（provider 层决定；本地投影为 local，仅内部使用）。"""
 
-    CHAT = "chat"
+    CHAT = "openai_chat"
+    RESPONSES = "openai_responses"
+    ANTHROPIC = "anthropic_messages"
+    SYSTEMONE = "systemone"
+    OPENAI_DECISIONS = "openai_decisions"
+    OPENAI_LIVE = "openai_live"  # 全双工：v1.x 支持，v1.0 加载器直接拒绝
+    LOCAL = "local"  # 本地推理投影；不写进 providers.toml
 
 
 class FinishReason(StrEnum):
@@ -70,6 +78,8 @@ class Message:
     - role=TOOL 的结果消息带 tool_call_id 回填
     - reasoning_content 是思考链（DeepSeek：请求带 tools 时必须完整回传，
       否则返回 400，见 `docs/process/v1/S7-llm-connection.md`）
+    - blocks 是资源块数组（S6 正典 schema，见 `core.llm.content`）；None = 纯文本消息，
+      文本真值仍在 content
     """
 
     role: str
@@ -77,6 +87,7 @@ class Message:
     reasoning_content: str | None = None
     tool_calls: list[ToolCall] | None = None
     tool_call_id: str | None = None
+    blocks: list[ContentBlock] | None = None
 
 
 @dataclass
@@ -85,7 +96,9 @@ class ChatRequest:
 
     format 标记请求格式（ApiFormat，当前仅 "chat"），格式化工具据此选择翻译方案。
     model_id 是统一模型 id（跨提供方共享），由 fallback 逻辑解析到具体提供方的请求名。
-    thinking：None 不传（跟提供方默认）；False 关闭思考模式（DeepSeek 系参数）。
+    thinking：思考档位（§4.3.1，原样透传、不做映射）。None 不传（跟提供方默认）；
+    "off" 表示显式关闭（模型 thinking.off_supported 为假时忽略）；其它字符串是该提供方的
+    原样档位名（如 "low" / "high" / "max"），原样发给提供商。
     """
 
     model_id: str
@@ -97,7 +110,7 @@ class ChatRequest:
     max_tokens: int | None = None
     tools: list[ToolDefinition] | None = None
     tool_choice: str | dict | None = None
-    thinking: bool | None = None
+    thinking: str | None = None  # 档位字符串；None = 不传，跟提供方默认（§4.3.1）
 
 
 def plain_chat(model_id: str, text: str, system: str | None = None) -> ChatRequest:

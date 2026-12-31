@@ -1,0 +1,24 @@
+{# 添加模型弹窗（providers 页专用；render 时只在该页有选中提供方的情况下 include） #}
+<div id="add-model-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-[rgba(6,10,16,0.52)] backdrop-blur-sm">
+    <div class="card w-full max-w-md p-6">
+        <h2 class="text-lg font-medium">添加模型到 {{ provider.name }}</h2>
+        <form method="post" action="/providers/{{ provider.id }}/add-model" class="mt-4 space-y-3">
+            <label class="flex flex-col gap-1">
+                <span class="field-desc">模型 ID</span>
+                <input class="input" type="text" name="model_id" required>
+            </label>
+            <label class="flex flex-col gap-1">
+                <span class="field-desc">模型名称</span>
+                <input class="input" type="text" name="model_name">
+            </label>
+            <label class="flex flex-col gap-1">
+                <span class="field-desc">上下文长度</span>
+                <input class="input" type="number" name="context_length" value="0">
+            </label>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="hideAddModelModal()" class="btn btn-sm btn-ghost">取消</button>
+                <button type="submit" class="btn btn-sm btn-primary">添加</button>
+            </div>
+        </form>
+    </div>
+</div>

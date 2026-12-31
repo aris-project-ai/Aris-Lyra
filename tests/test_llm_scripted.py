@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from aris.behavior import AgentLoop, LoopEventType, ToolRegistry
 from aris.chat.session import ChatSession
-from support.helpers import build_engine, events_of, user_messages
+from support.helpers import build_engine, events_of, make_loop, user_messages
 from support.mock_llm_server import MockLLMServer, Scenario, tool_call_chunk
 
 
@@ -30,7 +30,7 @@ def test_scripted_sequence_answers(llm_server: MockLLMServer) -> None:
         model="m1",
     )
     engine = build_engine(llm_server, [{"id": "s1a", "models": [{"id": "m1"}]}])
-    session = ChatSession(engine, model_id="m1", tools_enabled=False)
+    session = ChatSession(engine, model_id="s1a/m1", tools_enabled=False)
 
     assert "".join(session.ask("hi1")) == "第一回合"
     assert "".join(session.ask("hi2")) == "第二回合-B"
@@ -71,7 +71,7 @@ def test_scripted_tool_roundtrip(llm_server: MockLLMServer) -> None:
     )
     loop = AgentLoop(engine, registry=registry, max_rounds=2)
 
-    events = events_of(loop, user_messages("m1"), model_id="m1")
+    events = events_of(loop, user_messages("s2a/m1"), model_id="s2a/m1")
 
     tools = [e for e in events if e.type == LoopEventType.TOOL]
     assert len(tools) == 1, repr(tools)
@@ -97,9 +97,28 @@ def test_scripted_exhaustion_falls_back(llm_server: MockLLMServer) -> None:
     )
     llm_server.register(Scenario(chunks=["常规兜底"]), pid="s3a", model="m1")
     engine = build_engine(llm_server, [{"id": "s3a", "models": [{"id": "m1"}]}])
-    session = ChatSession(engine, model_id="m1", tools_enabled=False)
+    session = ChatSession(engine, model_id="s3a/m1", tools_enabled=False)
 
     assert "".join(session.ask("hi1")) == "脚本第一步"
     assert "".join(session.ask("hi2")) != ""
     assert "".join(session.ask("hi3")) == "常规兜底"
     assert "".join(session.ask("hi4")) == "常规兜底"
+
+
+def test_stream_usage_reaches_loop(llm_server: MockLLMServer) -> None:
+    """第一手:提供方的 usage chunk 透传到 loop 的完成事件。"""
+    llm_server.register_script(
+        [
+            Scenario(
+                chunks=["好"],
+                usage={"prompt_tokens": 11, "completion_tokens": 2, "total_tokens": 13},
+            )
+        ],
+        pid="s3a",
+        model="m1",
+    )
+    engine = build_engine(llm_server, [{"id": "s3a", "models": [{"id": "m1"}]}])
+    loop = make_loop(engine)
+    events = events_of(loop, user_messages("s3a/m1", "hi"), model_id="s3a/m1")
+    done = [event for event in events if event.type == LoopEventType.DONE][-1]
+    assert done.usage == {"prompt_tokens": 11, "completion_tokens": 2, "total_tokens": 13}

@@ -23,6 +23,8 @@ from typing import Any
 
 from aris.infra.toml import load_config
 
+from .conf import AuditConfig
+
 
 class AuditKind(StrEnum):
     """审计流水类型（服务调用 / 事件发布）。"""
@@ -31,15 +33,7 @@ class AuditKind(StrEnum):
     EVENT = "event"
 
 
-@dataclass
-class AuditConfig:
-    """审计可调参数（data/config/audit.toml）。"""
-
-    max_records: int = 2000
-    recent_default_limit: int = 50
-
-
-_audit_config = load_config(AuditConfig(), "audit.toml")
+_audit_config = load_config(AuditConfig(), "audit.toml")  # 配置类在 core/conf.py
 
 
 @dataclass

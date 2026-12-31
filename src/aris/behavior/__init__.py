@@ -10,6 +10,7 @@
 - register_declared_tools：探询收编各模块经 `<模块名>.ai_tools` 声明的工具
 """
 
+from ..service.core.http import request as http_request_contract
 from .loop import AgentLoop, LoopEvent, LoopEventType
 from .registry import (
     RegisteredTool,
@@ -26,9 +27,25 @@ from .runtime import (
 )
 from .tools import register_builtin_tools
 
+
+def register() -> None:
+    """注册 behavior 的模块级总线服务（由组装根按模块开关显式调用）。
+
+    工具执行 / agent loop / skills.menu 由进程级运行时持有，随 `BehaviorRuntime`
+    构造注册；这里补「不依赖运行时」的技能 CRUD 与搜索注册表服务。
+    """
+    from .mcp import register as register_mcp
+    from .search.registry import register_search_services
+    from .skills.manager import register_skills_services
+
+    register_skills_services()
+    register_search_services()
+    register_mcp()
+
+
 # behavior 依赖的外部总线服务（本模块声明；serve 的 `services` 步骤启动时统一核验）。
 # 只列**别的模块**提供的：`tools.*` / `loop.*` / `skills.*` 是本模块自注册，不列。
-REQUIRED_SERVICES = ("http.request",)
+REQUIRED_SERVICES: tuple[object, ...] = (http_request_contract,)
 
 __all__ = [
     "REQUIRED_SERVICES",

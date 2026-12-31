@@ -19,9 +19,8 @@ import json
 import pytest
 
 from aris.behavior.tools import web_search
-from aris.core import bus
-from aris.core.bus import provide
 from aris.core.http import HttpResponse
+from aris.service.core.http import request as bus_core_http_request
 
 _calls: list[dict] = []
 
@@ -81,25 +80,29 @@ def _fake_http(
 @pytest.fixture
 def fake_http():
     """临时替换 http.request 服务为 _fake_http，测试后恢复原服务。"""
-    original = bus._services.get("http.request")
-    provide("http.request", _fake_http)
-    yield
-    if original is not None:
-        bus._services["http.request"] = original
-    else:
-        bus._services.pop("http.request", None)
+    with bus_core_http_request.override(_fake_http):
+        yield
 
 
-def test_bing_session(fake_http) -> None:
+@pytest.fixture
+def only_engine(monkeypatch):
+    """把注册表收窄成单个引擎（固定 fallback 起点，不依赖真实 <data>/config）。"""
+
+    def _use(engine_id: str) -> None:
+        from aris.behavior.search import registry
+
+        engines = [e for e in registry.default_engines() if e.id == engine_id]
+        monkeypatch.setattr(registry, "load_engines", lambda: engines)
+
+    return _use
+
+
+def test_bing_session(fake_http, only_engine) -> None:
     global _calls
     _calls = []
     web_search._recent_results.clear()
-    old = web_search._search_config.prefer_engine
-    web_search._search_config.prefer_engine = "bing"
-    try:
-        out = json.loads(web_search._do_web_search("测试"))
-    finally:
-        web_search._search_config.prefer_engine = old
+    only_engine("bing")
+    out = json.loads(web_search._do_web_search("测试"))
     assert out["type"] == "web_search_results", str(out.get("type"))
     assert out["engine"] == "bing", str(out.get("engine"))
     assert "Bing 标题" in out["results"]
@@ -110,17 +113,13 @@ def test_bing_session(fake_http) -> None:
     assert web_search._recent_results.get(1, {}).get("url") == "https://example.com/真页面"
 
 
-def test_tavily_fallback(fake_http, monkeypatch) -> None:
+def test_tavily_fallback(fake_http, monkeypatch, only_engine) -> None:
     global _calls
     _calls = []
     web_search._recent_results.clear()
-    monkeypatch.setenv("TAVILY_API_KEY", "test-key")
-    old = web_search._search_config.prefer_engine
-    web_search._search_config.prefer_engine = "tavily"
-    try:
-        out = json.loads(web_search._do_web_search("测试"))
-    finally:
-        web_search._search_config.prefer_engine = old
+    monkeypatch.setattr("aris.behavior.search.engines.secret", lambda *parts: "test-key")
+    only_engine("tavily")
+    out = json.loads(web_search._do_web_search("测试"))
     assert out["type"] == "web_search_results", str(out.get("type"))
     assert out["engine"] == "tavily", str(out.get("engine"))
     assert "T1" in out["results"]

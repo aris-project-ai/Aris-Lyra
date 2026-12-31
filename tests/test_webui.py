@@ -4,7 +4,7 @@
 注册触发），不依赖外网。登录统一走 `_login`（follow_redirects=False）。
 
 隔离策略（monkeypatch）：
-- `ARIS_WEBUI_PASSWORD` 控制登录鉴权。
+- WebUI 密码（测试里 monkeypatch 旧明文入口）控制登录鉴权。
 - `settings.data_dir`（get_settings 为 lru_cache 单例）+ `cfgtoml.config_dir`
   落到 tmp 目录，config 页写回与日志读目录不污染真实仓库。
 - `core.llm.manage._providers_path` 指向 tmp providers.toml，提供商服务写回
@@ -27,7 +27,7 @@ from aris.webui import rate_limit
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """构造带登录、配置/数据全隔离的 webui 测试客户端。"""
-    monkeypatch.setenv("ARIS_WEBUI_PASSWORD", "test-pass")
+    monkeypatch.setattr("aris.webui.auth._legacy_password", lambda: "test-pass")
     monkeypatch.setattr(rate_limit.login_limiter, "_attempts", {})
 
     from aris.infra.settings import get_settings
@@ -37,10 +37,14 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     (tmp_path / "data").mkdir(parents=True, exist_ok=True)
 
     import aris.infra.toml as cfgtoml
+    from aris.infra import paths as _paths
 
     cfg_dir = tmp_path / "config"
     cfg_dir.mkdir(parents=True, exist_ok=True)
+    # 两个 config_dir 都要 patch：写回走 cfgtoml.config_dir，config_path 走 paths.config_dir
+    # （S8 曾因只 patch 前者令写读分叉到不同文件——webui.toml KeyError 根因）
     monkeypatch.setattr(cfgtoml, "config_dir", lambda: cfg_dir)
+    monkeypatch.setattr(_paths, "config_dir", lambda: cfg_dir)
 
     import aris.core.llm.manage as manage
     from aris.infra import paths
@@ -52,6 +56,7 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     import aris.behavior.skills.manager as skills_mgr
 
     monkeypatch.setattr(skills_mgr, "SKILLS_DIR", tmp_path / "skills")
+    monkeypatch.setattr(skills_mgr, "user_skills_dir", lambda: tmp_path / "skills")
 
     from fastapi.testclient import TestClient
 
@@ -128,14 +133,16 @@ def test_success_resets_failure_count(client) -> None:
 
 
 def test_config_save_writes_whitelisted_keys(client, tmp_path: Path) -> None:
-    """保存配置把可调字段写回 toml；白名单外键（如 evil_key）被丢弃。"""
+    """保存配置把可调字段写回 toml；未登记键（如 evil_key）被丢弃（S8 白名单）。"""
     assert _login(client, "test-pass").status_code == 303
     r = client.post(
         "/config/save",
-        data={"module": "chat", "temperature": "0.7", "evil_key": "x"},
+        data={"cfg:chat.temperature": "0.7", "cfg:evil_key": "x"},
     )
     assert r.status_code == 303
-    toml_path = tmp_path / "config" / "chat.toml"
+    from aris.infra.toml import config_path
+
+    toml_path = config_path("chat.toml")
     assert toml_path.exists(), "应已写回 chat.toml"
     text = toml_path.read_text(encoding="utf-8")
     assert "temperature = 0.7" in text, text
@@ -143,15 +150,19 @@ def test_config_save_writes_whitelisted_keys(client, tmp_path: Path) -> None:
 
 
 def test_config_save_rejects_module_traversal(client, tmp_path: Path) -> None:
-    """module 不在白名单时弹回 /config，不得越界写出 .env.toml。"""
+    """未登记键（含路径样式）不得写进任何 toml（S8 白名单纪律 2）。"""
     assert _login(client, "test-pass").status_code == 303
     r = client.post(
         "/config/save",
-        data={"module": "../../.env", "temperature": "0.5"},
+        data={"cfg:../.env|evil": "x", "cfg:chat.temperature": "0.8"},
     )
     assert r.status_code == 303
-    assert r.headers["location"] == "/config"
-    assert not (tmp_path / ".env.toml").exists(), "穿越写入不得生效"
+    from aris.infra.toml import config_path
+
+    text = config_path("chat.toml").read_text(encoding="utf-8")
+    assert "temperature = 0.8" in text, "合法键照常写回"
+    assert "evil" not in text, "路径样式键不得写入"
+    assert not (tmp_path / ".env.toml").exists()
 
 
 def test_config_escapes_special_strings(client, tmp_path: Path) -> None:
@@ -164,11 +175,13 @@ def test_config_escapes_special_strings(client, tmp_path: Path) -> None:
     evil = 'a"b\\c\n'
     r = client.post(
         "/config/save",
-        data={"module": "logging", "file_rotation": evil},
+        data={"cfg:webui.host": evil},
     )
     assert r.status_code == 303, r.text[:200]
-    text = (tmp_path / "config" / "logging.toml").read_text(encoding="utf-8")
-    assert tomllib.loads(text)["file_rotation"] == evil, text
+    from aris.infra.toml import config_path
+
+    text = config_path("webui.toml").read_text(encoding="utf-8")
+    assert tomllib.loads(text)["host"] == evil, text
 
 
 def test_config_save_rejects_type_mismatch(client, tmp_path: Path) -> None:
@@ -179,7 +192,9 @@ def test_config_save_rejects_type_mismatch(client, tmp_path: Path) -> None:
         data={"module": "chat", "tool_result_preview_len": "not-a-number"},
     )
     assert r.status_code == 303, r.text[:200]
-    text = (tmp_path / "config" / "chat.toml").read_text(encoding="utf-8")
+    from aris.infra.toml import config_path
+
+    text = config_path("chat.toml").read_text(encoding="utf-8")
     assert tomllib.loads(text)["tool_result_preview_len"] == 60, text
 
 
@@ -188,7 +203,9 @@ def test_config_save_keeps_comments(client, tmp_path: Path) -> None:
     assert _login(client, "test-pass").status_code == 303
     r = client.post("/config/save", data={"module": "chat", "temperature": "0.5"})
     assert r.status_code == 303
-    text = (tmp_path / "config" / "chat.toml").read_text(encoding="utf-8")
+    from aris.infra.toml import config_path
+
+    text = config_path("chat.toml").read_text(encoding="utf-8")
     assert "#" in text, "注释不应被整文件重写抹掉"
     assert "max_rounds" in text, "未提交的键不应丢失"
 

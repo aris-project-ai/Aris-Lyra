@@ -1,0 +1,15 @@
+{
+  "backup.title": "备份与恢复",
+  "backup.note": "备份目录：",
+  "backup.include_rebuildable": "包含可重建内容（pg / bin / models）",
+  "backup.notes": "备注（可选）",
+  "backup.create": "新建备份",
+  "backup.download": "下载",
+  "backup.delete": "删除",
+  "backup.restore": "恢复",
+  "backup.confirm_delete": "确认删除这个备份？",
+  "backup.confirm_restore": "恢复会完全覆盖当前数据目录，确认继续？",
+  "backup.empty": "还没有备份",
+  "backup.empty_hint": "点上方「新建备份」创建第一份",
+  "backup.same_disk_warning": "备份与数据在同一块磁盘上：能防误删，但不能防盘坏。重要数据请另存到其它介质。"
+}

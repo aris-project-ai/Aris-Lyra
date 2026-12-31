@@ -1,0 +1,15 @@
+{
+  "backup.title": "Backup & Restore",
+  "backup.note": "Backup directory: ",
+  "backup.include_rebuildable": "Include rebuildable content (pg / bin / models)",
+  "backup.notes": "Notes (optional)",
+  "backup.create": "Create backup",
+  "backup.download": "Download",
+  "backup.delete": "Delete",
+  "backup.restore": "Restore",
+  "backup.confirm_delete": "Delete this backup?",
+  "backup.confirm_restore": "Restore fully overwrites the data directory. Continue?",
+  "backup.empty": "No backups yet",
+  "backup.empty_hint": "Use “Create backup” above to make the first one",
+  "backup.same_disk_warning": "Backups live on the same disk as the data: protects against mistakes, not disk failure. Keep a copy elsewhere."
+}

@@ -1,0 +1,16 @@
+{# 配置档 新建/重命名 弹窗（设置页 tab 与整页共用） #}
+<div id="profile-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-[rgba(6,10,16,0.52)] backdrop-blur-sm">
+  <div class="card w-full max-w-sm p-6">
+    <h2 class="text-lg font-medium" id="profile-modal-title">{{ t('profiles.new') }}</h2>
+    <form method="post" action="/settings/profiles/new" id="profile-form" class="mt-4 space-y-3">
+      <label class="flex flex-col gap-1">
+        <span class="field-desc">{{ t('profiles.cfid_hint') }}</span>
+        <input class="input" type="text" name="cfid" id="profile-cfid" required pattern="[a-z0-9_-]+">
+      </label>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="hideProfileModal()" class="btn btn-sm btn-ghost">{{ t('common.cancel') }}</button>
+        <button type="submit" class="btn btn-sm btn-primary">{{ t('common.save') }}</button>
+      </div>
+    </form>
+  </div>
+</div>

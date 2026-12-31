@@ -1,0 +1,12 @@
+# 备份与恢复（S3）
+#
+# 备份对象只有 <data>/；默认排除可重建内容（pg / bin / models），全量用 --full。
+
+# 备份包存放目录：空 = <data>/backups；相对路径按 <data> 解析
+backup_dir = ""
+
+# 压缩方式：zstd（默认，机器没有 zstd 时自动退 gz）/ gz
+compression = "zstd"
+
+# 等待安全停止（drain + 停库）的超时秒数
+timeout_seconds = 60

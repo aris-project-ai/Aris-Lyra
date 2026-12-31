@@ -1,0 +1,6 @@
+# 决策模型（单独一类，不是 LLM；见 MEMORY.md §16 / v1.0.0-plan §4.12）
+# 留空 = 不使用决策模型，各功能按规则降级。
+# model = "provider/model"      # 例如 "ollama_decision/d1"
+
+# 决策调用超时（秒）：本地小模型冷启动可能要 20~30 秒
+timeout_s = 60

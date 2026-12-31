@@ -1,0 +1,177 @@
+{# 人物 tab：有卡实体（重要度降序），低分折叠；印象 / 重要度 / 归属 / 固定 / 改名 / 合并 / 事实（S10 T18） #}
+<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <h2 class="section-title">{{ t('memory.people') }}</h2>
+    <form method="get" action="/memory" class="flex items-center gap-2">
+        <input type="hidden" name="character" value="{{ cid }}">
+        <input type="hidden" name="tab" value="people">
+        {% if people_all %}<input type="hidden" name="people_all" value="1">{% endif %}
+        <input class="input input-sm w-48" name="person_q" value="{{ person_q }}" placeholder="{{ t('memory.search_people') }}">
+        <button class="btn btn-sm btn-soft">{{ t('common.search') }}</button>
+    </form>
+</div>
+
+<div class="mb-3 flex items-center gap-2 text-xs text-muted">
+    <span>{{ t('memory.owner_label') }}：<b class="text-text">{{ owner_label }}</b></span>
+    <a class="muted-link" href="/memory?character={{ cid }}&tab=people&people_all={{ 0 if people_all else 1 }}&person_q={{ person_q }}">
+        {{ t('memory.show_all_people') if not people_all else t('memory.show_card_only') }}
+    </a>
+</div>
+
+{% macro person_card(item, is_other=False) %}
+<article id="person-{{ item.entity_id }}"
+         class="card p-4 {{ 'border-accent-line' if person == item.entity_id or person == item.name }}">
+    <div class="flex flex-wrap items-start justify-between gap-2">
+        <div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="font-medium">{{ item.name }}</span>
+                <span class="badge badge-neutral">{{ item.type }}</span>
+                <span class="badge badge-accent">{{ t('memory.importance_short') }} {{ item.importance }}</span>
+                {% if item.is_owner %}<span class="badge badge-success">{{ owner_label }}</span>{% endif %}
+                {% if item.pinned_at %}<span class="badge badge-warning">{{ t('memory.pinned') }}</span>{% endif %}
+                <span class="text-[11px] text-faint">{{ item.importance_source }}</span>
+            </div>
+            <div class="mt-1 font-mono text-[11px] text-faint">{{ item.entity_id }}
+                {% if item.aliases %} · {{ item.aliases | join(' / ') }}{% endif %}
+            </div>
+        </div>
+        <div class="text-right text-[11px] text-muted">
+            {{ t('memory.last_seen') }}<br>{{ item.last_seen.strftime('%Y-%m-%d %H:%M') if item.last_seen else '-' }}
+        </div>
+    </div>
+
+    {% if item.impression %}
+    <p class="mt-2 rounded-lg bg-surface-2 px-3 py-2 text-sm">
+        <span class="text-xs text-faint">{{ t('memory.impression') }}：</span>{{ item.impression }}
+    </p>
+    {% endif %}
+
+    {% if item.slots %}
+    <div class="mt-2 flex flex-wrap gap-1.5">
+        {% for slot in item.slots %}
+        <span class="chip">{{ slot.label }}：{{ slot.value }}
+            {% if slot.source_kind == 'inferred' %}<span class="text-faint">?</span>{% endif %}
+        </span>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <details class="mt-3">
+        <summary class="cursor-pointer text-xs text-muted">{{ t('memory.edit_card') }}</summary>
+        <div class="mt-2 grid gap-3 md:grid-cols-2">
+            <form method="post" action="/memory/person" class="flex flex-col gap-1">
+                <input type="hidden" name="character" value="{{ cid }}">
+                <input type="hidden" name="action" value="impression">
+                <input type="hidden" name="who" value="{{ item.entity_id }}">
+                <label class="text-xs text-muted">{{ t('memory.impression') }}（≤150）</label>
+                <textarea class="textarea" name="value" rows="2" maxlength="150">{{ item.impression }}</textarea>
+                <button class="btn btn-xs btn-soft self-start">{{ t('common.save') }}</button>
+            </form>
+            <div class="flex flex-col gap-2">
+                <form method="post" action="/memory/person" class="flex items-end gap-1">
+                    <input type="hidden" name="character" value="{{ cid }}">
+                    <input type="hidden" name="action" value="importance">
+                    <input type="hidden" name="who" value="{{ item.entity_id }}">
+                    <label class="text-xs text-muted">{{ t('memory.importance') }}
+                        <input class="input input-sm mt-1 w-20" type="number" name="value" min="0" max="100" value="{{ item.importance }}">
+                    </label>
+                    <button class="btn btn-xs btn-soft">{{ t('common.save') }}</button>
+                </form>
+                <form method="post" action="/memory/person" class="flex items-end gap-1">
+                    <input type="hidden" name="character" value="{{ cid }}">
+                    <input type="hidden" name="action" value="rename">
+                    <input type="hidden" name="who" value="{{ item.entity_id }}">
+                    <label class="text-xs text-muted">{{ t('memory.rename') }}
+                        <input class="input input-sm mt-1 w-40" name="value" value="{{ item.name }}">
+                    </label>
+                    <button class="btn btn-xs btn-soft">{{ t('common.save') }}</button>
+                </form>
+                <div class="flex flex-wrap gap-1">
+                    <form method="post" action="/memory/person">
+                        <input type="hidden" name="character" value="{{ cid }}">
+                        <input type="hidden" name="action" value="pin">
+                        <input type="hidden" name="who" value="{{ item.entity_id }}">
+                        <input type="hidden" name="value" value="{{ '0' if item.pinned_at else '1' }}">
+                        <button class="btn btn-xs btn-soft">{{ t('memory.unpin') if item.pinned_at else t('memory.pin') }}</button>
+                    </form>
+                    <form method="post" action="/memory/person">
+                        <input type="hidden" name="character" value="{{ cid }}">
+                        <input type="hidden" name="action" value="owner">
+                        <input type="hidden" name="who" value="{{ '' if item.is_owner else item.entity_id }}">
+                        <button class="btn btn-xs btn-soft">{{ t('memory.owner_clear') if item.is_owner else t('memory.owner_set') }}</button>
+                    </form>
+                </div>
+                <form method="post" action="/memory/person" class="flex items-end gap-1"
+                      onsubmit="return confirm('{{ t('memory.merge_confirm') }}')">
+                    <input type="hidden" name="character" value="{{ cid }}">
+                    <input type="hidden" name="action" value="merge">
+                    <input type="hidden" name="who" value="{{ item.entity_id }}">
+                    <label class="text-xs text-muted">{{ t('memory.merge_into_this') }}
+                        <input class="input input-sm mt-1 w-40" name="other" placeholder="entity_id">
+                    </label>
+                    <button class="btn btn-xs btn-danger">{{ t('memory.merge') }}</button>
+                </form>
+            </div>
+        </div>
+
+        {% if item.facts %}
+        <div class="mt-3 overflow-x-auto">
+            <table class="w-full text-xs">
+                <thead class="table-head">
+                    <tr>
+                        <th class="px-2 py-1 text-left font-medium">predicate</th>
+                        <th class="px-2 py-1 text-left font-medium">value</th>
+                        <th class="px-2 py-1 text-left font-medium">conf</th>
+                        <th class="px-2 py-1 text-left font-medium">status</th>
+                        <th class="px-2 py-1 text-left font-medium">{{ t('memory.action') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fact in item.facts %}
+                    <tr class="border-t border-line">
+                        <td class="px-2 py-1">{{ fact.predicate }}</td>
+                        <td class="px-2 py-1">{{ fact.value }}</td>
+                        <td class="px-2 py-1">{{ '%.2f'|format(fact.confidence) }}</td>
+                        <td class="px-2 py-1">{{ fact.status }}</td>
+                        <td class="px-2 py-1">
+                            <form method="post" action="/memory/fact" class="flex flex-wrap items-end gap-1">
+                                <input type="hidden" name="character" value="{{ cid }}">
+                                <input type="hidden" name="fact_id" value="{{ fact.fact_id }}">
+                                <input class="input input-sm w-32" name="object_literal" value="{{ fact.object_literal or '' }}" placeholder="value">
+                                <input class="input input-sm w-16" name="confidence" value="{{ '%.2f'|format(fact.confidence) }}">
+                                <button class="btn btn-xs btn-soft" name="action" value="update">{{ t('common.save') }}</button>
+                                <button class="btn btn-xs btn-danger" name="action" value="remove"
+                                        onclick="return confirm('{{ t('memory.fact_remove_confirm') }}')">{{ t('common.delete') }}</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </details>
+</article>
+{% endmacro %}
+
+<div class="space-y-2">
+    {% for item in people %}
+        {{ person_card(item) }}
+    {% else %}
+    <div class="card px-6 py-8">
+        {% with message=t('memory.no_people'), hint=t('memory.no_people_hint') %}
+            {% include "_state_empty.html" %}
+        {% endwith %}
+    </div>
+    {% endfor %}
+</div>
+
+{% if other_people %}
+<details class="mt-4">
+    <summary class="cursor-pointer text-sm text-muted">
+        {{ t('memory.other_people', count=other_people | length) }}
+    </summary>
+    <div class="mt-2 space-y-2">
+        {% for item in other_people %}{{ person_card(item, is_other=True) }}{% endfor %}
+    </div>
+</details>
+{% endif %}
