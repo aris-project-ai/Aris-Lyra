@@ -320,7 +320,7 @@ def serve(
         config.startup_mode == StartupMode.LAZY
         and not dry_run
         and db_step is not None
-        and not db_step.deferred_reason
+        and bool(db_step.deferred_reason)
         and "store.db" not in state.enabled_steps()
     ):
         gate.enable_lazy()

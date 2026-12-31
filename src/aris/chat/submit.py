@@ -191,6 +191,9 @@ def submit(inbound: InboundMessage, *, config: ChatConfig | None = None) -> Subm
 
 def _submit_deferred(inbound: InboundMessage, config: ChatConfig, state: dict) -> SubmitResult:
     """lazy 首次启动：关闸门入队排队，后台启动完成后自动放行；失败走角色级报错回执。"""
+    logger.info(
+        f"lazy 首次使用：入队等待 PostgreSQL 启动（cid={inbound.cid}，state={state.get('state')}）"
+    )
     if str(state.get("state")) != "starting" and bus_store_ensure_started.bound:
         bus_store_ensure_started()
     if bus_store_ready.bound and bus_store_ready():

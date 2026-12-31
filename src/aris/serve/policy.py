@@ -105,7 +105,12 @@ def decide_startup(mode: StartupMode) -> StartupDecision:
             pg=False,
             embed=False,
             memory=False,
-            reasons={"mode": "lazy（首次使用时拉起）"},
+            reasons={
+                "mode": "lazy（首次使用时拉起）",
+                "pg": "lazy，首次使用时启动",
+                "embed": "lazy，首次使用时启动",
+                "memory": "lazy，首次使用时启动",
+            },
         )
 
     accounts = _platform_accounts() if module_enabled("platforms") else []

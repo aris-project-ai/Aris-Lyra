@@ -365,6 +365,8 @@ def build_steps(config: ServeConfig) -> list[ServeStep]:
     from .policy import decide_startup
 
     decision = decide_startup(config.startup_mode)
+    # PG 待用时知识库只做探针（"待数据库启动后建表"），不因缺库报启动失败
+    knowledge_start = _start_knowledge if decision.pg else None
     deferred = {
         "store.db": "" if decision.pg else decision.reasons.get("pg", "待用"),
         "store.embed": "" if decision.embed else decision.reasons.get("embed", "待用"),
@@ -396,7 +398,7 @@ def build_steps(config: ServeConfig) -> list[ServeStep]:
             "knowledge",
             "knowledge",
             _probe_knowledge,
-            start=_start_knowledge,
+            start=knowledge_start,
             needs=("store.db",),
         ),
         ServeStep(
