@@ -10,20 +10,28 @@ S9 / S11 接线平台与 WebChat 后由 set_executors 注入真正投递。
 
 from __future__ import annotations
 
+import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from loguru import logger
 
 from aris.service.behavior.loop import run as bus_behavior_loop_run
+from aris.service.character import error_text as bus_character_error_text
 from aris.service.chat import control as bus_chat_control
 from aris.service.chat import control_reply as bus_chat_control_reply
 from aris.service.chat import drain as bus_chat_drain
 from aris.service.chat import submit as bus_chat_submit
+from aris.service.platforms import send as bus_platforms_send
+from aris.service.store import ensure_started as bus_store_ensure_started
 from aris.service.store import ready as bus_store_ready
+from aris.service.store import startup_state as bus_store_startup_state
 
+from ..core.llm.error_text import format_llm_error
+from ..core.llm.errors import StoreStartupError
 from ..i18n import t
-from ..infra.settings import has_secret
+from ..infra.settings import get_settings, has_secret
 from .conf import ChatConfig, get_chat_config
 from .queue import (
     CONTROL_ITEMS,
@@ -32,8 +40,11 @@ from .queue import (
     MessageBatch,
     PipelineClosed,
     drain_all,
+    fail_all_pipelines,
     get_pipeline,
     reset_registry,
+    set_startup_gate,
+    wake_all_pipelines,
 )
 from .session import ChatSession, active_session_id, format_source_header
 
@@ -50,6 +61,11 @@ class SubmitResult:
 # 执行器注入点（S6 内置默认；S9 / S11 覆盖）
 _batch_executor: Callable[[MessageBatch], None] | None = None
 _control_executor: Callable[[ControlItem], None] | None = None
+
+# S10.6 lazy：PG 首次后台启动时的入队等待与失败回执
+STARTUP_POLL_INTERVAL = 0.5
+_startup_watcher: threading.Thread | None = None
+_startup_failure_reason = ""
 
 
 def set_executors(
@@ -149,6 +165,10 @@ def submit(inbound: InboundMessage, *, config: ChatConfig | None = None) -> Subm
     if not bus_behavior_loop_run.bound:
         return SubmitResult(accepted=False, reason="llm_unavailable")
     if not bus_store_ready.bound or not bus_store_ready():
+        state = bus_store_startup_state() if bus_store_startup_state.bound else {}
+        st = str(state.get("state", ""))
+        if st in ("idle", "starting", "failed"):
+            return _submit_deferred(inbound, chat_config, state)
         return SubmitResult(accepted=False, reason="store_unavailable")
     if inbound.session_id is not None and inbound.session_id != active_session_id(inbound.cid):
         return SubmitResult(accepted=False, reason="session_stale")
@@ -167,6 +187,102 @@ def submit(inbound: InboundMessage, *, config: ChatConfig | None = None) -> Subm
         logger.warning(f"chat.submit 入队失败（cid={inbound.cid}）：{type(exc).__name__}: {exc}")
         return SubmitResult(accepted=False, reason="queue_full")
     return SubmitResult(accepted=True, batch_id=batch_id)
+
+
+def _submit_deferred(inbound: InboundMessage, config: ChatConfig, state: dict) -> SubmitResult:
+    """lazy 首次启动：关闸门入队排队，后台启动完成后自动放行；失败走角色级报错回执。"""
+    if str(state.get("state")) != "starting" and bus_store_ensure_started.bound:
+        bus_store_ensure_started()
+    if bus_store_ready.bound and bus_store_ready():
+        set_startup_gate(True)  # 启动刚好完成，按正常路径放行
+    else:
+        set_startup_gate(False)
+    try:
+        pipeline = get_pipeline(
+            inbound.cid,
+            batch_executor=_batch_executor or _default_batch_executor,
+            control_executor=_control_executor or _default_control_executor,
+            config=config,
+            audit=_audit_overflow,
+        )
+        batch_id = pipeline.submit(inbound)
+    except PipelineClosed:
+        return SubmitResult(accepted=False, reason="disabled")
+    except Exception as exc:  # noqa: BLE001 —— 保护分支与正常入队同口径
+        logger.warning(f"chat.submit 入队失败（cid={inbound.cid}）：{type(exc).__name__}: {exc}")
+        return SubmitResult(accepted=False, reason="queue_full")
+    # 先入队再起观察者，避免失败态观察者在消息入队前就清空了管线
+    if not (bus_store_ready.bound and bus_store_ready()):
+        _ensure_startup_watcher()
+    return SubmitResult(accepted=True, batch_id=batch_id)
+
+
+def _ensure_startup_watcher() -> None:
+    """单飞观察后台启动状态，就绪开闸 / 失败回执。"""
+    global _startup_watcher
+    if _startup_watcher is not None and _startup_watcher.is_alive():
+        return
+    _startup_watcher = threading.Thread(
+        target=_watch_startup, name="chat-startup-watch", daemon=True
+    )
+    _startup_watcher.start()
+
+
+def _watch_startup() -> None:
+    global _startup_failure_reason
+    while True:
+        try:
+            state = (
+                dict(bus_store_startup_state() or {"state": "ready"})
+                if bus_store_startup_state.bound
+                else {"state": "ready"}
+            )
+        except Exception as exc:  # noqa: BLE001 —— 探活异常按失败回执
+            logger.warning(f"查询 PG 启动状态失败：{exc}")
+            state = {"state": "failed", "reason": str(exc)}
+        st = str(state.get("state", "ready"))
+        if st == "ready":
+            set_startup_gate(True)
+            wake_all_pipelines()
+            return
+        if st == "failed":
+            _startup_failure_reason = str(state.get("reason") or "数据库启动失败")
+            set_startup_gate(True)
+            fail_all_pipelines(_deliver_startup_error)
+            return
+        time.sleep(STARTUP_POLL_INTERVAL)
+
+
+def _role_error_text(cid: str) -> str | None:
+    """角色级报错文案（None = 回落全局）；取不到就回落。"""
+    if not cid or not bus_character_error_text.bound:
+        return None
+    try:
+        return bus_character_error_text(cid) or None
+    except Exception as exc:  # noqa: BLE001
+        logger.debug(f"角色级报错文案解析失败（{cid}）：{exc}")
+        return None
+
+
+def _deliver_startup_error(entry: MessageBatch | ControlItem) -> None:
+    """启动失败：按报错文案四态把角色级文案发回受影响批次的来源。"""
+    if not isinstance(entry, MessageBatch) or not bus_platforms_send.bound:
+        return
+    settings = get_settings()
+    text = format_llm_error(
+        settings.llm_error_mode,
+        StoreStartupError(_startup_failure_reason or "数据库启动失败"),
+        global_text=settings.llm_error_text,
+        role_text=_role_error_text(entry.cid),
+    )
+    if not text:
+        return
+    targets = {(m.account_id, m.chat_id) for m in entry.messages if m.account_id and m.chat_id}
+    for account_id, chat_id in targets:
+        try:
+            bus_platforms_send("", text, account_id=account_id, chat_id=chat_id)
+        except Exception as exc:  # noqa: BLE001 —— 回执失败不拖垮其余来源
+            logger.warning(f"启动失败回执发送失败（{account_id}/{chat_id}）：{exc}")
 
 
 def submit_control(cid: str, name: str, arg: str = "") -> SubmitResult:
@@ -259,11 +375,13 @@ def _audit_overflow(target: str, detail: dict) -> None:
 
 
 def _reset_for_tests() -> None:
-    """测试隔离：清管线注册表与执行器注入。"""
+    """测试隔离：清管线注册表、执行器注入与启动观察状态。"""
     reset_registry()
-    global _batch_executor, _control_executor
+    global _batch_executor, _control_executor, _startup_watcher, _startup_failure_reason
     _batch_executor = None
     _control_executor = None
+    _startup_watcher = None
+    _startup_failure_reason = ""
     _sessions.clear()
 
 

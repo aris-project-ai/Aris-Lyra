@@ -31,11 +31,13 @@ from aris.service.inference.embed import run as bus_inference_embed_run
 from aris.service.inference.embed import status as bus_inference_embed_status
 from aris.service.store import connect as bus_store_connect
 from aris.service.store import db_status as bus_store_db_status
+from aris.service.store import ensure_started as bus_store_ensure_started
 from aris.service.store import health as bus_store_health
 from aris.service.store import likely_running as bus_store_likely_running
 from aris.service.store import pool_close as bus_store_pool_close
 from aris.service.store import ready as bus_store_ready
 from aris.service.store import start as bus_store_start
+from aris.service.store import startup_state as bus_store_startup_state
 from aris.service.store import stop as bus_store_stop
 from aris.service.store.embed import dimension as bus_store_embed_dimension
 from aris.service.store.embed import preload as bus_store_embed_preload
@@ -67,6 +69,7 @@ from .bootstrap import (
 from .conf import StoreConfig, get_store_config
 from .embedding import EmbeddingError, EmbeddingProvider, get_provider
 from .pgenv import PgEnv, PgSource, detect, ownership_error
+from .startup import StartupState, gate
 
 
 def _embed_dimension() -> int:
@@ -89,8 +92,10 @@ def _connect() -> Any:
     建表与业务 SQL 归各模块所有——它们经此服务取连接后自行执行，不再各自
     处理 DSN 与凭据。**对借出的连接不要调 close()**（会真的关掉池里的连接）。
     """
-    from .pool import connection
+    from .pool import StoreUnavailable, connection
 
+    if gate.state != StartupState.READY:
+        raise StoreUnavailable("PostgreSQL 尚未就绪（lazy 启动中）")
     return connection()
 
 
@@ -115,6 +120,11 @@ def _embed(texts: list[str]) -> list[list[float]]:
             "本地推理模块未启用：知识库与记忆需要它来算向量"
             "（在 modules.toml 里把 inference 设为 true 后重启）"
         )
+    # S10.6 lazy：未预热时首次取向量触发后台单飞预热
+    if bus_store_embed_preload.bound:
+        status = bus_store_embed_status() if bus_store_embed_status.bound else {}
+        if str((status or {}).get("status", "")) in ("", "idle", "skipped"):
+            bus_store_embed_preload()
     return bus_inference_embed_run(texts)
 
 
@@ -286,6 +296,7 @@ def _start(*, autostart: bool = True, init_if_missing: bool = True) -> dict[str,
     env = align_user(env)  # ④ 角色名在线复核（写 pgdata/aris-role）
     ensure_database(env)  # 幂等：建库 + 建 vector 扩展 + 库内扩展版本跟上已装版本
     applied = _migrate_run()
+    gate.mark_ready()
     return {
         "created": not installed,
         "running_before": running,
@@ -306,8 +317,15 @@ def _stop(*, only_self_started: bool = True) -> bool:
     return stopped
 
 
+def _startup_state() -> dict:
+    """总线服务：lazy 启动状态（enabled / state / reason）。"""
+    return dict(gate.as_dict())
+
+
 def _ready() -> bool:
     """总线服务：store.ready —— 2 秒内探活，只回 bool，不抛异常。"""
+    if gate.state != StartupState.READY:
+        return False
     from .pool import ready
 
     return ready()
@@ -319,6 +337,8 @@ def _likely_running() -> bool:
     页面在库没起来时要快速降级，不能等 5 秒的连接池超时；
     权威探活仍是 store.ready。
     """
+    if gate.state != StartupState.READY:
+        return False
     from .precheck import likely_running
 
     return likely_running()
@@ -375,6 +395,8 @@ def register() -> None:
     bus_store_vector_dimension.bind(_vector_dimension)
     bus_store_vector_count.bind(_vector_count)
     bus_store_start.bind(_start)
+    bus_store_startup_state.bind(_startup_state)
+    bus_store_ensure_started.bind(gate.trigger)
     bus_store_db_status.bind(_db_status)
     bus_store_stop.bind(_stop)
     bus_store_ready.bind(_ready)

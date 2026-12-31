@@ -54,6 +54,10 @@ class NoCandidateError(LLMError):
     """没有提供方支持请求的模型。"""
 
 
+class StoreStartupError(RuntimeError):
+    """S10.6 lazy：首次使用触发的 PostgreSQL 后台启动失败（归报错文案四态）。"""
+
+
 _RETRYABLE = (RateLimitError, ServerError, NetworkError, LLMTimeoutError)
 """可切换下家的错误类型。AuthError / QuotaError 属于配置问题，
 切下家通常也没用，但仍走 fallback 尝试顺序。"""

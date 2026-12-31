@@ -55,6 +55,18 @@ def start(*, autostart: bool = True, init_if_missing: bool = True) -> JsonObject
 
 
 @service
+def startup_state() -> JsonObject:
+    """总线服务：lazy 启动状态（enabled / state / reason），供探活与队列闸门查询。"""
+    raise NotImplementedError
+
+
+@service
+def ensure_started() -> bool:
+    """总线服务：非阻塞触发 lazy 后台启动（单飞锁）；返回是否新触发。"""
+    raise NotImplementedError
+
+
+@service
 def stop(*, only_self_started: bool = True) -> bool:
     """总线服务：停止数据库；默认只停「本次 serve 自启的」，原本在跑的不动。"""
     raise NotImplementedError
@@ -63,10 +75,12 @@ def stop(*, only_self_started: bool = True) -> bool:
 __all__ = [
     "connect",
     "db_status",
+    "ensure_started",
     "health",
     "likely_running",
     "pool_close",
     "ready",
     "start",
+    "startup_state",
     "stop",
 ]

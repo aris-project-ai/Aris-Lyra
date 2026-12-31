@@ -29,6 +29,10 @@ CONTROL_ITEMS: dict[str, str] = {"new-s": "full", "new": "shell", "model": "shel
 
 OVERFLOW_TAG = "[系统·排队溢出]"
 
+# S10.6 lazy：PG 首次启动期间挂住全部管线的执行闸门；默认开启（既有语义不变）
+_startup_gate = threading.Event()
+_startup_gate.set()
+
 
 class PipelineClosed(RuntimeError):
     """入站管线已关闭（chat.drain 之后），不再接受新消息。"""
@@ -98,6 +102,7 @@ class InboundPipeline:
         self._executing = False
         self._closed = False
         self._batch_ids = itertools.count(1)
+        self._gate = _startup_gate
 
     # ---- 入口（submit 调用；同步只入队、立即返回） ----
 
@@ -134,6 +139,26 @@ class InboundPipeline:
             for timer in self._timers.values():
                 timer.cancel()
             self._timers.clear()
+
+    def wake(self) -> None:
+        """闸门打开后唤醒本管线（持锁调 _pump）。"""
+        with self._lock:
+            self._pump()
+
+    def fail_gate(self, on_failed: Callable[[MessageBatch | ControlItem], None]) -> None:
+        """启动失败：关闭管线并把待执行条目交给错误回执回调，避免静默丢失。"""
+        with self._lock:
+            self._closed = True
+            for timer in self._timers.values():
+                timer.cancel()
+            self._timers.clear()
+            for key in list(self._buffers):
+                if self._buffers[key]:
+                    self._seal(key)
+            entries = list(self._entries)
+            self._entries.clear()
+        for entry in entries:
+            on_failed(entry)
 
     # ---- 攒批状态机（§8.9 定稿三路径） ----
 
@@ -222,7 +247,7 @@ class InboundPipeline:
 
     def _pump(self) -> None:
         """空闲且有序列条目时起 worker 执行一条；调用方持锁。"""
-        if self._executing or self._closed or not self._entries:
+        if self._executing or self._closed or not self._gate.is_set() or not self._entries:
             return
         entry = self._entries.popleft()
         self._executing = True
@@ -283,6 +308,36 @@ def drain_all() -> None:
 
 
 def reset_registry() -> None:
-    """清空注册表（测试隔离用）。"""
+    """清空注册表并打开启动闸门（测试隔离用）。"""
     with _registry_lock:
         _pipelines.clear()
+    set_startup_gate(True)
+
+
+def startup_gate() -> threading.Event:
+    """进程级启动闸门（S10.6 lazy）。"""
+    return _startup_gate
+
+
+def set_startup_gate(open_: bool) -> None:
+    """开 / 关启动闸门。"""
+    if open_:
+        _startup_gate.set()
+    else:
+        _startup_gate.clear()
+
+
+def wake_all_pipelines() -> None:
+    """闸门打开后唤醒全部管线。"""
+    with _registry_lock:
+        pipelines = list(_pipelines.values())
+    for pipeline in pipelines:
+        pipeline.wake()
+
+
+def fail_all_pipelines(on_failed: Callable[[MessageBatch | ControlItem], None]) -> None:
+    """启动失败时清空全部管线的待执行条目并回执。"""
+    with _registry_lock:
+        pipelines = list(_pipelines.values())
+    for pipeline in pipelines:
+        pipeline.fail_gate(on_failed)

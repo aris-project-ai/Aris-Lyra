@@ -22,6 +22,7 @@ from .errors import (
     NetworkError,
     QuotaError,
     RateLimitError,
+    StoreStartupError,
 )
 
 ERROR_MODES: tuple[str, ...] = ("off", "raw", "auto", "custom")
@@ -64,6 +65,8 @@ def auto_error_summary(error: BaseException) -> str:
         code = "network"
     elif isinstance(error, LLMTimeoutError):
         code = "timeout"
+    elif isinstance(error, StoreStartupError):
+        code = "store_startup"
     else:
         code = "unknown"
     return t("llm.error.auto." + code)
