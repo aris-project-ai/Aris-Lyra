@@ -130,14 +130,15 @@ jobs:
           uv run aris inference models add granite-embedding-97m-multilingual-r2
 
       - name: embedding 冒烟（真模型）
-        run: uv run python -c "
+        run: |
+          uv run python -c '
           from aris.inference.embed import service
-          vectors = service().embed(['你好', 'hello'])
+          vectors = service().embed(["你好", "hello"])
           assert len(vectors) == 2, vectors
           assert len(vectors[0]) == 384, len(vectors[0])
-          assert abs(sum(v * v for v in vectors[0]) - 1.0) < 1e-6, '未归一化'
-          print('embedding ok:', len(vectors[0]), 'dim')
-          "
+          assert abs(sum(v * v for v in vectors[0]) - 1.0) < 1e-6, "未归一化"
+          print("embedding ok:", len(vectors[0]), "dim")
+          '
 
       - name: 全量测试（含 PG + 真 embedding）
         run: uv run pytest -q
