@@ -77,7 +77,7 @@ def _run(cmd: list[str], *, env: dict[str, str] | None = None, cwd: Path | None 
     proc = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, text=True)
     if proc.returncode != 0:
         lines = (proc.stderr or proc.stdout or "").strip().splitlines()
-        tail = " / ".join(lines[-3:]) if lines else f"退出码 {proc.returncode}"
+        tail = " / ".join(lines[-12:]) if lines else f"退出码 {proc.returncode}"
         raise BootstrapError(f"{Path(cmd[0]).name} 执行失败：{tail}")
     return proc.stdout
 
@@ -227,6 +227,32 @@ def _pgvector_extension_version(prefix: Path) -> str | None:
     return None
 
 
+def _pg_config_for_build(env: PgEnv, build_root: Path) -> Path:
+    """给 pgvector 编译提供一个前缀可搬迁的 pg_config 包装器。
+
+    conda 的 pg_config 把安装时的绝对前缀烘进 ``--prefix`` / ``--pgxs`` /
+    ``--includedir-server`` 等输出；换机、换检出目录或 CI 缓存从旧路径还原后，
+    这些路径全部失效。包装器把旧前缀统一重写为当前 ``env.prefix``，
+    比逐个覆盖 make 变量更彻底。
+    """
+    real = env.prefix / "bin" / "pg_config"
+    # conda 的 pg_config 不支持 --prefix，从 --pgxs 反推烘死的安装前缀
+    pgxs = subprocess.run(
+        [str(real), "--pgxs"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    suffix = "/lib/pgxs/src/makefiles/pgxs.mk"
+    baked = pgxs[: -len(suffix)] if pgxs.endswith(suffix) else ""
+    if not baked or baked == str(env.prefix):
+        return real
+    wrapper = build_root / "pg_config"
+    wrapper.write_text(
+        f'#!/bin/sh\nexec {str(real)!r} "$@" | sed {f"s|{baked}|{env.prefix}|g"!r}\n',
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+    return wrapper
+
+
 def install_pgvector_from_source(env: PgEnv) -> None:
     """从源码编译并安装 pgvector 到 `env.prefix`（幂等：已装同版本则跳过）。
 
@@ -281,12 +307,12 @@ def install_pgvector_from_source(env: PgEnv) -> None:
     shim = build_root / "compat"
     shim.mkdir(exist_ok=True)
     (shim / "xlocale.h").write_text("#include <locale.h>\n", encoding="utf-8")
-    make_env = {**env.tool_env(), "PG_CONFIG": str(env.prefix / "bin" / "pg_config")}
-    # pg_config --pgxs 返回编译时烘死的绝对路径；换机 / 换检出目录（或缓存还原）后
-    # 该路径会失效，显式按当前 prefix 传 PGXS，保证便携实例可搬迁。
-    pgxs = env.prefix / "lib" / "pgxs" / "src" / "makefiles" / "pgxs.mk"
+    make_env = {
+        **env.tool_env(),
+        "PG_CONFIG": str(_pg_config_for_build(env, build_root)),
+    }
     flags = f"-I{shim}"
-    base = [str(make), f"CC={cc}", f"CFLAGS={flags}", "with_llvm=no", f"PGXS={pgxs}"]
+    base = [str(make), f"CC={cc}", f"CFLAGS={flags}", "with_llvm=no"]
     _run(base, env=make_env, cwd=src_dir)
     _run([*base, "install"], env=make_env, cwd=src_dir)
     logger.success(f"pgvector {PGVECTOR.version} 已编译安装到 {env.prefix}")
