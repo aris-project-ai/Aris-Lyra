@@ -61,6 +61,9 @@ jobs:
 
       # 轻量档：只跑不依赖真库 / 真 embedding 的用例（marker 显式选，不靠环境碰运气）
       - name: pytest
+        env:
+          # runner 镜像自带系统 PostgreSQL（没有 pgvector），与 integration 档保持一致
+          ARIS_PG_SOURCE: project
         run: uv run pytest -q -m "not pg and not embedding and not live"
 
   integration:
@@ -97,7 +100,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: data/pg
-          key: pg-17-${{ runner.os }}-${{ hashFiles('src/aris/store/bootstrap.py') }}
+          key: pg-17-${{ github.repository }}-${{ runner.os }}-${{ hashFiles('src/aris/store/bootstrap.py') }}
           restore-keys: |
             pg-17-${{ runner.os }}-
 

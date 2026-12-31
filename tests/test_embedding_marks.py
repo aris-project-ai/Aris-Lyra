@@ -39,9 +39,14 @@ def test_missing_runtime_is_a_skip_reason(monkeypatch, tmp_path) -> None:
     assert "aris inference runtime install" in reason
 
 
-def test_missing_model_is_a_skip_reason(monkeypatch) -> None:
+def test_missing_model_is_a_skip_reason(monkeypatch, tmp_path) -> None:
     """没下载 embedding 模型：跳过，原因用服务自己给的提示。"""
+    import aris.inference.runtime.layout as layout
     from aris.inference.embed import EmbeddingError, EmbeddingService
+
+    runtime_python = tmp_path / "python"
+    runtime_python.write_text("")
+    monkeypatch.setattr(layout, "path_for", lambda *a, **k: SimpleNamespace(python=runtime_python))
 
     def _no_model(self):
         raise EmbeddingError(
@@ -52,9 +57,14 @@ def test_missing_model_is_a_skip_reason(monkeypatch) -> None:
     assert "aris inference models add" in (embedding_skip_reason() or "")
 
 
-def test_broken_embedding_is_not_skipped(monkeypatch) -> None:
+def test_broken_embedding_is_not_skipped(monkeypatch, tmp_path) -> None:
     """装了却坏：异常必须原样抛出，由用例报错——不能被当成「没装」吞掉。"""
+    import aris.inference.runtime.layout as layout
     from aris.inference.embed import EmbeddingError, EmbeddingService
+
+    runtime_python = tmp_path / "python"
+    runtime_python.write_text("")
+    monkeypatch.setattr(layout, "path_for", lambda *a, **k: SimpleNamespace(python=runtime_python))
 
     def _broken(self):
         raise EmbeddingError("worker 起不来", code="worker.crashed")

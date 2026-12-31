@@ -282,13 +282,13 @@ def install_pgvector_from_source(env: PgEnv) -> None:
     shim.mkdir(exist_ok=True)
     (shim / "xlocale.h").write_text("#include <locale.h>\n", encoding="utf-8")
     make_env = {**env.tool_env(), "PG_CONFIG": str(env.prefix / "bin" / "pg_config")}
+    # pg_config --pgxs 返回编译时烘死的绝对路径；换机 / 换检出目录（或缓存还原）后
+    # 该路径会失效，显式按当前 prefix 传 PGXS，保证便携实例可搬迁。
+    pgxs = env.prefix / "lib" / "pgxs" / "src" / "makefiles" / "pgxs.mk"
     flags = f"-I{shim}"
-    _run([str(make), f"CC={cc}", f"CFLAGS={flags}", "with_llvm=no"], env=make_env, cwd=src_dir)
-    _run(
-        [str(make), f"CC={cc}", f"CFLAGS={flags}", "with_llvm=no", "install"],
-        env=make_env,
-        cwd=src_dir,
-    )
+    base = [str(make), f"CC={cc}", f"CFLAGS={flags}", "with_llvm=no", f"PGXS={pgxs}"]
+    _run(base, env=make_env, cwd=src_dir)
+    _run([*base, "install"], env=make_env, cwd=src_dir)
     logger.success(f"pgvector {PGVECTOR.version} 已编译安装到 {env.prefix}")
 
 
