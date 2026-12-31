@@ -340,6 +340,9 @@ def ensure_cluster(env: PgEnv) -> None:
             "--no-locale",  # 避免依赖宿主 locale；排序用 C
             "--auth-local=trust",
             "--auth-host=trust",
+            # conda 的 initdb 内置烘死的 -L 路径；换机 / 缓存还原后必须指向当前 prefix
+            "-L",
+            str(env.prefix / "share"),
         ]
     )
     logger.success("数据目录初始化完成")
