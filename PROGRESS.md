@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-**v1.0「跨越」施工中：S1–S10.5 已完成；S10.6（重资源三档启动策略）与 S11 起未开工。** 施工顺序见 `docs/process/v1.0.0-plan.md` §5。
+**v1.0「跨越」施工中：S1–S10.6 已完成；S11 起未开工。** 施工顺序见 `docs/process/v1.0.0-plan.md` §5。
 各批次的状态、发布与文档（文档都在 `docs/process/v1/`）：
 
 | 批次 | 落地内容 | 发布 | 文档 |
@@ -29,7 +29,7 @@
 | S9 | 消息平台（Matrix）：`src/aris/platforms/`、入站去重 / 门控 / 段头、`send_message` 工具；**别名链路已补接线，待真机验收** | `alpha-v0.6.4` | `S9-message-platform.md` |
 | S10 | 记忆（AMS）与角色：full / lite 双后端、事件抽取、事实与人物卡、两周记、大会话时间轴、角色笔记、注入四块、CLI 与 WebUI 三页、多角色隔离 | `alpha-v0.8.0` | `S10-memory-character.md`；契约 `docs/forAiDoc/MEMORY.md` |
 | S10.5 | MMCB（类型化总线）迁移、全仓 mypy、MCP 并入 behavior、`inference.chat` 补全、微信 ClawBot（核心文本链路）、平台 `/#model` 与 `/#` 三端分治 | `alpha-v0.8.0.1` | `S10.5-mmcb.md` |
-| S10.6 | 重资源三档启动策略（`always` / `on_demand` / `lazy`，默认按需） | 未开工 | `S10.6-startup-modes.md` |
+| S10.6 | 重资源三档启动策略（`always` / `on_demand` / `lazy`，默认按需）与 lazy 入队等待 | `alpha-v0.8.0.2` | `S10.6-startup-modes.md` |
 | S11 | 决策模型门控、autorun、知识库二期（多库 / PDF / 混合检索）、skills zip 导入（后端 / CLI） | 未开工 | `S11-decision-autorun-knowledge.md` |
 | S12 | WebUI 大修与收口（WebChat、htmx 试点、autorun 任务页、KB / skills 页面、关于页 / 版本检测 / 彩蛋） | 未开工 | `S12-webui.md` |
 | S13 | 打包与分发（后端 + WebUI；Arch / deb / Gentoo、首启流程、外部组件分发） | 规划中，等 S11 后端与 S12 WebUI 收口完成 | `S13-packaging.md` |
@@ -37,7 +37,7 @@
 
 ## 在手 / 待商议
 
-- S10.6 未开工（施工文档见 `docs/process/v1/S10.6-startup-modes.md`）；GUI 已移出 Aris-Lyra 本体（独立项目 / 外部客户端），本仓不保留 GUI 计划。
+- S11 未开工；GUI 已移出 Aris-Lyra 本体（独立项目 / 外部客户端），本仓不保留 GUI 计划。
 - 其余待办与待商议只记在 `todolist.md`，这里不复制。
 
 ## 质量基线

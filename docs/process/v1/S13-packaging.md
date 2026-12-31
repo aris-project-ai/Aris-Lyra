@@ -95,8 +95,9 @@
   换 pgvector 版本同理，用户侧走上面的自动升级路径（换产物 + `ALTER EXTENSION`）；
 - CI 里加一步「产物可用性检查」：下载 → 解包 → `CREATE EXTENSION vector` → 查 `extversion`。
 
-**为何不能忽略**：`aris db init` 是**首次启动的必经步骤**（便携 PG 由它获取）。
-这一步失败 = 项目完全跑不起来。所以它不是打包细节，而是可用性底线。
+**为何不能忽略**：需要 PG 时（`startup_mode = always` / `on_demand` 命中消费者 / `lazy` 首次使用，
+或手动 `aris db init`）由它获取便携 PG，这一步失败 = 依赖 PG 的功能完全跑不起来；
+无消费者的 `on_demand` / `lazy` 首启不触发下载。所以它不是打包细节，而是可用性底线。
 
 ---
 
@@ -148,14 +149,14 @@ exec "<data>/runtime/venv/bin/aris" "$@"
   | uv 版本过旧 | 报版本并提示升级；deb 内置的那份不存在此问题 |
   | venv 被删 / 包不完整 | `uv sync` 自动重建 / 补齐，不需要额外判断 |
 
-**首启下载清单（2026-11-06 实测，2026-11-13 拆时间点）**
+**首启下载清单**
 
 | 项 | 时机 | 大小（实测） |
 |---|---|---|
 | uv | 安装包（deb 内置；Arch 走系统包；Gentoo 用系统包） | 16 MB 压缩 |
 | CPython（python-build-standalone） | `arisl` 启动器首启，**不一定下** | 73 MB |
 | 基础依赖（`--no-default-groups`） | `arisl` 启动器首启 | 装好 129 MB（含工程本体） |
-| 便携 PG + pgvector | `aris serve` 首启（或 `aris db init`） | 约 40 MB |
+| 便携 PG + pgvector | 命中 PG 消费者时 `aris serve` 启动 / lazy 首次使用（或 `aris db init`） | 约 40 MB |
 | 本地 embedding（torch / openvino + 模型） | 用户选「本地」时 | 1.5 GB+ |
 
 - **Python 不一定下**：uv 默认 `python-preference = "managed"`（优先托管版），所以 Arch / deb
