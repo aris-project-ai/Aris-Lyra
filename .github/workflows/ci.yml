@@ -101,8 +101,9 @@ jobs:
         with:
           path: data/pg
           key: pg-17-${{ github.repository }}-${{ runner.os }}-${{ hashFiles('src/aris/store/bootstrap.py') }}
+          # 不带仓库名的旧 key 会还原出烘死旧绝对路径的 conda 前缀，禁止跨仓库 / 跨检出目录复用
           restore-keys: |
-            pg-17-${{ runner.os }}-
+            pg-17-${{ github.repository }}-${{ runner.os }}-
 
       # inference 运行时（worker venv）与模型下载缓存：装一次就够，别每轮重装
       - name: 缓存 inference 运行时与模型
