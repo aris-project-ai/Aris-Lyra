@@ -19,7 +19,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from loguru import logger
 
@@ -32,7 +32,7 @@ from ..infra.settings import get_settings
 from .conf import ServeConfig, get_serve_config
 from .steps import ServeStep, build_steps
 
-_STATUS_SYMBOL = {"ok": "✓", "degraded": "!", "failed": "✗", "skipped": "–"}
+_STATUS_SYMBOL = {"ok": "✓", "degraded": "!", "failed": "✗", "skipped": "–", "pending": "·"}
 _LABEL_WIDTH = 12
 
 
@@ -41,7 +41,7 @@ class StepOutcome:
     """一步的执行结果。"""
 
     step: ServeStep
-    status: str  # ok / failed / skipped
+    status: str  # ok / failed / skipped / pending（待用）
     detail: str = ""
 
     @property
@@ -149,6 +149,14 @@ def select_steps(
     return [step for step in steps if step.name in selected]
 
 
+def _honor_explicit_only(plan: list[ServeStep], only: list[str] | None) -> list[ServeStep]:
+    """显式 --only 点名的待用步骤按用户意图直接启动（不改变 --only 既有语义）。"""
+    if not only:
+        return plan
+    named = set(only)
+    return [replace(step, deferred_reason="") if step.name in named else step for step in plan]
+
+
 def run_plan(
     steps: list[ServeStep],
     *,
@@ -170,6 +178,11 @@ def run_plan(
             reason = forced[step.name]
             logger.warning(f"跳过 {step.label}：{reason}")
             outcomes.append(StepOutcome(step, "skipped", reason))
+            continue
+        if step.deferred_reason:
+            detail = f"待用：{step.deferred_reason}"
+            logger.info(f"{step.label} {detail}")
+            outcomes.append(StepOutcome(step, "pending", detail))
             continue
         if not dry_run and step.blocks:
             deferred.append(step)
@@ -227,6 +240,8 @@ def _log_outcome(outcome: StepOutcome) -> None:
     """打印一行启动清单（失败/跳过必定有日志，见 SERVE.md 第 5 节）。"""
     if outcome.status == "ok":
         logger.success(outcome.line)
+    elif outcome.status == "pending":
+        logger.info(outcome.line)
     else:
         logger.warning(outcome.line)
 
@@ -254,6 +269,7 @@ def probe_all(only: list[str] | None = None, skip: list[str] | None = None) -> l
     if not config.web_enabled and not (only and "webui" in only):
         skipped.append("webui")
     plan = select_steps(build_steps(config), only, skipped)
+    plan = _honor_explicit_only(plan, only)
     outcomes, _ = run_plan(plan, dry_run=True, force_skip=state.enabled_steps())
     return outcomes
 
@@ -293,6 +309,7 @@ def serve(
     assemble()
     state = _module_state()
     plan = select_steps(build_steps(config), only, skipped)
+    plan = _honor_explicit_only(plan, only)
 
     # 登记当前计划：重启编排收尾复用同一份步骤表（S8 T3）
     from .restart import set_active_steps
@@ -311,8 +328,12 @@ def serve(
     failed_required = [o for o in outcomes if o.status == "failed" and o.step.level == "required"]
     if dry_run:
         passed = sum(outcome.status == "ok" for outcome in outcomes)
+        pending = sum(outcome.status == "pending" for outcome in outcomes)
         failed = sum(outcome.status == "failed" for outcome in outcomes)
-        logger.info(f"dry-run 结束：探针通过 {passed} 项、失败 {failed} 项；未启动任何东西")
+        logger.info(
+            f"dry-run 结束：探针通过 {passed} 项、待用 {pending} 项、失败 {failed} 项；"
+            "未启动任何东西"
+        )
         return 1 if (failed_fatal or failed_required) else 0
 
     bound = sum(1 for info in services() if info.bound)

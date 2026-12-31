@@ -65,6 +65,7 @@ class ServeStep:
     needs: tuple[str, ...] = ()  # 只排序 / 闭包，不级联跳过
     blocks: bool = False  # True = 阻塞步骤（WebUI），编排方最后调用
     resident: bool = False  # 常驻步骤（有它才保持前台）
+    deferred_reason: str = ""  # 非空 = 策略判定「待用」，不执行探针与启动
 
 
 def _probe_services() -> str:
@@ -361,7 +362,14 @@ def _stop_webui() -> object:
 
 def build_steps(config: ServeConfig) -> list[ServeStep]:
     """按配置生成步骤表（列表顺序 = 启动顺序）。"""
-    embed_start = _start_embed if config.preload_embedding else None
+    from .policy import decide_startup
+
+    decision = decide_startup(config.startup_mode)
+    deferred = {
+        "store.db": "" if decision.pg else decision.reasons.get("pg", "待用"),
+        "store.embed": "" if decision.embed else decision.reasons.get("embed", "待用"),
+        "memory": "" if decision.memory else decision.reasons.get("memory", "待用"),
+    }
     return [
         ServeStep("services", "services", _probe_services, level="fatal"),
         ServeStep("data", "data", _probe_data, start=_start_data),
@@ -371,12 +379,19 @@ def build_steps(config: ServeConfig) -> list[ServeStep]:
         ServeStep(
             "store.db",
             "store.db",
-            lambda: _probe_db(config.init_db),
+            lambda: _probe_db(True),
             level="required",
-            start=lambda: _start_db(config.start_db, config.init_db),
+            start=lambda: _start_db(True, True),
             stop=lambda: bus_store_stop(only_self_started=True),
+            deferred_reason=deferred["store.db"],
         ),
-        ServeStep("store.embed", "store.embed", _probe_embed, start=embed_start),
+        ServeStep(
+            "store.embed",
+            "store.embed",
+            _probe_embed,
+            start=_start_embed,
+            deferred_reason=deferred["store.embed"],
+        ),
         ServeStep(
             "knowledge",
             "knowledge",
@@ -390,6 +405,7 @@ def build_steps(config: ServeConfig) -> list[ServeStep]:
             _probe_memory,
             start=_start_memory,
             needs=("store.db",),
+            deferred_reason=deferred["memory"],
         ),
         ServeStep("inference", "inference", _probe_inference),
         ServeStep(

@@ -172,9 +172,22 @@ def test_builtin_steps_shape() -> None:
     assert {s.name: s.needs for s in steps}["knowledge"] == ("store.db",)
     assert {s.name: s.needs for s in steps}["memory"] == ("store.db",)
 
-    # 关掉预热时，store.embed 退化为「只探针、无启动动作」
-    no_preload = {s.name: s for s in build_steps(ServeConfig(preload_embedding=False))}
-    assert no_preload["store.embed"].start is None
+    # lazy 下三类重资源步骤标为待用，不执行探针与启动
+    from aris.serve.conf import StartupMode
+
+    lazy = {s.name: s for s in build_steps(ServeConfig(startup_mode=StartupMode.LAZY))}
+    assert {n for n, s in lazy.items() if s.deferred_reason} == {
+        "store.db",
+        "store.embed",
+        "memory",
+    }
+    outcomes, _ = run_plan(list(lazy.values()), dry_run=True)
+    assert {o.step.name for o in outcomes if o.status == "pending"} == {
+        "store.db",
+        "store.embed",
+        "memory",
+    }
+    assert not [o for o in outcomes if o.status == "failed"]
 
 
 def test_probe_db_allows_auto_init(monkeypatch) -> None:
