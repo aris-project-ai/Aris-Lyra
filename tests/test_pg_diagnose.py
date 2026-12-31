@@ -58,6 +58,7 @@ def test_diagnose_reports_unsatisfied_system(
 ) -> None:
     """系统 PG 不满足时不自动下载，给出安装 / 升级提示。"""
     monkeypatch.setenv("ARIS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("ARIS_PG_SOURCE", "system")
     from aris.infra import paths
     from aris.infra.toml import config_path
 

@@ -4,6 +4,8 @@
 
 <h1 align="center">Aris Lyra</h1>
 
+<p align="center"><strong>Beta Lyra v0.8.1.1 Cross 发布</strong></p>
+
 <p align="center">基于大语言模型的赛博生命。</p>
 
 <p align="center">
@@ -16,11 +18,11 @@
 <p align="center">
   <a href="COPYING"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-76bad9" alt="License"></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.15%2B-blue" alt="Python"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/alpha-v0.8.1-8b5cf6" alt="Alpha"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/beta-v0.8.1.1-8b5cf6" alt="Beta"></a>
   <a href="https://github.com/aris-project-ai/Aris-Lyra/actions/workflows/ci.yml"><img src="https://github.com/aris-project-ai/Aris-Lyra/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-> 当前处于 alpha 开发通道，v1.0.0 之前接口与数据格式可能变动，介意的话先别接自己的数据。
+> 当前处于 beta 验证通道（正式版前的候选版，含 PostgreSQL 与 embedding 完整测试）；v1.0.0 之前接口与数据格式可能变动，介意的话先别接自己的数据。
 
 ## 能做什么
 

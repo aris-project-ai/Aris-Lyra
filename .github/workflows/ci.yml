@@ -61,6 +61,9 @@ jobs:
 
       # 轻量档：只跑不依赖真库 / 真 embedding 的用例（marker 显式选，不靠环境碰运气）
       - name: pytest
+        env:
+          # runner 镜像自带系统 PostgreSQL（没有 pgvector），与 integration 档保持一致
+          ARIS_PG_SOURCE: project
         run: uv run pytest -q -m "not pg and not embedding and not live"
 
   integration:
@@ -97,9 +100,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: data/pg
-          key: pg-17-${{ runner.os }}-${{ hashFiles('src/aris/store/bootstrap.py') }}
+          key: pg-17-${{ github.repository }}-${{ runner.os }}-${{ hashFiles('src/aris/store/bootstrap.py') }}
+          # 不带仓库名的旧 key 会还原出烘死旧绝对路径的 conda 前缀，禁止跨仓库 / 跨检出目录复用
           restore-keys: |
-            pg-17-${{ runner.os }}-
+            pg-17-${{ github.repository }}-${{ runner.os }}-
 
       # inference 运行时（worker venv）与模型下载缓存：装一次就够，别每轮重装
       - name: 缓存 inference 运行时与模型
@@ -126,14 +130,15 @@ jobs:
           uv run aris inference models add granite-embedding-97m-multilingual-r2
 
       - name: embedding 冒烟（真模型）
-        run: uv run python -c "
+        run: |
+          uv run python -c '
           from aris.inference.embed import service
-          vectors = service().embed(['你好', 'hello'])
+          vectors = service().embed(["你好", "hello"])
           assert len(vectors) == 2, vectors
           assert len(vectors[0]) == 384, len(vectors[0])
-          assert abs(sum(v * v for v in vectors[0]) - 1.0) < 1e-6, '未归一化'
-          print('embedding ok:', len(vectors[0]), 'dim')
-          "
+          assert abs(sum(v * v for v in vectors[0]) - 1.0) < 1e-6, "未归一化"
+          print("embedding ok:", len(vectors[0]), "dim")
+          '
 
       - name: 全量测试（含 PG + 真 embedding）
         run: uv run pytest -q
