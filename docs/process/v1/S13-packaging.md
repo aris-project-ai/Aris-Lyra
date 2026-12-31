@@ -156,7 +156,7 @@ exec "<data>/runtime/venv/bin/aris" "$@"
 | uv | 安装包（deb 内置；Arch 走系统包；Gentoo 用系统包） | 16 MB 压缩 |
 | CPython（python-build-standalone） | `arisl` 启动器首启，**不一定下** | 73 MB |
 | 基础依赖（`--no-default-groups`） | `arisl` 启动器首启 | 装好 129 MB（含工程本体） |
-| 便携 PG + pgvector | 命中 PG 消费者时 `aris serve` 启动 / lazy 首次使用（或 `aris db init`） | 约 40 MB |
+| 便携 PG + pgvector | 系统 PG 不满足要求且用户在 WebUI 点「安装便携版」时获取（或 `aris db init`） | 约 40 MB |
 | 本地 embedding（torch / openvino + 模型） | 用户选「本地」时 | 1.5 GB+ |
 
 - **Python 不一定下**：uv 默认 `python-preference = "managed"`（优先托管版），所以 Arch / deb

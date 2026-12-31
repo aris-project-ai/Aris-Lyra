@@ -1,16 +1,22 @@
-# S11 决策 + autorun + 知识库二期 + skills zip
+# S11 契约正文（决策 + autorun + 知识库二期 + skills zip）
 
-> 状态：未开工（契约正文已就位；施工任务待开工前重写）
+> 状态：契约（拆分为三个施工批次，见 §1）
 > 代码入口：`src/aris/core/llm/decision.py`、`src/aris/autorun/`、`src/aris/knowledge/`、`src/aris/behavior/skills/`
 > 事实查看：`aris services list`、`aris knowledge list`
-> 上游契约：本文件 §2 + `v1.0.0-plan.md` §4.9 / §4.11 / §4.12 / §4.14 + `S12-webui.md`（页面部分）
+> 上游契约：`v1.0.0-plan.md` §4.9 / §4.11 / §4.12 / §4.14 + `S12-webui.md`（页面部分）
 
-## 1. 一句话
+## 1. 批次拆分
 
-做完 v1.0 剩余的全部后端 / CLI 业务能力：决策模型门控与攒批、autorun 后端与 CLI、
-知识库二期（多库 / PDF / 混合检索）、skills zip 后端导入；页面（WebChat 等）统一放 S12。
+| 批次 | 范围（契约节） | 施工文档 | 计划 tag |
+|---|---|---|---|
+| S11.1 | skills zip 后端导入（§4.14） | `S11.1-skills-zip.md` | `alpha-v0.8.1` |
+| S11.2 | 决策门控（§4.12）+ autorun（§4.11）+ 平台 `decision_batch` 接线 | `S11.2-decision-autorun.md` | `alpha-v0.8.2` |
+| S11.3 | 知识库二期（§4.9） | `S11.3-knowledge-v2.md` | `alpha-v0.8.3` |
 
-## 2. 契约正文（自 `v1.0.0-plan.md` 搬入）
+页面（WebChat、autorun 任务页、KB 页、技能上传页）统一放 S12。
+系统 PostgreSQL **二进制**支持（机器优先）与「外部 PG 服务（实验性）」口径见 §3。
+
+## 2. 契约正文
 
 > 本批只交后端 / CLI；契约里的 WebUI 入口（autorun 任务页、KB 管理 / 上传 / 检索试验页、技能上传页）
 > 由 `S12-webui.md` 交付。CLI 必须具备对等能力（CLI ≥ 前端）。
@@ -166,6 +172,8 @@
 - **不默认初始化**：与记忆同一原则——首次启动不建表、不下载 embedding 模型；创建知识库 / 首次摄入时
   才初始化。无库状态 = `uninitialized`（不是关闭、不是错误）。理由：知识库**硬依赖 embedding**
   （本地模型要下载、外联要可用），启动即初始化会让只想跑起来看看的用户卡在下载/联网失败上。
+- **embedding 本地 / 外联适配**：§4.6 已定，按能力注册表接入，密钥与端点进统一连接页；外联连接的
+  位置在 `core`（与 `core/llm` 并列），表现形态在 S11.3 开工前商讨。外联的第三方协议字段以官方文档为准。
 - **知识库-lite 列为以后待办，v1 不做**：去掉 embedding 后的检索质量待验证，没有方案不立项。
 - 存储 / embedding 走全局选择（本地或外联）。
 
@@ -182,10 +190,12 @@
 - WebUI：KB 管理页（新建 / 重命名 / 删除 / 切换当前库）+ 上传时选目标库 + 检索试验可选库。
 - CLI：`aris knowledge kb list|new|rename|rm`、`add --kb <名称>`（CLI ≥ 前端）。
 
-**PDF 摄入（2026-11-01 定，解析器 PyMuPDF）**
+**PDF 摄入（解析器 pypdfium2 / PDFium）**
 
-- 解析器 **PyMuPDF（fitz）**：快、文本质量好；它是 **AGPL**，与我们的 AGPL-3.0-or-later 兼容
-  （这也是选 AGPL 的顺手收益之一）。
+- 解析器 **pypdfium2**：底层是 Chromium PDFium（C++），文本质量与速度接近 PyMuPDF；
+  BSD / Apache 许可、约 3.9 MB、零 Python 依赖、`py3-none-*` 平台 wheel 不绑 CPython ABI；
+  Python 3.15 可直接用，进主进程依赖以保证 WebUI 上传 PDF 无需命令行。
+  按页取文本直接支持页码保留；不做 OCR、不抽内嵌图片。
 - **不做 OCR**：扫描件 / 纯图片 PDF 抽不到文字 → 文档标记 `no_text` 并在 UI 提示（不静默成功、不入库）；
 - **不抽取内嵌图片**（v1 不做 media 表，图片理解留给多模态）；
 - 分块：按页内段落聚合到 500–800 字符，chunk 保留**页码**，检索结果引用显示「文件 › 第 N 页」；
@@ -238,3 +248,20 @@
   `reindex` 失败退出 1。
 - **重试归属**：embedding 请求级重试放最内层（provider 内），沿用 §4.27 ① 的错误三分类与退避口径，
   429 读 `Retry-After`；摄入层**不整篇重试**，也不叠第二层。
+
+## 3. PostgreSQL 来源与获取口径（定案）
+
+- **系统优先**：探针链 `ARIS_PG_BIN > 系统 pg_config > <data>/pg`，用系统 `postgres` / `pg_ctl`
+  管理项目自己的 `<data>/pgdata`；`<data>/config/store.toml` 提供 `pg.source = "auto|project|system"`
+  正式入口，`ARIS_PG_SOURCE` 保留作临时覆盖。
+- **系统要求不满足时**：PG 主版本与清单钉不符、缺 pgvector 或版本不符、已有 `pgdata/PG_VERSION`
+  与系统主版本不符、系统二进制跑不起来、或压根没有系统 PG，一律**不自动下载便携 PG、不切数据目录、
+  不删 `pgdata`**；WebUI 明确提示「安装 / 升级系统 PostgreSQL 与 pgvector，或安装便携版」并给「安装便携版」
+  按钮。按钮在后台调用 `bootstrap_env` 只写 `<data>/pg`，复用 `webui/tasks.py` 任务进度（单飞防重复、
+  进度不假造、失败可重试）。
+- **连接外部已运行的 PG 服务**：降格为**实验性**，保留 `ARIS_PG_DSN` 直连能力，
+  不列正式施工、不规范化备份 / 冻结 / 停库语义。
+- 与 S10.6 正交：来源选择管「怎么起 PG」，三档策略管「要不要起 PG」，判据不变。
+- **v1.0.0 操作原则**：正常操作全程只有「启动 Aris」需要命令行——打包版 `arisl serve`（`arisl` 仅限
+  打包版，源码树为 `uv run aris serve`）；其余配置、数据、平台登录与运维均在 WebUI 完成。
+  `aris db` / `aris doctor` 等保留为诊断与救援命令，不写入正常路径。

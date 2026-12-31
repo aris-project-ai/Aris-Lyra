@@ -77,7 +77,7 @@ aris serve v1.0.0  data=…/data  pid=12345
 
 ## 4. 重资源启动策略（定案）
 
-### 重资源启动策略（三档）
+### 三档启动策略
 
 便携 PG、本地模型运行时（embedding worker）与记忆按 `<data>/config/serve.toml` 的
 `startup_mode` 决定启动时机；`modules.toml` 仍只管模块启用与否，两者职责不重复。
@@ -100,6 +100,8 @@ embedding）；WebUI 不算 PG 消费者（离了 PG 可降级运行）；对话
 后台启动完成后自动放行；启动失败按 `format_llm_error` 四态把角色级报错文案发回来源。
 `store.ready` / `store.connect` / `store.likely_running` 在待用期快速短路，不白等连接池超时。
 `store.embed` 首次取向量触发单飞预热。
+
+**来源与获取**：系统 PostgreSQL 优先（`ARIS_PG_BIN > 系统 pg_config > <data>/pg`，`<data>/config/store.toml` 提供 `pg.source`）；系统 PG 主版本与清单钉不符、缺对应版本 pgvector、`pgdata/PG_VERSION` 与系统主版本不符、或没有系统 PG 时，一律不自动下载便携 PG、不切数据目录、不删 `pgdata`，WebUI 提示安装 / 升级系统版或点「安装便携版」按钮（后台只写 `<data>/pg`）。连接外部已运行的 PG 服务（`ARIS_PG_DSN`）为实验性。
 
 **收尾**：`stop_db_on_exit` 只停「本进程拉起的」实例（含按需与 lazy 拉起的），
 原本就在跑的不动；不注册系统服务、不后台常驻。若本次没有任何常驻步骤（webui 未启用

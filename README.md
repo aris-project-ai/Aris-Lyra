@@ -28,7 +28,7 @@
 uv sync && uv run aris serve
 ```
 
-`aris serve` 默认按需启动：只有确实需要时（角色绑定 full 记忆库、知识库有文档、配置了消息平台账号，或首次发消息）才会获取便携版 PostgreSQL 并加载 embedding 模型，首次触发会较慢。想每次启动都拉起，可在 `data/config/serve.toml` 设 `startup_mode = "always"`。
+`aris serve` 默认按需启动：优先使用系统 PostgreSQL；系统不满足要求或没有系统 PG 时，WebUI 会提示安装 / 升级系统版或点击按钮安装便携版，不会自动下载。打包版启动命令为 `arisl serve`，正常操作全程只有启动需要命令行，其余配置与运维都在 WebUI 完成。想每次启动都拉起，可在 `data/config/serve.toml` 设 `startup_mode = "always"`。
 `aris serve`  允许部分启动，例如:
 
 ``` bash
