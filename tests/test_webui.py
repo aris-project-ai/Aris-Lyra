@@ -56,6 +56,7 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     import aris.behavior.skills.manager as skills_mgr
 
     monkeypatch.setattr(skills_mgr, "SKILLS_DIR", tmp_path / "skills")
+    monkeypatch.setattr(skills_mgr, "user_skills_dir", lambda: tmp_path / "skills")
 
     from fastapi.testclient import TestClient
 

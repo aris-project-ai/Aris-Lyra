@@ -1,12 +1,12 @@
 {% if pg_status and not pg_status.ready and not pg_status.deferred %}
-<div id="pg-banner" class="card mb-6 border-l-4 p-4" data-state="{{ pg_status.install.running and 'running' or 'idle' }}">
+<div id="pg-banner" class="card mb-6 border-2 p-4" data-state="{{ pg_status.install.running and 'running' or 'idle' }}">
   <div class="font-medium">{{ t("dashboard.pg_banner_title") }}</div>
   <div class="mt-1 text-sm text-muted">{{ pg_status.reason }}</div>
   <div class="mt-1 text-sm">{{ pg_status.hint }}</div>
   {% if pg_status.install.running %}
     <div class="mt-2 text-sm">{{ pg_status.install.detail }}</div>
   {% elif pg_status.install.error %}
-    <div class="mt-2 text-sm text-error">{{ pg_status.install.error }}</div>
+    <div class="mt-2 text-sm text-danger">{{ pg_status.install.error }}</div>
   {% endif %}
   <div class="mt-3 flex items-center gap-3">
     <button id="pg-install-btn" type="button" class="btn btn-primary" {% if pg_status.install.running %}disabled{% endif %}>

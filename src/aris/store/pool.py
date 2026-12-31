@@ -41,7 +41,7 @@ class StoreUnavailable(RuntimeError):
         super().__init__(message)
 
 
-_lock = threading.Lock()
+_lock = threading.RLock()  # get_pool() 持锁时会调 close_pool()，必须可重入
 _pool: Any = None
 _pool_dsn: str | None = None  # 当前池对应的 DSN：数据目录 / 端口变了就重建
 
