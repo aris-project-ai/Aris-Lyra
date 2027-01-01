@@ -6,7 +6,7 @@
 
 ## 当前版本
 
-`0.8.0.1`（tag `alpha-v0.8.0.1`，alpha 开发通道，S10.5）。上一个正式版是 `0.4.5.1`。
+`0.8.1.1`（tag `alpha-v0.8.1.1` 尚未打，develop 源码即 0.8.1.1；S11.1 发布为 `alpha-v0.8.1`，修复随 `beta-v0.8.1.1` 上 main）。上一个正式版是 `0.4.5.1`。
 **「跨越」开发周期从 `alpha-v0.4.6` 起算**（v1.0.0 本身即「跨越」；中版本代号从 v1.1 起、各版本周期开始时再定，见 `AGENTS.md` §9）。
 
 ## 当前阶段
@@ -30,14 +30,16 @@
 | S10 | 记忆（AMS）与角色：full / lite 双后端、事件抽取、事实与人物卡、两周记、大会话时间轴、角色笔记、注入四块、CLI 与 WebUI 三页、多角色隔离 | `alpha-v0.8.0` | `S10-memory-character.md`；契约 `docs/forAiDoc/MEMORY.md` |
 | S10.5 | MMCB（类型化总线）迁移、全仓 mypy、MCP 并入 behavior、`inference.chat` 补全、微信 ClawBot（核心文本链路）、平台 `/#model` 与 `/#` 三端分治 | `alpha-v0.8.0.1` | `S10.5-mmcb.md` |
 | S10.6 | 重资源三档启动策略（`always` / `on_demand` / `lazy`，默认按需）与 lazy 入队等待 | `alpha-v0.8.0.2` | `S10.6-startup-modes.md` |
-| S11 | 决策模型门控、autorun、知识库二期（多库 / PDF / 混合检索）、skills zip 导入（后端 / CLI） | 未开工 | `S11-decision-autorun-knowledge.md` |
+| S11.1 | skills zip 后端导入（§4.14）+ 启动兜底（`on_demand` lazy 兜底、PG 来源诊断与便携安装按钮） | `alpha-v0.8.1`（修复随 `beta-v0.8.1.1` 上 main） | `S11.1-skills-zip.md` |
+| S11.2 | 决策门控（§4.12）+ autorun（§4.11）+ 平台 `decision_batch` 接线 | 施工中（前置去档批随 `alpha-v0.8.2` 发） | `S11.2-decision-autorun.md` |
+| S11.3 | 知识库二期（多库 / PDF / 混合检索） | 未开工 | `S11.3-knowledge-v2.md` |
 | S12 | WebUI 大修与收口（WebChat、htmx 试点、autorun 任务页、KB / skills 页面、关于页 / 版本检测 / 彩蛋） | 未开工 | `S12-webui.md` |
 | S13 | 打包与分发（后端 + WebUI；Arch / deb / Gentoo、首启流程、外部组件分发） | 规划中，等 S11 后端与 S12 WebUI 收口完成 | `S13-packaging.md` |
 | S14 | i18n 收口、公开与 `v1.0.0` 正式发布 | 未开工 | `S14-i18n-public.md` |
 
 ## 在手 / 待商议
 
-- S11 未开工；GUI 已移出 Aris-Lyra 本体（独立项目 / 外部客户端），本仓不保留 GUI 计划。
+- S11.2 施工中（决策门控 + autorun；先行小批「彻底移除配置档」随 `alpha-v0.8.2` 发）；S11.3 未开工；GUI 已移出 Aris-Lyra 本体（独立项目 / 外部客户端），本仓不保留 GUI 计划。
 - 其余待办与待商议只记在 `todolist.md`，这里不复制。
 
 ## 质量基线
