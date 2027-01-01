@@ -251,6 +251,72 @@ def persist_turn(record: TurnRecord, conn: PgConnection) -> None:
     raise PersistError(str(last_error)) from last_error
 
 
+def persist_buffered_user_rows(
+    cid: str,
+    session_id: str,
+    rows: list[dict],
+    conn: PgConnection,
+) -> int:
+    """命中冲刷：单事务写一批「未落库的用户正文」user 行 + JSONL（§4.4 / §8.9）。
+
+    rows 元素：{seq, text, sender_label, platform, event_id, occurred_at}。
+    seq 由调用方在会话串行点分配；只随命中调用，判「不说」永不落库。
+    """
+    if not rows:
+        return 0
+    events: list[tuple[str, int, dict]] = [
+        (
+            "user",
+            int(row["seq"]),
+            {
+                "content": row["text"],
+                "speaker": "user",
+                "sender_label": row["sender_label"],
+                "source": {
+                    "platform": row["platform"],
+                    "event_id": row["event_id"],
+                },
+                "occurred_at": row["occurred_at"].isoformat(),
+            },
+        )
+        for row in rows
+    ]
+    append_events(session_id, cid, events, now=rows[-1]["occurred_at"])
+    last_error: Exception | None = None
+    for attempt in (1, 2):
+        try:
+            with conn.transaction():
+                for row in rows:
+                    source = json.dumps(
+                        {"platform": row["platform"], "event_id": row["event_id"]},
+                        ensure_ascii=False,
+                    )
+                    conn.execute(
+                        "INSERT INTO "
+                        + MESSAGES_TABLE
+                        + " (cid, session_id, seq, kind, speaker, sender_label,"
+                        " source, content, blocks, occurred_at)"
+                        " VALUES (%s, %s, %s, 'user', 'user', %s, %s::jsonb, %s, '[]'::jsonb, %s)",
+                        (
+                            cid,
+                            session_id,
+                            int(row["seq"]),
+                            row["sender_label"],
+                            source,
+                            row["text"],
+                            row["occurred_at"],
+                        ),
+                    )
+            return len(rows)
+        except Exception as exc:  # noqa: BLE001 —— 与 persist_turn 同口径：同事务重试一次
+            last_error = exc
+            logger.warning(
+                f"冲刷落库失败（第 {attempt} 次，session={session_id}）："
+                f"{type(exc).__name__}: {exc}"
+            )
+    raise PersistError(str(last_error)) from last_error
+
+
 # ---------- 内存上下文组装（①：由 PG 消息按 compact 水位线组装） ----------
 
 

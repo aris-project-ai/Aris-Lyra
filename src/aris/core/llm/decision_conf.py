@@ -82,7 +82,16 @@ def get_decision_config() -> DecisionConfig:
     """加载决策配置（模块级单例；seed / 用户文件缺失时用代码默认值）。"""
     global _decision_config
     if _decision_config is None:
-        _decision_config = load_config(DecisionConfig(), "decision.toml")
+        from loguru import logger
+
+        loaded = load_config(DecisionConfig(), "decision.toml")
+        if isinstance(loaded.mode, str):
+            try:
+                loaded.mode = DecisionMode(loaded.mode)
+            except ValueError:
+                logger.error(f"decision.toml 的 mode 非法（{loaded.mode!r}）：决策功能不可用")
+                loaded.mode = DecisionMode.OFF
+        _decision_config = loaded
     return _decision_config
 
 

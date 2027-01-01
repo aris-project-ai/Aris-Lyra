@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass
 
 from .config import ProviderConfig
-from .decision import DecisionQuestion, decide
+from .decision import DecisionAnswer, DecisionQuestion, decide
 from .decision_conf import DecisionConfig
 from .errors import LLMError, is_retryable
 
@@ -55,7 +55,7 @@ def decide_bool(
     if not config.model:
         return DecisionVerdict(reason="no_model")
 
-    answers: dict[str, object] | None = None
+    answers: dict[str, DecisionAnswer] | None = None
     for attempt in range(2):
         try:
             answers = decide(

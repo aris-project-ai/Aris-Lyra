@@ -75,6 +75,22 @@ class ControlItem:
     depth: str = "full"  # full = 完整实现；shell = 识别 + 未就绪提示（S6 口径）
 
 
+@dataclass
+class FlushItem:
+    """决策环形缓冲命中冲刷：与批次 / 控制项同队列串行写历史（§4.4 / §8.9）。"""
+
+    cid: str
+    messages: list[InboundMessage]
+    done: threading.Event = field(default_factory=threading.Event)
+    written: int = 0
+    error: str = ""
+
+    def wait_for_result(self) -> int:
+        """等冲刷执行完，返回写入条数；失败记日志并返回 0（不阻断主流程）。"""
+        self.done.wait()
+        return self.written
+
+
 class InboundPipeline:
     """单 cid 的入站管线（缓冲 / 攒批 / 背压 / 串行执行）。线程安全；调用方持锁约定见 _pump。"""
 
@@ -85,18 +101,20 @@ class InboundPipeline:
         config: ChatConfig,
         batch_executor: Callable[[MessageBatch], None],
         control_executor: Callable[[ControlItem], None],
+        flush_executor: Callable[[FlushItem], int] | None = None,
         audit: Callable[[str, dict], None] | None = None,
     ) -> None:
         self.cid = cid
         self._config = config
         self._batch_executor = batch_executor
         self._control_executor = control_executor
+        self._flush_executor = flush_executor
         self._audit = audit
         self._lock = threading.Lock()
         self._buffers: dict[str, list[InboundMessage]] = {}
         self._pending_ids: dict[str, str] = {}
         self._timers: dict[str, threading.Timer] = {}
-        self._entries: deque[MessageBatch | ControlItem] = deque()
+        self._entries: deque[MessageBatch | ControlItem | FlushItem] = deque()
         self._overflow: deque[str] = deque(maxlen=config.queue_overflow_max_entries)
         self._dropped_since_seal = 0
         self._executing = False
@@ -132,6 +150,18 @@ class InboundPipeline:
             self._entries.append(item)
             self._pump()
 
+    def submit_flush(self, messages: list[InboundMessage]) -> FlushItem:
+        """冲刷落库入队：排在已封批条目之后按 FIFO 执行，调用方等 FlushItem.done。"""
+        item = FlushItem(cid=self.cid, messages=list(messages))
+        with self._lock:
+            if self._closed:
+                item.error = "pipeline_closed"
+                item.done.set()
+                return item
+            self._entries.append(item)
+            self._pump()
+        return item
+
     def close(self) -> None:
         """关闭管线（停定时器、拒新消息）；chat.drain 用。已封批条目留在队列。"""
         with self._lock:
@@ -158,7 +188,11 @@ class InboundPipeline:
             entries = list(self._entries)
             self._entries.clear()
         for entry in entries:
-            on_failed(entry)
+            if isinstance(entry, FlushItem):
+                entry.error = "startup_failed"
+                entry.done.set()
+            else:
+                on_failed(entry)
 
     # ---- 攒批状态机（§8.9 定稿三路径） ----
 
@@ -256,16 +290,27 @@ class InboundPipeline:
         )
         thread.start()
 
-    def _run_entry(self, entry: MessageBatch | ControlItem) -> None:
+    def _run_entry(self, entry: MessageBatch | ControlItem | FlushItem) -> None:
         """执行一条序列条目（worker 线程）；异常记 error 不拖垮管线。"""
         try:
             if isinstance(entry, ControlItem):
                 self._control_executor(entry)
+            elif isinstance(entry, FlushItem):
+                if self._flush_executor is None:
+                    entry.error = "flush_executor_missing"
+                    logger.warning(f"冲刷条目无执行器（cid={self.cid}），已跳过")
+                else:
+                    written = self._flush_executor(entry)
+                    entry.written = written or 0
             else:
                 self._batch_executor(entry)
         except Exception as exc:  # noqa: BLE001 —— 执行器异常不拖垮管线
             logger.error(f"管线执行异常（cid={self.cid}）：{type(exc).__name__}: {exc}")
+            if isinstance(entry, FlushItem):
+                entry.error = str(exc)
         finally:
+            if isinstance(entry, FlushItem):
+                entry.done.set()
             with self._lock:
                 self._executing = False
                 self._pump()  # 轮末：先清已封批；未封批的继续等窗口（路径 3）
@@ -282,6 +327,7 @@ def get_pipeline(
     *,
     batch_executor: Callable[[MessageBatch], None],
     control_executor: Callable[[ControlItem], None],
+    flush_executor: Callable[[FlushItem], int] | None = None,
     config: ChatConfig | None = None,
     audit: Callable[[str, dict], None] | None = None,
 ) -> InboundPipeline:
@@ -294,6 +340,7 @@ def get_pipeline(
                 config=config or get_chat_config(),
                 batch_executor=batch_executor,
                 control_executor=control_executor,
+                flush_executor=flush_executor,
                 audit=audit,
             )
             _pipelines[cid] = pipeline

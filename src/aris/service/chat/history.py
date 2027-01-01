@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, TypedDict
 from aris.core.bus import service
 
 if TYPE_CHECKING:
+    from aris.core.inbound import InboundMessage
     from aris.service.types import JsonObject
 
 type HistoryCursor = tuple[datetime.datetime, str, int]
@@ -110,6 +111,16 @@ def session(
     raise NotImplementedError
 
 
+@service
+def flush_buffered(cid: str, messages: list[InboundMessage]) -> int:
+    """命中冲刷落库：把决策环形缓冲的旧消息写进当前会话历史，返回写入条数。
+
+    只随判「说」/ 触发命中调用（§4.4 / §8.9），event_id 按当前会话去重；
+    经该 cid 管线串行执行，不与正常轮次并行改历史。
+    """
+    raise NotImplementedError
+
+
 __all__ = [
     "ChatSessionSummary",
     "HistoryCursor",
@@ -118,6 +129,7 @@ __all__ = [
     "RecentMessagesPage",
     "SessionListPage",
     "SessionMessagesPage",
+    "flush_buffered",
     "latest",
     "read",
     "recent",

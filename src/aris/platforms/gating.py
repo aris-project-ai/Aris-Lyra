@@ -58,7 +58,11 @@ def evaluate(
         if trigger in ("direct", "mention", "slash") or is_reply_to_bot:
             return GateVerdict(True, trigger)
         return GateVerdict(False, trigger, "only_trigger：非触发消息")
-    if gate in ("probability", "decision_batch"):
+    if gate == "decision_batch":
+        if trigger in ("direct", "mention", "slash") or is_reply_to_bot:
+            return GateVerdict(True, trigger)  # 已触发：直接进对话，不走攒批决策
+        return GateVerdict(False, trigger, "decision_batch：进待判队列")
+    if gate == "probability":
         if trigger in ("direct", "mention", "slash") or is_reply_to_bot:
             return GateVerdict(True, trigger)  # 已触发：不再掷骰子
         if random.random() < probability:

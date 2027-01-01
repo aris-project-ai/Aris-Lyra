@@ -23,6 +23,7 @@ from aris.service.chat import control as bus_chat_control
 from aris.service.chat import control_reply as bus_chat_control_reply
 from aris.service.chat import drain as bus_chat_drain
 from aris.service.chat import submit as bus_chat_submit
+from aris.service.chat.history import flush_buffered as bus_chat_history_flush_buffered
 from aris.service.platforms import send as bus_platforms_send
 from aris.service.store import ensure_started as bus_store_ensure_started
 from aris.service.store import ready as bus_store_ready
@@ -36,6 +37,7 @@ from .conf import ChatConfig, get_chat_config
 from .queue import (
     CONTROL_ITEMS,
     ControlItem,
+    FlushItem,
     InboundMessage,
     MessageBatch,
     PipelineClosed,
@@ -61,6 +63,7 @@ class SubmitResult:
 # 执行器注入点（S6 内置默认；S9 / S11 覆盖）
 _batch_executor: Callable[[MessageBatch], None] | None = None
 _control_executor: Callable[[ControlItem], None] | None = None
+_flush_executor: Callable[[FlushItem], int] | None = None
 
 # S10.6 lazy：PG 首次后台启动时的入队等待与失败回执
 STARTUP_POLL_INTERVAL = 0.5
@@ -71,11 +74,19 @@ _startup_failure_reason = ""
 def set_executors(
     batch_executor: Callable[[MessageBatch], None],
     control_executor: Callable[[ControlItem], None],
+    flush_executor: Callable[[FlushItem], int] | None = None,
 ) -> None:
     """注入批次 / 控制项执行器（S9 / S11 接线；S6 用内置默认）。"""
     global _batch_executor, _control_executor
     _batch_executor = batch_executor
     _control_executor = control_executor
+    if flush_executor is not None:
+        _flush_executor = flush_executor
+
+
+def _default_flush_executor(item: FlushItem) -> int:
+    """内置冲刷执行器：写进当前会话历史（只随命中调用）。"""
+    return _session_for(item.cid).flush_external(item.messages)
 
 
 def _trigger_of(batch: MessageBatch) -> dict | None:
@@ -145,6 +156,19 @@ def _default_control_executor(item: ControlItem) -> None:
     )
 
 
+def _flush_buffered(cid: str, messages: list[InboundMessage]) -> int:
+    """总线契约 chat.history.flush_buffered：经该 cid 管线串行冲刷落库。"""
+    pipeline = get_pipeline(
+        cid,
+        batch_executor=_batch_executor or _default_batch_executor,
+        control_executor=_control_executor or _default_control_executor,
+        flush_executor=_flush_executor or _default_flush_executor,
+        config=get_chat_config(),
+        audit=_audit_overflow,
+    )
+    return pipeline.submit_flush(messages).wait_for_result()
+
+
 _sessions: dict[str, ChatSession] = {}
 
 
@@ -177,6 +201,7 @@ def submit(inbound: InboundMessage, *, config: ChatConfig | None = None) -> Subm
             inbound.cid,
             batch_executor=_batch_executor or _default_batch_executor,
             control_executor=_control_executor or _default_control_executor,
+            flush_executor=_flush_executor or _default_flush_executor,
             config=chat_config,
             audit=_audit_overflow,
         )
@@ -205,6 +230,7 @@ def _submit_deferred(inbound: InboundMessage, config: ChatConfig, state: dict) -
             inbound.cid,
             batch_executor=_batch_executor or _default_batch_executor,
             control_executor=_control_executor or _default_control_executor,
+            flush_executor=_flush_executor or _default_flush_executor,
             config=config,
             audit=_audit_overflow,
         )
@@ -383,6 +409,7 @@ def _reset_for_tests() -> None:
     global _batch_executor, _control_executor, _startup_watcher, _startup_failure_reason
     _batch_executor = None
     _control_executor = None
+    _flush_executor = None
     _startup_watcher = None
     _startup_failure_reason = ""
     _sessions.clear()
@@ -394,6 +421,7 @@ def register() -> None:
     bus_chat_control.bind(submit_control)  # 平台层拦截 /# 命令后调用（S9 T5）
     bus_chat_control_reply.bind(control_reply)
     bus_chat_drain.bind(drain_all)
+    bus_chat_history_flush_buffered.bind(_flush_buffered)
 
 
 __all__ = ["SubmitResult", "drain_all", "register", "set_executors", "submit", "submit_control"]
