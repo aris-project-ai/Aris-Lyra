@@ -2,7 +2,7 @@
 
 Aris Lyra 以 **AGPL-3.0-or-later** 发布，全文见 [`COPYING`](COPYING)。
 
-Copyright (C) 2026 kasamorin
+Copyright (C) 2027 kasamorin
 
 本文件列出项目使用的第三方组件与设计参考来源，供再分发与协作时核对权利来源。
 「随安装获取」的组件不在本仓库分发，许可以其上游声明为准。
@@ -28,6 +28,14 @@ Copyright (C) 2026 kasamorin
 | psycopg | LGPL-3.0-only |
 | pgvector（Python 客户端） | MIT |
 | mcp（官方 Python SDK） | MIT |
+| tomlkit | MIT |
+| msgpack | Apache-2.0 |
+| pillow | MIT-CMU |
+| matrix-nio | ISC |
+| jieba | MIT |
+| qrcode | BSD-3-Clause |
+| tzlocal | MIT |
+| apscheduler | MIT |
 
 ### 本地推理 worker 依赖（按需安装，不在主进程依赖中）
 
@@ -65,6 +73,6 @@ Copyright (C) 2026 kasamorin
 
 ## 五、许可兼容性说明
 
-- 上述 MIT / BSD-3-Clause / Apache-2.0 / PostgreSQL License 均与 AGPL-3.0-or-later 兼容。
+- 上述 MIT / MIT-CMU / BSD-3-Clause / Apache-2.0 / ISC / PostgreSQL License 均与 AGPL-3.0-or-later 兼容。
 - psycopg 为 LGPL-3.0-only：以独立依赖方式使用（未修改、未静态链接），不影响本项目自身的 AGPL 授权。
 - DOMPurify 为双许可，本项目按 Apache-2.0 使用。
