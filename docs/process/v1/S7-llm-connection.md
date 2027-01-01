@@ -319,7 +319,7 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
     （2026-11-20 查其仓库未见），`xllamacpp` 文档提供 `handle_systemone()`；S5 的 T10 先做绑定 spike 再定。
   - **暂不推荐模型（2026-11-20 定）**：Aris 还没在中文群聊门控样例上实测过任何开源决策模型，v1.0
     **不预置推荐清单、不写默认模型**；用户可自行添加，页面标「未验证」。候选与 benchmark 等测过再补，
-    **不凭榜单写推荐**。本地延迟也未实测，`timeout_seconds` 仍默认 2 s，实测后再调。
+  **不凭榜单写推荐**。`timeout_seconds` 默认 120 s（本地小模型冷启动实测 73.5 s、热调用 0.78 s）。
   - 没有可用本地模型时，本地 provider 不可选；已绑定的本地模型加载失败时按下面的 fallback 降级。
 - **问题类型映射**（Aris 内部统一）：`bool → predicate / noul`、`Enum → choice`、`IntEnum → score`；
   适配器把各来源响应归一成 `{ value, probabilities, confidence, score }`；其余 schema 类型直接拒绝、不发请求。
@@ -329,9 +329,13 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
   `local/<model>` 下带决策能力的模型；废弃 `decision.provider_id`。决策**没有 fallback 链**，
   与对话 fallback 完全隔离；模型缺失 / 无效时按配置错误停用决策并降级到概率 / 规则。
   **不做 `main_llm` 模式**：用主模型逐条判断的成本太高，宁可降级到概率 / 规则。
-- **配置落点（2026-11-11 定）**：独立 `<data>/config/<cfid>/decision.toml`（**随档**），扁平键：
+- **配置落点（2026-11-11 定）**：独立 `<data>/config/decision.toml`（平铺），扁平键：
   `mode` / `model` / `timeout_seconds` / `answer_threshold` / `confidence_threshold` /
-  `history_size` / `batch_window` / `batch_max` / `min_interval` / `max_per_minute`。
+  `history_size` / `batch_window` / `batch_max` / `min_interval` / `max_per_minute` /
+  `persona_max_chars`（决策 state 里人设截断字符数，默认 0 = 不截断）+
+  **问题模板六键**（`gate_instructions` / `gate_criteria_true` / `gate_criteria_false` +
+  `autorun_instructions` / `autorun_criteria_true` / `autorun_criteria_false`，**全局一份**；
+  「说不说」的人格差异由 state 里的人设承载，不搞角色级模板）。
   设置页单开「决策模型（实验）」tab（§3.3）：`mode` 常显，其余项 `condition` 于 `mode != off`。
   与 `chat.toml` 分开——并进聊天会让那个 tab 从 6 项变 16 项，语义也混（采样 vs 门控）。
   **按聊天的门控参数**（`gate` / `probability`）不在这里，在 `platforms.toml` 的 `[[chats]]`（§4.4）。
@@ -351,6 +355,8 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
   但处于候选状态」的消息上调用，并且做节流：同一聊天两次决策最小间隔（默认 5 s）、
   每聊天每分钟上限（默认 6 次）、只在白名单聊天里生效；已唤醒（@ / 回复 / 前缀）的消息直接进对话，不走决策。
   节流是**成本保险**，不是行为约束——不做「回复后冷却」，见 §4.4。
+  **「聊天」指平台侧聊天（账号 + chat_id，即一个群 / 一个私聊窗口），不是角色单一会话（cid）**：
+  同一角色的多个聊天共享一份会话历史与执行队列，但决策缓冲 / 待判队列 / 节流按聊天各存一份。
 - **密集时攒批（2026-11-03 定，2026-11-11 定稿）**：消息密集时**不逐条判**，先攒一小批再一次性决策：
   **最后一条之后静默 2 s** 就判（期间每来一条重新计时），或**攒满 8 条立刻判**，先到先判。
   两个参数都可配；不再有「窗口内达到 N 条顺延一次」「最长等到 10 s」这类中间层
@@ -358,14 +364,19 @@ resolve("openrouter/deepseek/deepseek-v4-pro")
   判「说」→ 用整批消息唤醒主模型一次（仍走串行队列）；判「不说」→ 进入节流等待。
   依据：AstrBot 核心只有 0.1 概率、不攒批；enhance_mode 纯计数（`model_stack_size = 8`、无时间窗口）；
   angel_heart 用静默窗口（点名 1 s，新消息重计时）；group_chat 的 1~10 s 是**回复延迟**。
-- **fallback（必须）**：没配置决策提供商、调用失败、超时（默认 2 s）时——**降级到「概率回复」**；
-  概率也没配就降级到「仅触发」模式；降级只记日志，不弹错误、不阻塞消息处理。
+- **fallback（必须）**：没配置决策提供商、调用失败、超时时——**平台门控降级到「概率回复」**；
+  概率也没配就降级到「仅触发」模式；autorun 走 `no_decision_action`（§4.11）。降级只记日志，
+  不弹错误、不阻塞消息处理。可重试错误（429 / 5xx / 超时 / 网络）退避**重试 1 次**；
+  不可重试（鉴权 / 配额）不重试。统一入口 `core/llm/decision_gate.decide_bool`。
 - **决策输入（2026-11-11 定，2026-11-13 补入库口径）**：**本聊天**的内存环形缓冲（最近 20 条，可配；
   **重启即丢**；判「说」时随命中消息一并写入 `chat_messages`，判「不说」则不落库，见 §4.4）
-  + 当前来源标签 + 角色状态摘要（若有）；缓冲里把**本批消息标出来**。不读全局单会话的历史——
+  + **人设（`prompt.md` 全文，`persona_max_chars` 兜底）** + autorun 时的任务上下文；
+  缓冲里只收 **user 正文**（带 sender_label；工具调用 / 工具结果 / 思考链一律不进缓冲），
+  并把**本批消息标出来**。不读全局单会话的历史——
   单会话里混着别的平台的对话，用它判断「这个群现在该不该接话」等于瞎猜。
   缓冲在**白名单过滤 + 去重之后**记录，包含已唤醒的消息（否则决策模型看不到自己在回谁）。
-  输出 boolean 概率，按阈值（默认 0.5）判定；不做文本生成、不进对话历史。
+  **state 用结构化对象**（协议收 string | object；openai_decisions 的 input 是字符串，dict 序列化成
+  JSON 文本）。输出 boolean 概率，按阈值（默认 0.7）判定；不做文本生成、不进对话历史。
   参照：AstrBot 的 `group_chat_context`、enhance_mode 的按会话 300 条、angel_heart 的秘书模型，
   都是按聊天各存一份内存缓冲。
 - **与入站待处理缓冲的区别**：这里的环形缓冲**只服务决策模型**（最近 N 条、只读、重启即丢）；
@@ -795,4 +806,3 @@ OpenAI 兼容提供方拒绝，DeepSeek 的工具调用约束同理（`reasoning
 - 统一连接页：LLM / MCP / 搜索 / embedding 的**对外连接**集中在一个页面配置（全局，不随档）；
   TTS / STT 的连接分类随语音批次再加，v1 不留空分类。
 - 条目来源与可删除性规则见各功能域章节。
-

@@ -56,7 +56,7 @@ def deliver(
         is_reply_to_bot=inbound.is_reply_to_bot,
         probability=probability,
     )
-    if not verdict.allowed:
+    if gate not in ("decision_batch", "probability") and not verdict.allowed:
         return {"accepted": False, "reason": "gated", "gate": gate}
 
     # 3) /# 命令拦截（§4.4：命中控制项走控制项入口；未命中剥前缀当普通消息）
@@ -102,6 +102,25 @@ def deliver(
         occurred_at=_to_local_naive(inbound.occurred_at),
         trigger=verdict.trigger,
     )
+    if gate in ("decision_batch", "probability"):
+        from .decision import get_batcher
+
+        batcher = get_batcher()
+        chat_key = message.source_key("per_chat")
+        batcher.feed(message, chat_key=chat_key)
+        if gate == "decision_batch" and not verdict.allowed:
+            batcher.enqueue(
+                message,
+                chat_key=chat_key,
+                probability=probability,
+                chat_label=chat_label,
+            )
+            return {"accepted": True, "reason": "decision_pending", "trigger": "probability"}
+        if verdict.trigger == "probability" or gate == "decision_batch":
+            # 概率 / 决策判「说」或触发命中：缓冲旧消息一次性冲刷落库，再提交本批（§8.9）
+            batcher.flush_and_submit(account.cid, chat_key, [message])
+            return {"accepted": True, "reason": "delivered", "trigger": verdict.trigger}
+
     result = bus_chat_submit(message)
     accepted = bool(result and getattr(result, "accepted", False))
     return {

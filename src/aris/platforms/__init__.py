@@ -16,6 +16,11 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .manager import PlatformsManager
 
 from loguru import logger
 
@@ -71,16 +76,29 @@ def _accounts() -> list[PlatformAccountInfo]:
     ]
 
 
+def _stop_factory(manager: PlatformsManager) -> Callable[[], None]:
+    """platforms.stop：先停账号再停决策攒批 worker（SERVE §5 收尾顺序）。"""
+    from .decision import stop_batcher
+
+    def _stop() -> None:
+        manager.stop()
+        stop_batcher()
+
+    return _stop
+
+
 def register() -> None:
     """模块级注册（可关模块；serve.assemble 按开关显式调用）。"""
+    from .decision import subscribe_freeze
     from .manager import PlatformsManager
     from .migrations import register_migrations
 
     register_migrations()  # 入站去重表（§4.4）
+    subscribe_freeze()  # system.freeze / thaw：决策判定暂停屏障
 
     manager = PlatformsManager()
     bus_platforms_start.bind(manager.start)
-    bus_platforms_stop.bind(manager.stop)
+    bus_platforms_stop.bind(_stop_factory(manager))
     bus_platforms_status.bind(manager.status)
     bus_platforms_send.bind(manager.send)
     bus_behavior_tools_platforms_ai_tools.bind(manager.tool_specs)

@@ -78,6 +78,13 @@ MODULES: tuple[ModuleSpec, ...] = (
         steps=("platforms",),
     ),
     ModuleSpec(
+        "autorun",
+        "定时与主动任务",
+        "aris.autorun",
+        depends_on=("store",),
+        steps=("autorun",),
+    ),
+    ModuleSpec(
         "webui",
         "管理后台",
         "aris.webui",
@@ -116,6 +123,7 @@ class ModulesConfig:
     memory: bool = True
     behavior: bool = True
     platforms: bool = True
+    autorun: bool = True
     webui: bool = True
     character: bool = True
     inference: bool = True

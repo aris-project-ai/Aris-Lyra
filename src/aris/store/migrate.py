@@ -34,7 +34,7 @@ TRACKING_TABLE = "store_schema_migrations"
 # 在两个入口会算出不同的数，判定就失效了。
 # 取值 = 全局登记表条目数 + memory 逐库迁移链的 `LATEST_VERSION`，两者都只增不减
 # （历史迁移不许改写）。`tests/test_backup.py` 守着这层关系：新增迁移后那边会报出应改成的数。
-DB_SCHEMA_VERSION = 16
+DB_SCHEMA_VERSION = 17
 
 _TRACKING_DDL = f"""
 CREATE TABLE IF NOT EXISTS {TRACKING_TABLE} (

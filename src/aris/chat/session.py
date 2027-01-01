@@ -50,14 +50,17 @@ from .history import (
     TurnRecord,
     load_context,
     naive_local,
+    persist_buffered_user_rows,
     persist_turn,
     write_compact_row,
 )
-from .migrations import SESSIONS_TABLE
+from .migrations import MESSAGES_TABLE, SESSIONS_TABLE
 from .tui_commands import PROMPT_ARIS, PROMPT_USER, tui_command_help
 
 if TYPE_CHECKING:
     from psycopg import Connection
+
+    from ..core.inbound import InboundMessage
 from aris.service.character import error_text as bus_character_error_text
 from aris.service.character import model as bus_character_model
 from aris.service.character import resolve as bus_character_resolve
@@ -390,6 +393,63 @@ class ChatSession:
         log_dir = data_dir / "logs" / datetime.date.today().isoformat()
         log_dir.mkdir(parents=True, exist_ok=True)
         self._log_dir = log_dir
+
+    def flush_external(self, messages: list[InboundMessage]) -> int:
+        """决策环形缓冲命中冲刷：写进当前会话历史，返回写入条数（§4.4 / §8.9）。
+
+        只随判「说」/ 触发命中调用，调用方保证在管线串行点执行；
+        event_id 按当前会话去重，已在历史里的不重复写。
+        """
+        if not messages or not self._session_pg_ok or self._session is None:
+            return 0
+        from ..core.inbound import InboundMessage
+
+        items = [m for m in messages if isinstance(m, InboundMessage) and m.text.strip()]
+        if not items:
+            return 0
+        assert self.cid is not None
+        session_id = self._session.session_id
+        with bus_store_connect() as conn:
+            known = {
+                str(r[0])
+                for r in conn.execute(
+                    "SELECT source->>'event_id' FROM "
+                    + MESSAGES_TABLE
+                    + " WHERE session_id = %s AND source ? 'event_id'",
+                    (session_id,),
+                ).fetchall()
+                if r[0]
+            }
+            fresh = [m for m in items if not m.event_id or m.event_id not in known]
+            if not fresh:
+                return 0
+            rows: list[dict] = []
+            seq = self._next_seq
+            for m in fresh:
+                header = format_source_header(
+                    platform=m.platform,
+                    chat_label=m.chat_label,
+                    chat_type=m.chat_type,
+                    sender_label=m.sender_label,
+                )
+                rows.append(
+                    {
+                        "seq": seq,
+                        "text": header + m.text,
+                        "sender_label": m.sender_label,
+                        "platform": m.platform,
+                        "event_id": m.event_id,
+                        "occurred_at": naive_local(m.occurred_at),
+                    }
+                )
+                seq += 1
+            written = persist_buffered_user_rows(self.cid, session_id, rows, conn)
+        for row, m in zip(rows, fresh, strict=True):
+            self.history.append(Message(role=MessageRole.USER, content=row["text"]))
+            self._history_stamps.append(m.occurred_at)
+            self._history_seqs.append(row["seq"])
+        self._next_seq = seq
+        return written
 
     def new_session(self) -> str:
         """开启新会话（/#new-s）：一个事务内旧 active 置 closed + 新 active；清空内存上下文。"""

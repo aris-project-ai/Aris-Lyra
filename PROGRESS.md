@@ -39,7 +39,8 @@
 
 ## 在手 / 待商议
 
-- S11.2 施工中（决策门控 + autorun；先行小批「彻底移除配置档」随 `alpha-v0.8.2` 发）；S11.3 未开工；GUI 已移出 Aris-Lyra 本体（独立项目 / 外部客户端），本仓不保留 GUI 计划。
+- S11.2 施工中（分支 `feat/decision-autorun`）：T1 决策基座、T2 平台 decision_batch 接线已完成；T3 autorun 数据层与迁移已加依赖（tzlocal + APScheduler 3.11.4），明天续写；先行去档批已合 develop 并随 `alpha-v0.8.2` 发。S11.3 未开工；GUI 已移出 Aris-Lyra 本体（独立项目 / 外部客户端），本仓不保留 GUI 计划。
+- **明天开工先提醒开发者启动 `ollama serve`**（d1 决策模型真机冒烟前置）。
 - 其余待办与待商议只记在 `todolist.md`，这里不复制。
 
 ## 质量基线

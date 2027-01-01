@@ -1,0 +1,16 @@
+# autorun 定时与主动任务（§4.11；平铺配置根 <data>/config/autorun.toml）
+
+# IANA 时区；留空 = 运行时按 显式配置 > tzlocal > UTC+warning 重探（不存已验证状态）
+# timezone = "Asia/Shanghai"
+
+# 漏跑补偿窗口（秒）：超出只重算下次触发，不补跑
+# catch_up_window = 3600
+
+# 到期进会话队列排队超过该秒数则丢弃并记日志
+# max_delay = 600
+
+# 每角色任务数上限（含 agent 自建任务）
+# max_tasks_per_cid = 50
+
+# 没配决策模型或决策调用重试仍失败时的行为：deliver（投给主 LLM）/ skip
+# no_decision_action = "deliver"

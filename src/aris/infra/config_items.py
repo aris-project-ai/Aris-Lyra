@@ -22,6 +22,7 @@ from typing import Annotated, Any, TypeVar, get_args, get_origin
 # 文件主名 → 分类 tab（顺序即展示顺序）；没登记的回落文件主名
 CATEGORY_MAP: dict[str, str] = {
     "chat": "chat",
+    "autorun": "autorun",
     "compact": "memory",  # 上下文压缩与记忆同属「整理历史」，放记忆 tab 的「高级记忆参数」下
     "search": "models",
     "decision": "decision",
