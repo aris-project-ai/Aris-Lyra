@@ -35,6 +35,10 @@ class ChatConfig:
     batch_max_messages: int = 8  # 攒满即封（0 = 关闭该项）
     batch_max_tokens: int = 4000  # 攒满即封（token 估算；0 = 关闭该项；与上一项至少开一个）
 
+    # --- 批间打断（S11.2.5）：输出中被新封批打断当前轮（详见 S11.2.5 施工文档） ---
+    interrupt_enabled: bool = True  # 总开关；false = 行为回到 §8.9（输出中一律排队不打断）
+    interrupt_max_per_turn: int = 3  # 每条 ask 允许打断次数；0 = 关闭打断
+
     # --- 入口背压（§4.4）：待处理缓冲超限丢最旧 ---
     queue_max_messages: int = 200  # 待处理缓冲上限（条）；超出丢最旧、不拒新消息
     queue_overflow_preview_len: int = 160  # 被丢消息保留的预览长度（字符）

@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from loguru import logger
 
 from .conf import ChatConfig, get_chat_config
+from .interrupt import InterruptController
 
 # 控制项：会改会话状态的 /# 命令（§4.4「命令与控制项」）；S6 执行深度见 §8.4 / §8.4a
 CONTROL_ITEMS: dict[str, str] = {"new-s": "full", "new": "shell", "model": "shell"}
@@ -118,6 +119,10 @@ class InboundPipeline:
         self._overflow: deque[str] = deque(maxlen=config.queue_overflow_max_entries)
         self._dropped_since_seal = 0
         self._executing = False
+        self._executing_entry: MessageBatch | ControlItem | FlushItem | None = None
+        self._interrupt = InterruptController(
+            enabled=config.interrupt_enabled, max_per_turn=config.interrupt_max_per_turn
+        )
         self._closed = False
         self._batch_ids = itertools.count(1)
         self._gate = _startup_gate
@@ -248,7 +253,29 @@ class InboundPipeline:
             overflow=overflow,
         )
         self._entries.append(batch)
+        # 批间打断（S11.2.5）：批次执行中来了新封批 → 请求打断当前轮；decision_batch 聊天
+        # 天然晚于决策判「说」（判「说」的消息才进管线封批），无需额外分支。
+        if self._executing and isinstance(self._executing_entry, MessageBatch):
+            verdict = self._interrupt.request()
+            if verdict == "request":
+                logger.info(f"批间打断（cid={self.cid}）：批次 {batch.batch_id} 到达，打断当前轮")
         return batch
+
+    def requeue(self, messages: list[InboundMessage]) -> None:
+        """打断后旧批剩余条目回队（已过门控）：整段追加为新批次，FIFO 排在既有条目之后。"""
+        if not messages:
+            return
+        with self._lock:
+            if self._closed:
+                return
+            batch = MessageBatch(
+                batch_id="b-" + str(next(self._batch_ids)),
+                cid=self.cid,
+                source_key=messages[0].source_key(self._config.buffer_scope),
+                messages=list(messages),
+                overflow=[],
+            )
+            self._entries.append(batch)
 
     # ---- 背压（T6） ----
 
@@ -290,8 +317,15 @@ class InboundPipeline:
         )
         thread.start()
 
+    @property
+    def interrupt(self) -> InterruptController:
+        """本管线的批间打断控制器（执行器经 get_pipeline 取用）。"""
+        return self._interrupt
+
     def _run_entry(self, entry: MessageBatch | ControlItem | FlushItem) -> None:
         """执行一条序列条目（worker 线程）；异常记 error 不拖垮管线。"""
+        with self._lock:
+            self._executing_entry = entry
         try:
             if isinstance(entry, ControlItem):
                 self._control_executor(entry)
@@ -313,6 +347,7 @@ class InboundPipeline:
                 entry.done.set()
             with self._lock:
                 self._executing = False
+                self._executing_entry = None
                 self._pump()  # 轮末：先清已封批；未封批的继续等窗口（路径 3）
 
 
