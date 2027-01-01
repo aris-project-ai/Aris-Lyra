@@ -60,15 +60,22 @@ def test_resolve_timezone_detect_failure_falls_back_to_utc(
 @pytest.fixture()
 def pg_tasks(monkeypatch: pytest.MonkeyPatch):
     """重定向 store.connect 到真实 PG 并确保 autorun_tasks 迁移已跑。"""
+    from psycopg.rows import dict_row
+
     from aris.store.db import connect as db_connect
     from aris.store.migrate import run as run_migrations
 
-    monkeypatch.setattr(autorun_store, "bus_store_connect", db_connect)
+    def _dict_connect():
+        conn = db_connect()
+        conn.row_factory = dict_row
+        conn.autocommit = True
+        return conn
+
+    monkeypatch.setattr(autorun_store, "bus_store_connect", _dict_connect)
     with closing(db_connect()) as conn:
         run_migrations(conn)
     yield
-    # 清理本测试建的任务，避免污染共享 PG
-    with closing(db_connect()) as conn:
+    with closing(_dict_connect()) as conn:
         conn.execute("DELETE FROM " + autorun_store.TASKS_TABLE + " WHERE cid = %s", ("cid-test",))
 
 

@@ -82,6 +82,7 @@ MODULES: tuple[ModuleSpec, ...] = (
         "定时与主动任务",
         "aris.autorun",
         depends_on=("store",),
+        steps=("autorun",),
     ),
     ModuleSpec(
         "webui",

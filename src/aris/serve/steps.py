@@ -19,6 +19,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from aris.service.autorun import start as bus_autorun_start
+from aris.service.autorun import status as bus_autorun_status
+from aris.service.autorun import stop as bus_autorun_stop
 from aris.service.behavior.mcp import status as bus_behavior_mcp_status
 from aris.service.behavior.skills import list as bus_behavior_skills_list
 from aris.service.character import list as bus_character_list
@@ -411,6 +414,14 @@ def build_steps(config: ServeConfig) -> list[ServeStep]:
         ),
         ServeStep("inference", "inference", _probe_inference),
         ServeStep(
+            "autorun",
+            "autorun",
+            _probe_autorun,
+            start=_start_autorun,
+            needs=("store.db",),
+            stop=_stop_autorun,
+        ),
+        ServeStep(
             "platforms",
             "platforms",
             _probe_platforms,
@@ -459,3 +470,22 @@ def _start_platforms() -> None:
 def _stop_platforms() -> None:
     """优雅停机（先停入站再 flush 出站；等待逻辑在 platforms.stop 内部）。"""
     bus_platforms_stop()
+
+
+def _probe_autorun() -> str:
+    """探针：autorun 调度器契约已绑定（只读）。"""
+    if not bus_autorun_status.bound:
+        raise RuntimeError("autorun 未装配")
+    state = bus_autorun_status()
+    return f"{state['enabled_tasks']} 个启用任务"
+
+
+def _start_autorun() -> str:
+    """启动调度器并按 PG 单表重建触发器。"""
+    count = bus_autorun_start()
+    return f"已重建 {count} 个触发器"
+
+
+def _stop_autorun() -> None:
+    """停调度器（幂等）。"""
+    bus_autorun_stop()

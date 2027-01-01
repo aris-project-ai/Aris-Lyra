@@ -11,6 +11,8 @@ import uuid
 from datetime import UTC
 from typing import Any
 
+from psycopg.rows import dict_row
+
 from aris.service.store import connect as bus_store_connect
 
 from .conf import get_autorun_config, utc_now
@@ -47,10 +49,6 @@ def _as_utc(value: datetime.datetime | None) -> datetime.datetime | None:
     return value.astimezone(UTC)
 
 
-def _row_to_dict(row: Any) -> dict:
-    return dict(row)
-
-
 def list_tasks(
     *,
     cid: str | None = None,
@@ -76,15 +74,16 @@ def list_tasks(
         " ORDER BY (next_run_at IS NULL), next_run_at ASC, created_at ASC LIMIT %s"
     )
     params.append(max(1, limit))
-    with bus_store_connect() as conn:
-        rows = conn.execute(sql, tuple(params)).fetchall()
-    return [_row_to_dict(r) for r in rows]
+    with bus_store_connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(sql, tuple(params))
+        return [dict(r) for r in cur.fetchall()]
 
 
 def get_task(task_id: str) -> dict | None:
-    with bus_store_connect() as conn:
-        row = conn.execute(f"SELECT * FROM {TASKS_TABLE} WHERE id = %s", (task_id,)).fetchone()
-    return _row_to_dict(row) if row else None
+    with bus_store_connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(f"SELECT * FROM {TASKS_TABLE} WHERE id = %s", (task_id,))
+        row = cur.fetchone()
+    return dict(row) if row else None
 
 
 def create_task(
@@ -113,15 +112,18 @@ def create_task(
         raise AutorunError("cid / name / trigger_expr 不能为空")
     tid = task_id or uuid.uuid4().hex[:12]
     now = utc_now()
-    with bus_store_connect() as conn:
-        count_row = conn.execute(
-            f"SELECT count(*) FROM {TASKS_TABLE} WHERE cid = %s", (cid,)
-        ).fetchone()
-        count = int(count_row[0]) if count_row is not None else 0
+    with (
+        bus_store_connect() as conn,
+        conn.transaction(),
+        conn.cursor(row_factory=dict_row) as cur,
+    ):
+        cur.execute(f"SELECT count(*) AS n FROM {TASKS_TABLE} WHERE cid = %s", (cid,))
+        count_row = cur.fetchone()
+        count = int(count_row["n"]) if count_row else 0
         cap = get_autorun_config().max_tasks_per_cid
         if count >= cap:
             raise AutorunError(f"该角色任务数已达上限（{cap}），请先删除旧任务")
-        conn.execute(
+        cur.execute(
             f"""
             INSERT INTO {TASKS_TABLE}
                 (id, cid, name, kind, trigger_type, trigger_expr, timezone, payload,
@@ -146,8 +148,10 @@ def create_task(
                 now,
             ),
         )
-        row = conn.execute(f"SELECT * FROM {TASKS_TABLE} WHERE id = %s", (tid,)).fetchone()
-    return _row_to_dict(row)
+        cur.execute(f"SELECT * FROM {TASKS_TABLE} WHERE id = %s", (tid,))
+        row = cur.fetchone()
+        assert row is not None
+        return dict(row)
 
 
 def update_task(task_id: str, **fields: Any) -> dict | None:
@@ -162,26 +166,39 @@ def update_task(task_id: str, **fields: Any) -> dict | None:
     clean["updated_at"] = utc_now()
     sets = ", ".join(f"{k} = %s" for k in clean)
     sql = f"UPDATE {TASKS_TABLE} SET {sets} WHERE id = %s RETURNING *"
-    with bus_store_connect() as conn:
-        row = conn.execute(sql, (*clean.values(), task_id)).fetchone()
-    return _row_to_dict(row) if row else None
+    with (
+        bus_store_connect() as conn,
+        conn.transaction(),
+        conn.cursor(row_factory=dict_row) as cur,
+    ):
+        cur.execute(sql, (*clean.values(), task_id))
+        row = cur.fetchone()
+    return dict(row) if row else None
 
 
 def delete_task(task_id: str) -> bool:
-    with bus_store_connect() as conn:
-        cur = conn.execute(f"DELETE FROM {TASKS_TABLE} WHERE id = %s", (task_id,))
-    return cur.rowcount > 0
+    with (
+        bus_store_connect() as conn,
+        conn.transaction(),
+        conn.cursor(row_factory=dict_row) as cur,
+    ):
+        cur.execute(f"DELETE FROM {TASKS_TABLE} WHERE id = %s", (task_id,))
+        return cur.rowcount > 0
 
 
 def mark_running(task_id: str) -> bool:
     """调度器领取任务（status=running + last_run_at=now）。"""
-    with bus_store_connect() as conn:
-        cur = conn.execute(
+    with (
+        bus_store_connect() as conn,
+        conn.transaction(),
+        conn.cursor(row_factory=dict_row) as cur,
+    ):
+        cur.execute(
             f"UPDATE {TASKS_TABLE} SET status = 'running', last_run_at = %s,"
             " last_error = NULL, updated_at = %s WHERE id = %s",
             (utc_now(), utc_now(), task_id),
         )
-    return cur.rowcount > 0
+        return cur.rowcount > 0
 
 
 def finish_run(

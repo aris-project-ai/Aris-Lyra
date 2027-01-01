@@ -26,7 +26,9 @@ class InboundMessage:
     text: str  # 文本真值（blocks 只装资源索引，§8.2）
     blocks: list[dict] = field(default_factory=list)
     occurred_at: datetime.datetime = field(default_factory=datetime.datetime.now)
-    trigger: str = "direct"  # direct / mention / slash / probability / decision
+    trigger: str = "direct"  # direct / mention / slash / probability / decision / autorun
+    # 独立来源标记（"autorun"）；不伪装用户消息，供审计与 UI 区分
+    source: str = ""
     session_id: str | None = None  # 显式绑定（WebUI 重试 / 脚本）；失配 → session_stale
 
     def source_key(self, scope: str) -> str:
