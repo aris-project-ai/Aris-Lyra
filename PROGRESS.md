@@ -19,7 +19,7 @@
 | S1 | 基础：i18n、配置项元数据、工具开关、品牌、CMCB 三态 miss、serve 编排 | `alpha-v0.5.2`（S1–S3 合发） | `S1-foundation.md` |
 | S2 | WebUI 外壳：三段式外壳、主题切换、三态原语、`/chat` 空壳、`/about` | `alpha-v0.5.2` | `S2-webui-shell.md` |
 | S3 | 备份与恢复：`src/aris/backup/`、`aris backup`、`/backup` 页 | `alpha-v0.5.2` | `S3-backup.md` |
-| S4 | 配置档：`infra/profile.py`、`active` 解析、随档 / 全局路径分流、`aris config profile` | `alpha-v0.5.3` | `S4-config-profile.md` |
+| S4 | 配置档（**已随 0.8.2 移除**，配置全平铺 `<data>/config/`） | `alpha-v0.5.3` | `S4-config-profile.md` |
 | S5a | 存储总线化：连接池、`StoreUnavailable`、`store.ready`、外部 PG `pg_dump`、便携 PG 搬家检测 | `alpha-v0.5.4` | `S5a-store-pool.md` |
 | S5b | 本地推理 `src/aris/inference/`（T1–T6 / T8–T10；T7 双工延后 v1.x）；真机验证 Granite R2 embedding（384 维 / 15 ms / 139 条每秒）、Qwen2.5-0.5B chat | `alpha-v0.6.0` | `S5b-inference.md`、`S5-local-inference.md` |
 | S5.5 | 样式层换 UnoCSS（`@unocss/cli`，不引 Vite），补 `local-models` / `memory` / `message-platforms` 骨架页 | `alpha-v0.6.0.1` | `S5.5-webui-unocss.md` |
@@ -69,7 +69,7 @@
 - **store**（§3.7 + S5a）：**总线化 `store.connect` 池化上下文**；**`StoreUnavailable`**；**`store.ready`**；**迁移 `register` + commit**；**PG 19 + pgvector 1.0.0 + micromamba 精确钉**（pgvector 走源码编译，版本钉变更后自动升级，见「阻塞」）；`store` 不认业务语义。
 - **import 边界守门**：`tests/test_import_boundaries.py`；**禁跨业务模块直接 import**；放行 `core`/`infra`/组装根 `cli`/`serve`/`config_registry`/迁移登记/运行时注入；`serve` 仅 `cli`/测试；相对导入逐条真实解析；**mypy 范围随 S10.5 扩到全仓 `src/aris`**。
 - **i18n / 文案**：`t()` `zh-CN` 兜底，CLI 中英双语；**用户可见文案不硬编码**；**对外文案 `branding.py`**；**文案不做人味**。
-- **配置**：`<data>/config/` + seed；**扁平键不做预设**；**CLI 只读，改配置不加写命令**；随档 / 全局分流（S4）。
+- **配置**：`<data>/config/` 全平铺 + seed（配置档已移除）；**扁平键不做预设**；**CLI 只读，改配置不加写命令**。
 - **文档**：**`AGENTS > forAiDoc > PROGRESS/todolist`**；**`docs/forAiDoc` 只契约**；**状态→PROGRESS、待办→todolist、过程→archive**；**彻底抛弃增量式文档**；**`MEMORY.md` AI 改需批准**；**`README`/`Aris-Lyra.md` 要开发者同意**。
 
 ## 功能开工前
