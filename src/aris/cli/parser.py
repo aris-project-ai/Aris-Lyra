@@ -7,6 +7,7 @@ import argparse
 from aris import __version__
 from aris.i18n import t
 
+from .commands.autorun import _cmd_autorun
 from .commands.backup import _cmd_backup
 from .commands.character import _cmd_character
 from .commands.chat import _cmd_chat
@@ -647,6 +648,38 @@ def build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argument
     p_platforms_login.set_defaults(func=_cmd_platforms)
     p_platforms.set_defaults(func=_cmd_platforms, platforms_command="status")
 
+    p_autorun = sub.add_parser("autorun", help=t("cli.help.autorun"))
+    p_autorun_sub = p_autorun.add_subparsers(dest="autorun_command")
+    p_ar_list = p_autorun_sub.add_parser("list", help=t("cli.help.autorun.list"))
+    p_ar_list.add_argument("--cid", default="", help=t("cli.help.autorun.cid"))
+    p_ar_list.add_argument(
+        "--enabled", choices=("true", "false"), default=None, help=t("cli.help.autorun.enabled")
+    )
+    p_ar_list.set_defaults(func=_cmd_autorun)
+    p_ar_add = p_autorun_sub.add_parser("add", help=t("cli.help.autorun.add"))
+    p_ar_add.add_argument("cid", help=t("cli.help.autorun.cid"))
+    p_ar_add.add_argument("name", help=t("cli.help.autorun.name"))
+    p_ar_add.add_argument(
+        "trigger_type",
+        choices=("once", "interval", "cron"),
+        help=t("cli.help.autorun.trigger_type"),
+    )
+    p_ar_add.add_argument("trigger_expr", help=t("cli.help.autorun.trigger_expr"))
+    p_ar_add.add_argument("--prompt", required=True, help=t("cli.help.autorun.prompt"))
+    p_ar_add.add_argument(
+        "--gate",
+        choices=("never", "auto", "always"),
+        default="auto",
+        help=t("cli.help.autorun.gate"),
+    )
+    p_ar_add.add_argument("--timezone", default="", help=t("cli.help.autorun.timezone"))
+    p_ar_add.set_defaults(func=_cmd_autorun)
+    for name in ("enable", "disable", "run", "rm"):
+        p_sub = p_autorun_sub.add_parser(name, help=t(f"cli.help.autorun.{name}"))
+        p_sub.add_argument("task_id", help=t("cli.help.autorun.task_id"))
+        p_sub.set_defaults(func=_cmd_autorun)
+    p_autorun.set_defaults(func=_cmd_autorun, autorun_command="list")
+
     p_services = sub.add_parser("services", help=t("cli.help.services"))
     p_services_sub = p_services.add_subparsers(dest="services_command")
     p_services_list = p_services_sub.add_parser("list", help=t("cli.help.services.list"))
@@ -662,5 +695,6 @@ def build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argument
         "backup": p_backup,
         "inference": p_inference,
         "platforms": p_platforms,
+        "autorun": p_autorun,
     }
     return parser, parsers

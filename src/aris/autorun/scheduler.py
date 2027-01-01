@@ -54,6 +54,15 @@ class AutorunScheduler:
         self._started = False
         self._job_ids: set[str] = set()
 
+    @property
+    def is_started(self) -> bool:
+        return self._started
+
+    def set_gate_hook(self, hook: GateHook | None) -> None:
+        """注入决策门控（T5；None = 直接投递）。"""
+        with self._lock:
+            self._gate_hook = hook
+
     # ---- 生命周期 ----
 
     def start(self) -> int:
@@ -213,17 +222,33 @@ class AutorunScheduler:
                     disable=task["trigger_type"] == "once",
                 )
                 return
-            try:
-                autorun_store.mark_running(task_id)
-                allowed = True if self._gate_hook is None else bool(self._gate_hook(task))
-                if allowed:
-                    self._submit(self._message(task, scheduled_at))
-                else:
-                    logger.info(f"autorun 决策判「不执行」（task={task_id} {task['name']}）")
-                self._advance(task)
-            except Exception as exc:  # noqa: BLE001 —— 失败写 last_error，不自动重试
-                logger.error(f"autorun 执行失败（task={task_id}）：{type(exc).__name__}: {exc}")
-                self._advance(task, status="failed", last_error=f"{type(exc).__name__}: {exc}")
+            self._execute(task, scheduled_at)
+
+    def run_now(self, task_id: str) -> dict:
+        """CLI 立即执行一次（与到期同路径，不受 max_delay / 冻结影响）。"""
+        with self._lock:
+            task = autorun_store.get_task(task_id)
+            if task is None:
+                raise KeyError(f"任务不存在：{task_id}")
+            if not task["enabled"]:
+                raise RuntimeError(f"任务未启用：{task_id}")
+            self._execute(task, utc_now())
+            return autorun_store.get_task(task_id) or task
+
+    def _execute(self, task: dict, scheduled_at: datetime.datetime) -> None:
+        """领取 → 决策门控 → 投递 → 推进；失败写 last_error 不自动重试。"""
+        task_id = task["id"]
+        try:
+            autorun_store.mark_running(task_id)
+            allowed = True if self._gate_hook is None else bool(self._gate_hook(task))
+            if allowed:
+                self._submit(self._message(task, scheduled_at))
+            else:
+                logger.info(f"autorun 决策判「不执行」（task={task_id} {task['name']}）")
+            self._advance(task)
+        except Exception as exc:  # noqa: BLE001 —— 失败写 last_error，不自动重试
+            logger.error(f"autorun 执行失败（task={task_id}）：{type(exc).__name__}: {exc}")
+            self._advance(task, status="failed", last_error=f"{type(exc).__name__}: {exc}")
 
     def _advance(
         self,
