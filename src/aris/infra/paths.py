@@ -136,6 +136,7 @@ def seed_config_file(name: str) -> Path | None:
 CONFIG_FILES: tuple[str, ...] = (
     "settings.toml",
     "modules.toml",
+    "autorun.toml",
     "chat.toml",
     "multimodal.toml",
     "search.toml",

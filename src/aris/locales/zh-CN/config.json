@@ -336,5 +336,16 @@
   "config.webui.session_days.desc": "登录会话保持天数",
   "config.webui.session_days.label": "会话天数",
   "config.webui.show_audit.desc": "侧栏是否显示审计页入口",
-  "config.webui.show_audit.label": "显示审计入口"
+  "config.webui.show_audit.label": "显示审计入口",
+  "config.tab.autorun": "自动任务",
+  "config.autorun.catch_up_window.desc": "启动 / 解冻后漏跑只补最近一次，超出窗口只重算下次触发",
+  "config.autorun.catch_up_window.label": "漏跑补偿窗口（秒）",
+  "config.autorun.max_delay.desc": "到期进会话队列排队超过该秒数则丢弃并记日志",
+  "config.autorun.max_delay.label": "投递超时丢弃（秒）",
+  "config.autorun.max_tasks_per_cid.desc": "每个角色可拥有的任务数上限（含 agent 自建）",
+  "config.autorun.max_tasks_per_cid.label": "每角色任务上限",
+  "config.autorun.no_decision_action.desc": "没配决策模型或重试仍失败时的行为：deliver 投给主 LLM / skip 不执行",
+  "config.autorun.no_decision_action.label": "无决策时行为",
+  "config.autorun.timezone.desc": "IANA 时区；留空则按 tzlocal 探测，失败回退 UTC+warning",
+  "config.autorun.timezone.label": "任务时区"
 }

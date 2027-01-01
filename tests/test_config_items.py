@@ -135,6 +135,7 @@ def test_config_items_service_marks_module_state() -> None:
         assert item["module"] in {
             "core",
             "decision",
+            "autorun",
             "behavior",
             "store",
             "knowledge",

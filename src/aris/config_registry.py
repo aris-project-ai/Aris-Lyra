@@ -18,6 +18,7 @@ from .infra.config_items import ConfigItem, config_file, iter_items
 
 def load_all() -> list[ConfigItem]:
     """登记并返回全部配置项（不看模块开关；只 import 配置模块，不连库）。"""
+    from .autorun.conf import AutorunConfig
     from .behavior.conf import HttpRequestConfig, LoopConfig, SearchConfig
     from .behavior.mcp.conf import McpConfig
     from .chat.compact_conf import CompactConfig
@@ -36,6 +37,7 @@ def load_all() -> list[ConfigItem]:
 
     # 一个文件可以挂多个类；表 / 数组字段走专用页面，不进通用设置页
     config_file("chat.toml")(ChatConfig)
+    config_file("autorun.toml")(AutorunConfig)
     config_file("chat.toml")(LoopConfig)
     config_file("search.toml")(SearchConfig)
     config_file("search.toml")(HttpRequestConfig)

@@ -8,6 +8,7 @@ knowledge = true
 memory = true
 behavior = true
 platforms = true
+autorun = true
 webui = true
 character = true
 inference = true
