@@ -22,7 +22,7 @@ _seen_nicknames: dict[tuple[str, str, str], str] = {}
 
 
 def reset_tip_state() -> None:
-    """清空昵称提示状态(测试与切配置档用)。"""
+    """清空昵称提示状态(测试用)。"""
     _seen_nicknames.clear()
 
 

@@ -93,7 +93,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - **多人格 = 多个人**：各自会话、各自记忆，互相是不同的人；**不做人格分裂**。
 - **跑起来**：`uv sync` → `uv run aris serve`。首次启动会播种 `<data>/config/`、自动获取便携
   PostgreSQL（需联网数分钟），WebUI 在 `http://127.0.0.1:9690`。
-- 纯个人项目，但**可维护性是最高优先级**，目标运行数年。
+- **可维护性是最高优先级**，目标运行数年。
 - **许可证**：AGPL-3.0-or-later，全文见 `COPYING`；打包元数据以此为准。
 - **开发节奏**：先跑通核心链路（STT → LLM → TTS），再逐层叠加能力；基础架构方向提前定，
   功能随后逐步完善。
@@ -102,7 +102,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 
 | 路径 | 职责 |
 |---|---|
-| `src/aris/infra/` | 项目基础设施：`paths` 数据目录 / `settings` 启动配置 / `toml` 模块配置 / `profile` 配置档 / `config_items` 配置项元数据 / `modules` 模块开关 / `logging` / `branding`；不 import 业务模块 |
+| `src/aris/infra/` | 项目基础设施：`paths` 数据目录 / `settings` 启动配置 / `toml` 模块配置 / `config_items` 配置项元数据 / `modules` 模块开关 / `logging` / `branding`；不 import 业务模块 |
 | `src/aris/core/` | 总线内核（`core/bus/`：服务原语 + 事件 + 审计）、LLM 提供方抽象（fallback / 流式 / 工具调用） |
 | `src/aris/service/` | 服务与事件契约声明树（`@service`/`@event` + 类型），路径由模块路径 + 函数名自动派生；新增服务只动这里与归属模块 `register()` |
 | `src/aris/store/` | 存储基础设施：便携 PG + pgvector、连接池、迁移机制、向量检索 helper、embedding 门面（转调 `inference`，本模块不算向量）；不认识业务语义 |
@@ -248,7 +248,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | `<data>/config/settings.toml` | 启动级参数（`[settings]` 表，非密钥） | 键映射成 `ARIS_<KEY>`，再由 pydantic-settings 读（`src/aris/infra/settings.py`） |
 | `<data>/config/secrets.toml` | 密钥：按用途分组（`[llm.deepseek] api_key`、`[platform.main] access_token`、`[webui] password_hash`） | `secret()` / `has_secret()`（`src/aris/infra/settings.py`）；`--secrets-overlay` 可临时叠加 |
 | `<data>/config/providers.toml` | LLM 提供方：base_url、api_format、超时、模型 | `src/aris/core/llm/config.py`；`ARIS_LLM_PROVIDERS_FILE` 可覆盖路径 |
-| `<data>/config/<module>.toml` | 各模块可调参数（清单看 `aris config list`；随档 / 全局分流见 `docs/forAiDoc/CONFIG.md`） | `src/aris/infra/toml.py`；配置项元数据在 `src/aris/infra/config_items.py` |
+| `<data>/config/<module>.toml` | 各模块可调参数（清单看 `aris config list`） | `src/aris/infra/toml.py`；配置项元数据在 `src/aris/infra/config_items.py` |
 | `<data>/config/modules.toml` | 模块开关（`[modules]`） | `aris modules` / serve 装配 |
 
 - 优先级：代码内 dataclass 默认值 < 种子模板 < `<data>/config/*.toml` < 进程环境变量。
@@ -293,7 +293,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | 新的内置工具 | `behavior/tools/<name>.py`（提供 `register(registry)`）+ 在 `tools/__init__.py` 汇总注册 |
 | 业务模块的 agent 工具 | 壳声明在**能力归属模块**：模块内 `tools.py` 构造 `ToolSpec`（`core/tools.py`），`register()` 里 `.bind()` 该契约；behavior 装配时探询收编，behavior / serve 零改动。工具 fn 不绑成总线服务。`ToolSpec` 除 `name/description/parameters/fn/owner/needs_context/enabled` 外**契约已定加** `concurrency_safe`（可选，不写不可并行）/ `read_only` / `timeout_s` / `max_result_chars`（均已落地）；统一 `ToolResult`；默认串行 + 并行实验性 `tool_call_concurrency`；**eager** `chat.toml eager`（`wait|native|auto|manual`，默认 `native`）；不加确认/破坏性/幂等/任务/排他；契约 §3.9。**文案不做人味**（不拟人、无第一人称）：只有 HTTP 报错给映射成「限流 / 鉴权失败」等人话 |
 | 新的数据库表 | owner 模块自己的 `migrations.py`（`register([Migration(...)])`）：owner 内 version 递增，历史迁移不许改写；备份的库版本常量由守卫测试对照全部 owner，漏改会红 |
-| 新的可调参数 | 模块配置 dataclass 加字段（`Annotated` 元数据）+ `<data>/config/<module>.toml`（模板进 `src/aris/seed/config/`）；新配置类在 `src/aris/config_registry.py` 登记（随档 / 全局）；密钥不进来 |
+| 新的可调参数 | 模块配置 dataclass 加字段（`Annotated` 元数据）+ `<data>/config/<module>.toml`（模板进 `src/aris/seed/config/`）；新配置类在 `src/aris/config_registry.py` 登记；密钥不进来 |
 | 新的 CLI 子命令 | `cli/commands/<域>.py` 的 subparsers（含 `-h` 文案；`--version` / `--help` 在 `cli/parser.py`）；用户可见文案进 `locales/` |
 | 新的模块 | `infra/modules.py` 登记 `ModuleSpec`（开关 / `needs`）+ `service/` 声明契约 + `serve/__init__.py` 的 `assemble()` 加 import + `register()` `.bind()` + `serve/steps.py` 加步骤 + 声明 `REQUIRED_SERVICES` |
 | WebUI 页面 | `webui/routes/` + `webui/templates/` + `webui/static/`；路由一律经契约服务调用 |

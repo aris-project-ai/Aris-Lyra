@@ -1,8 +1,8 @@
 """inference 模块的可调参数（优先级：代码内默认值 < `<data>/config/inference.toml`）。
 
-归属：**全局配置**（`<data>/config/inference.toml` 根，不随配置档）。理由——
-`pgdata` / `models` / `runtime` 都是**这台机器**的事实，配置档只切「角色怎么说、怎么记」
-（见 `docs/forAiDoc/CONFIG.md` 与 `infra/profile.py` 的 `GLOBAL_FILES`）。
+归属：`<data>/config/inference.toml`（配置全平铺，无随档 / 全局之分）。
+`pgdata` / `models` / `runtime` 都是**这台机器**的事实
+（见 `docs/forAiDoc/CONFIG.md`）。
 
 阈值一律给**扁平键**，不做「轻 / 标准 / 深」预设层（AGENTS §6「配置」）。
 """

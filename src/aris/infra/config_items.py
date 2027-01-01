@@ -3,7 +3,7 @@
 设计要点（见 `docs/process/v1.0.0-plan.md` §3.3 与 `docs/process/v1/S1-foundation.md` T1）：
 
 - 元数据**贴在 dataclass 字段上**（`Annotated`），默认值就是字段默认值，不另抄一份；
-- `config_file(filename, scope=...)` 在配置类定义处登记「类 ↔ toml 文件」；
+- `config_file(filename)` 在配置类定义处登记「类 ↔ toml 文件」；
 - `iter_items()` 从注解与字段推导键名 / 类型 / 默认值 / 选项，`Item` 只写额外语义；
 - 本模块只留机制，`infra` 不 import 业务模块；固定清单在 `aris/config_registry.py`。
 """
@@ -96,7 +96,6 @@ class ConfigFile:
     """一个已登记的配置文件。"""
 
     filename: str
-    scope: str  # profile / global
     exclude: tuple[str, ...] = ()
 
 
@@ -106,7 +105,6 @@ class ConfigItem:
 
     key: str
     file: str
-    scope: str
     module: str
     category: str
     section: str | None
@@ -136,7 +134,6 @@ class ConfigItem:
         return {
             "key": self.key,
             "file": self.file,
-            "scope": self.scope,
             "module": self.module,
             "category": self.category,
             "section": self.section,
@@ -172,20 +169,16 @@ _ConfigCls = TypeVar("_ConfigCls", bound=type[Any])
 def config_file(
     filename: str,
     *,
-    scope: str = "profile",
     exclude: Iterable[str] = (),
 ) -> Callable[[_ConfigCls], _ConfigCls]:
     """登记「配置类 ↔ toml 文件」；类定义处装饰。
 
-    `scope` 按文件定（profile = 随配置档，global = 全局）；`exclude` 排除
-    结构化字段（表 / 数组），它们走专用页面、不进通用设置页。
+    `exclude` 排除结构化字段（表 / 数组），它们走专用页面、不进通用设置页。
     """
-    if scope not in {"profile", "global"}:
-        raise ValueError(f"未知 scope {scope!r}（只允许 profile / global）")
 
     def decorator(cls: _ConfigCls) -> _ConfigCls:
         _registry[:] = [entry for entry in _registry if entry[0] is not cls]
-        _registry.append((cls, ConfigFile(filename=filename, scope=scope, exclude=tuple(exclude))))
+        _registry.append((cls, ConfigFile(filename=filename, exclude=tuple(exclude))))
         return cls
 
     return decorator
@@ -393,7 +386,6 @@ def _items_of(
         yield ConfigItem(
             key=key,
             file=entry.filename,
-            scope=entry.scope,
             module=module,
             category=category,
             section=item.section or parent_section,

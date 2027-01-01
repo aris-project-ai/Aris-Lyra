@@ -133,7 +133,7 @@ def get_compact_config() -> CompactConfig:
 
 
 def reset_compact_config() -> None:
-    """丢掉缓存（切配置档 / 测试用）。"""
+    """丢掉缓存（测试用）。"""
     global _cache
     _cache = None
 

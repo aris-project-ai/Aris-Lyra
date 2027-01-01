@@ -3,10 +3,10 @@
 **三条防污染纪律**（S8-settings.md §3）：
 1. 前端偏好只进 `<data>/state/ui.json`，绝不写进任何模块 toml；
 2. 保存白名单写入——只写 `config.items` 登记过的键，未登记键丢弃 + 记审计；
-3. 「界面」偏好卡片从 ui.json 渲染，不注册进 config.items、不随配置档。
+3. 「界面」偏好卡片从 ui.json 渲染，不注册进 config.items。
 
-值联接：元数据给 default 与类型，当前值从 TOML 读（随档文件读 `<config>/<cfid>/`，
-缺失回落种子）；写回 tomlkit 只改对应键，保留注释与格式。
+值联接：元数据给 default 与类型，当前值从 TOML 读（缺失回落种子）；
+写回 tomlkit 只改对应键，保留注释与格式。
 """
 
 from __future__ import annotations
@@ -36,16 +36,12 @@ _SCALAR = (str, bool, int, float)
 
 
 def _write_target(file: str) -> Path:
-    """写回目标：随档文件写 `<config>/<active cfid>/`，全局文件写 `<config>/` 根。"""
-    from ...infra import profile
-
-    if profile.is_profile_file(file):
-        return profile.profile_dir(profile.active_cfid()) / file
+    """写回目标：`<config>/<file>` 根。"""
     return cfgtoml.config_dir() / file
 
 
 def _effective_doc(file: str) -> tuple[tomlkit.TOMLDocument, Path]:
-    """读当前生效文档：用户/随档文件优先，缺失用种子物化基底；返回 (文档, 写回路径)。"""
+    """读当前生效文档：用户文件优先，缺失用种子物化基底；返回 (文档, 写回路径)。"""
     target = _write_target(file)
     source = target if target.is_file() else paths.seed_config_file(file)
     if source is None:
@@ -89,7 +85,6 @@ def _display(value: Any, *, secret: bool = False) -> str:
 async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
     """设置页：全部配置项按分类 → section → 卡片渲染（S8 T1）。"""
     from ...config_registry import load_all
-    from ...infra.profile import list_profiles, read_active
 
     settings = get_settings()
     prefs = load_ui_preference(settings.data_dir)
@@ -139,11 +134,11 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
 
     # 实验室 tab：experimental 项的聚合视图（原 tab 照常保留）
     lab_cards = [c for c in cards if c["experimental"]]
-    base_tabs = [*categories, "profiles", "security"]  # 配置管理 + 安全（并入设置页）
+    base_tabs = [*categories, "security"]  # 安全（并入设置页）
     cfg_tabs = [*base_tabs, "lab"] if lab_cards else base_tabs
     active = tab if tab in cfg_tabs else (categories[0] if categories else "ui")
-    if active in ("security", "profiles"):
-        shown = []  # 这两个 tab 用独立片段，不放配置卡片
+    if active == "security":
+        shown = []  # 这个 tab 用独立片段，不放配置卡片
     elif active == "lab":
         shown = lab_cards
     else:
@@ -157,7 +152,7 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
         cond = card.get("condition")
         card["cond_ok"] = _cond_ok(cond, all_values)
 
-    # 「界面」偏好卡片（防污染纪律 3：从 ui.json 渲染，非配置项、不随配置档）
+    # 「界面」偏好卡片（防污染纪律 3：从 ui.json 渲染，非配置项）
     if active == "ui":
         shown = [*shown, _ui_prefs_card(prefs)]
     groups: dict[str, list[dict[str, Any]]] = {}
@@ -174,8 +169,6 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
         for module, cards_ in groups.items()
     ]
 
-    profiles = list_profiles()  # ProfileInfo(cfid/path/is_active/is_default)
-    active_profile = read_active()
     return render(
         request,
         "config.html",
@@ -183,9 +176,6 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
             "cfg_tabs": cfg_tabs,
             "active_tab": active,
             "groups": group_list,
-            "profiles": profiles,
-            "config_root": _config_root(),
-            "active_profile": active_profile,
             "show_raw_keys": prefs.show_raw_keys,
             "values_json": _values_json(cards),
             "lab": active == "lab",
@@ -196,13 +186,6 @@ async def config_page(request: Request, tab: str | None = None) -> HTMLResponse:
         },
         active_page="settings",  # 与侧栏 NavItem key 一致（否则不高亮）
     )
-
-
-def _config_root() -> str:
-    """配置根目录（配置管理片段展示用；经 infra 解析，不硬编码）。"""
-    from ...infra import profile
-
-    return str(profile.config_root())
 
 
 def _label(key: str) -> str:
@@ -389,17 +372,6 @@ def _mark_restart_pending(data_dir: Path) -> None:
 
     payload = {"marked_at": datetime.datetime.now().isoformat(timespec="seconds")}
     path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-
-
-@router.post("/config/profile", response_model=None)
-async def config_profile(cfid: str = "") -> RedirectResponse:
-    """切换配置档（S4 同机制：write_active；随档文件在下次读取时生效）。"""
-    from ...infra import profile
-
-    if cfid and profile.valid_cfid(cfid):
-        profile.write_active(cfid)
-        logger.info(f"设置页切换配置档 → {cfid}")
-    return RedirectResponse("/config?saved=1", status_code=303)
 
 
 def _ui_prefs_card(prefs: Any) -> dict[str, Any]:

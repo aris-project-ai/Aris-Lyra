@@ -1,7 +1,7 @@
 """消息平台页（S9-T7）：账号卡片 + 状态 + 开关（对照 message-platforms.html 参考图）。
 
 数据经总线 `platforms.status`（serve 不对外提供查询接口，§4.4 状态上报）；
-配置读写走 `<data>/config/platforms.toml`（全局、不随档）。
+配置读写走 `<data>/config/platforms.toml`。
 """
 
 from __future__ import annotations

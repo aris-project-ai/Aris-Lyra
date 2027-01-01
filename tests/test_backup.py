@@ -86,7 +86,6 @@ def test_create_backup_writes_manifest_and_checksum(data_dir: Path) -> None:
     # schema 版本必须真写进去：曾经因为导入了不存在的名字而被静默吞成 None，
     # 「备份比当前程序新就拒绝恢复」的保护因此从未生效过
     assert manifest.db_schema_version == DB_SCHEMA_VERSION
-    assert manifest.cfid == "normalconfig"
     assert manifest.full is False
     assert manifest.notes == "单元测试"
     assert manifest.contains_secrets is True
@@ -180,7 +179,6 @@ def _manifest(**overrides) -> Manifest:
         "db_schema_version": 3,
         "platform": "linux",
         "arch": "x86_64",
-        "cfid": "normalconfig",
         "full": False,
         "excluded": ("pg", "bin", "models"),
         "compression": "zstd",
@@ -260,7 +258,7 @@ def test_manifest_roundtrip(data_dir: Path) -> None:
     staged = data_dir.parent / "m"
     extract_archive(result.path, staged, compression=compression_of(result.path))
     manifest = read_manifest(staged)
-    assert manifest.to_dict()["cfid"] == "normalconfig"
+    assert manifest.to_dict()["full"] is False
 
 
 # ---------- 删除 / 校验 ----------

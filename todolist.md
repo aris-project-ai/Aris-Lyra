@@ -52,6 +52,7 @@
   fallback 链在 `providers.toml`；会话复用间隔 `chat.toml` 的 `session_idle_hours`（默认 24、上限 120）。
 - [ ] 插件系统（参考Astrbot,由于我们使用cmcb但别人不一定，而且不一定所有人都愿意用cmcb,因此需要提供兼容层）→ **v1.1**（v1.0 不做，草案在 `docs/process/v1.1-plugin-system.md`）
 - [ ] autorun自动任务（S11.2 后端 / CLI，S12 任务页）
+- [ ] autorun 的 basic 任务（不依赖 LLM / decision 的注册 handler）：**留待以后商讨**；v1 不加的原因是固定文案直发平台或只写审计不符合「赛博生命」定位（不经过角色判断与人格），Maibot 的桌宠提醒属于外部客户端形态；v1 autorun 只有 agent 任务，到期经决策门或进会话队列由主 LLM 判断
 - [x] 消息平台连接（v1 做 Matrix；OneBot 暂不做）
 - [ ] 多模态、全模态模型支持（v1.x 的「多模态全双工」见本文件第 30 条）
 - [ ] 本地模型支持与本地模型页（v1.0 做 chat + embedding + decision；决策模型托管但暂不推荐模型，本地双工延后 v1.x；施工见 `docs/process/v1/S5-local-inference.md`，契约见 `docs/process/v1.0.0-plan.md` §4.29；**界面由开发者设计**）
@@ -75,6 +76,7 @@
 - [ ] v1.x 参考：重看「我会永远陪着你」插件（v7.1.3，已 clone 到 `tmp/plugin-private-companion`）——上轮只取了 6 条，记忆侧不采纳；消息投递 / autorun / 提醒还没细看
 - [x] 回复拆多条（模型分段）——提前进 v1.0（2026-12-03 定：平台回复走 send_message 工具，多次调用即分段，见 v1.0.0-plan §4.4）
 - [ ] v1.x 候选：情绪/状态记忆
+- [ ] v1.x：决策上下文超长截断策略（decision_batch 环形缓冲 / autorun 决策 state 中单条消息过长时的截断或省略规则；防 context rot 与极端长消息撑爆决策输入；与 `persona_max_chars` 等预算键配套设计）
 - [ ] v1.x：插件 LLM/结果钩子扩到 AstrBot 全量（on_waiting、工具前后、agent 开始/结束、消息发送后等）
 - [ ] v1.x：知识库 rerank（成本敏感，v1 只留接口默认关）
 - [ ] v1.x：通知开关与通知功能完善（notify 推送现随 LLM 连接异常等事件触发且无总开关；细化事件类型与配置——2026-12-04 开发者提出）

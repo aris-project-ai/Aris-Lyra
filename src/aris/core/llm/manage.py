@@ -84,7 +84,7 @@ def reference_scan(pid: str, model_id: str | None = None) -> list[str]:
             continue
         if model_id is None or ref_mid == model_id:
             hits.append(f"providers.toml: {ref}")
-    # 决策模型（decision.toml，随档；core 经 infra.toml 读）
+    # 决策模型（decision.toml；core 经 infra.toml 读）
     import tomllib
 
     from aris.infra.toml import config_path

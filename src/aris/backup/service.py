@@ -153,7 +153,6 @@ def _read_info(path: Path) -> BackupInfo | None:
         size_bytes=path.stat().st_size,
         created_at=manifest.created_at,
         app_version=manifest.app_version,
-        cfid=manifest.cfid,
         full=manifest.full,
         notes=manifest.notes,
         format_version=manifest.format_version,
@@ -212,16 +211,6 @@ def read_package_manifest(package: Path) -> Manifest:
 # ---------------------------------------------------------------------------
 # 备份
 # ---------------------------------------------------------------------------
-
-
-def _current_cfid(root: Path) -> str:
-    """当前配置档 cfid（S4 之前固定 normalconfig）。"""
-    active = root / "config" / "active"
-    if active.is_file():
-        value = active.read_text(encoding="utf-8").strip()
-        if value:
-            return value
-    return "normalconfig"
 
 
 def _database_running() -> bool:
@@ -286,10 +275,9 @@ def create_backup(
     exclude_all = (*excluded, *ALWAYS_EXCLUDED)
     compression = pick_compression(config.compression)
     stamp = datetime.now(UTC)
-    cfid = _current_cfid(root)
     directory = backups_dir(root)
     directory.mkdir(parents=True, exist_ok=True)
-    output = _unique_package_path(directory, backup_filename(__version__, stamp, cfid, compression))
+    output = _unique_package_path(directory, backup_filename(__version__, stamp, compression))
 
     # 外部 PG 只做逻辑导出：绝不停别人的库、不打包对方的 pgdata（§3.4）
     from ..store.external import DB_BACKUP_NONE, dump_external, is_external, manifest_fields
@@ -348,7 +336,6 @@ def create_backup(
         db_schema_version=DB_SCHEMA_VERSION,
         platform=platform.system().lower(),
         arch=platform.machine().lower(),
-        cfid=cfid,
         full=full,
         excluded=excluded,
         compression=compression,
@@ -369,7 +356,6 @@ def create_backup(
             size_bytes=output.stat().st_size,
             created_at=manifest.created_at,
             app_version=manifest.app_version,
-            cfid=manifest.cfid,
             full=manifest.full,
             notes=manifest.notes,
             format_version=manifest.format_version,
@@ -634,7 +620,7 @@ def _rollback(root: Path, snapshot: Path) -> None:
 
 
 def _post_restore_check(root: Path) -> None:
-    """恢复后自检：关键目录、TOML 可解析、active 指向存在的 cfid。"""
+    """恢复后自检：关键目录、TOML 可解析。"""
     import tomllib
 
     missing = paths.missing_carried(root)
@@ -650,12 +636,6 @@ def _post_restore_check(root: Path) -> None:
             tomllib.loads(toml_file.read_text(encoding="utf-8"))
         except (OSError, tomllib.TOMLDecodeError) as exc:
             raise BackupError(f"恢复后配置无法解析（{toml_file.name}）：{exc}") from exc
-
-    active = config_dir / "active"
-    if active.is_file():
-        cfid = active.read_text(encoding="utf-8").strip()
-        if cfid and not (config_dir / cfid).is_dir():
-            raise BackupError(f"active 指向的配置档不存在：{cfid}")
 
 
 # ---------------------------------------------------------------------------
