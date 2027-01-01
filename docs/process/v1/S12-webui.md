@@ -112,7 +112,7 @@
 - 手动检查：单次 10 s、**不重试**（用户可再点）。
 - 同一进程内同时只允许一个检查在跑（锁 + 进行中标记），避免并发渲染触发多次请求。
 
-**状态** `<data>/state/update.json`（缓存与偏好，**不进配置档**）：
+**状态** `<data>/state/update.json`（缓存与偏好，**不进模块 toml**）：
 `last_check_at`（epoch 秒，成功与失败都更新，避免离线时每次启动都打）/ `latest_version` /
 `latest_url` / `dismissed_version`。
 

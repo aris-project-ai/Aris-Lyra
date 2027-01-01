@@ -15,7 +15,7 @@
 
 | 项 | 结论 | 理由 |
 |---|---|---|
-| `inference.toml` 归属 | **全局**（`<data>/config/inference.toml` 根） | `pgdata` / `models` / `runtime` 都是这台机器的事实；配置档只切「角色怎么说、怎么记」（`infra/profile.py` 的 `GLOBAL_FILES`） |
+| `inference.toml` 归属 | `<data>/config/inference.toml`（平铺） | `pgdata` / `models` / `runtime` 都是这台机器的事实（配置档已移除，原「全局 / 随档」之分不再存在） |
 | `store.embed` / `store.embed_dimension` | **保留为门面**，内部转调 `inference.embed` | `knowledge` / `memory` 的调用点不动；`inference` 关闭时门面抛可读 `EmbeddingError`，不级联 |
 | 迁移登记依赖 | `inference` **不 import `store`**，加宽 `test_import_boundaries.py` 的迁移白名单 | 模块声明「已下载模型」，向量表归 `store`；不是业务依赖 |
 
@@ -65,7 +65,7 @@ src/aris/inference/
 | `src/aris/inference/service.py` | `status()`：目录 / CPU / 配置的只读事实，**不创建目录、不下载、不加载** |
 | `src/aris/infra/paths.py` | 新增 `runtime_dir()`；`REBUILDABLE_PATHS` 补 `runtime` |
 | `src/aris/infra/modules.py` | 登记 `inference`（`services=("inference.",)` / `steps=("inference",)`），叶子模块无 `depends_on` |
-| `src/aris/infra/profile.py` | `inference.toml` 进 `GLOBAL_FILES` |
+| `src/aris/config_registry.py` | 登记 `inference.toml` 配置类 |
 | `src/aris/seed/config/inference.toml` | 新建种子模板 |
 | `src/aris/seed/config/modules.toml` | 补 `inference = true` |
 | `src/aris/config_registry.py` | `inference.toml` 的配置项进 `config.items` |
@@ -83,7 +83,7 @@ src/aris/inference/
 
 ## 7. 已知坑
 
-- **`aris modules disable` 改的是当前配置档的 `modules.toml`**（S4 起随档），调试时注意 `ARIS_DATA_DIR`。
+- **`aris modules disable` 改的是 `data/config/modules.toml`**，调试时注意 `ARIS_DATA_DIR`。
 - **`uv run` 在本机必须带 `UV_CACHE_DIR=$PWD/data/.uv-cache`**，否则 `~/.cache` 只读会直接失败。
 - **`register()` 必须幂等**：CLI 入口与 `serve.assemble()` 都会调它。
 

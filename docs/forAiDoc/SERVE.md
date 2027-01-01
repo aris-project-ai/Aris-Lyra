@@ -44,8 +44,11 @@ serve 是**组装根 + 启动编排**，相当于一次 `init`：把各模块按
 | 5 | `store.db` | 探活；没跑则**自启**便携 PG（端口被占则换端口、二进制跑不起来则重获取、角色名在线对齐）；跑迁移到最新 | **required** |
 | 6 | `store.embed` | **后台预热** embedding（就绪标志；见 §4） | optional |
 | 7 | `knowledge` | 建表 / 建索引 / 统计文档与块数 | optional（依赖 5） |
-| 8 | `platforms` | 启动消息平台账号（`platforms.start`，后台常驻；连不上不影响整机，账号级隔离） | optional |
-| 9 | `webui` | 端口探测 → 起 HTTP（见 §4）；**resident** | optional |
+| 8 | `memory` | 打开角色绑定的记忆库（full / lite；按 `startup_mode` 可标「待用」，见 §4） | optional（依赖 5） |
+| 9 | `inference` | 运行时与模型盘点（向量计算在 worker；按 `startup_mode` 可标「待用」） | optional |
+| 10 | `autorun` | 启动调度器并按 PG 单表重建触发器（`autorun.start`；漏跑补偿在此发生） | optional（依赖 5） |
+| 11 | `platforms` | 启动消息平台账号（`platforms.start`，后台常驻；连不上不影响整机，账号级隔离） | optional |
+| 12 | `webui` | 端口探测 → 起 HTTP（见 §4）；**resident** | optional |
 
 说明：探针是「只读 + 可失败」的体检（`aris doctor` 复用同一份），启动动作才是真正
 拉东西；`--dry-run` 只跑前者。`store.db` / `store.embed` / `memory` 按 `startup_mode`
@@ -65,6 +68,9 @@ aris serve v1.0.0  data=…/data  pid=12345
 ✓ store.db     PG @127.0.0.1:55432（本次自启，角色 aris）；应用迁移 0 条
 ✓ store.embed  384 维；后台预热中（granite-embedding-97m-multilingual-r2，推荐默认、不锁死单一模型）
 ✓ knowledge    1 文档 / 129 块，索引已就绪
+✓ memory       1 个库，1 个角色已绑定
+✓ inference    运行时 4 个；模型 8 个；CPU 24 核 / 8 线程
+✓ autorun      已重建 3 个触发器
 ✓ platforms    2 个账号已启动（Matrix），连接在后台进行
 ✓ webui        http://127.0.0.1:9690（免鉴权模式：仅本机）
 各模块声明的 24 个依赖服务全部就绪 · Ctrl-C 停止

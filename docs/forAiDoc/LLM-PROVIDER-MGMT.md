@@ -32,7 +32,7 @@
 
 ## 3. 配置
 
-`<data>/config/providers.toml`（全局，不随档）；密钥在 `secrets.toml` 的 `[llm.<provider id>] api_key`。
+`<data>/config/providers.toml`；密钥在 `secrets.toml` 的 `[llm.<provider id>] api_key`。
 
 ```toml
 default_model = "deepseek/deepseek-flash"

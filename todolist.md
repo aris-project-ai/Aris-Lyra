@@ -51,7 +51,7 @@
   v1 只做全局，逐模型覆盖归模型元信息、留 v1.x；上下文长度来自模型元信息不给键；
   fallback 链在 `providers.toml`；会话复用间隔 `chat.toml` 的 `session_idle_hours`（默认 24、上限 120）。
 - [ ] 插件系统（参考Astrbot,由于我们使用cmcb但别人不一定，而且不一定所有人都愿意用cmcb,因此需要提供兼容层）→ **v1.1**（v1.0 不做，草案在 `docs/process/v1.1-plugin-system.md`）
-- [ ] autorun自动任务（S11.2 后端 / CLI，S12 任务页）
+- [x] autorun自动任务（S11.2 后端 / CLI，`alpha-v0.8.2`；任务页留 S12）
 - [ ] autorun 的 basic 任务（不依赖 LLM / decision 的注册 handler）：**留待以后商讨**；v1 不加的原因是固定文案直发平台或只写审计不符合「赛博生命」定位（不经过角色判断与人格），Maibot 的桌宠提醒属于外部客户端形态；v1 autorun 只有 agent 任务，到期经决策门或进会话队列由主 LLM 判断
 - [x] 消息平台连接（v1 做 Matrix；OneBot 暂不做）
 - [ ] 多模态、全模态模型支持（v1.x 的「多模态全双工」见本文件第 30 条）
@@ -68,7 +68,7 @@
       `aris inference models add` 的 CLI 参数（kind / dimension / pooling / 前缀 / max_length）。
 - [ ] embedding 推荐默认切换为 `granite-embedding-97m-multilingual-r2`（384 维；Bekko a25m 不再推荐；311M@384 质量档；**旧库直接删除、不做迁移**——目前只有测试数据；需实测 CPU 延迟 / ONNX vs OpenVINO / 重索引；契约见 §4.6 / §4.29）
 - [ ] 双工协议适配层（**v1.x**；v1.0 不做全双工，只保留 `full_duplex` 能力名 + `FullDuplexAdapter` 接口文档，`openai_live` 加载器拒绝；v1.x 只做 **`openai_live`** 协议族 / GPT-Live，模型由用户维护、代码不硬编码版本，mock / 契约测试；OpenAI Realtime / 本地 vLLM-Omni / Gemini Live 留更后；契约见 `docs/process/v1.0.0-plan.md` §4.28）
-- [ ] 决策模型支持（S11.2；自主回复 / 自主操作门控；远端 + **Aris 托管本地决策模型**，标准 `/v1/systemone`；不做主模型兜底，密集消息攒批；**暂不推荐具体模型（未实测）**；契约见 `docs/process/v1.0.0-plan.md` §4.12，本地落点见 `docs/process/v1/S5-local-inference.md` T10）
+- [x] 决策模型支持（S11.2 门控与攒批已发 `alpha-v0.8.2`；自主回复 / 自主操作门控；远端 + **Aris 托管本地决策模型**，标准 `/v1/systemone`；不做主模型兜底，密集消息攒批；**暂不推荐具体模型（未实测）**；契约见 `docs/process/v1.0.0-plan.md` §4.12，本地落点见 `docs/process/v1/S5-local-inference.md` T10）
 - [ ] v1.x：借鉴 SurfCore（Mieksido/surfcore，v1.0 之后到 v2 之前，不进 v1.0 核心决策）
 - [ ] v1.x：主管理员账户（人格化管理员提示注入）——**落地时补平台 `/#model` 的管理员权限门**（T10.5 先不设权限门；见 S7 §手动切换）
 - [ ] v1.x 评估：生活化主动联系（状态/日程/关系 → 行为候选；v1.0 的主动联系只走 autorun + 决策模型）
@@ -208,7 +208,7 @@
 - [x] 发版：`bash scripts/release.sh 0.4.5.1` → 归档 `[0.4.5]`、封 `[0.4.5.1]` → PR → tag（tag `v0.4.5.1` 已打）
 
 - v1.0 决策收敛（2026-11-03）：记忆系统对外名 AMS（2026-11-16 由 APEMS 改名）、插件推迟 v1.1、决策模型去掉 `main_llm`、
-  记忆晋升与共享额度、配置档 `serve`/`webui` 不随档等，详见 `docs/process/v1.0.0-plan.md`。
+  记忆晋升与共享额度等，详见 `docs/process/v1.0.0-plan.md`。
 
 ---
 

@@ -36,7 +36,7 @@
 | **必须带** | `<data>/knowledge/` | ✅ 手动拷 | 知识库原始文档（与库内 chunk 对应） |
 | **必须带** | `<data>/characters/` | ✅ 手动拷 | 人格文件（D1 定案的载体） |
 | **必须带** | `<data>/skills/` | ✅ 手动拷 | 用户技能（D7 定案的目标目录） |
-| **必须带** | `<data>/autorun/tasks.toml` | ✅ 手动拷 | 用户任务实例（D11 定案） |
+| **必须带** | `<data>/autorun/` | ✅ 手动拷 | 目录占位；任务实例在 PG 单表 `autorun_tasks`（S11 §4.11，随 `pgdata/` 一起搬） |
 | **必须带** | `<data>/logs/` | 可选 | 人类可读日志，带不带都不影响启动 |
 | **可重建** | `<data>/pg/`（PG 二进制） | ❌ 建议不拷 | 平台相关；启动探测到不可用/缺失 → 重新 `bootstrap_env()`（需联网数分钟） |
 | **可重建** | `<data>/runtime/`（`venv/` + `python/`） | ❌ 不拷 | 发行包启动器由 `uv sync` 生成（`UV_PROJECT_ENVIRONMENT` 指 `runtime/venv/`，`UV_PYTHON_INSTALL_DIR` 指 `runtime/python/`）；源码树用 `.venv/`，不在此目录 |
@@ -115,6 +115,6 @@
 | `ChatSession`（CLI 每次新建） | 改为**取最新小会话续用**；无则新建 |
 | `memory_sessions` 表 | 补 `scene` / `channel` / `last_active_at`（空闲上限判定用） |
 | `memory_messages` 表 | 改为语义块 `memory_chunks`：逐条原文归 `chat_messages`，`source` / `speaker` / `kind` 也在那边 |
-| D11 autorun | 补：主动任务类带 `kind=system` 进当前会话；内部维护类走系统场合 |
+| D11 autorun | 已由 S11 §4.11 落地修订：到期经 `chat.submit` 投递，带**独立字段** `source="autorun"`（`trigger="autorun"`，不伪装用户消息）；任务单表在 PG |
 | `aris doctor` | 补「迁移自检」项 |
 | `<data>/config/chat.toml` | 补 `channels.*`（场合风格）与 `session_cooldown_days` |

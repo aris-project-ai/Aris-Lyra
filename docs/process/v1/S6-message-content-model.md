@@ -98,7 +98,7 @@ S6 只做地基，不做 WebChat 完整渲染、记忆抽取、Matrix 平台适�
 |---|---|---|---|
 | T0 | 拆分并维护 S6 施工文档 | `docs/process/v1/S6-message-content-model.md` | 范围/非目标/验收/风险与本计划一致；实现前先更新文档 |
 | T1 | 内容块模型与规范化 | `src/aris/core/llm/content.py`（新，正典类型 + 序列化；core 不得 import 业务模块，chat 引用它）、`src/aris/core/llm/message.py`（加 `blocks` 字段）、相关测试 | 文本占位与图片/音频/文件/未知块可构造、序列化、校验、roundtrip；未知 type = UnknownBlock 原样保留 + 投影占位（§8.2 已定） |
-| T2 | 图片预处理与发送投影 | `src/aris/chat/content.py`（新：预处理 / 投影 / 转述调用）、`src/aris/seed/config/multimodal.toml`（新）、`src/aris/chat/conf.py`（嵌套解析）、`src/aris/infra/profile.py`（登记随档） | 预处理产物符合尺寸/体积/格式规则；`send_original` 两态覆盖（原图直发 / 预览）与转述输入跟随；投影不改历史；转述默认关、缓存命中、失败降级占位 |
+| T2 | 图片预处理与发送投影 | `src/aris/chat/content.py`（新：预处理 / 投影 / 转述调用）、`src/aris/seed/config/multimodal.toml`（新）、`src/aris/chat/conf.py`（嵌套解析）、`config_registry` 登记 | 预处理产物符合尺寸/体积/格式规则；`send_original` 两态覆盖（原图直发 / 预览）与转述输入跟随；投影不改历史；转述默认关、缓存命中、失败降级占位 |
 | T3 | chat 迁移与 schema | `src/aris/chat/migrations.py`（新）、`src/aris/chat/__init__.py`（import 即登记）、`src/aris/serve/__init__.py`（assemble 显式 import chat）、`tests/test_import_boundaries.py`（放行 chat→store.migrate 迁移登记） | `chat_sessions/chat_messages` 迁移可应用；部分唯一索引生效；迁移幂等 |
 | T4 | 会话状态机 | `src/aris/chat/session.py`、`src/aris/chat/history.py`（新，按需） | 每 cid 单 active；轮换/`/#new-s` 事务切换；执行时解析 active；`session_stale`；active 丢失自动恢复 |
 | T5 | 控制项队列、入站契约与攒批器 | `src/aris/chat/submit.py`（新）、`src/aris/chat/queue.py`（新）、`src/aris/chat/commands.py`、`src/aris/seed/config/chat.toml` | `chat.submit` 同步入队；攒批状态机（空闲空缓冲即时发车 / 执行中缓冲排队 / 轮末先清已封批）；控制项冲刷待生成批次；命令不进历史；顺序与发送顺序一致 |
@@ -499,7 +499,7 @@ uv run aris tui --help
   判定：**私聊看对方 user_id，群聊看 room_id**；两者都不在清单里的消息一律不进上下文
   （也不入历史、不入记忆）。默认**关闭**（不限制），首次接入时提示建议开启。
   用房间 id 而不是房间别名，因为别名可改、可被别人抢注。
-- **平台配置结构（2026-11-11 定）**：`<data>/config/platforms.toml`（全局、不随档）一个文件装两样东西——
+- **平台配置结构（2026-11-11 定）**：`<data>/config/platforms.toml` 一个文件装两样东西——
   `[[accounts]]` 账号（连接参数 + 白名单 + 按聊天类型的门控默认）与顶层**平铺**的 `[[chats]]`（按聊天覆盖）：
 
   ```toml

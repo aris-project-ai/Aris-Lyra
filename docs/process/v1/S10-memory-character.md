@@ -116,7 +116,7 @@
 | ID | 任务 | 主要落点 | 判定 |
 |---|---|---|---|
 | T1 ✅ | **模块登记**：`ModuleSpec` + `ModulesConfig.memory` + `assemble()` + serve 步骤 + `<data>/memory/` + `REQUIRED_SERVICES` | `infra/modules.py`、`serve/` | A |
-| T1b ✅ | **配置三处登记**：`PROFILE_FILES` + `seed/config/` + `config_registry.load_all()`；`memory.toml` / `compact.toml` 键全带 `advanced` 标记 | `infra/profile.py`、`config_registry.py`、seed | A |
+| T1b ✅ | **配置登记**：`seed/config/` + `config_registry.load_all()`（配置档已移除，原 PROFILE_FILES 登记随之撤下）；`memory.toml` / `compact.toml` 键全带 `advanced` 标记 | `config_registry.py`、seed | A |
 | T2 ✅ | **库元信息**：`memory_library` 单行自描述、`mem_<id12>` / `libraries/<id>.sqlite` 推导、列库、`uninitialized` 探测 | `library/layout.py`、`meta.py`、`discovery.py` | A |
 | T2b ✅ | **`store/vector.py` 支持 schema 限定**（§7.1 的必修项）：`qualified()` + 各函数加可选 `schema`，schema 与表名各自校验 | `store/vector.py` | A |
 | T3 ✅ | **双套 DDL + 逐库迁移器**：`memory_migrations` 逐库记录，执行器对 full 切 schema、对 lite 连文件 | `migrations.py`、`library/upgrade.py` | A（真 PG） |

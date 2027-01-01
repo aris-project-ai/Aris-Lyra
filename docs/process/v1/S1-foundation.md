@@ -208,7 +208,7 @@ vim / nano / sed 直接改 TOML，不再加全量列表命令。
   键一律扁平点号，不嵌套。
 - **语言来源（2026-11-07 定，不做 `--lang`）**：
   1. 进程环境 `ARIS_LANGUAGE`（临时覆盖；`[settings]` 键本来就映射成 `ARIS_<KEY>`）；
-  2. `settings.toml` 的 `language = "auto" | "zh-CN" | "en"`（**随档**）；
+  2. `settings.toml` 的 `language = "auto" | "zh-CN" | "en"`；
   3. `auto` 按 POSIX 顺序读 `LC_ALL` → `LC_MESSAGES` → `LANG`，取第一个非空：`zh` 开头 → `zh-CN`，
      其它 → `en`；**全未设置也回退 `en`**。
 - **v1 的 i18n 范围（2026-11-29 定）**：**CLI 全量 `zh-CN` + `en`**（帮助 / 提示 / 错误 +
@@ -225,7 +225,7 @@ vim / nano / sed 直接改 TOML，不再加全量列表命令。
 > 状态：已落地（2026-11-29）。`seed/config/tools.toml`、`ToolRegistry(disabled=...)`、
 > `aris tools list [--json]` 带状态与来源；`tests/test_tools_switch.py`。
 
-- 种子 `src/aris/seed/config/tools.toml`（随档），**只记关闭项，缺失 = 全开**：
+- 种子 `src/aris/seed/config/tools.toml`，**只记关闭项，缺失 = 全开**：
 
   ```toml
   [disabled]
@@ -468,7 +468,7 @@ src/aris/cli/
 施工细节（三种条目形状、平台归一、收编清单、`aris components list`）见
 `docs/process/v1/S1-foundation.md` T6。
 
-- **非配置**：不进 `<data>/config/`、不进设置页、不随配置档；它是「我们测过并承诺支持的那一组版本」，
+- **非配置**：不进 `<data>/config/`、不进设置页；它是「我们测过并承诺支持的那一组版本」，
   属于代码事实，不是可调项。
 - **收录范围**：v1 只收**运行期真要获取到 `<data>/`** 的东西——便携 PG、pgvector、micromamba、
   embedding 模型；uv 归 S13，STT / TTS / 本地推理运行时等真正引入时再加，不预留空结构。
@@ -493,7 +493,7 @@ src/aris/cli/
 - **设置页覆盖全部配置项**（2026-11-01 定）：正常情况下用户只用前端就能完成所有正常操作，
   CLI 只在出问题、脚本化、故障救援时用。"CLI ≥ WebUI" 指**能力对等（CLI 不少）**，
   不是"要求用户以 CLI 为主"。
-- **设置页结构（2026-11-03 定，取消简单 / 高级两个视图）**：顶部「配置档切换 + 按模块分类 + 搜索」，
+- **设置页结构（2026-11-03 定，取消简单 / 高级两个视图）**：顶部「按模块分类 + 搜索」，
   下面**只有一套完整列表**——所有配置项按分类分组、组内再分 `section`，某项只在相关开关打开时出现
   （`condition`）。靠分组与条件显隐控长，不做两套视图（两套要额外维护，还容易「简单视图漏项」）。
 - **分类呈现（2026-11-01 定）**：顶部一条**横向可滑动的分类 tab 条**（支持左右拖/滑动、
@@ -511,7 +511,7 @@ src/aris/cli/
   后端可独立运行，重启始终由后端自己完成。
 - **原始键名与所在 toml 文件默认不显示**；由前端状态 `show_raw_keys`（`<data>/state/ui.json`，
   默认 `false`）控制，打开后在每条简述下面加一行 `chat.temperature · chat.toml`。
-  它在设置页里就是一个**普通卡片**（「界面」分类），但**不是配置项**——不进 `config.items`、不随配置档、
+  它在设置页里就是一个**普通卡片**（「界面」分类），但**不是配置项**——不进 `config.items`、不进模块 toml、
   也不进元数据表；不放页面顶部（顶部已有配置档、分类、搜索，再加会挤）。
 
 #### 高级参数：默认隐藏（2026-11-22 定）
@@ -556,7 +556,7 @@ src/aris/cli/
   消息平台）；通用设置页只覆盖**扁平键值** toml。
 - **少数前端状态不是配置项**：主题色、`show_raw_keys`、日志滚动位置等直接读写
   `<data>/state/ui.json`，由设置页的普通卡片承载（与配置项同一套外观），但不进 `config.items`、
-  不随配置档。
+  不进模块 toml。
 - 前端**不提供**直接编辑 TOML；要手改时用编辑器（这是出问题时的通道，不是日常路径）。
 - **危险 / 结构性操作**（重建向量、切换记忆库后端、迁移数据、恢复备份）不属于"配置项"，
   但前端同样必须有入口（带二次确认与影响说明），不能只藏在 CLI 里。
@@ -591,7 +591,7 @@ src/aris/cli/
 | 9 | 日志与通知 | `settings.log_level` + `logging` + `audit` + `notify` | 6 |
 | 10 | 界面 | `settings.language` + `<data>/state/ui.json`（主题、`show_raw_keys`） | 3 |
 
-- 第 9 个同时有**配置项**（`settings.language`，随档）与**前端状态**（主题 / `show_raw_keys`，
+- 第 9 个同时有**配置项**（`settings.language`）与**前端状态**（主题 / `show_raw_keys`，
   `ui.json`）；后者只借同一个外观，不是配置项（§3.3 上文已定）。2026-11-07 定：`language`
   与主题同页。
 - tab 数量的依据：AstrBot 6 个、Maibot ~18 个、airi 12 个卡片入口；Aris 的模块划分比 AstrBot 细、
@@ -650,4 +650,3 @@ src/aris/cli/
 - 换机 = clone → 拷 `<data>/` → `uv run aris serve`。
 - `<data>/` 下必须带：`config/` `pgdata/` `knowledge/` `characters/` `skills/` `autorun/`；
   可重建：`pg/` `bin/` `models/` `logs/` `state/`。
-

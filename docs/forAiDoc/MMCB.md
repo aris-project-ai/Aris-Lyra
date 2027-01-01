@@ -85,8 +85,8 @@ MMCB 是 **Multi-Module Communication Bus** 的文档与讨论用名（`M²CB` �
 - handler 的返回值一律忽略，不向发布方回传；分发按订阅顺序同步进行，无优先级。
 - 事件分发期间不得调用 `reset()`：`emit()` 在锁外复制订阅者列表后逐个调用，分发中重置会清空运行期状态，
   导致后续订阅被丢弃且发布方无从察觉；重置须在分发结束后进行。
-- 只保留有契约的发布点：`chat.turn_finished` 由 chat 发布、memory 订阅；`system.freeze` / `system.thaw` 作为备份冻结屏障契约保留
-  （当前无订阅者，S11 autorun 将订阅）；`mcp.tools_changed` 与设置页的假 `audit.event` 不再存在，
+- 只保留有契约的发布点：`chat.turn_finished` 由 chat 发布、memory 订阅；`system.freeze` / `system.thaw` 作为备份冻结屏障契约
+  （decision 攒批器与 autorun 调度器已订阅）；`mcp.tools_changed` 与设置页的假 `audit.event` 不再存在，
   需要记审计的地方直接调用审计接口。
 
 ## 7. 审计

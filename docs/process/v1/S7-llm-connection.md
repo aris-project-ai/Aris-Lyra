@@ -668,7 +668,7 @@ timeout = 30
   `providers.toml`）；`local/<model>` 可以进 `fallback_models`，加载 + 推理都计入本次请求总预算，
   预算不够 / 加载失败 / busy 就跳下一条，不自动下载（§4.29）。
 
-- 提供商配置全局（不随档）；密钥只在 `secrets.toml`；`providers.toml` 只写 key 名。
+- 提供商配置在 `providers.toml`；密钥只在 `secrets.toml`；`providers.toml` 只写 key 名。
 
 ### §3.9 core 优化范围
 
@@ -803,6 +803,6 @@ OpenAI 兼容提供方拒绝，DeepSeek 的工具调用约束同理（`reasoning
 - 顺序列表只表达**展示顺序与默认优先级**，**不做竞速、不参与故障降级**；LLM 的
   `provider_order` 只用于提供商列表展示与 `/models` 默认拉取，降级链由 `providers.toml`
   顶层 `fallback_models` 定义（§3.9）。顶部输入框 + 可拖动列表双向同步；新条目默认追加到末尾。
-- 统一连接页：LLM / MCP / 搜索 / embedding 的**对外连接**集中在一个页面配置（全局，不随档）；
+- 统一连接页：LLM / MCP / 搜索 / embedding 的**对外连接**集中在一个页面配置；
   TTS / STT 的连接分类随语音批次再加，v1 不留空分类。
 - 条目来源与可删除性规则见各功能域章节。

@@ -14,7 +14,7 @@
 | `settings.toml` | 启动级参数（`[settings]` 表，非密钥） | 键映射成 `ARIS_<KEY>` 后由 pydantic-settings 读（`infra/settings.py`） |
 | `secrets.toml` | 密钥，按用途分组（如 `[llm.deepseek] api_key`） | `load_secrets()` / `secret()`（`infra/settings.py`），**不注入环境变量** |
 | `providers.toml` | LLM 提供方（`api_format` / base_url / 超时 / 模型） | `core/llm/config.py`；`ARIS_LLM_PROVIDERS_FILE` 可覆盖路径 |
-| `<module>.toml` | 模块可调参数（chat / search / logging / audit / notify / serve / knowledge / store / webui / mcp） | `cfgtoml.load_config`（tomllib） |
+| `<module>.toml` | 模块可调参数（chat / search / logging / audit / notify / serve / knowledge / store / webui / mcp / decision / autorun） | `cfgtoml.load_config`（tomllib） |
 | `network.toml` | 下载镜像：`github_proxy`（GitHub 下载加速前缀，空 = 直连）与 `conda_forge_mirror`（便携 PG 安装用的 conda channel，默认 USTC，留空/非法回落官方 `conda-forge`） | `infra/mirrors.py`（`current_download_url` / `conda_channel`） |
 | `modules.toml` | 模块开关（`[modules]`，7 个业务模块，缺键=true） | `modules.py`；serve 装配 / `aris modules` |
 

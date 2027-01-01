@@ -121,7 +121,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | `src/aris/webui/` | 管理后台（Jinja SSR + Alpine.js）：鉴权 / 仪表盘 / 审计 / 连接与提供商 / 技能 / MCP / 配置 / 日志 / 知识库 / 记忆 / 历史 / 角色 / 备份 / 消息平台 / 本地模型 |
 | `src/aris/i18n/` + `src/aris/locales/` | 文案本地化：`t()` 取 `locales/<语言>/<域>.json`，`zh-CN` 兜底；新增用户可见文案走这里，不硬编码 |
 | `src/aris/voice/` | STT / TTS：占位（v1.0 不做）；TTS 已定 Edge TTS 起步（Azure 备选），STT 选型未定 |
-| `src/aris/autorun/` | 定时与主动任务（规划中，目录尚未创建） |
+| `src/aris/autorun/` | 定时与主动任务（S11.2）：PG 单表 + 调度器 / 漏跑补偿 + `aris autorun`；契约见 `docs/process/v1/S11.2-decision-autorun.md` |
 | `src/aris/seed/config/` | 随包配置模板：首次启动幂等播种到 `<data>/config/`（只补缺失，不覆盖用户改动） |
 | `webui/`（仓库根） | WebUI 前端工具链（UnoCSS + Alpine.js，pnpm）：只产出 `src/aris/webui/static/app.css`；产物入库，不装 Node 也能跑 |
 | `<data>/` | 运行时数据（不进 git）：**必须带** `config/`（含密钥）`pgdata/` `knowledge/` `characters/` `skills/` `autorun/`；其余运行期生成（`state/` `logs/` `memory/` `chat/` `backups/` 与可重建的 `models/` `runtime/` `pg/` `bin/`），分层清单见 `infra/paths.py` |
@@ -573,7 +573,6 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 - 文档站：**v1.1 再做**（单仓 `docs/`，VitePress；2026-11-01 从 v1.0 移出），未开工。
 - 插件系统（**v1.1**）：先做原生插件（能力对标 AstrBot），之后做 AstrBot 适配层；适配层原子化隔离。
   v1.0 不做、也不预留接口；草案在 `docs/process/v1.1-plugin-system.md`。
-- autorun 定时与主动任务：v1 内做，未开工。
 - 全仓 mypy：已覆盖 `src/aris`。
 
 **明确不做（短期）**：

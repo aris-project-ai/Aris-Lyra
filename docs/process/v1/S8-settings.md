@@ -32,7 +32,7 @@ core 不装编排。webui 经总线 `call("system.restart")` 触发，不 import
 - **三条防污染纪律**：
   1. 前端偏好（show_raw_keys / 各模块高级开关）只进 `<data>/state/ui.json`，绝不写进任何模块 toml；
   2. 设置页保存**白名单写入**：只写 `config.items` 登记过的键，未登记键丢弃 + 记审计；
-  3. 「界面」偏好卡片从 ui.json 渲染，不注册进 config.items、不随配置档、不反向给 dataclass 加字段。
+  3. 「界面」偏好卡片从 ui.json 渲染，不注册进 config.items、不进模块 toml、不反向给 dataclass 加字段。
 - 三个可见性标记不混用：`hidden`（任何 tab 不渲染）> `advanced`（模块级开关，默认不渲染）>
   `experimental`（原 tab + 实验室 tab 双呈现）。
 - 生效：当前无模块提供 reload() → 全部呈现为「需重启」；机制留 `<module>.reload` 总线服务约定，
@@ -49,7 +49,7 @@ core 不装编排。webui 经总线 `call("system.restart")` 触发，不 import
 ### T1 设置页数据面
 
 - 消费 `config.items`：category → section → 卡片（名称 + 简述 + 控件，S2 原语）；
-  分类 tab 条横向滑动；搜索过滤；配置档切换（接 S4 `aris config profile` 同一机制）。
+  分类 tab 条横向滑动；搜索过滤（配置档切换已随配置档移除而删除）。
 - 可见性：hidden 不渲染；experimental 双 tab；advanced 默认不渲染。
 
 ### T2 保存与校验
@@ -128,4 +128,3 @@ core 不装编排。webui 经总线 `call("system.restart")` 触发，不 import
   `webui.toml` 的 `show_audit = true` 才显示（`webui.show_audit` 进配置元数据）。
 
 **明确不做**：OpenTelemetry trace、有界控制台 sink、日志消息 i18n（v1）。
-

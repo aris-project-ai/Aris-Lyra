@@ -12,7 +12,7 @@ fallback 顺序，429 冷却、失败换下一个、全失败返回错误 JSON �
 
 ## 2. 注册表与顺序（`search_engines.toml`）
 
-- **落点**：`<data>/config/search_engines.toml`，**全局文件**（不随配置档）——它描述「这台机器对外连了谁」。
+- **落点**：`<data>/config/search_engines.toml`——它描述「这台机器对外连了谁」。
 - **顺序 = 写盘顺序 = fallback 顺序**。
 - 条目字段：`id`（`bing` / `tavily` / `exa` / 用户新建 `user-<slug>`）、`kind`、`enabled`，以及按 `kind` 的协议参数。
 
@@ -53,4 +53,3 @@ fallback 顺序，429 冷却、失败换下一个、全失败返回错误 JSON �
   缺任一条会被识别为爬虫或返回低质量结果。真实链接要解 `/ck/a` 的 `u=` 参数（`a1` 前缀 + base64）。
 - **查询词必须 URL 编码**（中文不编码直接 400）。
 - **摘要要截断**（`snippet_max_len`）：整页正文塞进上下文会挤掉真正有用的部分。
-

@@ -17,7 +17,8 @@ Aris 第一次「活」在外部平台：Matrix 客户端账号（非 AS），`m
 - **send_message 自主性**：白名单内完全自主，不按发送者设闸；拒答 = 不调用。
 - **平台回复一律经工具**；WebChat / TUI 流式直出不走工具（2026-12-03 定）。
 - **单会话**：上下文不含平台内部 id，只有人类可读段头（连续段打，不逐条重复）。
-- **决策不进对话 fallback**：`decision_batch` 门控本批降级到 probability（决策引擎 S11 接线）。
+- **决策不进对话 fallback**：`decision_batch` 门控已由 S11.2 接线——未触发消息进待判队列（静默 2s / 满 8 条先到先判），
+  判「说」才唤醒主模型；没配决策模型或调用失败时按 probability 降级（§4.12 / `S11.2-decision-autorun.md`）。
 
 ## 3. 硬规则（§4.4 定案摘要）
 
@@ -61,7 +62,7 @@ Aris 第一次「活」在外部平台：Matrix 客户端账号（非 AS），`m
 ### T5 入站接线
 
 - Inbound → `chat.submit`；段头连续段打；门控档位表（`always/only_trigger/direct/mention/slash/`
-  `probability/decision_batch`——末档本批降级 probability）；`/#` 命令识别。
+  `probability/decision_batch`——末档 S11.2 起进待判队列）；`/#` 命令识别。
 
 ### T6 send_message 工具
 
@@ -130,7 +131,7 @@ Aris 第一次「活」在外部平台：Matrix 客户端账号（非 AS），`m
   选 Matrix 的原因：开放协议 + 公开的 Client-Server API + 成熟的 Python 客户端库（`matrix-nio`），
   不需要依赖某个第三方 QQ 客户端运行时；个人自建 homeserver 就能长期跑，也不涉及非开源实现的许可问题。
 - 多账号支持在设计内；所有输入进入该角色的**同一会话**，串行排队（不并行改历史）。
-- 平台连接配置**全局、不随档**，走**消息平台专用页**（不进「统一连接」页，也不进通用设置页）；
+- 平台连接配置走**消息平台专用页**（不进「统一连接」页，也不进通用设置页）；
   消息平台 UI 不套用通用能力注册表。
 - **角色 ↔ 平台实例（2026-11-03 定，多角色的关键）**：
   - 一个角色**可以绑多个实例**（如 Matrix + Discord），但**同一个实例只能属于一个角色**——
