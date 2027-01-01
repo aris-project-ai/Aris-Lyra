@@ -160,6 +160,7 @@ def test_builtin_steps_shape() -> None:
         "knowledge",
         "memory",
         "inference",
+        "autorun",
         "platforms",
         "webui",
     ]
