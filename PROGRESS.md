@@ -6,12 +6,12 @@
 
 ## 当前版本
 
-`0.8.1.1`（tag `alpha-v0.8.1.1` 尚未打，develop 源码即 0.8.1.1；S11.1 发布为 `alpha-v0.8.1`，修复随 `beta-v0.8.1.1` 上 main）。上一个正式版是 `0.4.5.1`。
+`0.8.2`（tag `alpha-v0.8.2`，alpha 开发通道；含 S11.2 决策门控 + autorun 与前置去档批）。上一个正式版是 `0.4.5.1`。
 **「跨越」开发周期从 `alpha-v0.4.6` 起算**（v1.0.0 本身即「跨越」；中版本代号从 v1.1 起、各版本周期开始时再定，见 `AGENTS.md` §9）。
 
 ## 当前阶段
 
-**v1.0「跨越」施工中：S1–S10.6 + S11.1 已完成；S11.2 / S11.3 未开工。** 施工顺序见 `docs/process/v1.0.0-plan.md` §5。
+**v1.0「跨越」施工中：S1–S10.6 + S11.1 + S11.2 已完成；S11.3 未开工。** 施工顺序见 `docs/process/v1.0.0-plan.md` §5。
 各批次的状态、发布与文档（文档都在 `docs/process/v1/`）：
 
 | 批次 | 落地内容 | 发布 | 文档 |
@@ -31,7 +31,7 @@
 | S10.5 | MMCB（类型化总线）迁移、全仓 mypy、MCP 并入 behavior、`inference.chat` 补全、微信 ClawBot（核心文本链路）、平台 `/#model` 与 `/#` 三端分治 | `alpha-v0.8.0.1` | `S10.5-mmcb.md` |
 | S10.6 | 重资源三档启动策略（`always` / `on_demand` / `lazy`，默认按需）与 lazy 入队等待 | `alpha-v0.8.0.2` | `S10.6-startup-modes.md` |
 | S11.1 | skills zip 后端导入（§4.14）+ 启动兜底（`on_demand` lazy 兜底、PG 来源诊断与便携安装按钮） | `alpha-v0.8.1`（修复随 `beta-v0.8.1.1` 上 main） | `S11.1-skills-zip.md` |
-| S11.2 | 决策门控（§4.12）+ autorun（§4.11）+ 平台 `decision_batch` 接线 | 施工中（前置去档批随 `alpha-v0.8.2` 发） | `S11.2-decision-autorun.md` |
+| S11.2 | 决策门控（§4.12）+ autorun（§4.11）+ 平台 `decision_batch` 接线（含前置去档批） | `alpha-v0.8.2` | `S11.2-decision-autorun.md` |
 | S11.3 | 知识库二期（多库 / PDF / 混合检索） | 未开工 | `S11.3-knowledge-v2.md` |
 | S12 | WebUI 大修与收口（WebChat、htmx 试点、autorun 任务页、KB / skills 页面、关于页 / 版本检测 / 彩蛋） | 未开工 | `S12-webui.md` |
 | S13 | 打包与分发（后端 + WebUI；Arch / deb / Gentoo、首启流程、外部组件分发） | 规划中，等 S11 后端与 S12 WebUI 收口完成 | `S13-packaging.md` |
@@ -39,13 +39,12 @@
 
 ## 在手 / 待商议
 
-- S11.2 施工中（分支 `feat/decision-autorun`）：T1 决策基座、T2 平台 decision_batch 接线已完成；T3 autorun 数据层与迁移已加依赖（tzlocal + APScheduler 3.11.4），明天续写；先行去档批已合 develop 并随 `alpha-v0.8.2` 发。S11.3 未开工；GUI 已移出 Aris-Lyra 本体（独立项目 / 外部客户端），本仓不保留 GUI 计划。
-- **明天开工先提醒开发者启动 `ollama serve`**（d1 决策模型真机冒烟前置）。
+- S11.2 已验收发版 `alpha-v0.8.2`；下一批 S11.3 知识库二期（开工前先读契约与线上 embedding 官方文档、商讨 core 连接形态）。GUI 已移出 Aris-Lyra 本体（独立项目 / 外部客户端），本仓不保留 GUI 计划。
 - 其余待办与待商议只记在 `todolist.md`，这里不复制。
 
 ## 质量基线
 
-`bash scripts/check.sh` 全绿（含真 PG + 真 embedding）：1893 passed / 2 skipped / 9 deselected（live 默认排除），ruff + mypy 全绿；全量约 6 分 51 秒。
+`bash scripts/check.sh` 全绿（含真 PG + 真 embedding）：1994 passed / 2 skipped / 9 deselected（live 默认排除），ruff + 529 文件 format + mypy 342 文件全绿；全量约 3 分钟。
 
 ## 已收口（当前有效；完整契约在对应文档，这里不重复）
 
