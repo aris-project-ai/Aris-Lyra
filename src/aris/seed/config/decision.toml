@@ -1,6 +1,39 @@
-# 决策模型（单独一类，不是 LLM；见 MEMORY.md §16 / v1.0.0-plan §4.12）
-# 留空 = 不使用决策模型，各功能按规则降级。
-# model = "provider/model"      # 例如 "ollama_decision/d1"
+# 决策模型（单独一类 decision provider，不是 LLM；契约 §4.12）
+# mode = "off" 时一切功能按概率 / 规则降级——任何功能不以「存在决策模型」为前提。
 
-# 决策调用超时（秒）：本地小模型冷启动可能要 20~30 秒
-timeout_s = 60
+# off | dedicated
+# mode = "off"
+
+# provider/model 引用，只认决策协议族（systemone / openai_decisions / local）
+# model = "ollama_decision/d1"
+
+# 本地小模型冷启动可能 70+ 秒，默认给足
+# timeout_seconds = 120.0
+
+# boolean 放行阈值：概率 >= 阈值判「说 / 执行」
+# answer_threshold = 0.7
+
+# choice / score 置信度阈值，不足按概率 / 规则降级
+# confidence_threshold = 0.7
+
+# 决策环形缓冲：每聊天最近 N 条逐字消息（重启即丢）
+# history_size = 20
+
+# 攒批判定：静默 N 秒就判 / 攒满 N 条立刻判，先到先判
+# batch_window = 2.0
+# batch_max = 8
+
+# 节流（成本保险，非行为约束）：同一聊天两次决策最小间隔（秒）/ 每分钟上限
+# min_interval = 5.0
+# max_per_minute = 6
+
+# 决策 state 里人设（prompt.md）截断字符数；0 = 不截断
+# persona_max_chars = 0
+
+# 问题模板（全局一份）：人格差异由 state 里的人设承载，不搞角色级模板
+# gate_instructions = "基于给出的人设与最近对话，判断这个角色此刻是否应该主动回应这批消息。"
+# gate_criteria_true = "应该回应：消息直接涉及角色、点名或问到角色、是角色会自然想接话的话题，或持续沉默会显得失礼。"
+# gate_criteria_false = "不应该回应：纯闲聊且角色插话会很突兀、消息与角色无关，或刚回应过同类内容不必重复。"
+# autorun_instructions = "基于给出的人设、最近对话与到期任务，判断角色现在是否适合执行这个任务。"
+# autorun_criteria_true = "适合执行：任务时机合适、内容与当前对话或时间背景契合，执行不会打扰正在进行的交流。"
+# autorun_criteria_false = "不适合执行：时机不合适（如深夜或正在密集对话）、任务与当前情境冲突，或执行会显得机械突兀。"

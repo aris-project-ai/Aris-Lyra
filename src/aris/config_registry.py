@@ -23,6 +23,7 @@ def load_all() -> list[ConfigItem]:
     from .chat.compact_conf import CompactConfig
     from .chat.conf import ChatConfig
     from .core.conf import AuditConfig, NotifyConfig
+    from .core.llm.decision_conf import DecisionConfig
     from .inference.conf import InferenceConfig
     from .infra import settings as settings_module
     from .infra.logging import LoggingConfig
@@ -49,6 +50,7 @@ def load_all() -> list[ConfigItem]:
     config_file("serve.toml", exclude=("skip",))(ServeConfig)
     config_file("webui.toml")(WebUIConfig)
     config_file("mcp.toml", exclude=("servers",))(McpConfig)
+    config_file("decision.toml")(DecisionConfig)
     config_file("inference.toml")(InferenceConfig)
     config_file("network.toml")(_NetworkFile)
 

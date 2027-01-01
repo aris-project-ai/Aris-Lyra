@@ -134,6 +134,7 @@ def test_config_items_service_marks_module_state() -> None:
         assert "module_enabled" in item
         assert item["module"] in {
             "core",
+            "decision",
             "behavior",
             "store",
             "knowledge",

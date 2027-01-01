@@ -53,11 +53,15 @@ def decide(
     providers: ProviderConfig,
     model_ref: str,
     *,
-    state: str,
+    state: str | dict,
     questions: list[DecisionQuestion],
     timeout_s: float = 60.0,
 ) -> dict[str, DecisionAnswer]:
-    """调决策模型，返回 {qid: DecisionAnswer}（§4.12：无 fallback 链，失败抛异常）。"""
+    """调决策模型，返回 {qid: DecisionAnswer}（§4.12：无 fallback 链，失败抛异常）。
+
+    state 支持字符串或结构化对象（协议两者都收）；openai_decisions 的
+    `input` 是字符串，dict 会序列化成 JSON 文本。
+    """
     try:
         provider, _model = providers.resolve(model_ref)
     except ProviderConfigError as e:
@@ -78,7 +82,7 @@ def decide(
 def _systemone_decide(
     provider: LLMProvider,
     ref: str,
-    state: str,
+    state: str | dict,
     questions: list[DecisionQuestion],
     timeout_s: float,
 ) -> dict[str, DecisionAnswer]:
@@ -147,11 +151,13 @@ def _systemone_decide(
 def _openai_decisions_decide(
     provider: LLMProvider,
     ref: str,
-    state: str,
+    state: str | dict,
     questions: list[DecisionQuestion],
     timeout_s: float,
 ) -> dict[str, DecisionAnswer]:
     """OpenAI /v1/decisions：input + questions → answers 数组。"""
+    import json
+
     _, mid = ref.split("/", 1)
     model = provider.get_model(mid)
     request_name = model.request_name if model else mid
@@ -166,7 +172,7 @@ def _openai_decisions_decide(
     ]
     body: dict[str, Any] = {
         "model": request_name,
-        "input": state,
+        "input": json.dumps(state, ensure_ascii=False) if isinstance(state, dict) else state,
         "questions": questions_body,
     }
     url = provider.base_url.rstrip("/") + "/decisions"
@@ -217,7 +223,7 @@ def _openai_decisions_decide(
 def _local_decide(
     provider: LLMProvider,
     ref: str,
-    state: str,
+    state: str | dict,
     questions: list[DecisionQuestion],
     timeout_s: float,
 ) -> dict[str, DecisionAnswer]:

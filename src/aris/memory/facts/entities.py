@@ -13,7 +13,6 @@ lite 没有向量:blocking 退化为归一化 + `aliases` 精确匹配,人工合
 from __future__ import annotations
 
 import math
-import tomllib
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
@@ -27,8 +26,6 @@ from ..decay import DEFAULT_FLOOR_OFFSET, DEFAULT_SIMILARITY_THRESHOLD, relative
 
 # 首尾要剥掉的标点与空白(归一化第一步)
 _TRIM = "\"'“”‘’、，。！？；：,.!?;:()（）[]【】「」『』{}<>《》 \t\r\n"
-# 决策模型布尔判定的阈值(§5.3)
-_DECISION_THRESHOLD = 0.7
 # blocking 的宽松偏移:先多找几个候选,精判交给下一步
 _BLOCK_OFFSET = 0.05
 # blocking 最多看多少个同类型实体(避免全库两两比较)
@@ -113,26 +110,12 @@ def find_candidates(
 
 
 def _decision_same(name_a: str, name_b: str) -> bool | None:
-    """有决策模型时返回布尔;没有 / 失败返回 None(调用方走规则路径)。
+    """有决策模型时返回布尔;没有 / 失败返回 None(调用方走规则路径)。"""
+    from ...core.llm.decision_conf import DecisionMode, get_decision_config
 
-    `decision.toml` 的 `model` 为空 = 没配决策模型。失败不抛:契约要求降级。
-    """
-    from ...infra.toml import config_path
-
-    path = config_path("decision.toml")
-    if path is None or not path.exists():
+    config = get_decision_config()
+    if config.mode != DecisionMode.DEDICATED or not config.model:
         return None
-    try:
-        with path.open("rb") as handle:
-            data = tomllib.load(handle)
-    except (OSError, tomllib.TOMLDecodeError) as exc:
-        logger.debug(f"decision.toml 读不出模型引用:{exc}")
-        return None
-    ref = str(data.get("model") or "")
-    if not ref:
-        return None
-    # 本地决策模型冷启动可能 20~30 秒,2 秒必然超时;由配置给超时。
-    timeout_s = float(data.get("timeout_s", 60.0) or 60.0)
     try:
         from ...core.llm.config import load_providers
         from ...core.llm.decision import DecisionQuestion, decide
@@ -141,7 +124,7 @@ def _decision_same(name_a: str, name_b: str) -> bool | None:
         providers = load_providers(get_settings().llm_providers_file)
         answers = decide(
             providers,
-            ref,
+            config.model,
             state=f"名字 A:{name_a}\n名字 B:{name_b}",
             questions=[
                 DecisionQuestion(
@@ -150,12 +133,12 @@ def _decision_same(name_a: str, name_b: str) -> bool | None:
                     instructions="这两个名字是否指同一个人或同一个实体?",
                 )
             ],
-            timeout_s=timeout_s,
+            timeout_s=config.timeout_seconds,
         )
         answer = answers.get("same")
         if answer is None or answer.value is None:
             return None
-        return float(answer.value) >= _DECISION_THRESHOLD
+        return float(answer.value) >= config.answer_threshold
     except Exception as exc:  # noqa: BLE001 —— 决策失败降级到规则
         logger.debug(f"决策模型判定失败,降级到规则路径:{exc}")
         return None
