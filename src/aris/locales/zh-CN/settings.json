@@ -1,6 +1,5 @@
 {
   "settings.title": "设置",
-  "settings.profiles": "配置档",
   "settings.search": "搜索配置项",
   "settings.pending": "设置页随 S8 落地",
   "settings.pending_hint": "这里已接入分类 tab 与保存条原语；全量配置项在 S8 接 config.items",
@@ -8,7 +7,6 @@
   "settings.restart_pending": "有配置需要重启后生效",
   "settings.restart_now": "立即重启",
   "settings.restart_later": "稍后重启",
-  "settings.profiles_apply": "切换",
   "settings.lab": "实验室",
   "settings.module_off": "模块未启用",
   "settings.advanced_toggle": "高级参数",
@@ -17,6 +15,5 @@
   "settings.restarting_hint": "进程原地替换中，通常几秒内恢复",
   "settings.restart_timeout": "超过 60 秒未恢复，请手动重启",
   "settings.raw_keys_label": "显示配置键名",
-  "settings.raw_keys_desc": "打开后每项下方显示原始键名与所在文件（排障用）",
-  "settings.profiles_hint": "切换配置档（随档文件）"
+  "settings.raw_keys_desc": "打开后每项下方显示原始键名与所在文件（排障用）"
 }

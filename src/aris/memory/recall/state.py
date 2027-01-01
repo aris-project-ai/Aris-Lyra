@@ -42,7 +42,7 @@ def take_pending_recall(cid: str) -> str:
 
 
 def reset() -> None:
-    """清空全部状态(测试与切配置档用)。"""
+    """清空全部状态(测试用)。"""
     _last_search.clear()
     _last_recall.clear()
     _pending_recall.clear()

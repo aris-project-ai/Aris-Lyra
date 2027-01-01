@@ -104,7 +104,7 @@ def test_one_item_per_field() -> None:
 
 
 def test_annotated_types() -> None:
-    config_file("probe.toml", scope="profile")(_Probe)
+    config_file("probe.toml")(_Probe)
     items = {item.key.split(".", 1)[1]: item for item in iter_items()}
     assert items["maybe"].nullable is True
     assert items["maybe"].type == "float"

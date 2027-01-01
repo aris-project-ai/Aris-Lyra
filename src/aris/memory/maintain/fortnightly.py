@@ -61,7 +61,7 @@ _cooldown_until: dict[str, float] = {}
 
 
 def reset_state() -> None:
-    """清空节流 / 冷却状态(测试与切配置档用)。"""
+    """清空节流 / 冷却状态(测试用)。"""
     _last_check.clear()
     _cooldown_until.clear()
 

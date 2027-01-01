@@ -24,7 +24,6 @@ REQUIRED_FIELDS: tuple[str, ...] = (
     "format_version",
     "created_at",
     "app_version",
-    "cfid",
     "full",
     "compression",
     "file_count",
@@ -46,7 +45,6 @@ class BackupInfo:
     size_bytes: int
     created_at: str
     app_version: str
-    cfid: str
     full: bool
     notes: str = ""
     format_version: int = FORMAT_VERSION
@@ -67,7 +65,6 @@ class Manifest:
     db_schema_version: int | None
     platform: str
     arch: str
-    cfid: str
     full: bool
     excluded: tuple[str, ...]
     compression: str
@@ -86,7 +83,6 @@ class Manifest:
             "db_schema_version": self.db_schema_version,
             "platform": self.platform,
             "arch": self.arch,
-            "cfid": self.cfid,
             "full": self.full,
             "excluded": list(self.excluded),
             "compression": self.compression,
@@ -115,7 +111,6 @@ class Manifest:
                 ),
                 platform=str(raw.get("platform", "")),
                 arch=str(raw.get("arch", "")),
-                cfid=str(raw["cfid"]),
                 full=bool(raw["full"]),
                 excluded=tuple(str(item) for item in raw.get("excluded") or ()),
                 compression=str(raw["compression"]),
@@ -149,11 +144,11 @@ class RestoreResult:
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
 
-def backup_filename(app_version: str, when: datetime, cfid: str, compression: str) -> str:
-    """`<app_version>-<YYYYMMDDTHHMMSSZ>-<cfid>.tar.<suffix>`。"""
+def backup_filename(app_version: str, when: datetime, compression: str) -> str:
+    """`<app_version>-<YYYYMMDDTHHMMSSZ>.tar.<suffix>`。"""
     stamp = when.strftime("%Y%m%dT%H%M%SZ")
     suffix = "zst" if compression == COMPRESSION_ZSTD else "gz"
-    return f"{app_version}-{stamp}-{cfid}.tar.{suffix}"
+    return f"{app_version}-{stamp}.tar.{suffix}"
 
 
 __all__ = [

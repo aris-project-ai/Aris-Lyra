@@ -85,7 +85,7 @@ class MultimodalCaptionConfig:
 
 @dataclass
 class MultimodalConfig:
-    """multimodal.toml（随档）：多模态发送配置。"""
+    """multimodal.toml：多模态发送配置。"""
 
     image: MultimodalImageConfig
     image_caption: MultimodalCaptionConfig

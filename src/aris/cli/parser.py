@@ -354,35 +354,6 @@ def build_parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.Argument
     p_config_validate.set_defaults(func=_cmd_config)
     p_config_env = p_config_sub.add_parser("env", help=t("cli.help.config.env"))
     p_config_env.set_defaults(func=_cmd_config)
-    p_config_profile = p_config_sub.add_parser("profile", help=t("cli.help.config.profile"))
-    p_config_profile_sub = p_config_profile.add_subparsers(dest="profile_command")
-    p_config_profile_list = p_config_profile_sub.add_parser(
-        "list", help=t("cli.help.config.profile.list")
-    )
-    p_config_profile_list.set_defaults(func=_cmd_config)
-    p_config_profile_use = p_config_profile_sub.add_parser(
-        "use", help=t("cli.help.config.profile.use")
-    )
-    p_config_profile_use.add_argument("cfid", help=t("cli.help.config.profile.cfid"))
-    p_config_profile_use.set_defaults(func=_cmd_config)
-    p_config_profile_new = p_config_profile_sub.add_parser(
-        "new", help=t("cli.help.config.profile.new")
-    )
-    p_config_profile_new.add_argument("cfid", help=t("cli.help.config.profile.cfid"))
-    p_config_profile_new.set_defaults(func=_cmd_config)
-    p_config_profile_rename = p_config_profile_sub.add_parser(
-        "rename", help=t("cli.help.config.profile.rename")
-    )
-    p_config_profile_rename.add_argument("old", help=t("cli.help.config.profile.old"))
-    p_config_profile_rename.add_argument("new", help=t("cli.help.config.profile.new_cfid"))
-    p_config_profile_rename.set_defaults(func=_cmd_config)
-    p_config_profile_rm = p_config_profile_sub.add_parser(
-        "rm", help=t("cli.help.config.profile.rm")
-    )
-    p_config_profile_rm.add_argument("cfid", help=t("cli.help.config.profile.cfid"))
-    p_config_profile_rm.set_defaults(func=_cmd_config)
-    p_config_profile.set_defaults(func=_cmd_config, profile_command="list")
-
     p_config.set_defaults(func=_cmd_config, config_command="list")
 
     p_modules = sub.add_parser("modules", help=t("cli.help.modules"))

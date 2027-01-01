@@ -76,17 +76,6 @@ def config_dir() -> Path:
     return data_root() / "config"
 
 
-def profile_config_dir() -> Path:
-    """当前配置档的目录（`<data>/config/<cfid>`）。
-
-    配置档逻辑在 `infra/profile.py`；这里只是给 `toml.config_path()` 一个入口，
-    避免 `infra/toml.py` 反过来 import 更多东西。
-    """
-    from . import profile  # 延迟导入：profile 依赖 paths，避免循环
-
-    return profile.profile_dir(profile.active_cfid())
-
-
 def state_dir() -> Path:
     return data_root() / "state"
 
@@ -143,35 +132,87 @@ def seed_config_file(name: str) -> Path | None:
     return p if p.is_file() else None
 
 
+# 启动播种的配置文件清单（固定枚举；decision / skills 等模板只作缺省回退，暂不播种）
+CONFIG_FILES: tuple[str, ...] = (
+    "settings.toml",
+    "modules.toml",
+    "chat.toml",
+    "multimodal.toml",
+    "search.toml",
+    "logging.toml",
+    "audit.toml",
+    "notify.toml",
+    "store.toml",
+    "knowledge.toml",
+    "memory.toml",
+    "compact.toml",
+    "tools.toml",
+    "serve.toml",
+    "webui.toml",
+    "secrets.toml",
+    "providers.toml",
+    "search_engines.toml",
+    "mcp.toml",
+    "backup.toml",
+    "inference.toml",
+    "network.toml",
+    "platforms.toml",
+)
+
+
 def seed_config() -> list[str]:
-    """把种子模板幂等播种到 data/config/。
+    """把种子模板幂等播种到 data/config/ 根（只补缺失，不覆盖用户改动）。
 
-    S4 起按「随档 / 全局」分流（见 `infra/profile.py`）：
-    - 随档文件 → `<config>/<active cfid>/`；
-    - 全局文件 → `<config>/` 根。
-
-    只补缺失的文件，绝不覆盖用户改动；secrets.toml 新建后置 0600。
-    返回本次真正新建的文件名列表（供启动清单打印）。
+    secrets.toml 新建后置 0600。返回本次真正新建的文件名列表（供启动清单打印）。
     """
-    from . import profile  # 延迟导入：profile 依赖本模块
+    from loguru import logger
 
     created: list[str] = []
     if not SEED_CONFIG_DIR.is_dir():
         return created
 
-    # 先把配置根建出来，否则 active 写入会失败
     try:
         config_dir().mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        from loguru import logger
-
         logger.warning(f"配置目录创建失败（{config_dir()}）：{exc}；改用随包模板的默认值")
         return created
 
-    profile.warn_legacy_layout()
-    created.extend(profile.ensure_default_profile())
-    profile.seed_global(created=created)
+    _warn_legacy_profile_dirs()
+    for filename in CONFIG_FILES:
+        seed = seed_config_file(filename)
+        if seed is None:
+            continue
+        target = config_dir() / filename
+        if target.exists():
+            continue
+        try:
+            target.write_bytes(seed.read_bytes())
+        except OSError as exc:
+            logger.warning(f"播种配置失败（{filename}）：{exc}")
+            continue
+        if filename == "secrets.toml":
+            try:
+                target.chmod(0o600)
+            except OSError as exc:
+                logger.warning(f"secrets.toml 权限设置失败：{exc}")
+        created.append(filename)
     return created
+
+
+def _warn_legacy_profile_dirs() -> None:
+    """旧配置档目录检测：配置档已移除，子目录里的文件不再生效。"""
+    from loguru import logger
+
+    root = config_dir()
+    try:
+        stale = [p.name for p in root.iterdir() if p.is_dir() and any(p.iterdir())]
+    except OSError:
+        return
+    if stale:
+        logger.warning(
+            "检测到旧配置档目录（{}）：配置档已移除，这些目录里的文件不再生效；"
+            "请把需要的文件合并回 {} 根后删除目录".format(", ".join(sorted(stale)), root)
+        )
 
 
 # ---------- data/ 分层（可迁移性 D14） ----------

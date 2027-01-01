@@ -57,7 +57,6 @@ def _list() -> list[dict[str, Any]]:
             "size_bytes": info.size_bytes,
             "created_at": info.created_at,
             "app_version": info.app_version,
-            "cfid": info.cfid,
             "full": info.full,
             "notes": info.notes,
         }

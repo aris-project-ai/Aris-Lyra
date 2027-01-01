@@ -28,10 +28,10 @@ from . import paths
 
 
 def _config_path(name: str) -> Path | None:
-    """用户配置优先，缺失时用随包种子模板（S4 起支持配置档）。
+    """用户配置优先，缺失时用随包种子模板。
 
-    `settings.toml` 与 `secrets.toml` 的归属不同：前者随档、后者全局，
-    统一走 `infra.toml.config_path()` 的解析顺序，避免两处规则打架。
+    统一走 `infra.toml.config_path()` 的解析（用户文件 → 种子模板），
+    避免两处规则打架。
     """
     from .toml import config_path
 
@@ -93,7 +93,7 @@ def _merge_secrets(base: dict, extra: dict) -> dict:
 
 @lru_cache
 def load_secrets() -> dict:
-    """读 `secrets.toml`（全局配置，不随档），有 overlay 时合并。
+    """读 `secrets.toml`，有 overlay 时合并。
 
     结构按「谁用」分组，例如 `[llm.deepseek] api_key = "..."`；
     不做大小写转换，也不把值写进环境变量。

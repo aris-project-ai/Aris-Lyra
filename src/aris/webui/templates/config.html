@@ -19,18 +19,8 @@
   </div>
   {% endif %}
 
-  {# 工具条：配置档切换 + 搜索 #}
+  {# 工具条：搜索 #}
   <div class="mb-4 flex flex-wrap items-center gap-2">
-    <form method="post" action="/config/profile" class="flex items-center gap-1">
-      <select name="cfid" class="select" onchange="this.form.submit()">
-        {% for p in profiles %}
-        <option value="{{ p.cfid }}" {{ 'selected' if p.is_active }}>
-          {{ p.cfid }}{% if p.is_default %}（默认）{% endif %}
-        </option>
-        {% endfor %}
-      </select>
-      <span class="field-desc">{{ t('settings.profiles_hint') }}</span>
-    </form>
     <input id="cfg-search" class="input input-sm ml-auto w-56" oninput="filterCards(this.value)"
            placeholder="{{ t('settings.search') }}">
   </div>
@@ -44,13 +34,6 @@
     {% endfor %}
   </div>
 
-  {% if active_tab == "profiles" %}
-  {# 配置管理（S4 能力，S8/S9 起并入设置页） #}
-  <div class="mb-6">
-    {% include "_profiles_section.html" %}
-  </div>
-  {% endif %}
-
   {% if active_tab == "security" %}
   <div class="mb-6 rounded-xl border border-line bg-surface p-5">
     {% include "_password_section.html" %}
@@ -58,7 +41,7 @@
   {% endif %}
 
   {# 内容：模块分组 → section → 卡片 #}
-  <form method="post" action="/config/save" id="cfg-form"{% if active_tab in ("security", "profiles") %} hidden{% endif %}>
+  <form method="post" action="/config/save" id="cfg-form"{% if active_tab == "security" %} hidden{% endif %}>
     {% for group in groups %}
     <div class="mb-6" data-cfg-group="{{ group.module }}">
       <div class="mb-2 flex items-center gap-3">
@@ -212,5 +195,3 @@
 })();
 </script>
 {% endblock %}
-{% include "_modals/_profile_modal.html" %}
-{% include "_profile_script.html" %}

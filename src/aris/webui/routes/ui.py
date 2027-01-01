@@ -1,6 +1,6 @@
 """界面偏好路由：主题 / 强调色切换（S2）。
 
-写 `<data>/state/ui.json`（前端偏好，不进配置档）；读完重定向回来源页。
+写 `<data>/state/ui.json`（前端偏好，不进模块 toml）；读完重定向回来源页。
 契约见 `docs/process/v1.0.0-plan.md` §4.1。
 """
 
