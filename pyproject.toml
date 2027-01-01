@@ -40,6 +40,8 @@ dependencies = [
     "matrix-nio",
     "jieba",
     "qrcode>=8.0",
+    "tzlocal>=5.4.5",
+    "apscheduler>=3.11.4,<4",
 ]
 
 [project.scripts]
