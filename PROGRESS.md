@@ -39,8 +39,7 @@
 
 ## 在手 / 待商议
 
-- **S11.2.5 批间打断施工中**（分支 `feat/chat-interrupt`，计划 `alpha-v0.8.2.1`）：打断控制器 / 配置键 / 封批请求点 / 执行器接线已落，待全量验收；口径见 `docs/process/v1/S11.2.5-chat-interrupt.md`。
-- S11.2 已验收发版 `alpha-v0.8.2`；下一批 S11.3 知识库二期（开工前先读契约与线上 embedding 官方文档、商讨 core 连接形态）。GUI 已移出 Aris-Lyra 本体（独立项目 / 外部客户端），本仓不保留 GUI 计划。
+- S11.2.5 批间打断已验收发版 `alpha-v0.8.2.1`（真机冒烟通过，见 `S11.2.5-chat-interrupt.md` §8）；下一批 S11.3 知识库二期（开工前先读契约与线上 embedding 官方文档、商讨 core 连接形态）。GUI 已移出 Aris-Lyra 本体（独立项目 / 外部客户端），本仓不保留 GUI 计划。
 - 其余待办与待商议只记在 `todolist.md`，这里不复制。
 
 ## 质量基线
