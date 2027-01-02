@@ -111,14 +111,14 @@ def find_candidates(
 
 def _decision_same(name_a: str, name_b: str) -> bool | None:
     """有决策模型时返回布尔;没有 / 失败返回 None(调用方走规则路径)。"""
-    from ...core.llm.decision_conf import DecisionMode, get_decision_config
+    from ...core.connection.decision.conf import DecisionMode, get_decision_config
 
     config = get_decision_config()
     if config.mode != DecisionMode.DEDICATED or not config.model:
         return None
     try:
-        from ...core.llm.config import load_providers
-        from ...core.llm.decision import DecisionQuestion, decide
+        from ...core.connection.decision import DecisionQuestion, decide
+        from ...core.connection.llm.config import load_providers
         from ...infra.settings import get_settings
 
         providers = load_providers(get_settings().llm_providers_file)

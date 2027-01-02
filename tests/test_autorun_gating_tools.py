@@ -11,7 +11,7 @@ from aris.autorun import store as autorun_store
 from aris.autorun import tools as autorun_tools
 from aris.autorun.conf import AutorunConfig
 from aris.autorun.gating import AutorunGateError, build_autorun_state, decide_autorun
-from aris.core.llm.decision_conf import DecisionConfig, DecisionMode
+from aris.core.connection.decision.conf import DecisionConfig, DecisionMode
 from aris.core.tools import ToolContext
 from support.marks import requires_pg
 

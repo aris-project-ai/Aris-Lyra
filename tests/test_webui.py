@@ -46,7 +46,7 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.setattr(cfgtoml, "config_dir", lambda: cfg_dir)
     monkeypatch.setattr(_paths, "config_dir", lambda: cfg_dir)
 
-    import aris.core.llm.manage as manage
+    import aris.core.connection.llm.manage as manage
     from aris.infra import paths
 
     providers_file = tmp_path / "providers.toml"

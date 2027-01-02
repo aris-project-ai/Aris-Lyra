@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from aris.core.llm.config import LLMModel, LLMProvider, ProviderConfig
-from aris.core.llm.decision import DecisionError, DecisionQuestion, decide
+from aris.core.connection.decision import DecisionError, DecisionQuestion, decide
+from aris.core.connection.llm.config import LLMModel, LLMProvider, ProviderConfig
 
 
 def _make_providers(api_format: str = "systemone") -> ProviderConfig:
     provider = LLMProvider(
         id="dec",
         name="Decision Provider",
-        api_format=__import__("aris.core.llm.message", fromlist=["ApiFormat"]).ApiFormat(
+        api_format=__import__("aris.core.connection.llm.message", fromlist=["ApiFormat"]).ApiFormat(
             api_format
         ),
         base_url="https://api.example.com",
@@ -51,7 +51,7 @@ def test_decision_question_types() -> None:
 
 
 def test_decision_answer_normalization() -> None:
-    from aris.core.llm.decision import DecisionAnswer
+    from aris.core.connection.decision import DecisionAnswer
 
     a = DecisionAnswer(qid="test", qtype="noul", value=0.98)
     assert a.value == 0.98

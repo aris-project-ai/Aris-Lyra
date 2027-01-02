@@ -20,7 +20,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from ..core.llm.engine import LLMEngine
+from ..core.connection.llm.engine import LLMEngine
 from .loop import AgentLoop
 from .registry import ToolRegistry, register_declared_tools
 from .skills import SkillManager
@@ -129,8 +129,8 @@ _assembly_error: str | None = None
 
 def build_engine() -> LLMEngine:
     """按 data/config（settings.toml / providers.toml）建 LLM engine。"""
-    from ..core.llm import load_providers
-    from ..core.llm.config import make_local_provider
+    from ..core.connection.llm import load_providers
+    from ..core.connection.llm.config import make_local_provider
     from ..infra.settings import get_settings
     from ..service.inference.models import local_chat_models
 

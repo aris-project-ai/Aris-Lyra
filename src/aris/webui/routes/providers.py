@@ -1,7 +1,7 @@
 """提供商管理路由——提供方增删、模型列表、fetch 审核、缺失记录（只读）。
 
 跨模块能力一律经 `core.call` 从总线获取（llm.* 服务注册在
-core/llm/manage.py 与 core/llm/fetch.py），不直接 import core.llm。
+core/llm/manage.py 与 core/llm/fetch.py），不直接 import core.connection.llm。
 """
 
 from __future__ import annotations
@@ -20,7 +20,9 @@ from aris.service.core.llm.providers import add as bus_core_llm_providers_add
 from aris.service.core.llm.providers import delete as bus_core_llm_providers_delete
 from aris.service.core.llm.providers import load as bus_core_llm_providers_load
 from aris.service.core.llm.providers import model_add as bus_core_llm_providers_model_add
-from aris.service.core.llm.providers import model_delete as bus_core_llm_providers_model_delete
+from aris.service.core.llm.providers import (
+    model_delete as bus_core_llm_providers_model_delete,
+)
 
 from ..templates import render
 

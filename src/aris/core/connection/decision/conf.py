@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated
 
-from ...infra.config_items import Item
-from ...infra.toml import load_config
+from aris.infra.config_items import Item
+from aris.infra.toml import load_config
 
 # 设置页 condition：mode 常显，其余项在 mode=dedicated 时才出现（§4.12）
 _WHEN_DEDICATED = Item(condition={"key": "decision.mode", "equals": "dedicated"})

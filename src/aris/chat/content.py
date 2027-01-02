@@ -1,7 +1,7 @@
 """图片预处理与发送投影（S6 T2）。
 
-正典块类型在 `core.llm.content`（core 不得 import 业务模块）；本模块是 chat 侧的数据准备层，
-把 `ImageBlock` 指向的原图变成「可发送」的形态：
+正典块类型在 `core.connection.llm.content`（core 不得 import 业务模块）；本模块是 chat 侧的数据
+准备层，把 `ImageBlock` 指向的原图变成「可发送」的形态：
 
 - 预处理预览：EXIF 转正、最长边 1280 不放大、编码 <512 KiB 逐级降质（JPEG）、透明 PNG /
   不透明 JPEG、动图均匀抽 9 帧拼 3×3、重编码剥元数据；按内容 hash 缓存在
@@ -25,8 +25,8 @@ from pathlib import Path
 from loguru import logger
 from PIL import Image, ImageOps
 
-from ..core.llm.content import AudioBlock, ContentBlock, FileBlock, ImageBlock
-from ..core.llm.message import MessageRole
+from ..core.connection.llm.content import AudioBlock, ContentBlock, FileBlock, ImageBlock
+from ..core.connection.llm.message import MessageRole
 from ..infra import paths
 from .conf import get_multimodal_config
 

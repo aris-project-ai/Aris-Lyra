@@ -28,7 +28,7 @@ from loguru import logger
 from aris.service.behavior.loop import run as bus_behavior_loop_run
 from aris.service.store import connect as bus_store_connect
 
-from ...core.llm.message import Message, MessageRole
+from ...core.connection.llm.message import Message, MessageRole
 from ...core.tools import ToolContext
 from ..backends.base import EntityRow, EntryRow, MemoryBackend
 from ..conf import get_memory_config

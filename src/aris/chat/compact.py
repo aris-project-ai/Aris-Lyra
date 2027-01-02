@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from ..core.llm.message import Message, MessageRole
+from ..core.connection.llm.message import Message, MessageRole
 from .compact_conf import CompactConfig, effective_threshold
 
 # 摘要消息的固定开头(契约 §6.1 / §8:与 [记忆·…] 注入块同语义)

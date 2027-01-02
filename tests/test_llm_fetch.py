@@ -13,8 +13,8 @@ import datetime as dt
 import json
 from pathlib import Path
 
-from aris.core.llm.config import LLMModel, LLMProvider, ProviderConfig, load_providers
-from aris.core.llm.fetch import (
+from aris.core.connection.llm.config import LLMModel, LLMProvider, ProviderConfig, load_providers
+from aris.core.connection.llm.fetch import (
     apply_sync,
     compute_diff,
     config_to_dict,
@@ -24,7 +24,7 @@ from aris.core.llm.fetch import (
     update_missing,
     write_providers,
 )
-from aris.core.llm.message import ApiFormat
+from aris.core.connection.llm.message import ApiFormat
 
 _TODAY = dt.date(2026, 10, 30)
 

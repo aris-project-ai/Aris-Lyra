@@ -323,7 +323,7 @@ def test_chat_build_request_only_mutates_copy(tmp_path, monkeypatch) -> None:
             tools_enabled=False,
             data_dir=tmp_path,
         )
-        from aris.core.llm import Message, MessageRole
+        from aris.core.connection.llm import Message, MessageRole
 
         session.history.append(Message(role=MessageRole.USER, content="你好"))
         session._history_stamps.append(NOW.replace(tzinfo=None))

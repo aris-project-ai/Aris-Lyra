@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from aris.core.llm.config import LLMModel, LLMProvider, ProviderConfig
+from aris.core.connection.llm.config import LLMModel, LLMProvider, ProviderConfig
 from aris.i18n import t
 from aris.infra.settings import get_settings, has_secret
 from aris.service.core.llm import stream as bus_core_llm_stream
@@ -33,8 +33,8 @@ def _format_context(n: int | None) -> str:
 
 def _cmd_llm_list(args: argparse.Namespace) -> int:
     """列出全部提供方 + 模型 + 密钥状态 + 元数据，默认模型标 [默认]。"""
-    from aris.core.llm import load_providers
-    from aris.core.llm.config import ProviderConfigError
+    from aris.core.connection.llm import load_providers
+    from aris.core.connection.llm.config import ProviderConfigError
 
     settings = get_settings()
     try:
@@ -80,8 +80,8 @@ def _cmd_llm_list(args: argparse.Namespace) -> int:
 
 def _cmd_llm_check(args: argparse.Namespace) -> int:
     """配置体检：重复 id / order 引用 / 缺 key / 默认模型，有问题非零退出。"""
-    from aris.core.llm import manage as _manage  # noqa: F401 —— 触发 llm.providers.* 注册
-    from aris.core.llm.config import ProviderConfigError
+    from aris.core.connection.llm import manage as _manage  # noqa: F401 —— 触发 llm.providers.* 注册
+    from aris.core.connection.llm.config import ProviderConfigError
 
     try:
         issues = bus_core_llm_providers_check() or []
@@ -99,7 +99,7 @@ def _cmd_llm_check(args: argparse.Namespace) -> int:
 
 def _cmd_llm_test(args: argparse.Namespace) -> int:
     """手动验证 LLM 连接：流式对话一次，展示 fallback / 错误处理。"""
-    from aris.core.llm import LLMEngine, load_providers, plain_chat
+    from aris.core.connection.llm import LLMEngine, load_providers, plain_chat
 
     settings = get_settings()
     providers = load_providers(settings.llm_providers_file)
@@ -260,10 +260,10 @@ def _cmd_llm_fetch(args: argparse.Namespace) -> int:
 
     默认 dry-run（只打印 diff 不落盘）；--write 才应用变更。
     """
-    from aris.core.llm import load_providers
-    from aris.core.llm.config import ProviderConfigError
-    from aris.core.llm.errors import AuthError, LLMError
-    from aris.core.llm.fetch import (
+    from aris.core.connection.llm import load_providers
+    from aris.core.connection.llm.config import ProviderConfigError
+    from aris.core.connection.llm.errors import AuthError, LLMError
+    from aris.core.connection.llm.fetch import (
         apply_sync,
         fetch_provider_models,
         missing_file_path,
@@ -348,7 +348,7 @@ def _cmd_llm_fetch(args: argparse.Namespace) -> int:
 
 def _cmd_llm_missing(args: argparse.Namespace) -> int:
     """缺失模型记录：只读列出同步后从端点消失的模型。"""
-    from aris.core.llm.fetch import load_missing, missing_file_path
+    from aris.core.connection.llm.fetch import load_missing, missing_file_path
 
     entries = load_missing()
     path = missing_file_path()

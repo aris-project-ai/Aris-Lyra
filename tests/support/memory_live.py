@@ -27,8 +27,8 @@ _DEFAULT_AT = "2026-12-01T20:00:00+08:00"
 
 def providers_engine():
     """按当前 providers 配置建引擎；维护调用不需要首字占位。"""
-    from aris.core.llm.config import load_providers
-    from aris.core.llm.engine import LLMEngine
+    from aris.core.connection.llm.config import load_providers
+    from aris.core.connection.llm.engine import LLMEngine
     from aris.infra.settings import get_settings
 
     providers = load_providers(get_settings().llm_providers_file)

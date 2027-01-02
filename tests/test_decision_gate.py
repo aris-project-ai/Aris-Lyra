@@ -6,10 +6,10 @@ from typing import Any
 
 import pytest
 
-from aris.core.llm.decision import DecisionAnswer, DecisionQuestion
-from aris.core.llm.decision_conf import DecisionConfig, DecisionMode
-from aris.core.llm.decision_gate import autorun_question, decide_bool, gate_question
-from aris.core.llm.errors import AuthError, LLMTimeoutError, NetworkError
+from aris.core.connection.decision import DecisionAnswer, DecisionQuestion
+from aris.core.connection.decision.conf import DecisionConfig, DecisionMode
+from aris.core.connection.decision.gate import autorun_question, decide_bool, gate_question
+from aris.core.connection.llm.errors import AuthError, LLMTimeoutError, NetworkError
 
 PROVIDERS = object()  # 门控包装不解析它，fake decide 直接忽略
 
@@ -42,8 +42,8 @@ def _patch_decide(monkeypatch: pytest.MonkeyPatch, outcomes: list[Any]) -> list[
             raise outcome
         return outcome
 
-    monkeypatch.setattr("aris.core.llm.decision_gate.decide", fake)
-    monkeypatch.setattr("aris.core.llm.decision_gate.time.sleep", lambda _s: None)
+    monkeypatch.setattr("aris.core.connection.decision.gate.decide", fake)
+    monkeypatch.setattr("aris.core.connection.decision.gate.time.sleep", lambda _s: None)
     return calls
 
 

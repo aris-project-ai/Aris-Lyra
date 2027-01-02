@@ -87,7 +87,7 @@ def _chat(
 
 def _local_chat_models() -> Any:
     """总线服务 inference.models.local_chat_models：投影本地 chat 模型给 LLM provider。"""
-    from aris.core.llm.config import LLMModel
+    from aris.core.connection.llm.config import LLMModel
 
     from .catalog import models as catalog
 

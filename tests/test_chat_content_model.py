@@ -15,7 +15,7 @@ from aris.chat.content import (
     project_message_blocks,
     resolve_image_source,
 )
-from aris.core.llm.content import (
+from aris.core.connection.llm.content import (
     AudioBlock,
     ContentBlockError,
     FileBlock,
@@ -25,7 +25,7 @@ from aris.core.llm.content import (
     blocks_from_json,
     blocks_to_json,
 )
-from aris.core.llm.message import Message
+from aris.core.connection.llm.message import Message
 from aris.infra import paths
 
 
@@ -344,7 +344,7 @@ def test_project_caption_failure_placeholder(data_env: Path) -> None:
 
 
 def test_project_audio_file_unknown_placeholders() -> None:
-    from aris.core.llm.content import AudioBlock, UnknownBlock
+    from aris.core.connection.llm.content import AudioBlock, UnknownBlock
 
     items = project_message_blocks(
         "user",
@@ -403,7 +403,7 @@ def test_build_request_injects_only_into_copy() -> None:
     from types import SimpleNamespace
 
     from aris.chat.session import ChatSession
-    from aris.core.llm.message import MessageRole
+    from aris.core.connection.llm.message import MessageRole
 
     fake_runtime = SimpleNamespace(
         engine=SimpleNamespace(

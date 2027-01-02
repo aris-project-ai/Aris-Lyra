@@ -18,7 +18,7 @@ def register_core_services() -> None:
     from ..service.core.llm import missing as missing_contract
     from ..service.core.llm import providers as providers_contract
     from . import audit, http
-    from .llm import fetch, manage
+    from .connection.llm import fetch, manage
 
     audit_contract.recent.bind(audit.query_recent)
     audit_contract.summary.bind(audit.query_summary)

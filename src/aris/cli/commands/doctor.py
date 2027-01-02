@@ -121,7 +121,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
     # llm check 摘要（§7 T3）：只展示，不影响 doctor 退出码
     try:
-        from aris.core.llm.manage import providers_check
+        from aris.core.connection.llm.manage import providers_check
 
         issues = providers_check()
         if issues:

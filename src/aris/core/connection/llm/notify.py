@@ -15,7 +15,7 @@ from loguru import logger
 
 from aris.infra.toml import load_config
 
-from ..conf import NotifyConfig
+from ...conf import NotifyConfig
 
 # 广播处理器：title, message -> None。可通过 register_push 注册手机推送等。
 PushHandler = Callable[[str, str], None]
