@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from aris.core.llm.config import LLMModel, make_local_provider
-from aris.core.llm.engine import LLMEngine
-from aris.core.llm.message import plain_chat
+from aris.core.connection.llm.config import LLMModel, make_local_provider
+from aris.core.connection.llm.engine import LLMEngine
+from aris.core.connection.llm.message import plain_chat
 from aris.inference.worker.client import WorkerClient
 from aris.inference.worker.mock import serve_socket
 from aris.service.inference import chat as bus_inference_chat
@@ -62,7 +62,7 @@ def test_local_provider_projection_end_to_end(
 ) -> None:
     """make_local_provider 投影 + LLMEngine 本地条目经 inference.chat 出文本。"""
     import aris.inference.chat as chat_impl
-    from aris.core.llm.config import ProviderConfig
+    from aris.core.connection.llm.config import ProviderConfig
 
     class _LeaseModel:
         client = mock_worker_client

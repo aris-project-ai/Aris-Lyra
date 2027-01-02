@@ -29,8 +29,8 @@ from aris.service.store import ensure_started as bus_store_ensure_started
 from aris.service.store import ready as bus_store_ready
 from aris.service.store import startup_state as bus_store_startup_state
 
-from ..core.llm.error_text import format_llm_error
-from ..core.llm.errors import StoreStartupError
+from ..core.connection.llm.error_text import format_llm_error
+from ..core.connection.llm.errors import StoreStartupError
 from ..i18n import t
 from ..infra.settings import get_settings, has_secret
 from .conf import ChatConfig, get_chat_config

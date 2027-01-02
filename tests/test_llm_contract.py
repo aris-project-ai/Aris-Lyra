@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from aris.core.llm.config import (
+from aris.core.connection.llm.config import (
     LLMModel,
     LLMProvider,
     ProviderConfig,
     ProviderConfigError,
     load_providers,
 )
-from aris.core.llm.message import ApiFormat
+from aris.core.connection.llm.message import ApiFormat
 
 
 def _prov(pid: str = "p1", models: list[LLMModel] | None = None) -> LLMProvider:
@@ -196,7 +196,7 @@ class TestDeleteScan:
         self, tmp_path: object, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """provider_delete 同步清 provider_order（引用一致性）。"""
-        from aris.core.llm import manage
+        from aris.core.connection.llm import manage
 
         # get_settings 有 lru_cache；直接 patch manage._providers_path 指向 tmp
         p = tmp_path / "providers.toml"  # type: ignore[attr-defined]

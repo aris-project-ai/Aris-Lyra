@@ -30,7 +30,7 @@ from aris.service.chat.history import HistoryMessage
 from aris.service.chat.history import read as bus_chat_history_read
 from aris.service.store import connect as bus_store_connect
 
-from ...core.llm.message import Message, MessageRole
+from ...core.connection.llm.message import Message, MessageRole
 from ...core.tools import ToolContext
 from ..backends.base import EntryRow, MemoryBackend
 from ..conf import get_memory_config
@@ -123,7 +123,7 @@ def _active_days(cid: str, since: datetime | None, until: datetime) -> int:
 def _global_default_model() -> str | None:
     """providers.toml 的全局默认模型（memory 可 import core）。"""
     try:
-        from ...core.llm.config import load_providers
+        from ...core.connection.llm.config import load_providers
         from ...infra.settings import get_settings
 
         return load_providers(get_settings().llm_providers_file).default_model or None

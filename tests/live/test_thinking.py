@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from aris.core.llm.message import ChatRequest, Message, MessageRole
-from aris.core.llm.transport import stream_chat
+from aris.core.connection.llm.message import ChatRequest, Message, MessageRole
+from aris.core.connection.llm.transport import stream_chat
 from support.live import live_model
 
 
 def _provider_and_request(thinking: str | None):
-    from aris.core.llm.config import load_providers
+    from aris.core.connection.llm.config import load_providers
     from aris.infra.settings import get_settings
 
     providers = load_providers(get_settings().llm_providers_file)

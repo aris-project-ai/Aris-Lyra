@@ -10,15 +10,15 @@ from __future__ import annotations
 
 import pytest
 
-from aris.core.llm.message import ChatRequest, Message, MessageRole
+from aris.core.connection.llm.message import ChatRequest, Message, MessageRole
 from support.live import live_model
 
 
 @pytest.mark.live
 def test_summary_prompt_produces_sections() -> None:
     from aris.chat.compact import summary_request
-    from aris.core.llm.config import load_providers
-    from aris.core.llm.transport import stream_chat
+    from aris.core.connection.llm.config import load_providers
+    from aris.core.connection.llm.transport import stream_chat
     from aris.infra.settings import get_settings
 
     segment = [

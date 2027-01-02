@@ -24,9 +24,9 @@ from loguru import logger
 
 from ..behavior import BehaviorRuntime, LoopEventType
 from ..behavior.runtime import get_runtime
-from ..core.llm import LLMEngine, Message, MessageRole
-from ..core.llm.content import blocks_from_json
-from ..core.llm.errors import ContextOverflowError
+from ..core.connection.llm import LLMEngine, Message, MessageRole
+from ..core.connection.llm.content import blocks_from_json
+from ..core.connection.llm.errors import ContextOverflowError
 from ..core.tools import ToolContext
 from ..i18n import t
 from ..service.types import JsonObject

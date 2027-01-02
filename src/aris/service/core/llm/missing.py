@@ -6,7 +6,7 @@ import builtins
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from aris.core.llm.fetch import MissingEntry
+    from aris.core.connection.llm.fetch import MissingEntry
 
 from aris.core.bus import service
 

@@ -12,9 +12,9 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.llm.config import load_providers
-from aris.core.llm.decision_conf import DecisionConfig, get_decision_config
-from aris.core.llm.decision_gate import autorun_question, decide_bool
+from aris.core.connection.decision.conf import DecisionConfig, get_decision_config
+from aris.core.connection.decision.gate import autorun_question, decide_bool
+from aris.core.connection.llm.config import load_providers
 from aris.infra import paths
 from aris.infra.settings import get_settings
 from aris.service.chat.history import recent as bus_chat_history_recent

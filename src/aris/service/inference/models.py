@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from aris.core.llm.config import LLMModel
+    from aris.core.connection.llm.config import LLMModel
     from aris.service.types import JsonObject, JsonValue
 
 from aris.core.bus import service

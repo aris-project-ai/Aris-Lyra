@@ -89,9 +89,9 @@ def assemble() -> None:
     import aris.chat
 
     aris.chat.register()  # chat 非可关模块，assemble 显式注册（chat.submit / chat.drain）
-    import aris.core.llm
-    from aris.core.llm import fetch as _fetch  # noqa: F401  —— llm.fetch.* / llm.missing.*
-    from aris.core.llm import manage as _manage  # noqa: F401  —— llm.providers.*
+    import aris.core.connection.llm
+    from aris.core.connection.llm import fetch as _fetch  # noqa: F401  —— llm.fetch.* / llm.missing.*
+    from aris.core.connection.llm import manage as _manage  # noqa: F401  —— llm.providers.*
 
     register_core_services()
 

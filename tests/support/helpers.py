@@ -9,9 +9,9 @@ from __future__ import annotations
 import os
 
 from aris.behavior import AgentLoop, ToolRegistry
-from aris.core.llm.config import LLMModel, LLMProvider, ProviderConfig
-from aris.core.llm.engine import LLMEngine
-from aris.core.llm.message import ApiFormat, ChatRequest, Message, MessageRole
+from aris.core.connection.llm.config import LLMModel, LLMProvider, ProviderConfig
+from aris.core.connection.llm.engine import LLMEngine
+from aris.core.connection.llm.message import ApiFormat, ChatRequest, Message, MessageRole
 from support.mock_llm_server import MockLLMServer, Scenario
 
 API_FORMAT = ApiFormat.CHAT

@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from aris.behavior.loop import LoopEvent, ShouldStop
-    from aris.core.llm.message import Message
+    from aris.core.connection.llm.message import Message
     from aris.core.tools import ToolContext
 
 from aris.core.bus import service

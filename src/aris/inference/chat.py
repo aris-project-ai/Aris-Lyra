@@ -11,8 +11,8 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.llm.adapters.base import StreamDelta
-from aris.core.llm.errors import LLMError
+from aris.core.connection.llm.adapters.base import StreamDelta
+from aris.core.connection.llm.errors import LLMError
 
 from .scheduler import BudgetExceeded, ModelBusy, ModelNotLoaded, scheduler
 

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from aris.core.llm.engine import StreamDelta
+    from aris.core.connection.llm.engine import StreamDelta
     from aris.service.types import JsonObject
 
 from aris.core.bus import service

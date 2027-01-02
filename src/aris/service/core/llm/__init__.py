@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from aris.core.llm.adapters.base import StreamDelta
-    from aris.core.llm.message import ChatRequest
+    from aris.core.connection.llm.adapters.base import StreamDelta
+    from aris.core.connection.llm.message import ChatRequest
 
 from aris.core.bus import service
 

@@ -101,7 +101,7 @@ def _probe_services() -> str:
 
 def _probe_llm() -> str:
     """探针：LLM 配置可读、有可用提供方、体检无错误、审计与 http 服务已注册。"""
-    from ..core.llm import load_providers
+    from ..core.connection.llm import load_providers
 
     config = load_providers(get_settings().llm_providers_file)
     if not config.providers:

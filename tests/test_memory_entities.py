@@ -254,8 +254,8 @@ def test_identity_tips_only_on_nickname_change(backend) -> None:
 
 def test_decision_timeout_comes_from_config(tmp_path, monkeypatch) -> None:
     """本地决策模型冷启动很慢：超时读 decision.toml，不再硬编码 2 秒。"""
-    from aris.core.llm import decision as decision_mod
-    from aris.core.llm.decision_conf import reset_decision_config
+    from aris.core.connection import decision as decision_mod
+    from aris.core.connection.decision.conf import reset_decision_config
     from aris.memory.facts import entities
 
     cfg = tmp_path / "decision.toml"
@@ -272,7 +272,7 @@ def test_decision_timeout_comes_from_config(tmp_path, monkeypatch) -> None:
 
     monkeypatch.setattr(decision_mod, "decide", fake_decide)
     # decide 已 fake，providers 内容无关；隔离掉 get_settings 缓存里的 providers.toml 路径
-    monkeypatch.setattr("aris.core.llm.config.load_providers", lambda path: object())
+    monkeypatch.setattr("aris.core.connection.llm.config.load_providers", lambda path: object())
     try:
         assert entities._decision_same("a", "b") is True
         assert captured["timeout_s"] == 42.0

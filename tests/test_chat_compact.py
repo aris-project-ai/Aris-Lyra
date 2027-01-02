@@ -23,8 +23,8 @@ from aris.chat.compact import (
     summary_request,
 )
 from aris.chat.compact_conf import CompactConfig, effective_threshold
-from aris.core.llm import Message, MessageRole
-from aris.core.llm.errors import ContextOverflowError, LLMError, classify_http_status
+from aris.core.connection.llm import Message, MessageRole
+from aris.core.connection.llm.errors import ContextOverflowError, LLMError, classify_http_status
 
 NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
 
@@ -133,7 +133,7 @@ def test_context_overflow_classification() -> None:
 
 
 def test_usage_dict_maps_sdk_object_and_sse_dict() -> None:
-    from aris.core.llm.transport import _usage_dict
+    from aris.core.connection.llm.transport import _usage_dict
 
     sdk = SimpleNamespace(prompt_tokens=10, completion_tokens=5, total_tokens=15)
     assert _usage_dict(sdk) == {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
@@ -145,8 +145,8 @@ def test_usage_dict_maps_sdk_object_and_sse_dict() -> None:
 
 
 def test_openai_chat_body_requests_usage_on_stream() -> None:
-    from aris.core.llm import ChatRequest
-    from aris.core.llm.formatters import to_openai_chat_body
+    from aris.core.connection.llm import ChatRequest
+    from aris.core.connection.llm.formatters import to_openai_chat_body
 
     streamed = to_openai_chat_body(
         ChatRequest(

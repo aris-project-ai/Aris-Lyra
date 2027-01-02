@@ -23,7 +23,7 @@ from typing import Any
 
 from loguru import logger
 
-from aris.core.llm.message import ToolDefinition
+from aris.core.connection.llm.message import ToolDefinition
 from aris.core.tools import (
     ERROR_BAD_ARGUMENTS,
     ERROR_NOT_REGISTERED,

@@ -25,7 +25,7 @@ from dataclasses import replace
 
 from loguru import logger
 
-from ...service.inference import chat as inference_chat
+from ....service.inference import chat as inference_chat
 from .adapters.base import StreamDelta
 from .config import LLMModel, LLMProvider, ProviderConfig, ProviderConfigError
 from .errors import ContextOverflowError, LLMError, is_retryable

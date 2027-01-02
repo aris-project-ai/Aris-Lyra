@@ -24,7 +24,7 @@ def load_all() -> list[ConfigItem]:
     from .chat.compact_conf import CompactConfig
     from .chat.conf import ChatConfig
     from .core.conf import AuditConfig, NotifyConfig
-    from .core.llm.decision_conf import DecisionConfig
+    from .core.connection.decision.conf import DecisionConfig
     from .inference.conf import InferenceConfig
     from .infra import settings as settings_module
     from .infra.logging import LoggingConfig

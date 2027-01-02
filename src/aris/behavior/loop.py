@@ -31,8 +31,14 @@ from enum import StrEnum
 
 from loguru import logger
 
-from aris.core.llm.engine import LLMEngine
-from aris.core.llm.message import ChatRequest, FinishReason, Message, MessageRole, ToolCall
+from aris.core.connection.llm.engine import LLMEngine
+from aris.core.connection.llm.message import (
+    ChatRequest,
+    FinishReason,
+    Message,
+    MessageRole,
+    ToolCall,
+)
 from aris.core.tools import (
     ERROR_SIBLING_NOT_EXECUTED,
     ToolContext,

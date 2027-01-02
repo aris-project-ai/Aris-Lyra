@@ -51,7 +51,7 @@ def _msg(
 
 def _batcher(**overrides: Any) -> tuple[DecisionBatcher, list[str]]:
     """造一个不调真模型 / 真库的攒批器，记录 flush 与 submit 调用。"""
-    from aris.core.llm.decision_conf import DecisionConfig, DecisionMode
+    from aris.core.connection.decision.conf import DecisionConfig, DecisionMode
 
     config = DecisionConfig()
     config.mode = DecisionMode.DEDICATED
@@ -122,7 +122,7 @@ def test_gating_decision_batch_never_rolls_dice(monkeypatch: pytest.MonkeyPatch)
 def test_build_state_has_persona_and_batch_marker(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from aris.core.llm.decision_conf import DecisionConfig
+    from aris.core.connection.decision.conf import DecisionConfig
     from aris.infra import paths
 
     char_dir = tmp_path / "characters" / "cid1"

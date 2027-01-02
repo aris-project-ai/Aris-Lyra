@@ -12,10 +12,11 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
-from .config import ProviderConfig
-from .decision import DecisionAnswer, DecisionQuestion, decide
-from .decision_conf import DecisionConfig
-from .errors import LLMError, is_retryable
+from aris.core.connection.llm.config import ProviderConfig
+from aris.core.connection.llm.errors import LLMError, is_retryable
+
+from .base import DecisionAnswer, DecisionQuestion, decide
+from .conf import DecisionConfig
 
 # 可重试错误退避重试 1 次的等待（秒）；决策是单前向，不需要指数退避
 _RETRY_BACKOFF_S = 1.0

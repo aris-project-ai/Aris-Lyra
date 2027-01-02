@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from aris.core.llm.message import ChatRequest, Message, MessageRole, ToolDefinition
-from aris.core.llm.transport import stream_chat
+from aris.core.connection.llm.message import ChatRequest, Message, MessageRole, ToolDefinition
+from aris.core.connection.llm.transport import stream_chat
 from support.live import live_model
 
 
 @pytest.mark.live
 def test_model_emits_tool_call() -> None:
     """给一个明确需要调用工具的问题，模型应当产出 tool_calls 而不是纯文本。"""
-    from aris.core.llm.config import load_providers
+    from aris.core.connection.llm.config import load_providers
     from aris.infra.settings import get_settings
 
     providers = load_providers(get_settings().llm_providers_file)
@@ -49,7 +49,7 @@ def test_model_emits_tool_call() -> None:
 @pytest.mark.live
 def test_model_returns_plain_text_when_no_tool_needed() -> None:
     """不需要工具时不应乱调工具（防止「见工具就调」）。"""
-    from aris.core.llm.config import load_providers
+    from aris.core.connection.llm.config import load_providers
     from aris.infra.settings import get_settings
 
     providers = load_providers(get_settings().llm_providers_file)

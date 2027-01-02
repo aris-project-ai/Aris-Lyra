@@ -15,16 +15,16 @@ import os
 import pytest
 
 from aris.character import CharacterStore, carrier
-from aris.core.llm.config import (
+from aris.core.connection.llm.config import (
     LLMModel,
     LLMProvider,
     ProviderConfig,
     ProviderConfigError,
     load_providers,
 )
-from aris.core.llm.engine import LLMEngine
-from aris.core.llm.message import ApiFormat, ChatRequest, Message, MessageRole
-from aris.core.llm.thinking import THINKING_OFF, resolve_thinking_level
+from aris.core.connection.llm.engine import LLMEngine
+from aris.core.connection.llm.message import ApiFormat, ChatRequest, Message, MessageRole
+from aris.core.connection.llm.thinking import THINKING_OFF, resolve_thinking_level
 from support.mock_llm_server import MockLLMServer
 
 
