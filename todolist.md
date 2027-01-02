@@ -52,6 +52,7 @@
   fallback 链在 `providers.toml`；会话复用间隔 `chat.toml` 的 `session_idle_hours`（默认 24、上限 120）。
 - [ ] 插件系统（参考Astrbot,由于我们使用cmcb但别人不一定，而且不一定所有人都愿意用cmcb,因此需要提供兼容层）→ **v1.1**（v1.0 不做，草案在 `docs/process/v1.1-plugin-system.md`）
 - [x] autorun自动任务（S11.2 后端 / CLI，`alpha-v0.8.2`；任务页留 S12）
+- [x] 批间打断（S11.2.5，`alpha-v0.8.2.1`）：输出中被新封批打断当前轮（请求级取消 + 同轮重新决策；有 content/reasoning 输出才打断、每轮上限 3、不写 partial；工具段不打断；decision_batch 聊天判「说」才打断）；S12 QueueDock「强制打断 + 立刻接新消息」共用同一原语；施工见 `docs/process/v1/S11.2.5-chat-interrupt.md`
 - [ ] autorun 的 basic 任务（不依赖 LLM / decision 的注册 handler）：**留待以后商讨**；v1 不加的原因是固定文案直发平台或只写审计不符合「赛博生命」定位（不经过角色判断与人格），Maibot 的桌宠提醒属于外部客户端形态；v1 autorun 只有 agent 任务，到期经决策门或进会话队列由主 LLM 判断
 - [x] 消息平台连接（v1 做 Matrix；OneBot 暂不做）
 - [ ] 多模态、全模态模型支持（v1.x 的「多模态全双工」见本文件第 30 条）

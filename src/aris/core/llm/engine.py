@@ -61,8 +61,9 @@ class _StreamRunner:
         self._thread.start()
 
     def _run(self, provider: LLMProvider, request: ChatRequest, timeout: float) -> None:
+        stream = stream_chat(provider, request, timeout=timeout)
         try:
-            for delta in stream_chat(provider, request, timeout=timeout):
+            for delta in stream:
                 if self._stop.is_set():
                     break
                 self._q.put(delta)
@@ -72,6 +73,9 @@ class _StreamRunner:
                 self._q.put(e)
         finally:
             self._stop.set()
+            close = getattr(stream, "close", None)  # 取消 / 提前放弃时立即关闭底层 HTTP 流
+            if callable(close):
+                close()
 
     def get(self, timeout: float | None = None) -> object:
         """取一个增量；空队列超时抛 queue.Empty。"""

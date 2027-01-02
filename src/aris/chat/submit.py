@@ -117,9 +117,33 @@ def _default_batch_executor(batch: MessageBatch) -> None:
         f"执行批次 {batch.batch_id}（cid={batch.cid}，{len(batch.messages)} 条；平台投递待 S9）"
     )
     session = _session_for(batch.cid)
+    pipeline = get_pipeline(
+        batch.cid,
+        config=get_chat_config(),
+        batch_executor=_default_batch_executor,
+        control_executor=_default_control_executor,
+        flush_executor=_default_flush_executor,
+    )
+    interrupt = pipeline.interrupt
     overflow = batch.overflow_block()
     trigger = _trigger_of(batch)
-    for message in batch.messages:
+    for index, message in enumerate(batch.messages):
+        if interrupt.stop_requested():
+            # 打断请求在本条开始前到达（封批落在上一条完成之后）：本条起整段回队重跑
+            pipeline.requeue(batch.messages[index:])
+            interrupt.clear()
+            return
+        interrupt.start_turn()
+        stop_seen = False
+
+        def _should_stop() -> bool:
+            nonlocal stop_seen
+
+            if interrupt.stop_requested():
+                stop_seen = True
+                return True
+            return False
+
         # 把真实平台来源拼进段头；否则默认 TUI 段头会让模型误判为前端流而豁免 send_message
         source_header = format_source_header(
             platform=message.platform,
@@ -127,20 +151,29 @@ def _default_batch_executor(batch: MessageBatch) -> None:
             chat_type=message.chat_type,
             sender_label=message.sender_label,
         )
-        reply = "".join(
-            session.ask(
-                message.text,
-                turn_id=batch.batch_id,
-                tool_trigger=trigger,
-                platform=message.platform,
-                source_header=source_header,
-            )
-        )
+        chunks: list[str] = []
+        for delta in session.ask(
+            message.text,
+            should_stop=_should_stop,
+            turn_id=batch.batch_id,
+            tool_trigger=trigger,
+            platform=message.platform,
+            source_header=source_header,
+        ):
+            interrupt.mark_output()  # 已产出 content：此后才允许打断（S11.2.5）
+            chunks.append(delta)
+        reply = "".join(chunks)
         if overflow is not None:
             # 溢出系统块随本批首个回复来源送达（S9 接线后由平台层发出）
             logger.info(f"溢出系统块待投递（S9）：{overflow[:60]}…")
             overflow = None
         logger.info(f"批次 {batch.batch_id} 回复（{len(reply)} 字符；投递待 S9）")
+        if interrupt.stop_requested():
+            # 打断请求在本条期间到达：stop_seen = ask 已回滚本条（含本条回队）；
+            # 否则本条已正常完成，只回队其后剩余条目（S11.2.5：不写 partial 历史）
+            pipeline.requeue(batch.messages[index if stop_seen else index + 1 :])
+            interrupt.clear()
+            return
 
 
 def _default_control_executor(item: ControlItem) -> None:
