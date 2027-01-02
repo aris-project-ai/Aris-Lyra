@@ -4,7 +4,8 @@
 > 代码入口：`src/aris/knowledge/`、`src/aris/store/`
 > 事实查看：`aris knowledge ...`、服务清单看 `aris services list`
 
-- 首期（两表 / 分块 / 摄入 / 检索）已实现；二期（PDF / 混合检索 / 多库）未开工，以 `docs/process/v1.0.0-plan.md` §4.9 为准。
+- 首期（两表 / 分块 / 摄入 / 检索）已实现；二期（多库 / PDF / 混合检索 / 外联 embedding）施工见
+  `docs/process/v1/S11.3-knowledge-v2.md`，契约以 `docs/process/v1.0.0-plan.md` §4.9 为准。
 
 ---
 
@@ -175,7 +176,7 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 限额与目录见 `<data>/config/knowledge.toml`；安全上文件名只取 basename + 后缀白名单 +
 落盘前再校验父目录（防穿越）。详见 `docs/forAiDoc/WEBUI.md`。
 
-**待实现**：PDF 与混合检索（第二阶段）。
+**待实现**：多库 / PDF / 混合检索 / 外联 embedding（二期，施工见 `docs/process/v1/S11.3-knowledge-v2.md`）。
 
 ### 5.5 摄入中断与失败
 
@@ -205,5 +206,8 @@ skill 是**外部扩展接口**，内部模块绕经 skill 只增一层壳与延
 | 2026-09-18 | C1–C4 存储与切分 | 维度 **本地 embedding 随模型，不定死 384；推荐 Granite R2**（不占云端）；标题层级切 + 定长兜底重叠；元数据 11 字段 + `meta jsonb`；HNSW cosine `m=16` / `ef_construction=64`，先导数据后建索引 | 表结构定型；本地 embedding 列可选依赖 + 摄入限并发 |
 | 2026-09-18 | 实现次序 | **`store/` 底层先行**，再做 `knowledge/`，`memory/` 随后复用 | 下一步进入实现 |
 | 2026-11-22 | 摄入中断与失败 | 每文档一事务、embedding 在事务外；不建状态列 / 不续传；文档级错误继续、环境级中止；索引失败不连坐（见 5.5） | S5 / S11 按此实现 |
+| 2027-01-02 | 外联 embedding 连接 | providers.toml 三 api_format（`openai_embeddings` / `ollama_embeddings` / `gemini_embeddings`）+ 独立 provider 条目 + 顶层 `embedding_model` 单引用（本地经 local 投影，无本地/外联开关）；适配器 httpx 手写不用 SDK；落 `core/connection/embedding/` | S11.3 按此实现 |
+| 2027-01-02 | 多库语义 | **无默认库**（库全显式创建，旧数据迁入普通库）；去重范围 = KB 内（跨库允许同内容）；`add --kb` 恰好一库时可省略 | S11.3 按此实现 |
+| 2027-01-02 | 检索降级 | 检索时 embedding 不可用 = 整体报错（不静默降级 BM25-only，与摄入环境级中止同口径） | `knowledge_search` 工具契约 |
 
 （待续）

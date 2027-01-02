@@ -174,22 +174,25 @@
 - **不默认初始化**：与记忆同一原则——首次启动不建表、不下载 embedding 模型；创建知识库 / 首次摄入时
   才初始化。无库状态 = `uninitialized`（不是关闭、不是错误）。理由：知识库**硬依赖 embedding**
   （本地模型要下载、外联要可用），启动即初始化会让只想跑起来看看的用户卡在下载/联网失败上。
-- **embedding 本地 / 外联适配**：§4.6 已定，按能力注册表接入，密钥与端点进统一连接页；外联连接的
-  位置在 `core`（与 `core/llm` 并列），表现形态在 S11.3 开工前商讨。外联的第三方协议字段以官方文档为准。
+- **embedding 本地 / 外联适配**：外联连接在 `core/connection/embedding/`（与 `core/llm` 并列，统一连接页）；
+  providers.toml 新增 `openai_embeddings` / `ollama_embeddings` / `gemini_embeddings` 三 api_format，
+  embedding 为独立 provider 条目；适配器 httpx 手写不用 SDK；协议字段以官方文档为准。详见 `S11.3-knowledge-v2.md` §3。
 - **知识库-lite 列为以后待办，v1 不做**：去掉 embedding 后的检索质量待验证，没有方案不立项。
-- 存储 / embedding 走全局选择（本地或外联）。
+- 存储 / embedding 走全局选择：providers.toml 顶层 `embedding_model = "provider/model"` 单引用
+  （本地模型经 origin=local 投影，无「本地 / 外联」开关；空 = 未初始化）。
 
 **多库（「分组」= 多知识库，2026-11-01 定）**
 
 - 新增 `knowledge_bases` 表（id / 名称 / 描述 / 创建时间 / doc_count / chunk_count /
   `meta jsonb NOT NULL DEFAULT '{}'`）；`knowledge_docs` / `knowledge_chunks` 加 `kb_id`（冗余存，单表可检索）。
   `meta` 是预留扩展位，v1 只建空对象、不读不写，将来要按库配置时不用改列。
-- 旧数据迁移：现有单库数据自动归入「默认知识库」，首次启动迁移一次；新装用户无迁移。
+- **无「默认知识库」概念**：库全显式创建；旧数据一次性迁移归入普通库（名「知识库」，无特殊地位、
+  可删可改名）；新装用户无迁移。
 - **检索范围**：工具参数 `kb` 可选，**不填 = 查全部库**；填库名 / id = 只查该库。
   工具描述里动态列出可用库名（库多时列前 N 个 + 总数）。
 - 每库设置 v1 **全局一套**（embedding 模型、分块参数都走 `knowledge.toml`），不按库配；
   表里留 `meta jsonb`，将来要按库配再加列。
-- WebUI：KB 管理页（新建 / 重命名 / 删除 / 切换当前库）+ 上传时选目标库 + 检索试验可选库。
+- WebUI：KB 管理页（新建 / 重命名 / 删除）+ 上传时选目标库 + 检索试验可选库（无默认库 / 当前库概念）。
 - CLI：`aris knowledge kb list|new|rename|rm`、`add --kb <名称>`（CLI ≥ 前端）。
 
 **PDF 摄入（解析器 pypdfium2 / PDFium）**
@@ -223,7 +226,8 @@
 **上传与任务（2026-11-08 定）**
 
 - 任务进度继续放内存（`webui/tasks._jobs`，`MAX_JOBS=20`），重启即丢；页面写清，**不做持久化**。
-- 去重补一层 **content_hash 全局去重**：不同文件名但正文 hash 相同 → 直接 `skipped`，不重复算 embedding；
+- 去重补一层 **content_hash 去重（KB 内）**：同库内不同文件名但正文 hash 相同 → 直接 `skipped`，
+  不重复算 embedding；跨库允许同内容各自入库（chunk 行按库隔离，跨库不去重不增加成本）；
   同路径仍按 `source_path` + `content_hash` 幂等。
 
 **摄入中断与失败（2026-11-22 定）**

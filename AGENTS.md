@@ -103,7 +103,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 | 路径 | 职责 |
 |---|---|
 | `src/aris/infra/` | 项目基础设施：`paths` 数据目录 / `settings` 启动配置 / `toml` 模块配置 / `config_items` 配置项元数据 / `modules` 模块开关 / `logging` / `branding`；不 import 业务模块 |
-| `src/aris/core/` | 总线内核（`core/bus/`：服务原语 + 事件 + 审计）、LLM 提供方抽象（fallback / 流式 / 工具调用） |
+| `src/aris/core/` | 总线内核（`core/bus/`：服务原语 + 事件 + 审计）、统一连接层 `core/connection/`（llm / decision / embedding 三类 provider 与协议适配器；llm 引擎：fallback / 流式 / 工具调用） |
 | `src/aris/service/` | 服务与事件契约声明树（`@service`/`@event` + 类型），路径由模块路径 + 函数名自动派生；新增服务只动这里与归属模块 `register()` |
 | `src/aris/store/` | 存储基础设施：便携 PG + pgvector、连接池、迁移机制、向量检索 helper、embedding 门面（转调 `inference`，本模块不算向量）；不认识业务语义 |
 | `src/aris/inference/` | 本地模型推理（不只为 embedding）：模型目录与下载、后端 / 运行时安装（独立 worker 环境）、加载调度；向量与文本计算都在这里，不进主进程 |
@@ -247,7 +247,7 @@ Aris 是一个**基于大语言模型、类似 Neuro-sama 的赛博生命**。
 |---|---|---|
 | `<data>/config/settings.toml` | 启动级参数（`[settings]` 表，非密钥） | 键映射成 `ARIS_<KEY>`，再由 pydantic-settings 读（`src/aris/infra/settings.py`） |
 | `<data>/config/secrets.toml` | 密钥：按用途分组（`[llm.deepseek] api_key`、`[platform.main] access_token`、`[webui] password_hash`） | `secret()` / `has_secret()`（`src/aris/infra/settings.py`）；`--secrets-overlay` 可临时叠加 |
-| `<data>/config/providers.toml` | LLM 提供方：base_url、api_format、超时、模型 | `src/aris/core/llm/config.py`；`ARIS_LLM_PROVIDERS_FILE` 可覆盖路径 |
+| `<data>/config/providers.toml` | 提供方（llm / decision / embedding）：base_url、api_format、超时、模型、`embedding_model` 引用 | `src/aris/core/connection/llm/config.py`；`ARIS_LLM_PROVIDERS_FILE` 可覆盖路径 |
 | `<data>/config/<module>.toml` | 各模块可调参数（清单看 `aris config list`） | `src/aris/infra/toml.py`；配置项元数据在 `src/aris/infra/config_items.py` |
 | `<data>/config/modules.toml` | 模块开关（`[modules]`） | `aris modules` / serve 装配 |
 

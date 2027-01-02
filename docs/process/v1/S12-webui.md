@@ -233,5 +233,6 @@ htmx 只加一层「局部换 HTML」，不引入 SPA、不引入 JSON API，和
 
 - autorun 任务页：按 `S11-decision-autorun-knowledge.md` §4.11「任务页与 CLI」实现（WebUI 侧栏「任务」）。
 - 知识库二期：按 S11 §4.9 的「多库 / 上传与任务」实现 KB 管理、上传时选目标库、检索试验选库与上传失败清单。
+- 统一连接页：加 embedding provider 条目展示与连接测试（`S11.3-knowledge-v2.md` §3；S11.3 侧只做后端与 CLI，页面在 S12 收口）。
 - skills zip 导入：按 S11 §4.14 的「入口」实现技能页上传、导入警示与管理员确认、冲突逐条显示。
 - 许可合规：关于页放源码链接与参考项目清单（§4.18）。

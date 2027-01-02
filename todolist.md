@@ -93,7 +93,7 @@
 - [ ] 知识库分组
 - [ ] 日志优化（可读性与检索）
 - [ ] 加强路径守卫测试（只白名单 `paths.py`；覆盖 f-string / 字符串拼接；扫描 templates 与脚本）
-- [ ] 知识库二期（S11.3 后端 / CLI，S12 页面；含 §4.6 外联 embedding，连接位置 `core`）
+- [ ] 知识库二期（S11.3，含前置结构批 `core/connection` 伞形；后端 / CLI，S12 页面；外联 embedding 三适配器，连接 providers.toml + 顶层 `embedding_model`；施工见 `docs/process/v1/S11.3-knowledge-v2.md`）
 - [ ] 知识库-lite（不依赖 embedding 的纯关键词版；方案未定，v1 不做）
 - [ ] 从zip导入skills
 - [x] 切换项目许可证为AGPL
